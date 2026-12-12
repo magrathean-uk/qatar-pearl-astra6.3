@@ -252,7 +252,7 @@ struct Motion::Impl {
     uint32_t id = 0, style = 0; int path = -1, nextConn = -1; float s = 0, lat = 0, latTarget = 0, speed = 0, acc = 0;
     V2 p; float yaw = 0, h = 0, pitch = 0, roll = 0, steer = 0, spin = 0, hl = 2.4f, hw = 0.95f, kapF = 0;
     float vScale = 1, T = 1.4f, stun = 0, stuck = 0, idle = 0, decT = 0; bool bypass = false, braking = false, dead = false;
-    bool yielding = false; float gapDbg = 0; int leaderDbg = -99;
+    bool yielding = false; float gapDbg = 0; int leaderDbg = -99; uint32_t passId = 0;
   };
   std::vector<Car> cars; std::vector<TrafficCar> pub; std::vector<uint32_t> pubIds;
   Rng rng; uint32_t seed = 12345, nextId = 1; float spawnT = 0, density = 1, simTime = 0;
@@ -260,7 +260,7 @@ struct Motion::Impl {
   float ctlStuck = 0;
 
   // autopilot memory
-  struct Ap { float goal = 0; int lastPath = -1; int ringCount = 0; int ringEdge = -1; int next = -1; } ap;
+  struct Ap { float goal = 0; int lastPath = -1; int ringCount = 0; int ringEdge = -1; int next = -1; uint32_t passId = 0; } ap;
   std::vector<uint8_t> mainNet;  // from this path the car can keep driving through the network (no dead-end trap)
 
   std::vector<int> qbuf;
@@ -443,7 +443,9 @@ struct Motion::Impl {
     std::vector<int> order; order.reserve(n); std::vector<uint8_t> seen(n, 0);
     std::vector<std::pair<int, int>> st;
     for (int r = 0; r < n; r++) {
-      if (seen[r]) continue; seen[r] = 1; st.push_back({r, 0});
+      if (seen[r]) continue;
+      seen[r] = 1;
+      st.push_back({r, 0});
       while (!st.empty()) {
         auto& [p, i] = st.back(); succ(p, tmp);
         if (i < int(tmp.size())) { int q = tmp[i++]; if (!seen[q]) { seen[q] = 1; st.push_back({q, 0}); } }
@@ -977,9 +979,19 @@ struct Motion::Impl {
     }
   }
 
+  // Gridlock: an occupant that has stood 2 s in a queue whose leader chain comes back to us waits on us, so we go
+  // (Marsa Malaz, 4.6 m link 5380 at -379,-625: its car yielded to conn 13870, whose car queued behind it via 13875).
+  bool waitsOn(int a, int self) const {
+    if (self < 0 || self >= int(cars.size())) return false;
+    for (int hop = 0; hop < 5 && a >= 0 && a < int(cars.size()); hop++) {
+      if (cars[a].speed > 0.3f || cars[a].idle < 2.0f) return false;
+      a = cars[a].leaderDbg; if (a == self) return true;
+    }
+    return false;
+  }
   // a connector is occupied by cars that are on it (state based) and by the player when physically on it
   bool occupiedConn(int ci, const std::vector<Body>& B, int selfOwner) const {
-    for (size_t i = 0; i < cars.size(); i++) if (int(i) != selfOwner && cars[i].path == ci) return true;
+    for (size_t i = 0; i < cars.size(); i++) if (int(i) != selfOwner && cars[i].path == ci && !waitsOn(int(i), selfOwner)) return true;
     const Path& C = paths[ci];
     for (const Body& b : B) {
       if (b.ghost || b.owner >= 0 || b.owner == selfOwner) continue;
@@ -1010,6 +1022,30 @@ struct Motion::Impl {
     return false;
   }
 
+  // Two queued cars side by side where their lanes converge each find the other inside their own corridor and wait
+  // for it for ever (Abraj ramp east end, lanes 2214/2215 at -822,-478: queue of nine plus the player). Once both
+  // have stood 1.5 s as each other's leader, the lower id takes the gap (passId); the other keeps waiting for it.
+  // Here lane 2215's right turn 14973 sweeps across lane 2214, so the passer's tail stays inside the other's corridor.
+  // beside: within a car length of level; once passing, kept until the other is ahead again or 8 m away
+  static bool sideBy(V2 p, float yaw, float hl, V2 q, bool passing) {
+    float lon = dot(q - p, fwd2(yaw));
+    return lon < hl + 1.0f && (passing || lon > -hl - 1.0f) && len(q - p) < 8.0f;
+  }
+  bool sideLock(const Drv& d, const Body& b) const {
+    if (b.ghost || b.owner < 0 || b.owner >= int(cars.size()) || d.self < 0 || d.self > int(cars.size())) return false;
+    uint32_t pass = d.self < int(cars.size()) ? cars[d.self].passId : ap.passId;  // self == cars.size(): the player
+    return pass != 0 && cars[b.owner].id == pass;
+  }
+  void sideLockCheck(Car& c, const DrvOut& o) {
+    int self = int(&c - cars.data()), k = o.leader;
+    if (c.passId) {  // keep the pass until the other car is no longer alongside
+      for (const Car& q : cars) if (q.id == c.passId && sideBy(c.p, c.yaw, c.hl, q.p, true)) return;
+      c.passId = 0;
+    }
+    if (k < 0 || k >= int(cars.size()) || k == self) return;
+    const Car& q = cars[k];
+    if (q.leaderDbg == self && c.id < q.id && c.speed < 0.5f && q.speed < 0.5f && c.idle > 1.5f && q.idle > 1.5f && sideBy(c.p, c.yaw, c.hl, q.p, false)) c.passId = q.id;
+  }
   DrvOut evalDrv(const Drv& d, const std::vector<Body>& B, bool goalMode, float goal, int ringCount) const {
     DrvOut o; const Path& cur = paths[d.path];
     float v0 = std::max(1.5f, cur.speed * d.vScale);
@@ -1026,7 +1062,7 @@ struct Motion::Impl {
     for (const FS& f : fs) {
       V2 rg = perp(f.t); float fy = yawOf(f.t);
       for (const Body& b : B) {
-        if (b.owner == d.self) continue;
+        if (b.owner == d.self || sideLock(d, b)) continue;
         V2 rel = b.p - f.p; if (std::fabs(rel.x) > 9 || std::fabs(rel.z) > 9) continue;
         float dl = wrap(b.yaw - fy), cs_ = std::fabs(std::cos(dl)), sn = std::fabs(std::sin(dl));
         float extLat = b.hw * cs_ + b.hl * sn, extLon = b.hw * sn + b.hl * cs_;
@@ -1182,6 +1218,7 @@ struct Motion::Impl {
         DrvOut o = evalDrv(d, B, false, 0, 0);
         c.yielding = o.yielding; c.gapDbg = o.gap; c.leaderDbg = o.leader; c.acc = o.acc; c.braking = o.acc < -0.7f || (o.yielding && c.speed < 1.0f);
         bypassCheck(c, o, B, 0.05f);
+        sideLockCheck(c, o);
         if (c.speed < 0.2f && (o.yielding || o.gap < 4.0f || (c.nextConn < 0))) c.idle += 0.05f; else c.idle = 0;
       }
       if (c.stun > 0) { c.stun -= dt; c.acc = -8.0f; c.braking = true; }
@@ -1261,6 +1298,12 @@ struct Motion::Impl {
     Drv d{int(cars.size()), P.p, P.yaw, P.u, loc.path, loc.s, nc, 0.0f, HL, HW, 0.95f, 1.2f, 0xFFFFFFFFu};
     for (Body& b : B) if (b.owner == -1) b.owner = int(cars.size());
     DrvOut o = evalDrv(d, B, true, ap.goal, ap.ringCount);
+    // The same side-by-side lock with the player on autopilot (traffic leader -1 is the player): the player goes first.
+    if (ap.passId) { bool keep = false; for (const Car& q : cars) keep |= q.id == ap.passId && sideBy(P.p, P.yaw, HL, q.p, true); if (!keep) ap.passId = 0; }
+    if (!ap.passId && o.leader >= 0 && o.leader < int(cars.size()) && P.u < 0.5f) {
+      const Car& q = cars[o.leader];
+      if (q.leaderDbg == -1 && q.speed < 0.5f && q.idle > 1.5f && sideBy(P.p, P.yaw, HL, q.p, false)) { ap.passId = q.id; o = evalDrv(d, B, true, ap.goal, ap.ringCount); }
+    }
     // stationary-lane speed floor: never plan faster than the lane allows
     float a = o.acc;
     if (a >= -0.4f) {
@@ -1292,7 +1335,7 @@ std::string Motion::debugState() const {
     const auto& c = m->cars[ci];
     const auto& P_ = m->paths[c.path];
     if (c.speed > 0.3f && !P_.conn) continue;
-    std::snprintf(b, sizeof b, "car[%zu] id %u v=%.1f at (%.1f,%.1f) path %d %s s=%.1f/%.1f next=%d yield=%d gap=%.1f leader=%d idle=%.1f\n", ci, c.id, c.speed, c.p.x, c.p.z, c.path, P_.conn ? "conn" : "lane", c.s, P_.len, c.nextConn, int(c.yielding), c.gapDbg, c.leaderDbg, c.idle);
+    std::snprintf(b, sizeof b, "car[%zu] id %u v=%.1f at (%.1f,%.1f) path %d %s s=%.1f/%.1f next=%d yield=%d gap=%.1f leader=%d idle=%.1f pass=%u yaw=%.0f\n", ci, c.id, c.speed, c.p.x, c.p.z, c.path, P_.conn ? "conn" : "lane", c.s, P_.len, c.nextConn, int(c.yielding), c.gapDbg, c.leaderDbg, c.idle, c.passId, c.yaw * 57.2958f);
     out += b;
   }
   return out;

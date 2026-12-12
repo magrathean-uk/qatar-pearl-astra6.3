@@ -5,6 +5,8 @@
 #include <sstream>
 #include <string>
 #include <cmath>
+#include <algorithm>
+#include <vector>
 #ifndef PEARL_PARKED_ON_ROAD_MAX
 #define PEARL_PARKED_ON_ROAD_MAX 2  // one kerbside bay (lot 1035355871) sits 0.2 m past a 5.8 m service road, inside onRoad's 0.25 m slack
 #endif
@@ -37,12 +39,31 @@ int main(int argc,char** argv) {
         for (int i=0;i<40*120 && minZ>-880.f;i++) { m.step(1.f/120.f,m.autopilot()); minZ=std::min(minZ,m.player().p.z); }
         std::printf("Bridge autopilot: reached z %.1f, %d hits, %zu traffic\n",minZ,m.telemetry().hits,m.traffic().size());
         if (minZ>-880.f || m.telemetry().hits) { std::printf("FAIL: autopilot did not clear the Street 201 bridge\n"); return 7; }
+        // Manual: a driver holds the northbound lane round the curved approach (way 256499053 bends 22 -> 26 -> 30 deg
+        // over the deck), steering by pure pursuit on the public pose towards a hand-authored lane line 1.6 m right
+        // of the surveyed centreline. A fixed bearing drifted over the centre line into the oncoming car.
+        const float cl[][2]={{-369.2f,-815.0f},{-365.7f,-825.7f},{-361.0f,-837.2f},{-355.5f,-848.7f},{-350.7f,-858.6f},
+                             {-346.9f,-866.6f},{-343.6f,-873.6f},{-327.2f,-901.6f},{-315.4f,-920.5f}};
+        std::vector<std::pair<float,float>> lane;  // 0.5 m samples along the right lane
+        for (int k=0;k+1<9;k++) {
+            float dx=cl[k+1][0]-cl[k][0], dz=cl[k+1][1]-cl[k][1], L=std::hypot(dx,dz), rx=-dz/L, rz=dx/L;
+            for (float t=0;t<L;t+=0.5f) lane.push_back({cl[k][0]+dx*t/L+1.6f*rx, cl[k][1]+dz*t/L+1.6f*rz});
+        }
         Pose s=m.spawnNear({-358.f,0,-831.f},25.6f*rad);
         m.reset(s.p,s.yaw);
-        for (int i=0;i<8*120;i++) { Controls c; c.throttle=m.player().speed<8.f?0.4f:0.1f; m.step(1.f/120.f,c); }
+        size_t at=0; float worst=0;
+        for (int i=0;i<8*120;i++) {
+            auto p=m.player();
+            float best=1e9f;  // nearest lane sample from here on, then look 6 m + 0.4 s ahead of it
+            for (size_t k=at;k<lane.size() && k<at+40;k++) { float d=std::hypot(lane[k].first-p.p.x,lane[k].second-p.p.z); if(d<best){best=d;at=k;} }
+            worst=std::max(worst,best);
+            size_t tk=std::min(lane.size()-1, at+size_t((6.f+0.4f*p.speed)/0.5f));
+            float want=std::atan2(lane[tk].first-p.p.x, -(lane[tk].second-p.p.z)), err=std::remainder(want-p.yaw,2*3.14159265f);
+            Controls c; c.throttle=p.speed<8.f?0.4f:0.1f; c.turn=std::clamp(2.5f*err,-1.f,1.f); m.step(1.f/120.f,c);
+        }
         auto p=m.player();
-        std::printf("Bridge manual: z %.1f, %d hits\n",p.p.z,m.telemetry().hits);
-        if (p.p.z>-875.f || m.telemetry().hits) { std::printf("FAIL: manual drive did not clear the Street 201 bridge\n"); return 8; }
+        std::printf("Bridge manual: z %.1f, %d hits, lane error max %.2f m\n",p.p.z,m.telemetry().hits,worst);
+        if (p.p.z>-875.f || m.telemetry().hits || worst>1.2f) { std::printf("FAIL: manual drive did not clear the Street 201 bridge\n"); return 8; }
     }
     for (std::string s; std::getline(starts,s);) {
         if(s.empty() || s[0]=='#') continue;
