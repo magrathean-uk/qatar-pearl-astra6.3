@@ -70,6 +70,8 @@ int main(int argc, char** argv) {
   }
   for (int k = 0; k < 2; k++) { Mesh m = makeBench(k); meshOk("bench", m, false); Vec3 lo, hi; Geo::bounds(m, lo, hi); CHECK(hi.x - lo.x > 1.5f && hi.x - lo.x < 2.1f, "bench length %.2f", hi.x - lo.x); }
   { std::string e = Geo::validate(makeLantern(0, 0)); CHECK(e.empty(), "lantern validate: %s", e.c_str()); }
+  { Mesh m; appendFarTree(m, {1, 0, 2}, 4.f, 4.f, 3.f, 0.5f, {0.8f, 0.9f, 0.7f}, Leaf::Ficus); appendFarTree(m, {9, 0, -3}, 3.f, 3.f, 2.f, 1.5f, {0.8f, 0.9f, 0.7f}, Leaf::Sidra); meshOk("farTree", m, true, true); CHECK(m.i.size() / 3 < 160, "far crowns must stay tiny (%zu tris for two)", m.i.size() / 3); }
+  { Mesh m; appendFarPalm(m, {1, 0, 2}, 8.f, 0.5f, {1, 1, 1}); meshOk("farPalm", m, true, false); CHECK(m.i.size() / 3 < 80, "far palm tris %zu", m.i.size() / 3); }
   { Mesh a = makeTree(TreeSpec{}, 0), b = makeTree(TreeSpec{}, 0); CHECK(a.v.size() == b.v.size() && a.v[100].p.x == b.v[100].p.x, "deterministic trees"); }
   { TreeSpec s1, s2; s2.seed = 99; Mesh a = makeTree(s1, 0), b = makeTree(s2, 0); CHECK(a.v.size() != b.v.size() || a.v[300].p.x != b.v[300].p.x, "seeds must differ"); }
 
