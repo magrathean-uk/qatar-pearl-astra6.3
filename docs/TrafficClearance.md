@@ -1,0 +1,102 @@
+# Traffic clearance on bends and merges
+
+From the normal Qanat start the front corner of the Land Cruiser hit car 362 on way 618352038
+at 291.367 s. The driver reported an empty road. On Gewan's service loop 548147990 the driver
+reported 45 m of space when car 844 was less than 5 m away. Both cars were giving way on the
+opposite lane. The driver steers the rear axle along the route, so the nose sweeps out nearly
+four metres ahead of that axle. Checking a box laid parallel to a lane sample missed the swing.
+
+The reverse error also matters. A car waiting at a skew merge can register as a leader even
+when there is room to pass. From Corso Venezia the player stood for over 17 minutes behind
+a yielding car on 5968. At Al Safliya the car ahead stopped on connector 20432 because the
+lane corridor included a rear corner in the next lane.
+
+## Driver decisions
+
+* Predict the Cruiser's oriented footprint every 0.25 m from the actual rear axle, heading,
+  wheel angle and pursuit target. Use the steering rate and speed-dependent lock along the
+  route selected by the existing driver. Look ahead 20 m or the longer braking horizon,
+  limited by the known route. The forecast lasts one traffic step.
+* For an opposing driver preparing to yield, find the first place along its approach and
+  chosen turn that would block the Cruiser's sweep. Brake before reaching it, even if the
+  give-way line is further ahead. Keep crossing priority for traffic already in the junction.
+* Check a waiting vehicle where it stands, including its rear corners. For moving traffic
+  compare simultaneous positions over the next second, following the traffic lane and its
+  heading lag. This forecast uses constant longitudinal speeds and is renewed each driver
+  update. Compare road heights with the 1.3 m tolerance used for vehicle contact.
+* Limit acceleration through the normal controls. Budget 0.22 s for pedal and decision delay,
+  4 m/s² for planned braking and 0.8 m at rest. Yield reason 6 in `debugState` identifies this
+  clearance check. The original junction exit sweep remains reason 5.
+* Confirm an apparent side-by-side blockage against the whole sweep. A stationary car
+  giving way needs the 0.25 m clearance used by the contact proximity check. Require 0.35 m
+  before starting other player passes. A car already turning beside a stationary neighbour
+  can finish after both have waited, provided its sweep clears the neighbour by 0.3 m.
+* An opposing driver already standing across the turn can use the existing 1 m/s reverse
+  manoeuvre, up to 6 m on its own route. Look for a waiting place 0.4 m clear of the predicted
+  sweep. Leave space behind that car and recheck each reverse step for other vehicles.
+
+All control changes are private to `Motion.cpp`. The public API, manual controls, steering
+commands, route choice, geometry, population rules, contact solver and statistics are unchanged.
+
+## Linux measurements
+
+Hostman, 12 December 2026, base `ffe196b`. These are 120 Hz journeys with the normal map and
+17,073 world fixtures. A hit is a simulator report. One encounter can generate many hits.
+A long hold is a journey with a continuous period over 30 s below 0.3 m/s.
+
+| Journeys | Hits | Starts with hits | Long holds | Longest stop | Distance |
+|---|---:|---:|---:|---:|---:|
+| 10 × 1,200 s, seed 12345, traffic, base | 76 | 3 | 6 | 1,032.4 s | 46,318.5 m |
+| Same traffic, revised | 0 | 0 | 5 | 361.8 s | 54,248.6 m |
+| 10 × 1,200 s, traffic off, both builds | 0 | 0 | 0 | 0.2 s | 65,370.5 m |
+| 20 × 600 s, seeds 451 and 3201, traffic, base | 0 | 0 | 6 | 474.2 s | 59,966.1 m |
+| Same two seeds, revised | 0 | 0 | 5 | 474.2 s | 61,312.8 m |
+
+The ten quiet traces matched byte for byte. Fixture contacts were zero. With traffic the
+reported time outside `onRoad` went from 5.058 to 5.658 s in the default sweep and 2.609 to
+3.259 s in the two-seed sweep. The quiet route clearance check found no bare ground or body
+corner off paving. See [Route clearance](RouteClearance.md) for the junction fillets.
+
+A separate check sampled full-size public footprints after each step on all ten default
+traffic drives without the world fixtures. The smallest player separation along a separating
+axis was 0.153 m. There were no overlapping traffic pairs in the near-player scan. These are
+sampled results for these drives. They cannot guarantee clearance for all seeds.
+
+## Regression and reproduction
+
+`bash tests/check-meet.sh` runs three real starts at normal density. It checks encounters,
+full-size body separation, travel past the conflict, stop duration and hits. Each case failed
+against the original driver.
+
+| Start | Duration | Original result | Revised result | Minimum player gap in test area |
+|---|---:|---|---|---:|
+| Qanat, key 1 | 300 s | 3 hits | 2,068.7 m, no hits | 0.714 m |
+| Corso Venezia, key 6 | 180 s | stuck at 969.9 m | 1,048.0 m, no hits | 0.311 m |
+| Al Safliya, key 0 | 240 s | stopped for 27 s | 1,313.8 m, longest stop 4.93 s | 1.227 m |
+
+The existing drive check at 75 s, tour, junctions, flow, motion (76 checks) and route
+clearance checks passed. Reproduce the longer journeys and keep the per-start traces with
+`debugState` at first contact and after eight seconds stationary.
+
+```sh
+export PEARL_TRACES="$PWD/result"
+bash tools/measure/endurance.sh 1200 '12345' '0 1' 20
+bash tools/measure/endurance.sh 600 '451 3201' '1' 20
+```
+
+## Remaining queues
+
+Five default journeys still held for over 30 s. Key 1 resumed after 45.1 s. Keys 5, 6, 7
+and 8 were stationary at the end. Queue follow-up should start with these observations.
+
+| Key | Longest stop | Player position x, z at the eight-second report | Observation |
+|---|---:|---|---|
+| 1 | 45.1 s | −2352.75, 167.05 | 5647 waiting for exit room, reason 2 |
+| 5 | 361.8 s | 714.42, 917.17 | 4718 waiting for exit room, reason 2 |
+| 6 | 194.2 s | −2022.82, 446.47 | Gewan 4698, car 1024 across the turn with 1046 behind, reason 6 |
+| 7 | 236.2 s | −2000.85, 440.30 | 4698 behind car 928 in a three-car wait with 1002 and 1035 |
+| 8 | 328.1 s | 1462.95, 1044.80 | 5059 waiting for exit room, reason 2 |
+
+Key 7 lost 717.2 m against the original drive despite avoiding its 27 hit reports. Key 2
+lost 41.2 m. On the additional seeds, both Al Safliya and Corso Venezia still held, as did
+Medina Centrale on seed 3201. Broader queue handling is separate from this change.
