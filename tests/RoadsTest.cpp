@@ -83,13 +83,15 @@ static int countNear(const Scene& s, Vec3 p, float r, uint32_t mat, Color* want 
   }
   return n;
 }
-static void driverView(const Scene& s, Vec3 eye, float yaw, float pitch, int W, int H, const char* path) {
+static float driverView(const Scene& s, Vec3 eye, float yaw, float pitch, int W, int H, const char* path, float fov = 1.02f) {
   std::vector<float> zb(W * H, 1e30f); std::vector<unsigned char> img(W * H * 3);
+  std::vector<unsigned char> road(W * H);
   for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { float t = float(y) / H; unsigned char* p = &img[3 * (y * W + x)];
     p[0] = (unsigned char)(150 + 60 * t); p[1] = (unsigned char)(175 + 40 * t); p[2] = (unsigned char)(205 + 20 * t); }
   Vec3 F = forward(yaw), R = right(yaw); F = Vec3{F.x * std::cos(pitch), std::sin(pitch), F.z * std::cos(pitch)}; Vec3 U = cross(R, F);
-  float th = std::tan(1.02f / 2), asp = float(W) / H; Vec3 sun = unit(Vec3{0.68f, 0.47f, 0.56f});
+  float th = std::tan(fov / 2), asp = float(W) / H; Vec3 sun = unit(Vec3{0.68f, 0.47f, 0.56f});
   for (const Instance& in : s.objects) {
+    if (!path && std::hypot(in.p.x - eye.x, in.p.z - eye.z) > 240) continue;
     if (std::hypot(in.p.x - eye.x, in.p.z - eye.z) > in.farD + 120 || std::hypot(in.p.x - eye.x, in.p.z - eye.z) < in.nearD - 120) continue;
     const Mesh& m = s.meshes[in.mesh];
     for (size_t k = 0; k + 2 < m.i.size(); k += 3) {
@@ -116,6 +118,7 @@ static void driverView(const Scene& s, Vec3 eye, float yaw, float pitch, int W, 
           float bias = (v[0]->mat == RoadMark || v[0]->mat == Metal) ? 0.002f * z : 0.f;
           if (z - bias >= zb[y * W + x]) continue;
           zb[y * W + x] = z - bias;
+          road[y * W + x] = v[0]->mat == Asphalt || v[0]->mat == RoadMark;
           float fog = std::fmin(1.f, z / 900.f);
           unsigned char* p = &img[3 * (y * W + x)];
           p[0] = (unsigned char)std::fmin(255.f, (col.x * lit * (1 - fog) + 0.75f * fog) * 255); p[1] = (unsigned char)std::fmin(255.f, (col.y * lit * (1 - fog) + 0.78f * fog) * 255); p[2] = (unsigned char)std::fmin(255.f, (col.z * lit * (1 - fog) + 0.82f * fog) * 255);
@@ -123,7 +126,10 @@ static void driverView(const Scene& s, Vec3 eye, float yaw, float pitch, int W, 
       }
     }
   }
-  std::ofstream f(path, std::ios::binary); f << "P6\n" << W << " " << H << "\n255\n"; f.write((const char*)img.data(), img.size());
+  if (path) {
+    std::ofstream f(path, std::ios::binary); f << "P6\n" << W << " " << H << "\n255\n"; f.write((const char*)img.data(), img.size());
+  }
+  return 100.f * float(std::count(road.begin(), road.end(), 1)) / (W * H);
 }
 
 int main(int argc, char** argv) {
@@ -167,7 +173,8 @@ int main(int argc, char** argv) {
       if (detail && a.mat == Asphalt) surf.add(t);
       if (mk && a.mat == RoadMark) marks.add(t);
       Vec3 ce = (t.a + t.b + t.c) / 3.f;
-      if (in.nearD == 0 && a.mat != Asphalt && a.mat != RoadMark && (std::hypot(ce.x + 1320, ce.z + 200) < 360 || std::hypot(ce.x + 345, ce.z + 860) < 150)) solid.add(t);
+      if (in.nearD == 0 && a.mat != Asphalt && a.mat != RoadMark && (std::hypot(ce.x + 1320, ce.z + 200) < 360 || std::hypot(ce.x + 345, ce.z + 860) < 150 ||
+          (ce.x > -2380 && ce.x < -1530 && ce.z > -410 && ce.z < -120))) solid.add(t);
     }
   }
   CHECK(badMesh == 0, "%zu meshes fail Geo::validate", badMesh);
@@ -225,7 +232,7 @@ int main(int argc, char** argv) {
   std::printf("gores: %.0f m of edge as painted asphalt, %zu chevrons\n", st.goreM, st.chevrons);
   {
     Vec3 g{-2000.f, 0, -281.6f};  // between slip 133985043 (z -285.1) and 615999327 (z -276.9) at x -2000
-    CHECK(!std::isnan(surf.at(g.x, g.z, 0, Asphalt, 0.3f)), "Abraj merge gore %.1f,%.1f not asphalt", g.x, g.z);
+    CHECK(std::fabs(surf.at(g.x, g.z, .32f, Asphalt) - .32f) < .04f, "Abraj merge gore %.1f,%.1f not asphalt", g.x, g.z);
     CHECK(countNear(scene, g, 1.2f, Stone) == 0 && countNear(scene, g, 1.2f, Pavers) == 0, "kerb or pavers left in the Abraj merge gore");
     CHECK(st.chevrons >= 10 && countNear(scene, g, 25.f, RoadMark) > 40, "Abraj gore chevrons (%zu)", st.chevrons);
   }
@@ -303,8 +310,11 @@ int main(int argc, char** argv) {
     CHECK(holes == 0, "Street 201 crest footway has %d holes", holes);
     float wallTop = -9, railTop = -9, pave = -9;
     for (const Instance& in : scene.objects) for (const Vertex& v : scene.meshes[in.mesh].v) { Vec3 w = v.p + in.p;
-      if (std::hypot(w.x + 369.2f, w.z + 831.9f) > 1.f) continue; float h = w.y - qanatCrest(w.z);
-      if (v.mat == Stucco) wallTop = std::max(wallTop, h); if (v.mat == Metal) railTop = std::max(railTop, h); if (v.mat == Pavers) pave = std::max(pave, h); }
+      if (std::hypot(w.x + 369.2f, w.z + 831.9f) > 1.f) continue;
+      float h = w.y - qanatCrest(w.z);
+      if (v.mat == Stucco) wallTop = std::max(wallTop, h);
+      if (v.mat == Metal) railTop = std::max(railTop, h);
+      if (v.mat == Pavers) pave = std::max(pave, h); }
     wallTop -= pave; railTop -= pave;
     CHECK(std::fabs(wallTop - 0.70f) < 0.03f && std::fabs(railTop - 1.044f) < 0.03f, "Street 201 crest parapet %.2f rail top %.2f above pavement", wallTop, railTop);
   }
@@ -329,10 +339,80 @@ int main(int argc, char** argv) {
   for (int64_t id : {151530852LL, 151530860LL}) if (const Way* w = wayById(id)) CHECK(std::fabs(wayHeight(*w, wayLength(*w) * 0.5f, wayLength(*w))) < 0.01f, "Abraj bridge %lld off grade", (long long)id);
   CHECK(RoadFootprint(map).inTrench(-1309.4f, -195.9f), "Abraj trench not cut for Terrain");
   // Abraj: Pearl Boulevard eastbound start pose, lane lines
-  CHECK(!std::isnan(surf.at(-1815.4f, -243.8f, 0, Asphalt)), "Abraj start has no surface");
+  CHECK(std::fabs(surf.at(-1815.4f, -243.8f, 2.17f, Asphalt) - 2.17f) < .05f, "Abraj crest has no surface");
   CHECK(countNear(scene, {-1815.4f, 0, -243.8f}, 30.f, RoadMark) > 20, "Abraj lane lines");
-  // Gewan link (key 2): 1034237764 -> deck 1034237765 -> 1050980426 on one surveyed grade. Pylon bases s=88, 174 on the deck
-  // at 7.4 m, near flat between, smooth ramps to grade, continuous gradient at the joins, 5.6 m soffit over every road below.
+  // Surveyed crest versus the actual triangles. Check both wheel tracks on
+  // every traffic lane, including the links through the two trimmed fork arms.
+  for (int64_t id : {abraj::causeway,abraj::split,abraj::inbound,abraj::eastTrench,
+                     abraj::slipStart,abraj::slip,abraj::safliya,abraj::street100,abraj::approach,
+                     int64_t(617706986),int64_t(617706983),kGewanEntry}) {
+    const Way* w = wayById(id);
+    CHECK(w,"missing entrance way %lld",(long long)id);
+    if (!w) continue;
+    int missing = 0, blocked = 0, checks = 0;
+    float worst = 0, acc = 0, len = wayLength(*w);
+    Vec3 at{};
+    for (size_t i = 1; i < w->pts.size(); ++i) {
+      Vec3 a = w->pts[i-1], b = w->pts[i], d = unit(b-a), r{-d.z,0,d.x};
+      float span = length(b-a);
+      for (float s = .01f; s < span; s += .75f) {
+        Vec3 p = a+d*s;
+        if (p.x > -1350) continue;
+        p.y = wayHeight(*w,acc+s,len);
+        for (int k = 0; k < lanesPerDirection(*w); ++k) for (float dx : {-.9f,0.f,.9f}) {
+          Vec3 q = p+r*(laneOffset(*w,k)+dx);
+          float y = surf.at(q.x,q.z,q.y,Asphalt,.5f);
+          ++checks;
+          if (std::isnan(y)) {
+            if (std::getenv("ROADS_DEBUG")) std::printf("gap %.2f %.2f lane %d %.1f\n",q.x,q.z,k,dx);
+            ++missing; at = q; continue;
+          }
+          if (std::fabs(y-q.y) > worst) { worst = std::fabs(y-q.y); at = q; }
+          for (Material mt : {Stone,Grass,Pavers,Stucco,Concrete}) {
+            float top = solid.at(q.x,q.z,y+.9f,mt,.86f);
+            if (std::isfinite(top)) {
+              if (std::getenv("ROADS_DEBUG")) std::printf("intrusion %.2f %.2f lane %d %.1f mat %d\n",q.x,q.z,k,dx,int(mt));
+              ++blocked; at = q;
+            }
+          }
+        }
+      }
+      acc += span;
+    }
+    std::printf("entrance %lld %d samples, %d gaps, %d encroachments, max height error %.3f at %.1f %.1f\n",
+                (long long)id,checks,missing,blocked,worst,at.x,at.z);
+    CHECK(checks && !missing && !blocked && worst < .065f,"carriageway %lld at %.1f %.1f",(long long)id,at.x,at.z);
+  }
+  {
+    const Way& street = *wayById(abraj::street100);
+    const Way& slip = *wayById(abraj::slip);
+    const Way& safliya = *wayById(abraj::safliya);
+    RoadFootprint footprint(map);
+    for (float x : {-1860.f,-1783.f,-1710.f,-1635.f}) {
+      for (float offset : {-5.25f,-3.3f,0.f,3.3f,5.25f}) {
+        Vec3 p = abraj::lineAt(street,x,offset);
+        CHECK(footprint.onPaved(p.x,p.z) && footprint.onCarriageway(p.x,p.z,p.y) &&
+              std::abs(surf.at(p.x,p.z,p.y,Asphalt)-p.y) < .03f,"Street 100 width at %.0f, offset %.2f",x,offset);
+      }
+      Vec3 grass = abraj::medianEdge(slip,street,x,1.f), line = abraj::medianEdge(slip,street,x,-.45f);
+      CHECK(std::isfinite(solid.at(x,grass.z,grass.y+.12f,Grass,.05f)),"missing planted median at %.0f",x);
+      CHECK(std::isfinite(marks.at(x,line.z,line.y,RoadMark,.025f)),"missing left edge at %.0f",x);
+    }
+    for (float x = -2046; x <= -1924; x += .5f) {
+      Vec3 l = abraj::lineAt(slip,x,1.8f), r = abraj::lineAt(safliya,x,-3.8f);
+      for (float t : {.1f,.5f,.9f}) {
+        Vec3 m = mix(l,r,t);
+        CHECK(footprint.onCarriageway(x,m.z,m.y) && std::fabs(surf.at(x,m.z,m.y,Asphalt)-m.y)<.04f,
+              "open gore at %.1f, %.1f",x,m.z);
+      }
+    }
+    Vec3 shoulder = abraj::lineAt(safliya,-2020,5.8f);
+    CHECK(footprint.onCarriageway(shoulder.x,shoulder.z,shoulder.y) &&
+          std::isfinite(surf.at(shoulder.x,shoulder.z,shoulder.y,Asphalt,.05f)),"missing ramp flare");
+    CHECK(countNear(scene,abraj::lineAt(street,-1840,7.4f),8,Metal,&iron) > 150,"missing seaward ironwork");
+  }
+  // Gewan side turn. The street bed rises 2.22 m at the overpass. Check both
+  // landing levels, deck, continuous gradient and 5.6 m soffit above every road below.
   {
     const Way *ra = wayById(1034237764), *dk = wayById(1034237765), *rb = wayById(1050980426);
     CHECK(ra && dk && rb, "Gewan ways missing");
@@ -357,9 +437,9 @@ int main(int argc, char** argv) {
       for (float s = 88; s <= 174; s += 1) { lo = std::min(lo, H(1, s)); hi = std::max(hi, H(1, s)); }
       std::printf("Gewan: pylons %.2f / %.2f m, between %.2f..%.2f, deck ends %.2f / %.2f, max grade %.1f%%, join step %.3f, grade change %.4f\n",
                   p0, p1, lo, hi, H(1, 0), H(1, Ls[1]), maxG * 100, maxStep, maxCurv);
-      CHECK(std::fabs(p0 - 7.4f) < 0.1f && std::fabs(p1 - 7.4f) < 0.1f, "Gewan pylon deck %.2f %.2f, want 7.4", p0, p1);
+      CHECK(std::fabs(p0 - 8.8f) < 0.1f && std::fabs(p1 - 8.8f) < 0.1f, "Gewan pylon deck %.2f %.2f, want 8.8", p0, p1);
       CHECK(hi - lo < 0.4f, "Gewan centre not flat %.2f..%.2f", lo, hi);
-      CHECK(std::fabs(H(0, 0)) < 0.01f && std::fabs(H(2, Ls[2])) < 0.01f, "Gewan ramps do not meet grade");
+      CHECK(std::fabs(H(0, 0) - .45f) < 0.01f && std::fabs(H(2, Ls[2])) < 0.01f, "Gewan ramps do not meet grade");
       CHECK(maxG < 0.065f && maxStep < 0.01f && maxCurv < 0.003f, "Gewan grade %.3f step %.3f kink %.4f", maxG, maxStep, maxCurv);
       // every drivable way crossing the deck or ramps in plan: soffit (deck - 0.95) at least 5.6 m above it; drawn deck = graded deck
       int under = 0; float minClear = 1e9f;
@@ -421,6 +501,50 @@ int main(int argc, char** argv) {
   for (auto p : {Vec3{-1010.15f, 0, -323.66f}, Vec3{108.12f, 0, 130.61f}, Vec3{755.87f, 0, -103.55f}, Vec3{-658.12f, 0, -804.43f}, Vec3{-284.11f, 0, -631.53f}, Vec3{-545.84f, 0, -516.93f}})
     CHECK(!std::isnan(surf.at(p.x, p.z, 0, Asphalt, 3.f)), "spawn %.1f,%.1f has no surface", p.x, p.z);
 
+  // Independent of the native renderer and any vehicles. This is a depth-tested
+  // asphalt + paint projection, not an image segmentation score.
+  struct View { int second; Vec3 eye; float yaw, pitch; };
+  const View views[] = {
+    {3188, {-2124.87f,1.10f,-314.63f},103.37f,10.50f},
+    {3196, {-1991.90f,1.47f,-275.50f},103.36f,10.85f},
+    {3199, {-1938.49f,2.02f,-260.66f},102.53f,11.06f},
+    {3200, {-1919.84f,2.27f,-256.84f},101.95f,11.13f},
+    {3202, {-1882.75f,2.72f,-249.99f},101.33f,11.04f},
+    {3204, {-1849.37f,3.04f,-242.36f},101.24f,11.00f},
+    {3208, {-1781.85f,3.28f,-225.88f},100.84f,10.85f},
+    {3212, {-1716.73f,2.99f,-211.46f},100.14f,10.54f},
+    {3216, {-1646.95f,2.15f,-198.81f}, 99.22f,10.17f}
+  };
+  constexpr float rad = 3.14159265f / 180;
+  const char* output = std::getenv("ABRAJ_PPM");
+  // Preview 6 used these world heights with a flat road. Repeat those
+  // clearances on the new bed for an apples-to-apples camera comparison.
+  const Vec3 oldEyes[] = {
+    {-2125.7f,1.6f,-311.8f},{-1992.8f,1.6f,-272.5f},{-1939,1.7f,-258.9f},
+    {-1920.3f,1.9f,-254.5f},{-1883.6f,2.4f,-246.7f},{-1850.3f,2.7f,-238.7f},
+    {-1782.6f,3.f,-222.8f},{-1717.4f,2.7f,-208.2f},{-1647.8f,1.8f,-194.2f}
+  };
+  std::vector<float> areas;
+  for (const auto& v : views) {
+    std::string file = output ? std::string(output) + "/e" + std::to_string(v.second) + ".ppm" : "";
+    float h = v.eye.y - surf.at(v.eye.x, v.eye.z, v.eye.y - 1.06f, Asphalt);
+    float area = driverView(scene, v.eye, v.yaw*rad, v.pitch*rad, output ? 960 : 320, output ? 540 : 180,
+                            output ? file.c_str() : nullptr, 45.4f*rad);
+    std::printf("e%d eye above mesh %.3f m, projected asphalt and paint %.2f%%\n", v.second, h, area);
+    if (output) {
+      Vec3 eye = oldEyes[areas.size()];
+      float ground = surf.at(eye.x,eye.z,abraj::bed(eye.x),Asphalt);
+      auto estimate = [&](float height) {
+        return driverView(scene,{eye.x,ground+height,eye.z},v.yaw*rad,v.pitch*rad,320,180,nullptr,45.4f*rad);
+      };
+      std::printf("  e%d projected with old clearance %.2f%%, height alone corrected %.2f%%\n",
+                  v.second,estimate(eye.y),estimate(h));
+    }
+    CHECK(h > .99f && h < 1.17f, "e%d eye height %.3f", v.second, h);
+    areas.push_back(area);
+  }
+  std::sort(areas.begin(), areas.end());
+  CHECK(areas[4] > 14 && areas[4] < 25, "Abraj projection median %.1f%%", areas[4]);
   if (const char* dir = std::getenv("ROADS_PPM")) {
     std::string d = dir;
     topDown(scene, {-375, 0, -800}, 60, 1400, (d + "/qanat.ppm").c_str());
@@ -428,16 +552,18 @@ int main(int argc, char** argv) {
     topDown(scene, {-480, 0, -650}, 160, 1400, (d + "/qanat-wide.ppm").c_str());
     float y1 = 13.13f * 3.14159265f / 180, y3 = 1.805f;
     driverView(scene, Vec3{-382.65f, 0, -770.f} + right(y1) * -0.365f + Vec3{0, 1.635f, 0}, y1, -0.03f, 1280, 720, (d + "/qanat-driver.ppm").c_str());
-    driverView(scene, Vec3{-1815.4f, 0, -243.8f} + right(y3) * -0.365f + Vec3{0, 1.635f, 0}, y3, -0.03f, 1280, 720, (d + "/abraj-driver.ppm").c_str());
+    driverView(scene, Vec3{-1815.4f, 2.17f, -243.8f} + right(y3) * -0.365f + Vec3{0, 1.635f, 0}, y3, -0.03f, 1280, 720, (d + "/abraj-driver.ppm").c_str());
     driverView(scene, Vec3{-1835.f, 1.6f, -390.f}, 2.95f, 0.06f, 1280, 720, (d + "/gewan-side.ppm").c_str());
     driverView(scene, Vec3{-362.f, 0, -831.f} + Vec3{0, 1.635f + qanatCrest(-831.f), 0}, 0.45f, -0.05f, 1280, 720, (d + "/qanat-bridge.ppm").c_str());
     float yb = 103.36f * 3.14159265f / 180, yk = 77.48f * 3.14159265f / 180;
-    driverView(scene, Vec3{-1992.8f, 0, -272.5f} + right(yb) * -0.365f + Vec3{0, 1.635f, 0}, yb, -0.03f, 1280, 720, (d + "/abraj-gore.ppm").c_str());
+    driverView(scene, Vec3{-1991.9f, .37f, -275.5f} + right(yb) * -0.365f + Vec3{0, 1.635f, 0}, yb, -0.03f, 1280, 720, (d + "/abraj-gore.ppm").c_str());
     driverView(scene, Vec3{-284.11f, 0, -631.53f} + right(yk) * -0.365f + Vec3{0, 1.635f, 0}, yk, -0.03f, 1280, 720, (d + "/causeway.ppm").c_str());
     topDown(scene, {-2000, 0, -285}, 40, 1200, (d + "/gore-top.ppm").c_str());
     topDown(scene, {-380, 0, -775}, 25, 1200, (d + "/throat-top.ppm").c_str());
     topDown(scene, {-1960, 0, -262}, 45, 1200, (d + "/diverge-top.ppm").c_str());
     topDown(scene, {-1905, 0, -250}, 25, 1200, (d + "/merge-top.ppm").c_str());
+    topDown(scene, {-1550, 0, -177}, 40, 960, (d + "/return-top.ppm").c_str());
+    topDown(scene, {-1680, 0, -201}, 40, 960, (d + "/forecourt-top.ppm").c_str());
     topDown(scene, {-472, 0, -1020}, 30, 1200, (d + "/corso-top.ppm").c_str());
   }
   RoadFootprint fp(map);
