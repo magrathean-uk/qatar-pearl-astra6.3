@@ -98,6 +98,45 @@ int main(int argc, char** argv) {
     }
   }
   CHECK(poke * 1000 < roadPts, "terrain pokes above %zu of %zu carriageway samples", poke, roadPts);
+  // tunnel portals: no ground over any ramp deck (preview7 strip at -1502,-189 where the deck sank through the pavers
+  // between -0.035 and -0.2 m), and ground still meets both deck edges where the ramp is shallow (no side gaps)
+  size_t tunnels = 0, rampPts = 0, strip = 0, sidePts = 0, sideGap = 0, boulevard = 0, deepCover = 0;
+  for (const Way& w : map.ways) {
+    if (w.get("pearl") != "road" || w.pts.size() < 2 || isBridge(w) || !isTunnel(w)) continue;
+    tunnels++; float L = wayLength(w), hw = roadHalfWidth(w), acc = 0;
+    for (size_t i = 1; i < w.pts.size(); i++) {
+      Vec3 a = w.pts[i - 1], b = w.pts[i]; a.y = b.y = 0; float l = std::hypot(b.x - a.x, b.z - a.z); if (l < 0.05f) continue;
+      Vec3 d = (b - a) / l, r{-d.z, 0, d.x};
+      for (float t = 0; t < l; t += 0.5f) {
+        Vec3 c = a + d * t; float y = wayHeight(w, acc + t, L); if (y > -0.005f) continue;
+        bool deep = y <= -0.2f;   // covered boxes may carry ground over their roof; the portal ramps above -0.2 m are open
+        for (float o : {-0.85f, 0.f, 0.85f}) {
+          Vec3 p = c + r * (hw * o); float top = -99; rampPts++;
+          ti.at(p.x, p.z, [&](float h, uint32_t m, uint32_t) { if (m != Water && h < 0.3f) top = std::max(top, h); });
+          if (deep) { deepCover += top > y - 0.005f; continue; }
+          if (top > y - 0.005f) {
+            if (strip < 5) std::printf("  ground over ramp %.1f,%.1f deck %.3f ground %.3f way %lld\n", p.x, p.z, y, top, (long long)w.id);
+            strip++; if (std::hypot(p.x + 1502.f, p.z + 189.f) < 40.f) boulevard++;
+          }
+        }
+        if (y <= -0.2f) continue;
+        for (float sd : {-1.f, 1.f}) {
+          Vec3 p = c + r * (sd * (hw + 0.12f)); Ground g = tf.kind(p.x, p.z);
+          if (fp.onCarriageway(p.x, p.z, y) || fp.onCarriageway(p.x, p.z, 0)) continue;   // a joining carriageway
+          if (g != Ground::Land && g != Ground::Grass && g != Ground::Paved && g != Ground::Beach) continue;
+          bool has = false; sidePts++;
+          ti.at(p.x, p.z, [&](float h, uint32_t m, uint32_t) { if (m != Water && h > -0.12f && h < 0.3f) has = true; });
+          if (!has) { if (sideGap < 5) std::printf("  side gap %.1f,%.1f deck %.3f way %lld\n", p.x, p.z, y, (long long)w.id); sideGap++; }
+        }
+      }
+      acc += l;
+    }
+  }
+  std::printf("tunnel ramps: %zu ways, %zu deck samples, %zu under ground (%zu at Pearl Boulevard), side %zu gaps of %zu, deep covered %zu\n", tunnels,
+              rampPts, strip, boulevard, sideGap, sidePts, deepCover);
+  CHECK(tunnels >= 2 && rampPts > 1000, "tunnel ramps: %zu ways %zu samples", tunnels, rampPts);
+  CHECK(strip == 0, "ground lies over %zu of %zu tunnel deck samples (%zu at Pearl Boulevard)", strip, rampPts, boulevard);
+  CHECK(sidePts > 100 && sideGap == 0, "%zu of %zu shallow ramp edge samples have no ground", sideGap, sidePts);
   // coverage: land, sea and the key 1 park
   size_t landN = 0, landMiss = 0, seaN = 0, seaMiss = 0; uint32_t r = 12345;
   auto rnd = [&]() { r = r * 1664525u + 1013904223u; return float(r >> 8) / 16777216.f; };
