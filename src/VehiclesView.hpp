@@ -9,7 +9,7 @@ struct Basis3 { Vec3 x, y, z; };
 inline Basis3 basis(float yaw, float pitch, float roll) {   // identical to render::rotation
   Vec3 r = right(yaw), f = forward(yaw), y{0, 1, 0};
   Vec3 u = y * std::cos(pitch) - f * std::sin(pitch);
-  return {r * std::cos(roll) + u * std::sin(roll), u * std::cos(roll) - r * std::sin(roll), -f * std::cos(pitch) - y * std::sin(pitch)};
+  return {r * std::cos(roll) - u * std::sin(roll), u * std::cos(roll) + r * std::sin(roll), -f * std::cos(pitch) - y * std::sin(pitch)};
 }
 struct Image {
   int w = 0, h = 0; std::vector<uint8_t> rgb; std::vector<float> depth; std::vector<int32_t> obj; std::vector<uint8_t> mat;

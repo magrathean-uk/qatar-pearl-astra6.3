@@ -82,7 +82,7 @@ inline void loft(std::vector<Geo*> targets, const std::vector<Station>& st, cons
     }
   }
   auto cap = [&](int i, float dir) {
-    Geo& g = *targets[capTarget]; Vec3 c{0, 0, 0}; for (int k = 0; k < M; k++) c += pt(i, k) / float(M); 
+    Geo& g = *targets[capTarget]; Vec3 c{0, 0, 0}; for (int k = 0; k < M; k++) c += pt(i, k) / float(M);
     Vec3 nn{0, 0, dir}; uint32_t cid = g.vtx(c, nn, 0, 0, capCol, capMat);
     std::vector<uint32_t> ring(M); for (int k = 0; k < M; k++) { Vec3 p = pt(i, k); ring[k] = g.vtx(p, nn, p.x, p.y, capCol, capMat); }
     for (int k = 0; k < M; k++) {

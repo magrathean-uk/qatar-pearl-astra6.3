@@ -97,7 +97,7 @@ Vec3 carToWorld(const Pose& p, Vec3 v) {
   // Identical to render::rotation(yaw, pitch, roll) in RenderScene.hpp so wheels stay rigid with the body instance.
   Vec3 r = right(p.yaw), f = forward(p.yaw), y{0, 1, 0};
   Vec3 u = y * std::cos(p.pitch) - f * std::sin(p.pitch);
-  Vec3 bx = r * std::cos(p.roll) + u * std::sin(p.roll), by = u * std::cos(p.roll) - r * std::sin(p.roll), bz = -f * std::cos(p.pitch) - y * std::sin(p.pitch);
+  Vec3 bx = r * std::cos(p.roll) - u * std::sin(p.roll), by = u * std::cos(p.roll) + r * std::sin(p.roll), bz = -f * std::cos(p.pitch) - y * std::sin(p.pitch);
   return p.p + bx * v.x + by * v.y + bz * v.z;
 }
 
@@ -598,7 +598,7 @@ namespace {
 void pushCar(std::vector<Instance>& out, const Fleet& f, uint32_t s, const Pose& p, Color paint, bool braking, bool taxi, bool full, float farD) {
   const Spec& S = spec(s);
   float roll = p.roll;
-  if (std::fabs(roll) < 1e-3f) roll = clampf(p.steer * p.speed * 0.0035f, -0.04f, 0.04f);   // body lean when the pose carries none
+  if (std::fabs(roll) < 1e-3f) roll = clampf(-p.steer * p.speed * 0.0035f, -0.04f, 0.04f);   // body lean when the pose carries none
   if (!full) { out.push_back(inst(f.extra[kLod + s], p.p, p.yaw, paint, 0, farD, p.pitch, roll)); return; }
   out.push_back(inst(f.body[s], p.p, p.yaw, paint, 0, farD, p.pitch, roll));
   out.push_back(inst(f.extra[kTrim + s], p.p, p.yaw, {1, 1, 1}, 0, farD, p.pitch, roll));

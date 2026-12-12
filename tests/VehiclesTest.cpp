@@ -179,6 +179,12 @@ static void testParked(const Scene& base, const Fleet& fl) {
 }
 
 int main() {
+  // Positive roll lowers the passenger side, as in Motion and the Metal camera.
+  Pose lean;
+  lean.roll = PI / 6.f;
+  const Vec3 rhs = carToWorld(lean, {1, 0, 0});
+  CHECK(std::fabs(rhs.y + .5f) < 1e-5f, "right-hand wheel centre follows the body, y %.3f", rhs.y);
+  CHECK(std::fabs(vehview::basis(0, 0, lean.roll).x.y + .5f) < 1e-5f, "inspection view uses the same roll sign");
   Scene sc; Fleet fl; buildVehicles(sc, fl);
   testMeshes(sc, fl); testSizes(sc, fl); testCockpit(sc, fl); testDraw(fl); testPaint(); testParked(sc, fl);
   std::printf("check-vehicles: %d checks, %d failed\n", checks, fails);

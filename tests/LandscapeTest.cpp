@@ -200,7 +200,7 @@ int main(int argc, char** argv) {
     CHECK(s4.objects.size() == scene.objects.size(), "avoid list must not leak into the next build");
   }
   // --- determinism
-  { Scene s2; buildLandscape(s2, map); CHECK(s2.objects.size() == scene.objects.size() && s2.meshes.size() == scene.meshes.size(), "second build differs"); 
+  { Scene s2; buildLandscape(s2, map); CHECK(s2.objects.size() == scene.objects.size() && s2.meshes.size() == scene.meshes.size(), "second build differs");
     bool same = true; for (size_t i = 0; i < scene.objects.size() && same; i += 97) same = scene.objects[i].p.x == s2.objects[i].p.x && scene.objects[i].yaw == s2.objects[i].yaw;
     CHECK(same, "landscape not deterministic"); }
   std::printf("%d checks, %d failures\n", checks, fails);
