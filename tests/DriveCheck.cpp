@@ -149,5 +149,17 @@ int main(int argc,char** argv) {
         if (n==7 && duration>=60 && (t.odometer<450.0f*sc || t.hits)) {
             std::printf("FAIL: key 7 hit or stalled at the Marsa Malaz forecourt (%.1f m, %d hits)\n",t.odometer,t.hits); return 12; }
     }
+    // Roundabout gridlock, 300 s stress from key 4 (Marsa Malaz approach): the ring filled bumper to bumper and entry
+    // cars waited with their noses in the circulating lane, so ring and entries locked; the car stood 72.9 s from
+    // 227.1 s at 94.3,346.2. Entries are now metered to the ring's room and wait clear of it.
+    if (duration>=75 && n==9) {
+        std::ifstream sp("assets/spawns.txt"); float x=0,z=0,y=0; int row=0;
+        for (std::string line; std::getline(sp,line);) { if (line.empty() || line[0]=='#') continue; if (++row==4) { std::istringstream(line)>>x>>z>>y; break; } }
+        Motion k4; k4.init(map); k4.setTrafficDensity(1); k4.reset({x,0,z},y*rad);
+        int held=0, longest=0;
+        for (int i=0;i<240*120;i++) { k4.step(1.f/120.f,k4.autopilot()); held=std::abs(k4.player().speed)<.3f?held+1:0; longest=std::max(longest,held); }
+        std::printf("Key 4 240 s: %.1f m, %d hits, longest standstill %.1f s\n",k4.telemetry().odometer,k4.telemetry().hits,longest/120.f);
+        if (k4.telemetry().hits || longest>20*120) { std::printf("FAIL: key 4 gridlocked or hit at a roundabout\n"); return 18; }
+    }
     return n==9 ? 0 : 5;
 }

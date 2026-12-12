@@ -362,7 +362,7 @@ struct Motion::Impl {
     }
     for (int i = 0; i < int(rsegs.size()); i++) roadGrid.addSeg(i, rsegs[i].a, rsegs[i].b);
     buildConnectors();
-    buildMainNet();
+    buildMainNet(); buildRings();
     for (int pi = 0; pi < int(paths.size()); pi++)
       for (int i = 0; i + 1 < int(paths[pi].pts.size()); i++) { pathGrid.addSeg(int(segRefs.size()), paths[pi].pts[i], paths[pi].pts[i + 1]); segRefs.push_back({pi, i}); }
   }
@@ -450,6 +450,65 @@ struct Motion::Impl {
   // follow. Marina Drive between Street 213 and the closed gate (way 1232, 12.9 m) reaches mainNet only through the
   // 113 deg hairpin back onto Street 213, so turning into it from Street 213 is no gentler than a tight exit.
   void buildMainNet() { mainNet = reachNet(false); gentleNet = reachNet(true); }
+  // Roundabout metering. Each connected set of ring lanes and ring connectors is one roundabout; its capacity is the
+  // number of cars that still leave a gap round it. A full ring whose every car follows the next cannot start again
+  // (Marsa Malaz at -387,-613: eleven cars on an 88 m ring plus an entry car stood still for good), so an entry
+  // waits while the ring holds its capacity, as drivers do at a congested roundabout.
+  std::vector<int> ringComp; std::vector<int> ringCap;
+  void buildRings() {
+    int n = int(paths.size()); std::vector<int> up(n); for (int i = 0; i < n; i++) up[i] = i;
+    auto find = [&](int a) { while (up[a] != a) a = up[a] = up[up[a]]; return a; };
+    for (int i = 0; i < n; i++) if (paths[i].conn && paths[i].ring) { up[find(paths[i].from)] = find(i); up[find(paths[i].to)] = find(i); }
+    ringComp.assign(n, -1); std::unordered_map<int, int> id; std::vector<float> len_;
+    for (int i = 0; i < n; i++) if (paths[i].ring) {
+      auto it = id.try_emplace(find(i), int(len_.size())).first; if (it->second == int(len_.size())) len_.push_back(0);
+      ringComp[i] = it->second; len_[it->second] += paths[i].conn ? paths[i].len : std::max(0.0f, paths[i].len - paths[i].inTrim - paths[i].outTrim);
+    }
+    // A ring set can span several touching roundabouts, so capacity and load are taken within kRingR of the entry.
+    ringCap.assign(n, 0);
+    for (int c = 0; c < n; c++) {
+      const Path& C = paths[c]; if (!C.conn || C.ring || ringComp[C.to] < 0) continue;
+      // ring length near the entry, sampled on a 3 m grid so coincident twin ways and connectors count once
+      std::unordered_set<int64_t> cells; V2 e = C.pts.back();
+      for (int i = 0; i < n; i++) if (ringComp[i] == ringComp[C.to] && !paths[i].conn)
+        for (float s = 0; s < paths[i].len; s += 1.0f) {
+          V2 q = sampleAt(paths[i], s).p; if (len(q - e) >= kRingR) continue;
+          cells.insert((int64_t(std::floor(q.x / 3.0f)) << 32) ^ int64_t(uint32_t(int32_t(std::floor(q.z / 3.0f)))));
+        }
+      ringCap[c] = std::max(2, int(float(cells.size()) * 3.0f / 12.0f));
+      // Give-way line clear of the ring: a car waiting at a short polygonal ring's entry had its nose inside the
+      // circulating lane's corridor, so the ring stopped behind it while it waited for that ring to clear (Marsa Malaz
+      // 4055 and 4059). Move the lane's stop back until both front corners keep kRingClear from every ring path.
+      Path& A = paths[C.from]; if (A.ring) continue;
+      float s = A.len - std::max(A.stopTrim, C.inTrim), lim = std::max(s - 8.0f, 0.4f * A.len);
+      for (; s > lim; s -= 0.5f) {
+        Smp sm = sampleAt(A, s); bool clear = true;
+        for (float side : {-1.0f, 0.0f, 1.0f}) {
+          V2 q = sm.p + perp(sm.t) * (side * HW);
+          for (int i = 0; i < n && clear; i++) if (ringComp[i] == ringComp[C.to] && len(paths[i].pts[0] - q) < 60.0f)
+            for (size_t k = 0; k + 1 < paths[i].pts.size(); k++) if (segDist(q, paths[i].pts[k], paths[i].pts[k + 1]) < kRingClear) { clear = false; break; }
+        }
+        if (clear) break;
+      }
+      A.stopTrim = std::max(A.stopTrim, A.len - s);
+    }
+  }
+  static constexpr float kRingR = 25.0f, kRingClear = 2.2f;
+  // the roundabout a path belongs to or, for an entry connector, leads into
+  int ringOf(int p) const { if (p < 0 || ringComp.empty()) return -1; return paths[p].conn ? ringComp[paths[p].to] : ringComp[p]; }
+  bool ringFull(int self, int conn) const {
+    int rc = ringOf(conn); if (rc < 0 || paths[conn].ring) return false;
+    V2 e = paths[conn].pts.back();
+    int load = 0; bool player = self == int(cars.size());
+    for (size_t i = 0; i < cars.size(); i++) {
+      if (int(i) == self || ringOf(cars[i].path) != rc || len(cars[i].p - e) > kRingR) continue;
+      // an entry car whose body already stands in the way of a stopped ring car goes; holding it locks the ring
+      if (cars[i].leaderDbg == (player ? -1 : self) && cars[i].speed < 0.3f && cars[i].idle > 1.5f && paths[cars[i].path].ring) return false;
+      load++;
+    }
+    if (!player && ap.lastPath >= 0 && ringOf(ap.lastPath) == rc && len(P.p - e) < kRingR && onPath(ap.lastPath, P.p).dist < 4.0f) load++;
+    return load >= ringCap[conn];
+  }
   std::vector<uint8_t> reachNet(bool noTight) const {
     const int n = int(paths.size());
     auto succ = [&](int p, std::vector<int>& o) { o.clear(); if (paths[p].conn) { if (paths[p].to >= 0 && !(noTight && paths[p].tight)) o.push_back(paths[p].to); } else o = paths[p].nexts; };
@@ -1052,6 +1111,7 @@ struct Motion::Impl {
     float myEta = std::max(0.1f, dStopLane / std::max(d.speed, 1.5f));
     for (int c2 : C.conflicts) if (occupiedConn(c2, B, d.self)) return true;
     if (noRoom(d, conn, B)) return true;
+    if (ringFull(d.self, conn)) return true;
     for (size_t i = 0; i < cars.size(); i++) {
       const Car& o = cars[i]; if (int(i) == d.self || o.nextConn < 0) continue;
       const Path& OP = paths[o.path]; if (OP.conn) continue;
