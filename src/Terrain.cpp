@@ -287,16 +287,18 @@ enum WaterKind { WSeaLevel = 0, WLagoon = 1, WPool = 2, WFountain = 3 };
 struct World {
   const MapData& map;
   RoadFootprint roads;
-  PolySet land, beach, grass, paved, buildings, waterA, waterB, waterC;
+  PolySet land, beach, grass, paved, beds, bare, buildings, waterA, waterB, waterC;
   std::vector<const Way*> landWays;
   Cutter cut;                 // tunnel corridors and sea-level / lagoon water cut out of the ground
   Cutter trench;              // tunnel corridors only (also cuts the sea)
-  EdgeGrid beachEdges, roadBridges;
+  EdgeGrid beachEdges, roadBridges, paths;   // paths: tag = ribbon half width with edging, cm
   std::vector<int> landMainland;
   explicit World(const MapData& m) : map(m), roads(m) {
     for (const Way& w : m.ways) {
       std::string k = w.get("pearl");
       if (!w.closed || w.pts.size() < 3) {
+        if (k == "path" && !isBridge(w))
+          for (size_t i = 1; i < w.pts.size(); i++) paths.add(w.pts[i - 1], w.pts[i], int(50 * std::clamp(tagFloat(w, "pearl:width", 2.f), 1.2f, 8.f)) + 12);
         if (k == "road" && isBridge(w) && w.pts.size() >= 2)
           for (size_t i = 1; i < w.pts.size(); i++) roadBridges.add(w.pts[i - 1], w.pts[i], int(roadHalfWidth(w) * 10));
         continue;
@@ -310,9 +312,10 @@ struct World {
       } else if (k == "area" || k == "plaza") {
         int a = areaKind(w);
         if (a == 1) grass.add(w.pts); else if (a == 2 || a == 3) paved.add(w.pts);
+        else if (a == 5 || a == 6) beds.add(w.pts); else if (a == 4) bare.add(w.pts);
       }
     }
-    for (PolySet* s : {&land, &beach, &grass, &paved, &buildings, &waterA, &waterB, &waterC}) s->build();
+    for (PolySet* s : {&land, &beach, &grass, &paved, &beds, &bare, &buildings, &waterA, &waterB, &waterC}) s->build();
     // sea-level canals mapped as water only matter where the coastline did not already cut them
     PolySet keepA, keepB;
     for (size_t i = 0; i < waterA.rings.size(); i++) if (mostlyLand(waterA.rings[i])) keepA.add(waterA.rings[i]);
@@ -320,7 +323,9 @@ struct World {
     waterA = std::move(keepA); waterB = std::move(keepB); waterA.build(); waterB.build();
     for (const auto& r : waterA.rings) addRingCut(r);
     for (const auto& r : waterB.rings) addRingCut(r);
-    // tunnel corridors where the road is below ground (open trench and covered box)
+    // tunnel corridors where the road is below ground (open trench and covered box). Deep segments (-0.2 m) are
+    // trench proper; shallower ramp ends are cut only where the deck sinks within 2 cm of the ground layer under it
+    // (pavers -0.035, lawn -0.055, land -0.105), so no strip of ground lies across the carriageway at a portal.
     for (const Way& w : m.ways) {
       if (w.get("pearl") != "road" || w.pts.size() < 2 || !isTunnel(w)) continue;
       float L = wayLength(w), hw = roadHalfWidth(w) + 0.05f;
@@ -332,12 +337,19 @@ struct World {
         acc += l;
       }
       for (size_t i = 1; i < c.size(); i++) {
-        if (ys[i] > -0.2f && ys[i - 1] > -0.2f) continue;
         Vec3 d = unit(flat(c[i] - c[i - 1])), r = rightOf(d);
+        float lo = std::min(ys[i], ys[i - 1]);
+        bool deep = lo <= -0.2f;
+        if (!deep) {
+          float top = -1e9f;
+          for (Vec3 p : {c[i - 1], c[i]}) for (float o : {-hw, 0.f, hw}) top = std::max(top, groundTop(p.x + r.x * o, p.z + r.z * o));
+          if (lo >= top + 0.02f) continue;
+        }
         Vec3 a = c[i - 1] - d * 0.6f, b = c[i] + d * 0.6f;
         Poly q{a - r * hw, b - r * hw, b + r * hw, a + r * hw};
         for (auto& p : q) p.y = 0;
-        cut.add(q); trench.add(q);
+        cut.add(q);
+        if (deep) trench.add(q);   // the field and the sea keep the -0.2 m trench
       }
     }
   }
@@ -363,6 +375,16 @@ struct World {
     return 0;
   }
   bool isLand(float x, float z) const { return land.inside(x, z); }
+  // highest ground layer Terrain lays at a point, footpath ribbons included
+  float groundTop(float x, float z) const {
+    if (!isLand(x, z)) return kSea;
+    int pw = 0; if (paths.nearest({x, 0, z}, 4.2f, &pw) < pw / 100.f) return kPath + 0.006f;
+    if (paved.inside(x, z)) return kPlaza;
+    if (beds.inside(x, z)) return kGrass + 0.006f;
+    if (grass.inside(x, z)) return kGrass;
+    if (beach.inside(x, z)) return kBeach;
+    return bare.inside(x, z) ? kLand + 0.02f : kLand;
+  }
   bool mostlyLand(const std::vector<Vec3>& r) const {
     std::vector<uint32_t> t = Geo::triangulate(r); int on = 0, n = 0;
     for (size_t i = 0; i + 2 < t.size() && n < 24; i += 3) {
