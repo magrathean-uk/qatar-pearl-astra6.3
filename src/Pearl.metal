@@ -918,6 +918,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         PearlStreetLighting field=pearlStreetLighting(streets,p+v.eyeTime.xyz,n,0.f);
         streetFactor=field.visibility+field.bounce;
     }
+    if (m==Water) sky=mix(sky,float3(.843f,.958f,.965f),.68f*lowSun*smoothstep(75.f,207.f,z));
     sky=mix(sky,float3(.661f,.772f,.817f)*(.72f+.28f*n.y),.52f);
     float3 bounce = float3(.345f,.285f,.211f)*(.64f-.46f*n.y);
     float3 indirect = (sky*streetFactor*visibility.z+bounce)*visibility.x;
@@ -992,6 +993,11 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float aureole=pow(saturate(dot(ray,sun)),8.f);
     air=mix(air,mix(float3(.401f,.309f,.252f),float3(1.7f,.883f,.36f),aureole),lowSun);
     transmission=pow(transmission,1.f+lowSun*(.46f+1.51f*aureole));
+    // Beyond the basin the sea and sky share the same haze at the horizon.
+    if (m==Water && distance>1320.f) {
+        float3 rim=sceneSky(skySpec,safeUnit(float3(ray.x,0,ray.z)),sun,v.pad0,0.f);
+        air=mix(air,rim,smoothstep(1320.f,6250.f,distance));
+    }
     return float4(mix(air,light,transmission),1);
 }
 
