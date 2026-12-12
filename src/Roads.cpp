@@ -20,6 +20,10 @@ constexpr float kPi = 3.14159265f;
 constexpr float kKerbH = 0.12f, kKerbW = 0.24f, kMarkY = 0.010f, kDecalY = 0.005f;
 constexpr float kChunk = 120.f, kFarChunk = 480.f, kDetailFar = 1100.f, kMarkFar = 650.f, kDecalFar = 260.f;
 const Vec3 kUp{0, 1, 0};
+// Railings: Marsa Malaz causeway (k7, sea both sides) and the Corso Venezia road bridge (02 1073).
+constexpr int64_t kMarsaCauseway = 256498989, kCorsoBridge = 772666942;
+// Crossing layout along the chain from the crossing centre: plain zone (zebra, give-way line) then zigzag (Q_0882).
+constexpr float kZZ0 = 3.0f, kZZ1 = 10.5f;
 
 // ---------- deterministic noise ----------
 inline uint32_t hash32(uint32_t x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
@@ -129,14 +133,14 @@ Frame frameAt(const Chain& c, const std::vector<Road>& R, float s) {
 
 // ---------- coverage grid (carriageways and junction patches) ----------
 struct Cover {
-  struct Seg { Vec3 a, b; float hw; int chain; };
+  struct Seg { Vec3 a, b; float hw; int chain; int road = -1; bool fwd = true; };
   struct Poly { std::vector<Vec3> ring; float y, x0, x1, z0, z1; };
   float cell = 16;
   std::unordered_map<uint64_t, std::vector<int>> segGrid, polyGrid;
   std::vector<Seg> segs; std::vector<Poly> polys;
   static uint64_t ck(int x, int z) { return (uint64_t(uint32_t(x)) << 32) | uint32_t(z); }
-  void addSeg(Vec3 a, Vec3 b, float hw, int chain) {
-    int id = int(segs.size()); segs.push_back({a, b, hw, chain});
+  void addSeg(Vec3 a, Vec3 b, float hw, int chain, int road = -1, bool fwd = true) {
+    int id = int(segs.size()); segs.push_back({a, b, hw, chain, road, fwd});
     float m = hw + 1;
     int x0 = int(std::floor((std::min(a.x, b.x) - m) / cell)), x1 = int(std::floor((std::max(a.x, b.x) + m) / cell));
     int z0 = int(std::floor((std::min(a.z, b.z) - m) / cell)), z1 = int(std::floor((std::max(a.z, b.z) + m) / cell));
@@ -154,6 +158,27 @@ struct Cover {
     for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
       if ((r[i].z > z) != (r[j].z > z) && x < (r[j].x - r[i].x) * (z - r[i].z) / (r[j].z - r[i].z) + r[i].x) in = !in;
     return in;
+  }
+  // Which carriageway covers p (decks within 2 m of p.y): segment id, -2 for a junction patch, -1 for none. qy: its deck.
+  int segAt(Vec3 p, int skipChain, float* qy = nullptr) const {
+    int cx = int(std::floor(p.x / cell)), cz = int(std::floor(p.z / cell));
+    auto it = segGrid.find(ck(cx, cz));
+    if (it != segGrid.end()) for (int id : it->second) {
+      const Seg& s = segs[id]; if (s.chain == skipChain) continue;
+      Vec3 d = flat(s.b - s.a); float L2 = dot(d, d);
+      float t = L2 > 1e-9f ? std::clamp(dot(flat(p - s.a), d) / L2, 0.f, 1.f) : 0;
+      Vec3 q = s.a + (s.b - s.a) * t;
+      if (std::fabs(q.y - p.y) > 2.0f || dist2d(p, q) >= s.hw) continue;
+      if (qy) *qy = q.y;
+      return id;
+    }
+    auto jt = polyGrid.find(ck(cx, cz));
+    if (jt != polyGrid.end()) for (int id : jt->second) {
+      const Poly& P = polys[id];
+      if (std::fabs(P.y - p.y) > 2.0f || p.x < P.x0 || p.x > P.x1 || p.z < P.z0 || p.z > P.z1) continue;
+      if (inRing(P.ring, p.x, p.z)) { if (qy) *qy = P.y; return -2; }
+    }
+    return -1;
   }
   // signed clearance: how far inside a carriageway (positive) the point is, ignoring deck levels more than 2 m away
   bool covered(Vec3 p, float inset = 0.05f, float extra = 0) const {
@@ -377,6 +402,8 @@ struct Builder {
         if (std::fabs(det) > 1e-4f) { x = (rhs.x * (-B.d.z) - rhs.z * (-B.d.x)) / det; y = (A.d.x * rhs.z - A.d.z * rhs.x) / det; }
         int rk = std::min(roads[A.road].rank, roads[B.road].rank);
         float R = roads[A.road].round || roads[B.road].round ? 5.f : rk <= 2 ? 9.f : rk <= 4 ? 7.f : rk <= 6 ? 4.5f : 3.f;
+        // access throat (q290, q294): a service drive meets a street with a tight 1.8 m kerb return, not a street-sized bell mouth
+        if (roads[A.road].service != roads[B.road].service && !roads[A.road].round && !roads[B.road].round) R = std::min(R, 1.8f);
         float tl = R / std::tan(std::max(gap, 0.05f) * 0.5f);
         A.trim = std::max(A.trim, std::max(x, 0.f) + tl); B.trim = std::max(B.trim, std::max(y, 0.f) + tl);
       }
@@ -444,7 +471,7 @@ struct Builder {
   void buildCover() {
     for (int ci = 0; ci < int(chains.size()); ci++) {
       const Chain& c = chains[ci];
-      for (size_t i = 1; i < c.v.size(); i++) cover.addSeg(c.v[i - 1].p, c.v[i].p, std::min(roads[c.v[i - 1].r].hw, roads[c.v[i].r].hw), ci);
+      for (size_t i = 1; i < c.v.size(); i++) cover.addSeg(c.v[i - 1].p, c.v[i].p, std::min(roads[c.v[i - 1].r].hw, roads[c.v[i].r].hw), ci, c.v[i].r, c.v[i].fwd);
     }
   }
   // trimmed polyline with tapered half widths
@@ -538,17 +565,29 @@ struct Builder {
     }
     strip(sk, rows, {1});
   }
+  // Metal road studs in the centre-line gaps (q294): 12 cm squares, near band only.
+  void studs(const Chain& c, float s0, float s1, float dash, float gap) {
+    float per = dash + gap;
+    for (float s = std::ceil(s0 / per) * per + dash + gap * 0.5f; s < s1 - 0.2f; s += 2 * per) {
+      Frame f = frameAt(c, roads, s);
+      decalPoly(f, {{-0.06f, -0.06f}, {0.06f, -0.06f}, {0.06f, 0.06f}, {-0.06f, 0.06f}}, {0.74f, 0.74f, 0.71f}, Metal, decals, kDecalY + 0.002f);
+    }
+  }
   void dashed(const Chain& c, float s0, float s1, float off, float width, float dash, float gap, Color col, Sink& sk) {
     float per = dash + gap;
     float start = std::ceil(s0 / per) * per;  // phase on chain arc length so dashes continue across ways
     for (float s = start; s < s1; s += per) lineAlong(c, std::max(s, s0), std::min(s + dash, s1), off, width, col, sk);
   }
-  void zigzag(const Chain& c, float s0, float s1, float off, Sink& sk) {
+  // Open angular zigzag (Q_0882): vertices every ~2.2 m alternating off +- amp, 0.12 m line, ends overlapped at the knees.
+  void zigzag(const Chain& c, float s0, float s1, float off, float amp, Sink& sk) {
     Color W{0.93f, 0.93f, 0.9f};
-    for (float s = s0; s + 1.0f <= s1; s += 1.0f) {
-      int k = int(std::lround(s)); float o0 = off + ((k & 1) ? 0.22f : -0.22f), o1 = off + ((k & 1) ? -0.22f : 0.22f);
-      Frame a = frameAt(c, roads, s), b = frameAt(c, roads, s + 1.0f);
+    float span = s1 - s0; if (span < 1.5f) return;
+    int nseg = std::max(1, int(std::lround(span / 2.2f))); float step = span / float(nseg);
+    for (int k = 0; k < nseg; k++) {
+      float s = s0 + k * step; float o0 = off + ((k & 1) ? amp : -amp), o1 = off + ((k & 1) ? -amp : amp);
+      Frame a = frameAt(c, roads, s), b = frameAt(c, roads, s + step);
       Vec3 A = a.p + a.r * o0, B = b.p + b.r * o1; Vec3 d = unit2(B - A); Vec3 pr = perpR(d) * 0.06f; Vec3 lift{0, kMarkY, 0};
+      Vec3 dd = Vec3{B.x - A.x, B.y - A.y, B.z - A.z}; float dl = std::max(1e-3f, dist2d(A, B)); A = A - dd * (0.05f / dl); B = B + dd * (0.05f / dl);
       Mesh& m = sk.at(A);
       uint32_t i0 = V(m, A - pr + lift, kUp, 0, 0, W, RoadMark), i1 = V(m, A + pr + lift, kUp, 1, 0, W, RoadMark);
       uint32_t i2 = V(m, B + pr + lift, kUp, 1, 1, W, RoadMark), i3 = V(m, B - pr + lift, kUp, 0, 1, W, RoadMark);
@@ -586,9 +625,95 @@ struct Builder {
     if (any) st.arrows++;
   }
 
+  // Low ornate railing on a foot line (base, outward normals, arc length): optional cream plinth (plinthH) with cream pillars
+  // every 3.2 m and black iron bars (01 08:10 Qanat bridges), or a black diamond lattice with no pillars (Corso Venezia).
+  void ironFence(const std::vector<Vec3>& base, const std::vector<Vec3>& nn, const std::vector<float>& al, float plinthH, float h, bool diamond) {
+    if (base.size() < 2) return;
+    const Color iron{0.045f, 0.045f, 0.05f}, cream{0.93f, 0.90f, 0.82f};
+    auto profile = [&](float y0, float hh, float w, Color c, Material mt) {
+      std::vector<std::vector<Vertex>> R;
+      for (size_t k = 0; k < base.size(); k++) { Vec3 b = base[k] + kUp * y0, n = nn[k]; float a = al[k];
+        R.push_back({VX(b - n * w, -n, a, 0, c, mt), VX(b - n * w + kUp * hh, -n, a, hh, c, mt), VX(b - n * w + kUp * hh, kUp, a, 0, c, mt),
+                     VX(b + n * w + kUp * hh, kUp, a, 2 * w, c, mt), VX(b + n * w + kUp * hh, n, a, 0, c, mt), VX(b + n * w, n, a, hh, c, mt)}); }
+      strip(detail, R, {1, 0, 1, 0, 1});
+    };
+    if (plinthH > 0) profile(-0.02f, plinthH, 0.16f, cream, Stucco);
+    float y0 = plinthH, top = y0 + h;
+    profile(y0 + 0.05f, 0.035f, 0.02f, iron, Metal);
+    profile(top - 0.04f, 0.04f, 0.025f, iron, Metal);
+    auto barQ = [&](Mesh& m, Vec3 a, Vec3 b, Vec3 t, Vec3 n, float w) {  // thin bar, one face each side
+      for (int sd = -1; sd <= 1; sd += 2) { Vec3 o = n * (0.009f * sd);
+        uint32_t q0 = V(m, a - t * w + o, n * float(sd), 0, 0, iron, Metal), q1 = V(m, a + t * w + o, n * float(sd), 1, 0, iron, Metal);
+        uint32_t q2 = V(m, b + t * w + o, n * float(sd), 1, 1, iron, Metal), q3 = V(m, b - t * w + o, n * float(sd), 0, 1, iron, Metal);
+        Q(m, q0, q1, q2, q3); }
+    };
+    float nextPillar = al[0];
+    for (size_t k = 0; k + 1 < base.size(); k++) {
+      Vec3 A = base[k], Bp = base[k + 1]; float L = dist2d(A, Bp); if (L < 0.05f) continue;
+      Vec3 t = unit2(Bp - A), n = unit2(nn[k] + nn[k + 1]); Mesh& m = detail.at(A);
+      auto P = [&](float u, float y) { Vec3 p = lerp(A, Bp, u / L); return p + kUp * y; };
+      if (!diamond) {
+        for (float u = 0.06f; u < L; u += 0.13f) barQ(m, P(u, y0 + 0.08f), P(u, top - 0.04f), t, n, 0.011f);
+        while (nextPillar <= al[k + 1]) {
+          float u = nextPillar - al[k]; Vec3 c = P(std::clamp(u, 0.f, L), 0);
+          box(detail.at(c), c + kUp * (0.5f * (top + 0.08f)), n, t, {0.15f, 0.5f * (top + 0.08f), 0.15f}, cream, Stucco);
+          nextPillar += 3.2f;
+        }
+      } else {
+        float hh = h - 0.12f, yb = y0 + 0.07f;
+        for (int sg = -1; sg <= 1; sg += 2) for (float x0 = -hh; x0 < L + hh; x0 += 0.3f) {
+          float ta = 0, tb = 1;  // clip x0 + sg*t*hh to [0, L]
+          float xa = x0, xb = x0 + sg * hh; if (std::max(xa, xb) <= 0 || std::min(xa, xb) >= L) continue;
+          auto clipT = [&](float x) { return (x - x0) / (sg * hh); };
+          if (sg > 0) { ta = std::max(ta, clipT(0)); tb = std::min(tb, clipT(L)); } else { ta = std::max(ta, clipT(L)); tb = std::min(tb, clipT(0)); }
+          if (tb - ta < 0.05f) continue;
+          barQ(m, P(x0 + sg * ta * hh, yb + ta * hh), P(x0 + sg * tb * hh, yb + tb * hh), t, n, 0.012f);
+        }
+      }
+    }
+  }
+  // Merge gore beside an edge (Q_12784): a parallel one-way carriageway travelling the same way within 4.5 m, or a junction
+  // patch within 1.2 m. Returns the gap (0 when none); seg and deck height of the neighbour through the out parameters.
+  float goreGap(int ci, const TV& v, Vec3 e, Vec3 n, const Road& r, int& seg, float& y) const {
+    seg = -1; y = e.y;
+    if (!r.one || r.rank > 4 || r.service || r.bridge || r.tunnel || r.round) return 0;
+    Vec3 tr = v.fwd ? v.t : -v.t;
+    for (float w = 0.3f; w <= 4.5f; w += 0.25f) {
+      float qy = e.y; int id = cover.segAt(e + n * w, ci, &qy);
+      if (id == -1) continue;
+      if (std::fabs(qy - e.y) > 0.3f) return 0;
+      if (id == -2) { if (w > 1.2f) return 0; seg = -2; y = qy; return w; }
+      const Cover::Seg& s = cover.segs[id]; const Road& o = roads[s.road];
+      if (!o.one || o.rank > 4 || o.service || o.round || o.bridge || o.tunnel) return 0;
+      Vec3 to = unit2(s.b - s.a) * (s.fwd ? 1.f : -1.f);
+      if (dot(to, tr) < 0.8f) return 0;
+      // only real merges and diverges: both ways meet at a way end (133985043 and 615999327 end together into 618658242);
+      // parallel carriageways that never meet keep their kerbed, planted median
+      const Way &wa = *r.w, &wb = *o.w;
+      bool meet = false;
+      for (Vec3 pa : {wa.pts.front(), wa.pts.back()}) for (Vec3 pb : {wb.pts.front(), wb.pts.back()}) meet = meet || nodeKey(pa) == nodeKey(pb);
+      if (!meet) return 0;
+      seg = id; y = qy; return w;
+    }
+    return 0;
+  }
+  // Corner between junction ends f0 and f0+1 is the nose of a same-direction merge or diverge (no kerb, no give way).
+  bool goreCorner(const Junction& J, int f0) const {
+    size_t n = J.ends.size(); if (n < 2) return false;
+    const End& A = J.ends[size_t(f0 + int(n)) % n]; const End& B = J.ends[size_t(f0 + 1 + int(n)) % n];
+    float gap = B.ang - A.ang; if (gap <= 0) gap += 2 * kPi;
+    if (gap > 0.5f) return false;
+    auto ok = [&](const End& e, bool& tw) {
+      const Road& r = roads[e.road]; const Chain& c = chains[e.chain]; const CV& cv = e.atStart ? c.v.front() : c.v.back();
+      tw = e.atStart ? !cv.fwd : cv.fwd;
+      return r.one && r.rank <= 4 && !r.service && !r.bridge && !r.tunnel && !r.round; };
+    bool ta = false, tb = false; return ok(A, ta) && ok(B, tb) && ta == tb;
+  }
+
   // Kerb, pavement, parapet or tunnel wall along an edge. side = +1 right edge, -1 left edge of the polyline direction.
-  struct EdgeRow { Vec3 e; Vec3 n; float pave; bool kerb; int kind; float along; float hTop; bool boulevard = false; };  // kind 0 ground 1 bridge 2 tunnel 3 island-side(no kerb)
-  void edgeStrip(const std::vector<EdgeRow>& rows, bool bwKerb) {
+  struct EdgeRow { Vec3 e; Vec3 n; float pave; bool kerb; int kind; float along; float hTop; bool boulevard = false;
+                  float kScale = 1, gore = 0, goreY = 0, s = 0; int goreSeg = -1, road = -1; };  // kind 0 ground 1 bridge 2 tunnel 3 island-side(no kerb)
+  void edgeStrip(const std::vector<EdgeRow>& rows, bool bwKerb, bool capAll = false) {
     if (rows.size() < 2) return;
     const Color stone{0.80f, 0.78f, 0.73f}, pavRes{0.80f, 0.62f, 0.52f}, cream{0.93f, 0.90f, 0.82f}, conc{0.70f, 0.69f, 0.66f};
     // split into runs of identical kind with kerbs present
@@ -598,6 +723,8 @@ struct Builder {
       size_t j = i; while (j + 1 < rows.size() && rows[j + 1].kerb && rows[j + 1].kind == rows[i].kind) j++;
       if (j == i) { i++; continue; }
       int kind = rows[i].kind;
+      // utility strip only on residential streets (Qanat); one column layout per run
+      const bool utilRun = kind == 0 && rows[i].road >= 0 && roads[rows[i].road].rank == 5 && !roads[rows[i].road].service;
       std::vector<std::vector<Vertex>> R; std::vector<char> link;
       for (size_t k = i; k <= j; k++) {
         const EdgeRow& r = rows[k]; Vec3 n = r.n, out = -n; float a = r.along;
@@ -609,13 +736,21 @@ struct Builder {
                  VX(top + n * 0.35f, n, a, r.hTop, conc, Concrete), VX(Vec3{E.x, -0.4f, E.z} + n * 0.35f, n, a, -0.4f, conc, Concrete)};
           link = {1, 0, 1, 0, 1};
         } else {
-          float kh = kKerbH;
+          float kh = kKerbH * (kind == 0 ? r.kScale : 1.f);  // dropped to 3 cm at access throats
           Vec3 k0 = E, k1 = E + n * 0.015f + kUp * kh, k2 = E + n * kKerbW + kUp * (kh + 0.004f);
           Vec3 p1 = E + n * (kKerbW + r.pave) + kUp * (kh + 0.004f + 0.015f * r.pave);
-          Color sc = bwKerb ? Color{0.9f, 0.9f, 0.88f} : stone; Material sm = bwKerb ? Paint : Stone;
+          // pale worn unpainted kerb (q294): slow tonal drift per metre instead of one flat stone colour
+          float wear = 0.94f + 0.09f * vnoise(a / 3.1f, float(i & 7) * 13.f);
+          Color sc = bwKerb ? Color{0.9f, 0.9f, 0.88f} : stone * wear; Material sm = bwKerb ? Paint : Stone;
           const Color pav = r.boulevard ? Color{0.74f, 0.72f, 0.68f} : pavRes;
-          row = {VX(k0, out, a, 0, sc, sm), VX(k1, out, a, kh, sc, sm), VX(k1, kUp, a, 0, sc, sm), VX(k2, kUp, a, kKerbW, sc, sm),
-                 VX(k2, kUp, a * 0.5f, 0, pav, Pavers), VX(p1, kUp, a * 0.5f, r.pave * 0.5f, pav, Pavers)};
+          row = {VX(k0, out, a, 0, sc, sm), VX(k1, out, a, kh, sc, sm), VX(k1, kUp, a, 0, sc, sm), VX(k2, kUp, a, kKerbW, sc, sm)};
+          if (kind == 0 && utilRun) {  // 0.3 m pale concrete utility strip behind the kerb where the pavement is wide enough
+            float ut = r.pave > 0.8f ? 0.3f : 0.f;
+            Vec3 u1 = E + n * (kKerbW + ut) + kUp * (kh + 0.004f + 0.015f * ut);
+            const Color util{0.78f, 0.77f, 0.73f};
+            for (Vertex v : {VX(k2, kUp, a, 0, util, Concrete), VX(u1, kUp, a, ut, util, Concrete), VX(u1, kUp, a * 0.5f, 0, pav, Pavers)}) row.push_back(v);
+          } else row.push_back(VX(k2, kUp, a * 0.5f, 0, pav, Pavers));
+          row.push_back(VX(p1, kUp, a * 0.5f, r.pave * 0.5f, pav, Pavers));
           if (kind == 1) {  // bridge: cream parapet wall, outer fascia, half soffit
             Vec3 w0 = p1, w1 = p1 + kUp * 0.92f, w2 = p1 + n * 0.32f + kUp * 0.92f, w3 = Vec3{w2.x, E.y - 0.95f, w2.z};
             Vec3 c0 = r.e - n * r.hTop + Vec3{0, -0.95f, 0};  // hTop carries the half width here
@@ -636,7 +771,7 @@ struct Builder {
           } else {
             Vec3 d0 = p1, d1 = Vec3{p1.x, std::min(E.y, 0.f) - 0.25f, p1.z};  // raised grade: face down to ground, no air
             row.push_back(VX(d0, n, a * 0.5f, 0, pav, Pavers)); row.push_back(VX(d1, n, a * 0.5f, 0.3f, pav, Pavers));
-            link = {1, 0, 1, 0, 1, 0, 1};
+            link = utilRun ? std::vector<char>{1, 0, 1, 0, 1, 0, 1, 0, 1} : std::vector<char>{1, 0, 1, 0, 1, 0, 1};
           }
         }
         R.push_back(std::move(row));
@@ -657,8 +792,37 @@ struct Builder {
           }
         }
       } else strip(detail, R, link);
-      // white rail on posts above bridge parapets (01_0302)
+      if (kind == 0) {
+        // end caps: no open kerb or pavement section (black walls) where a run stops at a throat or a gore
+        for (int endI = 0; endI < 2; endI++) {
+          const auto& rw = endI ? R.back() : R.front(); size_t k = endI ? j : i, k2 = endI ? j - 1 : i + 1;
+          if (rows[k].kScale >= 1 && !capAll) continue;  // only throat ends are open; chain ends continue into corner kerbs
+          Vec3 tn = unit2(rows[k].e - rows[k2].e), B{rw[0].p.x, rw.back().p.y, rw[0].p.z};
+          Mesh& m = detail.at(rw[0].p); uint32_t b0 = uint32_t(m.v.size());
+          for (Vec3 p : {B, rw[0].p, rw[1].p, rw[3].p, rw[rw.size() - 3].p, rw.back().p}) V(m, p, tn, dot(p, perpR(tn)), p.y, stone * 0.9f, Stone);
+          for (uint32_t q = 1; q + 1 < 6; q++) T(m, b0, b0 + q, b0 + q + 1);
+        }
+        // concrete gutter band on the asphalt beside the kerb (decal band)
+        std::vector<std::vector<Vertex>> gut; const Color gc{0.47f, 0.465f, 0.45f};
+        const int grk = rows[i].road >= 0 ? roads[rows[i].road].rank : 9;
+        for (size_t k = i; k <= j && (grk == 4 || grk == 5); k++) { const EdgeRow& r = rows[k];
+          gut.push_back({VX(r.e - r.n * 0.3f + kUp * kDecalY, kUp, r.along, 0, gc, Concrete), VX(r.e + kUp * kDecalY, kUp, r.along, 0.3f, gc, Concrete)}); }
+        strip(decals, gut, {1});
+        if (rows[i].road >= 0 && roads[rows[i].road].w->id == kMarsaCauseway) {  // k7: sea on both sides, low ornate railing
+          std::vector<Vec3> base, nn; std::vector<float> al;
+          for (size_t k = i; k <= j; k++) { const EdgeRow& r = rows[k]; if (r.pave < 0.9f) continue;
+            float o = kKerbW + r.pave - 0.2f; base.push_back(r.e + r.n * o + kUp * (kKerbH + 0.004f + 0.015f * o)); nn.push_back(r.n); al.push_back(r.along); }
+          ironFence(base, nn, al, 0.22f, 0.95f, false);
+        }
+      }
+      // white rail on posts above bridge parapets (01_0302); black diamond lattice on the Corso Venezia bridge (02 1073)
+      if (kind == 1 && rows[i].road >= 0 && roads[rows[i].road].w->id == kCorsoBridge) {
+        std::vector<Vec3> base, nn; std::vector<float> al;
+        for (size_t k = i; k <= j; k++) { const EdgeRow& r = rows[k]; base.push_back(r.e + r.n * (kKerbW + r.pave + 0.16f) + kUp * (kKerbH + 0.92f)); nn.push_back(r.n); al.push_back(r.along); }
+        ironFence(base, nn, al, 0.f, 0.62f, true);
+      }
       if (kind == 1) {
+        const bool corso = rows[i].road >= 0 && roads[rows[i].road].w->id == kCorsoBridge;
         // close both ends of the parapet wall
         for (int endI = 0; endI < 2; endI++) {
           size_t k = endI ? j : i, k2 = endI ? j - 1 : i + 1;
@@ -673,6 +837,7 @@ struct Builder {
         std::vector<std::vector<Vertex>> rail; Color white{0.95f, 0.95f, 0.93f};
         float lastPost = -1e9f;
         for (size_t k = i; k <= j; k++) {
+          if (corso) break;
           const EdgeRow& r = rows[k]; Vec3 base = r.e + r.n * (kKerbW + r.pave + 0.16f) + kUp * (kKerbH + 0.92f);
           Vec3 t0 = base + kUp * 0.42f, n = r.n;
           rail.push_back({VX(t0 - n * 0.035f, -n, r.along, 0, white, Metal), VX(t0 - n * 0.035f + kUp * 0.05f, -n, r.along, 0.05f, white, Metal),
@@ -726,11 +891,12 @@ struct Builder {
         bool wayRight = (side > 0) == v.fwd;
         float pave = (wayRight ? r.paveR : r.paveL) ? r.pave : 0.f;
         int kind = r.tunnel && v.p.y < -0.2f ? 2 : (r.bridge ? 1 : 0);
-        bool kerb = true;
+        bool kerb = true; int gseg = -1; float gy = 0, gap = 0;
         // Street 201 crest: cream wall on the west verge between the crossings; park side stays open (q294, q310)
         if (kind == 0 && isQanatCrest(*r.w) && v.p.y > 0.12f && n.x < 0) { kind = 1; pave = 0; }
         if (r.round) { Vec3 cen = roundCentre(v.road); if (dot(n, flat(cen - v.p)) > 0) kind = 3; }
-        if (kind == 0) {
+        if (kind == 0) { gap = goreGap(ci, v, e, n, r, gseg, gy); if (gap > 0) { kerb = false; pave = 0; } }
+        if (kind == 0 && kerb) {
           Vec3 probe = e + n * 0.12f + kUp * 0.0f;
           if (cover.covered(probe, 0.0f)) kerb = false;
           else if (pave > 0) {
@@ -743,16 +909,51 @@ struct Builder {
         float hTop = kind == 2 ? (v.p.y < -4.6f ? -0.5f : 0.9f) : (kind == 1 ? v.hw : 0.f);
         if (kind == 2) trenchPts.push_back(e);
         er.push_back({e, n, pave, kerb, kind, along, hTop, r.rank <= 3});
+        er.back().gore = gap; er.back().goreY = gy; er.back().goreSeg = gseg; er.back().s = v.a; er.back().road = v.road;
       }
       // smooth pavement width (no saw teeth from the clip probe)
       for (size_t i = 1; i + 1 < er.size(); i++) er[i].pave = std::min(er[i].pave, std::max(er[i - 1].pave, er[i + 1].pave));
-      // black and white kerbs on residential approaches to marked crossings (Street 201)
+      // accurately defined throats (q290, q294): kerb islands under 2.5 m between openings go; where a kerb run meets an
+      // opening (another carriageway or a merge gore) the end is found to 2 % of the sample spacing, dropped to 3 cm there
+      // and back to full height 1.2 m before
+      for (size_t i = 0; i < er.size();) {
+        if (!er[i].kerb || er[i].kind != 0) { i++; continue; }
+        size_t j = i; while (j + 1 < er.size() && er[j + 1].kerb && er[j + 1].kind == 0) j++;
+        if (i > 0 && j + 1 < er.size() && er[j].along - er[i].along < 2.5f) for (size_t k = i; k <= j; k++) er[k].kerb = false;
+        i = j + 1;
+      }
+      auto mixRow = [&](const EdgeRow& A, const EdgeRow& B, float t) {
+        EdgeRow q = A; q.e = lerp(A.e, B.e, t); q.n = unit2(lerp(A.n, B.n, t)); q.along = A.along + (B.along - A.along) * t;
+        q.s = A.s + (B.s - A.s) * t; q.hTop = A.hTop + (B.hTop - A.hTop) * t; return q; };
+      auto openAt = [&](const EdgeRow& q) {
+        Frame f = frameAt(c, roads, q.s); TV tq{f.p, f.t, f.r, f.hw, q.s, f.road, f.fwd, f.g}; int sg; float yy;
+        return cover.covered(q.e + q.n * 0.12f, 0.0f) || goreGap(ci, tq, q.e, q.n, roads[q.road], sg, yy) > 0; };
+      std::vector<EdgeRow> er2;
+      for (size_t i = 0; i < er.size(); i++) {
+        if (i > 0) {
+          const EdgeRow &A = er[i - 1], &B = er[i];
+          bool aK = A.kerb && A.kind == 0, bK = B.kerb && B.kind == 0, fromA = aK;
+          float seg = B.along - A.along;
+          if (aK != bK && A.kind == B.kind && seg > 0.3f) {
+            float lo = 0, hi = 1;  // distance fraction from the kerbed row: lo still kerbed, hi open
+            for (int it = 0; it < 6; it++) { float mid = 0.5f * (lo + hi); if (openAt(mixRow(A, B, fromA ? mid : 1 - mid))) hi = mid; else lo = mid; }
+            float back = std::min(1.2f, seg * lo * 0.9f) / seg, tEnd = fromA ? lo : 1 - lo;
+            EdgeRow edge = mixRow(A, B, tEnd), full = mixRow(A, B, fromA ? tEnd - back : tEnd + back);
+            edge.kerb = full.kerb = true; edge.kScale = 0.25f; edge.pave = full.pave = fromA ? A.pave : B.pave;
+            edge.gore = full.gore = 0;
+            if (fromA) { if (back > 0.02f) er2.push_back(full); er2.push_back(edge); }
+            else { er2.push_back(edge); if (back > 0.02f) er2.push_back(full); }
+          }
+        }
+        er2.push_back(er[i]);
+      }
+      // black and white kerbs only on tertiary approaches to marked crossings; Qanat residential kerbs stay pale (q294)
       std::vector<EdgeRow> run; bool runBW = false;
       auto flush = [&]() { if (run.size() >= 2) edgeStrip(run, runBW); run.clear(); };
-      for (size_t i = 0; i < er.size(); i++) {
-        bool bw = roads[tv[i].road].rank >= 4 && er[i].kind == 0 && nearCrossing(ci, tv[i].a, 16.f);
+      for (size_t i = 0; i < er2.size(); i++) {
+        bool bw = roads[er2[i].road].rank == 4 && er2[i].kind == 0 && nearCrossing(ci, er2[i].s, 16.f);
         if (!run.empty() && bw != runBW) { EdgeRow last = run.back(); flush(); run.push_back(last); }
-        runBW = bw; run.push_back(er[i]);
+        runBW = bw; run.push_back(er2[i]);
       }
       flush();
       // drainage grates at the kerb, service covers in the pavement
@@ -769,6 +970,42 @@ struct Builder {
             decalPoly(f, {{x - 0.3f, -0.3f + 6}, {x + 0.3f, -0.3f + 6}, {x + 0.3f, 0.3f + 6}, {x - 0.3f, 0.3f + 6}}, {0.52f, 0.52f, 0.5f}, Metal, decals, h);
           }
         }
+      }
+    }
+    // merge gores (Q_12784): continuous asphalt across the gap just under the deck, white border, long angled chevrons
+    for (int side = -1; side <= 1; side += 2) {
+      std::vector<EdgeRow> er;
+      for (size_t i = 0; i < tv.size(); i++) {
+        const TV& v = tv[i]; const Road& r = roads[v.road]; Vec3 n = v.r * float(side), e = v.p + n * v.hw;
+        int sg = -1; float gy = 0, g = (r.tunnel && v.p.y < -0.2f) || r.bridge ? 0.f : goreGap(ci, v, e, n, r, sg, gy);
+        er.push_back({e, n, 0, false, 0, v.a, 0}); er.back().gore = g; er.back().goreY = gy; er.back().goreSeg = sg; er.back().s = v.a;
+      }
+      const Color Wm{0.93f, 0.93f, 0.90f};
+      for (size_t i = 0; i < er.size();) {
+        if (er[i].gore <= 0) { i++; continue; }
+        size_t j = i; while (j + 1 < er.size() && er[j + 1].gore > 0) j++;
+        size_t i0 = i > 0 ? i - 1 : i, j0 = j + 1 < er.size() ? j + 1 : j;
+        std::vector<std::vector<Vertex>> fill;
+        for (size_t k = i0; k <= j0; k++) {
+          const EdgeRow& r = er[k]; bool in = r.gore > 0;
+          float g = in ? r.gore + 0.3f : 0.6f * er[k < i ? i : j].gore, yb = in ? r.goreY : r.e.y;
+          Vec3 a = r.e - r.n * 0.05f, b = r.e + r.n * std::max(g, 0.06f); a.y = r.e.y - 0.004f; b.y = yb - 0.004f;
+          fill.push_back({VX(a, kUp, a.x * 0.25f, a.z * 0.25f, asphaltTint(a.x, a.z, 1.04f), Asphalt), VX(b, kUp, b.x * 0.25f, b.z * 0.25f, asphaltTint(b.x, b.z, 1.06f), Asphalt)});
+        }
+        strip(detail, fill, {1});
+        const Road& rd = roads[tv[i].road];
+        if (rd.rank >= 4 && er[j].s - er[i].s > 1) lineAlong(c, er[i].s, er[j].s, side * (tv[i].hw - 0.12f), 0.15f, Wm, marks);
+        int other = er[i].goreSeg >= 0 ? cover.segs[er[i].goreSeg].chain : -1;
+        if (other > ci) for (float s = std::ceil(er[i].s / 6.f) * 6.f; s <= er[j].s; s += 6.f) {
+          size_t k = i; while (k + 1 <= j && er[k + 1].s <= s) k++;
+          float g = er[k].gore; if (g < 1.4f || std::fabs(er[k].goreY - er[k].e.y) > 0.06f) continue;
+          Frame f = frameAt(c, roads, s); float x0 = side * (f.hw + 0.3f), x1 = side * (f.hw + g - 0.3f), tr = tv[k].fwd ? 1.f : -1.f;
+          bar(f, x0, 0, x1, -tr * std::fabs(x1 - x0) * 1.3f, 0.4f, Wm, marks);
+          st.chevrons++;
+        }
+        st.goreM += er[j].s - er[i].s;
+        if (other >= 0) goreLog[{std::min(rd.w->id, roads[cover.segs[er[i].goreSeg].road].w->id), std::max(rd.w->id, roads[cover.segs[er[i].goreSeg].road].w->id)}] += er[j].s - er[i].s;
+        i = j + 1;
       }
     }
     // bridges: piers under high decks
@@ -828,6 +1065,7 @@ struct Builder {
     emitMarkings(ci, tv, loop);
   }
   std::vector<Vec3> trenchPts;
+  std::map<std::pair<int64_t, int64_t>, float> goreLog;
 
   // ---------- markings ----------
   void emitMarkings(int ci, const std::vector<TV>& tv, bool /*loop*/) {
@@ -849,17 +1087,17 @@ struct Builder {
       // zig-zag ranges around marked crossings on this run
       std::vector<std::pair<float, float>> zz;
       for (const Crossing& x : crossings) if (x.chain == ci && x.s > a0 - 20 && x.s < a1 + 20 && r.rank >= 3) {
-        zz.push_back({x.s - 15.f, x.s - 2.2f}); zz.push_back({x.s + 2.2f, x.s + 15.f});
+        zz.push_back({x.s - kZZ1, x.s - kZZ0}); zz.push_back({x.s + kZZ0, x.s + kZZ1});
       }
       auto inZZ = [&](float s) { for (auto& z : zz) if (s >= z.first && s <= z.second) return true; return false; };
       auto withGaps = [&](float b0, float b1, auto&& fn) {  // split [b0,b1] by zigzag and crossing ranges
         std::vector<float> cuts{b0, b1};
-        for (const Crossing& x : crossings) if (x.chain == ci) { cuts.push_back(x.s - 2.2f); cuts.push_back(x.s + 2.2f); if (r.rank >= 3) { cuts.push_back(x.s - 15.f); cuts.push_back(x.s + 15.f); } }
+        for (const Crossing& x : crossings) if (x.chain == ci) { cuts.push_back(x.s - kZZ0); cuts.push_back(x.s + kZZ0); if (r.rank >= 3) { cuts.push_back(x.s - kZZ1); cuts.push_back(x.s + kZZ1); } }
         std::sort(cuts.begin(), cuts.end());
         for (size_t k = 0; k + 1 < cuts.size(); k++) {
           float u0 = std::max(b0, cuts[k]), u1 = std::min(b1, cuts[k + 1]); if (u1 - u0 < 0.3f) continue;
           float mid = 0.5f * (u0 + u1); bool cross = false;
-          for (const Crossing& x : crossings) if (x.chain == ci && std::fabs(mid - x.s) < 2.2f) cross = true;
+          for (const Crossing& x : crossings) if (x.chain == ci && std::fabs(mid - x.s) < kZZ0) cross = true;
           if (!cross) fn(u0, u1, inZZ(mid));
         }
       };
@@ -867,10 +1105,10 @@ struct Builder {
       if (!r.one && !minor) {
         bool dbl = r.rank <= 3 && n >= 2;
         withGaps(a0, a1, [&](float u0, float u1, bool z) {
-          if (z) { zigzag(c, u0, u1, 0.f, marks); return; }
+          if (z) { zigzag(c, u0, u1, 0.f, 0.5f, marks); return; }
           if (dbl) { lineAlong(c, u0, u1, -0.12f, 0.12f, W, marks); lineAlong(c, u0, u1, 0.12f, 0.12f, W, marks); }
-          else if (r.rank <= 4) dashed(c, u0, u1, 0.f, 0.12f, 3.f, 6.f, W, marks);
-          else dashed(c, u0, u1, 0.f, 0.12f, 1.5f, 5.0f, W, marks);
+          else if (r.rank <= 4) { dashed(c, u0, u1, 0.f, 0.12f, 3.f, 6.f, W, marks); studs(c, u0, u1, 3.f, 6.f); }
+          else { dashed(c, u0, u1, 0.f, 0.12f, 1.5f, 5.0f, W, marks); if (!r.service) studs(c, u0, u1, 1.5f, 5.f); }
         });
         for (int k = 1; k < n; k++) for (int sd = -1; sd <= 1; sd += 2)
           withGaps(a0, a1, [&](float u0, float u1, bool) { dashed(c, u0, u1, sd * k * lw, 0.12f, 3.f, 9.f, W, marks); });
@@ -893,7 +1131,7 @@ struct Builder {
       // broken edge blocks along kerbs in zig-zag zones (residential, as on Street 201)
       for (auto& z : zz) {
         float u0 = std::max(a0, z.first), u1 = std::min(a1, z.second); if (u1 - u0 < 1) continue;
-        for (int sd = -1; sd <= 1; sd += 2) dashed(c, u0, u1, sd * (hw - 0.4f), 0.2f, 1.0f, 1.0f, W, marks);
+        for (int sd = -1; sd <= 1; sd += 2) zigzag(c, u0, u1, sd * (hw - 0.75f), 0.28f, marks);  // kerb-side approach zigzag (Q_0882)
       }
       // patches and covers (decals, near band only)
       for (float s = std::ceil(a0 / 23.f) * 23.f; s < a1; s += 23.f) {
@@ -921,7 +1159,16 @@ struct Builder {
     // zebra crossings
     for (const Crossing& x : crossings) if (x.chain == ci) {
       Frame f = frameAt(c, roads, x.s); float hw = f.hw;
-      for (float l = -hw + 0.35f; l + 0.5f <= hw - 0.3f; l += 1.0f) decalPoly(f, {{l, -1.5f}, {l + 0.5f, -1.5f}, {l + 0.5f, 1.5f}, {l, 1.5f}}, W, RoadMark, marks);
+      // thick zebra (Q_0882): 0.6 m bars on a 1.1 m pitch, 3.2 m long, centred across the carriageway
+      int nb = std::max(1, int((2 * hw - 0.5f + 0.5f) / 1.1f)); float l0 = -0.5f * (nb * 1.1f - 0.5f);
+      for (int b = 0; b < nb; b++) { float l = l0 + b * 1.1f; decalPoly(f, {{l, -1.6f}, {l + 0.6f, -1.6f}, {l + 0.6f, 1.6f}, {l, 1.6f}}, W, RoadMark, marks); }
+      // broken give-way line 1 m ahead of the bars on each approach lane (right-hand traffic: +r half approaches from below)
+      const Road& xr = roads[f.road];
+      for (int sd = -1; sd <= 1; sd += 2) {
+        if (xr.one && (sd > 0) != f.fwd) continue;
+        float y = -sd * 2.6f, a0 = xr.one ? -hw + 0.3f : (sd > 0 ? 0.15f : -hw + 0.3f), a1 = xr.one ? hw - 0.3f : (sd > 0 ? hw - 0.3f : -0.15f);
+        for (float l = a0; l + 0.45f <= a1 + 1e-3f; l += 0.75f) decalPoly(f, {{l, y - 0.1f}, {l + 0.45f, y - 0.1f}, {l + 0.45f, y + 0.1f}, {l, y + 0.1f}}, W, RoadMark, marks);
+      }
       if (x.table) {  // flat table ramps marked with yellow triangles
         for (int sd = -1; sd <= 1; sd += 2) for (float l = -hw + 0.4f; l + 0.8f <= hw - 0.3f; l += 1.2f)
           decalPoly(f, {{l, sd * 2.4f}, {l + 0.8f, sd * 2.4f}, {l + 0.4f, sd * 3.3f}}, {0.95f, 0.78f, 0.12f}, RoadMark, marks);
@@ -1027,11 +1274,33 @@ struct Builder {
       }
       // corner kerbs: ring runs counter-clockwise by angle, outward is the left of travel
       const auto& ks = cornerKerbs[ji].second;
+      // a corner facing a merge gore (615999327 at the Gewan diverge, beside 133985043) gets asphalt to the neighbour, no kerb
+      size_t NR = ring.size(); std::vector<float> gg(NR, 0.f), gyv(NR, J.y); std::vector<Vec3> gn(NR);
+      for (size_t k = 0; k < NR; k++) {
+        if (!ks[k] && !ks[(k + NR - 1) % NR]) continue;
+        Vec3 t = unit2(ring[(k + 1) % NR] - ring[(k + NR - 1) % NR]); gn[k] = -perpR(t);
+        const End& en = J.ends[size_t(J.from[k]) % J.ends.size()];
+        TV v{ring[k], t, perpR(t), 0, 0, en.road, true, 0}; int sg = -1; float gy = J.y;
+        float g = goreGap(en.chain, v, ring[k], gn[k], roads[en.road], sg, gy);
+        if (g <= 0) { v.fwd = false; g = goreGap(en.chain, v, ring[k], gn[k], roads[en.road], sg, gy); }
+        if (sg == -2) g = 0;  // only toward a real carriageway
+        gg[k] = g; gyv[k] = gy;
+      }
+      for (size_t k = 0; k < NR; k++) {
+        size_t k1 = (k + 1) % NR; if (!ks[k] || (gg[k] <= 0 && gg[k1] <= 0)) continue;
+        Mesh& m = detail.at(ring[k]); uint32_t b0 = uint32_t(m.v.size());
+        auto P = [&](size_t q, bool outer) { Vec3 p = ring[q]; float g = gg[q] > 0 ? gg[q] + 0.3f : 0.06f;
+          if (outer) { p = p + gn[q] * g; p.y = (gg[q] > 0 ? gyv[q] : J.y) - 0.004f; } else p.y = J.y - 0.004f; return p; };
+        for (Vec3 p : {P(k, false), P(k1, false), P(k1, true), P(k, true)}) V(m, p, kUp, p.x * 0.25f, p.z * 0.25f, asphaltTint(p.x, p.z, 1.05f), Asphalt);
+        Q(m, b0, b0 + 1, b0 + 2, b0 + 3);
+      }
       std::vector<EdgeRow> run; float along = 0;
-      auto flush = [&]() { if (run.size() >= 2) edgeStrip(run, false); run.clear(); };
+      bool access = false, street = false;  // driveway throat: close the corner kerb ends (no open black sections, q290)
+      for (auto& en : J.ends) (roads[en.road].service ? access : street) = true;
+      auto flush = [&]() { if (run.size() >= 2) edgeStrip(run, false, access && street); run.clear(); };
       size_t N = ring.size();
       for (size_t k = 0; k < N; k++) {
-        if (!ks[k]) { if (!run.empty()) { run.push_back(edgeRowAt(J, k, along)); flush(); } continue; }
+        if (!ks[k] || goreCorner(J, J.from[k]) || gg[k] > 0 || gg[(k + 1) % N] > 0) { if (!run.empty()) { run.push_back(edgeRowAt(J, k, along)); flush(); } continue; }
         if (run.empty()) run.push_back(edgeRowAt(J, k, along));
         along += dist2d(ring[k], ring[(k + 1) % N]);
         run.push_back(edgeRowAt(J, (k + 1) % N, along));
@@ -1042,6 +1311,7 @@ struct Builder {
       for (auto& e : J.ends) { best = std::min(best, roads[e.road].rank); rounds += roads[e.road].round; }
       for (auto& e : J.ends) {
         const Road& r = roads[e.road];
+        int ei = int(&e - J.ends.data()); if (goreCorner(J, ei) || goreCorner(J, ei - 1)) continue;  // merges carry no give-way line
         bool gw = (rounds >= 1 && !r.round) || (r.rank > best && r.rank >= 4 && J.ends.size() >= 3);
         if (!gw) continue;
         const Chain& c = chains[e.chain];
@@ -1140,6 +1410,35 @@ struct Builder {
     }
   }
 
+  // Street 201 start (k1, q290): two old repairs, flush utility covers and faint tyre streaks where the drive begins.
+  void startSite() {
+    float s = 0; int ci = nearestChain({-382.65f, 0, -770.f}, s, 6.f); if (ci < 0) return;
+    const Chain& c = chains[ci];
+    float dir = frameAt(c, roads, s).t.z < 0 ? 1.f : -1.f;  // towards the crossing (north, z falling)
+    auto at = [&](float ds, bool& ok) { float ss = s + dir * ds; ok = ss > c.trimA + 1 && ss < c.len - c.trimB - 1;
+      Frame f = frameAt(c, roads, ss); if (dir < 0) { f.t = -f.t; f.r = -f.r; f.g = -f.g; } return f; };
+    struct Patch { float ds, x, w, l, k, skew; };
+    for (Patch p : {Patch{7.f, 1.1f, 1.3f, 2.4f, 0.83f, 0.1f}, Patch{19.f, -1.3f, 1.6f, 3.3f, 1.12f, -0.06f}}) {
+      bool ok; Frame f = at(p.ds, ok); if (!ok) continue;
+      Vec3 n = unit(cross(f.r, Vec3{f.t.x, f.g, f.t.z})), fw{f.t.x, f.g, f.t.z};
+      Mesh& m = decals.at(f.p); uint32_t b = uint32_t(m.v.size());
+      for (auto q : std::initializer_list<std::array<float, 2>>{{-p.w / 2, -p.l / 2}, {p.w / 2, -p.l / 2 + p.skew}, {p.w / 2, p.l / 2 + p.skew}, {-p.w / 2, p.l / 2}}) {
+        Vec3 v = f.p + f.r * (p.x + q[0]) + fw * q[1] + n * (kDecalY * 0.6f); V(m, v, n, v.x * 0.25f, v.z * 0.25f, asphaltTint(v.x, v.z, p.k), Asphalt); }
+      Q(m, b, b + 1, b + 2, b + 3);
+    }
+    struct Cover2 { float ds, x, w, l; };
+    for (Cover2 q : {Cover2{11.f, 1.75f, 0.62f, 0.62f}, Cover2{24.f, -0.85f, 0.5f, 0.9f}, Cover2{31.f, 2.4f, 0.35f, 0.35f}}) {
+      bool ok; Frame f = at(q.ds, ok); if (!ok) continue;
+      float x0 = q.x - q.w / 2, x1 = q.x + q.w / 2, y0 = -q.l / 2, y1 = q.l / 2;
+      decalPoly(f, {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}, {0.16f, 0.155f, 0.15f}, Metal, decals, kDecalY);
+      decalPoly(f, {{x0 + 0.05f, y0 + 0.05f}, {x1 - 0.05f, y0 + 0.05f}, {x1 - 0.05f, y1 - 0.05f}, {x0 + 0.05f, y1 - 0.05f}}, {0.3f, 0.29f, 0.27f}, Metal, decals, kDecalY + 0.002f);
+    }
+    for (float x : {0.8f, 2.35f}) {  // tyre polish in the approach lane wheel paths
+      bool ok; Frame f = at(9.f, ok); if (!ok) continue;
+      decalPoly(f, {{x - 0.13f, -6.f}, {x + 0.13f, -6.f}, {x + 0.1f, 6.f}, {x - 0.1f, 6.f}}, asphaltTint(f.p.x, f.p.z, 0.8f), Asphalt, decals, kDecalY * 0.8f);
+    }
+  }
+
   void finish(Scene& scene) {
     auto out = [&](Sink& sk, size_t& bytes) {
       for (auto& [k, m] : sk.chunks) {
@@ -1155,6 +1454,7 @@ struct Builder {
       }
       sk.chunks.clear();
     };
+    if (!goreLog.empty()) { std::string s = "merge gores (way pair, edge m):"; for (auto& [k, m] : goreLog) if (m >= 15) s += " " + std::to_string(k.first) + "|" + std::to_string(k.second) + " " + std::to_string(int(m)); st.notes.push_back(s); }
     size_t dec = 0;
     out(detail, st.bytesSurface); out(marks, st.bytesMarkings); out(decals, dec); st.bytesMarkings += dec; out(far, st.bytesFar);
   }
@@ -1168,6 +1468,7 @@ struct Builder {
     findCrossings();
     for (int ci = 0; ci < int(chains.size()); ci++) emitChain(ci);
     emitJunctions();
+    startSite();
     buildIslands();
     lanesFromTags();
     bumps();

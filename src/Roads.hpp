@@ -12,7 +12,8 @@ struct RoadsStats {
   size_t ways = 0, chains = 0, junctions = 0, roundabouts = 0, crossings = 0, zigzags = 0, arrows = 0, giveWays = 0,
          bumps = 0, bridgeWays = 0, tunnelWays = 0, meshes = 0, instances = 0, vertices = 0, triangles = 0, bytes = 0;
   size_t bytesSurface = 0, bytesMarkings = 0, bytesFar = 0;
-  float km = 0;
+  size_t chevrons = 0;  // angled white bars in merge gores
+  float km = 0, goreM = 0;  // goreM: edge length turned from kerbed separator into painted asphalt gore
   std::vector<std::string> notes;  // geometric mismatches worth a look (clamped junctions, unmatched crossings)
 };
 // Same as buildRoads, returns counts. Appends meshes and instances to the scene, never touches existing entries.
