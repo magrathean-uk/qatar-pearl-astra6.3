@@ -112,7 +112,7 @@ struct RampSurface {
         const auto& first = mesh.v[mesh.i[i]];
         if (first.mat != Asphalt) continue;
         Vec3 a = first.p+o.p;
-        if (a.x < -2050 || a.x > -1700 || a.z < -340 || a.z > -160) continue;
+        if (a.x < -2070 || a.x > -1700 || a.z < -340 || a.z > -160) continue;
         Vec3 u = mesh.v[mesh.i[i+1]].p-first.p, v = mesh.v[mesh.i[i+2]].p-first.p;
         float det = u.x*v.z-u.z*v.x;
         if (std::abs(det) > .00001f) faces.push_back({a,u,v,1.f/det});
@@ -141,7 +141,7 @@ void driveRamp(Motion& m, const MapData& map, const Scene& scene) {
   };
   // Take the optional exit with steering and throttle from the right lane.
   // Straight-ahead autopilot deliberately stays on Al Safliya at the fork.
-  m.reset(target(-2013),106*rad);
+  m.reset(target(-2055),106*rad);  // start in the right lane before the realigned fork
   RampSurface surface(scene);
   float peak = 0, jump = 0, mouth = 0, meshStep = 0, error = 0, lag = 0;
   float previous = surface.height(m.player().p);

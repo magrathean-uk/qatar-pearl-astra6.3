@@ -4,6 +4,7 @@
 #include "Roads.hpp"
 #include "Geo.hpp"
 #include "MotionRoad.hpp"
+#include "GewanSplitter.hpp"
 #include "RoadsUnderpass.hpp"
 #include "TurningCircle.hpp"
 #include "Street201Verge.hpp"
@@ -411,8 +412,31 @@ struct Builder {
     if (tangentOut) *tangentOut = atStart ? f.t : -f.t;
     return f.p;
   }
-  static float apron(const Road& r, Vec3 p, bool wayRight) {
-    return wayRight && r.w->id == abraj::safliya && p.x < -1981.9f ? abraj::flare(p.x) : 0.f;
+  // Keep all three routing arms and their original chain numbering.
+  // One continuous surface covers the mouth of the fork.
+  // Continue both street halves to the same cross-section. Trim the single
+  // arm to the surveyed rail ends without restarting its grade chainage.
+  int forkNode = -1, throat = 0;
+  Vec3 forkTangent;
+  bool trimSplitter(int nd, const std::vector<std::pair<int,bool>>& ends) {
+    if (ends.size() != 3 || dist2d(nodeP[nd],splitter::junction) > .01f) return false;
+    const Road *r = byId(kGewanEntry), *a = byId(abraj::safliya);
+    if (!r || !a || dist2d(r->w->pts.front(),splitter::junction) > .01f) return false;
+    const auto& street = a->w->pts;
+    for (size_t k = 1; k+1 < street.size(); ++k)
+      if (nodeKey(street[k]) == nodeKey(nodeP[nd])) forkTangent = unit2(street[k+1]-street[k-1]);
+    if (forkTangent.x < .5f) return false;
+    for (auto [ci,start] : ends) {
+      Chain& c = chains[ci];
+      if (roads[(start ? c.v.front() : c.v.back()).r].w->id != kGewanEntry) continue;
+      for (size_t i = 1; i+1 < r->w->pts.size(); ++i) {
+        if (dist2d(r->w->pts[i],splitter::origin) >= .01f) continue;
+        (start ? c.trimA : c.trimB) = r->cum[i];
+        forkNode = nd; throat = int(i);
+        return true;
+      }
+    }
+    return false;
   }
   void buildJunctions() {
     std::unordered_map<int, std::vector<std::pair<int, bool>>> at;
@@ -423,7 +447,7 @@ struct Builder {
     std::vector<int> nodes; for (auto& [n, v] : at) nodes.push_back(n);
     std::sort(nodes.begin(), nodes.end());
     for (int nd : nodes) {
-      auto& lst = at[nd]; if (lst.size() < 2) continue;
+      auto& lst = at[nd]; if (lst.size() < 2 || trimSplitter(nd,lst)) continue;
       Junction J; J.node = nd; Vec3 P = nodeP[nd];
       float ysum = 0;
       for (auto [ci, st0] : lst) {
@@ -452,9 +476,6 @@ struct Builder {
         if (std::fabs(det) > 1e-4f) { x = (rhs.x * (-B.d.z) - rhs.z * (-B.d.x)) / det; y = (A.d.x * rhs.z - A.d.z * rhs.x) / det; }
         int rk = std::min(roads[A.road].rank, roads[B.road].rank);
         float R = roads[A.road].round || roads[B.road].round ? 5.f : rk <= 2 ? 9.f : rk <= 4 ? 7.f : rk <= 6 ? 4.5f : 3.f;
-        // A blunt intersection radius erased the whole nose, including 32 m of
-        // rising ramp. Keep just the rounded end of the divider at this fork.
-        if ((roads[A.road].w->id == kGewanEntry || roads[B.road].w->id == kGewanEntry) && gap < 1.f) R = .55f;
         // access throat (q290, q294): a service drive meets a street with a tight 1.8 m kerb return, not a street-sized bell mouth
         if (roads[A.road].service != roads[B.road].service && !roads[A.road].round && !roads[B.road].round) R = std::min(R, 1.8f);
         float tl = R / std::tan(std::max(gap, 0.05f) * 0.5f);
@@ -490,9 +511,8 @@ struct Builder {
         float hw = roads[(e.atStart ? c.v.front() : c.v.back()).r].hw;
         Frame f = frameAt(c, roads, e.atStart ? e.trim : c.len - e.trim); hw = f.hw;
         Vec3 pr = perpR(T);
-        bool outwards = e.atStart == f.fwd;
-        plusC[k] = Pc + pr * (hw + apron(roads[f.road], Pc, outwards));
-        minusC[k] = Pc - pr * (hw + apron(roads[f.road], Pc, !outwards));
+        plusC[k] = Pc + pr * hw;
+        minusC[k] = Pc - pr * hw;
         tang[k] = T;
         plusC[k].y = minusC[k].y = Pc.y;
       }
@@ -571,6 +591,17 @@ struct Builder {
     for (size_t i = 0; i < out.size(); i++) out[i].hw = hw[i];
     // junction ends keep their exact widths so the ribbon meets the junction patch edge
     if (!out.empty()) { out.front().hw = frameAt(c, roads, s0).hw; out.back().hw = frameAt(c, roads, s1).hw; }
+    if (throat && (c.nodeA == forkNode || c.nodeB == forkNode)) {
+      TV& join = c.nodeA == forkNode ? out.front() : out.back();
+      bool ramp = roads[join.road].w->id == kGewanEntry;
+      if (ramp) {
+        for (TV& v : out) if (roads[v.road].w->id == kGewanEntry) v.hw += splitter::shoulder(v.p.x);
+        join.p = splitter::origin;
+        join.p.y = heightOf(roads[join.road],roads[join.road].cum[throat]);
+      }
+      join.t = (ramp ? splitter::tangent : forkTangent) * (join.fwd ? 1.f : -1.f);
+      join.r = perpR(join.t);
+    }
     return out;
   }
 
@@ -891,6 +922,10 @@ struct Builder {
       const bool crest = kind == 1 && rows[i].road >= 0 && isQanatCrest(*roads[rows[i].road].w);
       if (crest && i > 0 && rows[i - 1].kerb && rows[i - 1].kind == 0) i--;
       if (crest && j + 1 < rows.size() && rows[j + 1].kerb && rows[j + 1].kind == 0) j++;
+      // Carry the last retaining-wall panel and both walks to the deck row.
+      const bool ramp = kind == 4 && throat && rows[i].road >= 0 && roads[rows[i].road].w->id == kGewanEntry;
+      if (ramp && i > 0 && rows[i-1].kind == 1) --i;
+      if (ramp && j+1 < rows.size() && rows[j+1].kind == 1) ++j;
       // utility strip only on residential streets (Qanat); one column layout per run
       const bool utilRun = kind == 0 && rows[i].road >= 0 && roads[rows[i].road].rank == 5 && !roads[rows[i].road].service;
       std::vector<std::vector<Vertex>> R; std::vector<char> link;
@@ -913,7 +948,9 @@ struct Builder {
           Color sc = bwKerb ? Color{0.9f, 0.9f, 0.88f} : stone * wear; Material sm = bwKerb ? Paint : Stone;
           const auto id = r.road >= 0 ? roads[r.road].w->id : 0;
           const bool entrance = id == abraj::safliya || id == abraj::street100 || id == abraj::slip;
-          const Color pav = entrance ? Color{.64f,.56f,.54f} : r.boulevard ? Color{0.74f, 0.72f, 0.68f} : pavRes;
+          const Color pink{.64f,.56f,.54f};
+          const Color pav = entrance ? pink : id == kGewanEntry ? lerp(pavRes,pink,splitter::shoulder(E.x))
+                                                    : r.boulevard ? Color{0.74f, 0.72f, 0.68f} : pavRes;
           if (entrance && n.z > .7f) sc = {.23f,.22f,.22f};
           row = {VX(k0, out, a, 0, sc, sm), VX(k1, out, a, kh, sc, sm), VX(k1, kUp, a, 0, sc, sm), VX(k2, kUp, a, kKerbW, sc, sm)};
           if (kind == 0 && utilRun) {  // 0.3 m pale concrete utility strip behind the kerb where the pavement is wide enough
@@ -935,8 +972,7 @@ struct Builder {
                  VX(w3, -kUp, a, 0, conc, Concrete), VX(c0, -kUp, a, dist2d(w3, c0), conc, Concrete)}) row.push_back(v);
             link = {1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1};
           } else if (kind == 4) {  // raised ramp (Gewan): cream retaining wall to ground, stucco coping meets the deck parapet
-            const float ground = id == kGewanEntry ? abraj::bed(E.x) : 0.f;
-            float wh = 0.92f * std::clamp((E.y - ground) / 0.6f, 0.f, 1.f);
+            float wh = 0.92f * (id == kGewanEntry ? 1.f : std::clamp(E.y / 0.6f, 0.f, 1.f));
             Vec3 w0 = p1, w1 = p1 + kUp * wh, w2 = p1 + n * 0.32f + kUp * wh, w3 = Vec3{w2.x, -0.25f, w2.z};
             const Color coping{0.93f, 0.89f, 0.79f};
             for (Vertex v : std::initializer_list<Vertex>{VX(w0, out, a, 0, cream, Stucco), VX(w1, out, a, wh, cream, Stucco),
@@ -1011,6 +1047,19 @@ struct Builder {
         std::vector<Vec3> base, nn; std::vector<float> al;
         for (size_t k = i; k <= j; k++) { const EdgeRow& r = rows[k]; base.push_back(r.e + r.n * (kKerbW + r.pave + 0.16f) + kUp * (kKerbH + 0.92f)); nn.push_back(r.n); al.push_back(r.along); }
         ironFence(base, nn, al, 0.f, 0.62f, true);
+      }
+      if (ramp) {
+        // Close the exposed cream ends at the measured transverse section.
+        for (const auto* rw : {&R.front(),&R.back()}) {
+          if (std::abs(splitter::station((*rw)[6].p)) > .02f) continue;
+          Mesh& m = detail.at((*rw)[6].p); uint32_t b = uint32_t(m.v.size());
+          for (int q : {6,7,9,11}) {
+            Vec3 p = (*rw)[q].p;
+            if (q == 6) p.y = (*rw)[11].p.y;
+            V(m,p,-splitter::tangent,dot(p-splitter::origin,splitter::normal),p.y,cream,Stucco);
+          }
+          Q(m,b,b+1,b+2,b+3);
+        }
       }
       if (kind == 1) {
         const bool corso = rows[i].road >= 0 && roads[rows[i].road].w->id == kCorsoBridge;
@@ -1267,7 +1316,7 @@ struct Builder {
       q.r = v.fwd ? v.r : -v.r; q.t = v.fwd ? v.t : -v.t;  // way direction
       for (int k = 0; k < 2; k++) {
         bool right = k == 1; float pave = (right ? r.paveR : r.paveL) ? r.pave : 0.f;
-        q.off[k] = v.hw + apron(r, v.p, right) + kKerbW + pave + 0.32f;
+        q.off[k] = v.hw + kKerbW + pave + 0.32f;
         q.top[k] = v.p.y + kKerbH + 0.004f + 0.015f * pave + 0.92f;
       }
       out.push_back(q);
@@ -1366,12 +1415,14 @@ struct Builder {
       for (int j = 0; j < 7; j++) {
         float off = colX[j] * v.hw; if (j == 1) off = -v.hw + 0.35f; if (j == 5) off = v.hw - 0.35f;
         float tint = colK[j];
+        if (throat && road.w->id == kGewanEntry)
+          tint = .79f + (tint-.79f)*splitter::smooth(splitter::station(v.p)/14.f);
         if (street || arrival) {
           // Distinct darker resurfacing outside the stud line, Q_12784 and
           // Q_12832. Keep the transition tight rather than tinting a whole lane.
           int k = v.fwd ? j : 6-j;
           float seam = street ? abraj::lane * .5f : 0.f;
-          float edge = v.hw + apron(road, v.p, true);
+          float edge = v.hw;
           float x[] = {-v.hw, -v.hw+.35f, (seam-v.hw)*.5f, seam-.04f, seam+.04f, edge-.35f, edge};
           constexpr float shade[] = {.96f,.92f,.88f,.91f,.71f,.74f,.82f};
           off = sign * x[k]; tint = shade[k];
@@ -1390,7 +1441,7 @@ struct Builder {
           const Color cr{0.93f, 0.90f, 0.82f}, cc{0.70f, 0.69f, 0.66f};
           for (int k = 0; k < 2; k++) {
             bool right = (k == 1) == v.fwd; float sd = k ? 1.f : -1.f; Vec3 nn = v.r * sd;
-            float pave = (right ? road.paveR : road.paveL) ? road.pave : 0.f, w = v.hw + apron(road, v.p, right);
+            float pave = (right ? road.paveR : road.paveL) ? road.pave : 0.f, w = v.hw;
             float off = w + kKerbW + pave + 0.22f;
             Vec3 a = v.p + nn * w + kUp * 0.004f, b = v.p + nn * off + kUp * (kKerbH - 0.03f), c = v.p + nn * off + kUp * (kKerbH + 0.92f), d = v.p + nn * off + kUp * -0.95f;
             Vec3 e = v.p + kUp * -0.95f;
@@ -1411,7 +1462,7 @@ struct Builder {
         const TV& v = tv[i]; const Road& r = roads[v.road];
         if (i) along += dist2d(tv[i].p, tv[i - 1].p);
         bool wayRight = (side > 0) == v.fwd;
-        Vec3 n = v.r * float(side); Vec3 e = v.p + n * (v.hw + apron(r, v.p, wayRight));
+        Vec3 n = v.r * float(side); Vec3 e = v.p + n * v.hw;
         float pave = (wayRight ? r.paveR : r.paveL) ? r.pave : 0.f;
         int kind = r.tunnel && v.p.y < -0.2f ? 2 : (r.bridge ? 1 : 0);
         bool kerb = true; int gseg = -1; float gy = 0, gap = 0;
@@ -1429,10 +1480,17 @@ struct Builder {
           }
         }
         if (kind == 0 && isGewanRamp(*r.w) && v.p.y > .05f) kind = 4;
+        if (throat && r.w->id == kGewanEntry) {
+          kerb = true;
+          pave = splitter::walk(v.p.x);
+        }
+        if (throat && wayRight && r.w->id == abraj::safliya && v.p.x > flareStart && v.p.x < flareEnd) {
+          kind = 3; kerb = false;  // handled as one continuous fork below
+        }
         if (kind == 0 && kerb && !wayRight && (r.w->id == abraj::street100 || r.w->id == abraj::slip))
           pave = v.p.x < -1600 ? .23f : .95f;
         if (kind == 0 && kerb && wayRight && (r.w->id == abraj::street100 || r.w->id == abraj::safliya)
-            && ((v.p.x > -1963 && v.p.x < -1886) || (v.p.x > -1720 && v.p.x < -1565))) pave = .16f;
+            && ((v.p.x > -1981 && v.p.x < -1886) || (v.p.x > -1720 && v.p.x < -1565))) pave = .16f;
         float hTop = kind == 2 ? (v.p.y < -4.6f ? -0.5f : 0.9f) : (kind == 1 ? v.hw : 0.f);
         if (kind == 2) trenchPts.push_back(e);
         er.push_back({e, n, pave, kerb, kind, along, hTop, r.rank <= 3});
@@ -1505,7 +1563,6 @@ struct Builder {
         float spacing = r.rank <= 3 ? 30.f : 38.f;
         for (float g = std::ceil((a0 + side * 7) / spacing) * spacing - side * 7; g < a1; g += spacing) {
           Frame f = frameAt(c, roads, tv[i - 1].a + (g - a0));
-          f.hw += apron(r, f.p, (side > 0) == f.fwd);
           f.r = f.r * float(side); f.t = f.t * float(side);
           if (abraj::onBed(r.w->id)) f.g *= side;
           decalPoly(f, {{f.hw - 0.48f, -0.45f}, {f.hw - 0.06f, -0.45f}, {f.hw - 0.06f, 0.45f}, {f.hw - 0.48f, 0.45f}}, {0.10f, 0.10f, 0.105f}, Metal, decals, kDecalY);
@@ -2026,11 +2083,164 @@ struct Builder {
     return nullptr;
   }
 
-  // A narrow hatched separator continues across the mouth of the Gewan turn.
-  // The generic edge probes stop at the trimmed junction and leave a triangular
-  // hole. Join the two actual carriageway edges and reserve the same footprint.
+  // The narrow arm shares a single asphalt surface with the street until
+  // the blue post. Sample the *drawn* through edge, including its mitres.
+  // Its vertices are used unmodified on both sides of the longitudinal join.
+  struct SplitRow { Vec3 street, inner, outer, n; float s; };
+  std::vector<SplitRow> fork;
+  std::vector<std::pair<Vec3,Vec3>> rampEdges;
+  float flareStart = -2108, flareEnd = -1978;
+  void prepareSplitter() {
+    if (!throat) return;
+    const Road& entry = *byId(kGewanEntry);
+    std::vector<TV> tv;
+    for (const Chain& c : chains) if (c.nodeA == forkNode || c.nodeB == forkNode) {
+      auto samples = trimmed(c);
+      if (c.nodeB == forkNode) std::reverse(samples.begin(),samples.end());
+      for (const TV& v : samples) {
+        if (roads[v.road].w->id == abraj::safliya) tv.push_back(v);
+        if (roads[v.road].w->id == kGewanEntry) {
+          Vec3 r = v.r*(v.fwd ? v.hw : -v.hw);
+          rampEdges.push_back({v.p-r,v.p+r});
+        }
+      }
+    }
+    std::sort(tv.begin(),tv.end(),[](const TV& a, const TV& b){ return a.p.x < b.p.x; });
+    auto add = [&](Vec3 e, Vec3 n, float s) {
+      Vec3 axis = splitter::at(s,0);
+      float y = heightOf(entry,entry.cum[throat]+s);
+      // Blend the surveyed shoulder into the parallel section. The toe
+      // tilts gently across the flare, with no independent ribbon beneath.
+      float f = splitter::smooth((s+30.f)/10.f);
+      Vec3 outer = lerp(e+n*abraj::flare(e.x),axis+splitter::normal*splitter::half,f);
+      outer.y = e.y+(y-e.y)*splitter::smooth((s+55.f)/35.f);
+      Vec3 inner = splitter::at(s,splitter::innerOffset(s));
+      inner.y = y;
+      fork.push_back({e,inner,outer,n,s});
+    };
+    for (const TV& v : tv) {
+      Vec3 n = v.fwd ? v.r : -v.r;
+      Vec3 e = v.p + n*v.hw;
+      float s = splitter::station(e);
+      if (!fork.empty() && std::abs(fork.back().s-s) < .001f) continue;
+      if (v.p.x <= -2108) { fork.clear(); flareStart = v.p.x; }
+      if (!fork.empty()) {
+        SplitRow prev = fork.back();
+        for (float cut : {splitter::cap,splitter::station(splitter::blue),-splitter::taper,0.f}) {
+          if (cut <= prev.s || cut >= s) continue;
+          float t = (cut-prev.s)/(s-prev.s);
+          add(lerp(prev.street,e,t),unit2(lerp(prev.n,n,t)),cut);
+        }
+      }
+      add(e,n,s);
+      if (s >= 0) { flareEnd = v.p.x; break; }
+    }
+  }
+
+  void emitSplitter(bool draw) {
+    if (fork.size() < 2) return;
+    if (!draw) for (size_t i = 1; i < rampEdges.size(); ++i) {
+      auto [a,b] = rampEdges[i-1];
+      auto [c,d] = rampEdges[i];
+      cover.addPoly({a,b,d,c},(a.y+c.y)*.5f);
+    }
+    const Road& street = *byId(abraj::safliya);
+    const int ri = int(&street-roads.data());
+    std::vector<EdgeRow> promenade, kerb;
+    std::vector<std::vector<Vertex>> island;
+    std::vector<Vec3> rail, normals;
+    std::vector<float> arc;
+    const Color dark{.23f,.22f,.22f}, pink{.64f,.56f,.54f}, stone{.78f,.75f,.70f};
+    for (size_t i = 0; i < fork.size(); ++i) {
+      const auto& [l,r,e,n,s] = fork[i];
+      if (i && s <= 0) {
+        const auto& prev = fork[i-1];
+        bool split = prev.s >= splitter::cap;
+        Vec3 a = split ? prev.inner : prev.street, b = split ? r : l;
+        if (!draw) cover.addPoly({a,prev.outer,e,b},(a.y+b.y+e.y+prev.outer.y)*.25f);
+        else for (Sink* sink : {&detail,&far}) {
+          Mesh& m = sink->at(a);
+          uint32_t j = uint32_t(m.v.size());
+          Vec3 up = unit(cross(prev.outer-a,b-a));
+          if (up.y < .5f) up = kUp;
+          auto point = [&](Vec3 q) {
+            return V(m,q,up,q.x*.25f,q.z*.25f,asphaltTint(q.x,q.z,.79f),Asphalt);
+          };
+          for (Vec3 q : {a,prev.outer,e,b}) point(q);
+          if (s == splitter::cap) {
+            // Include the foot of the nose in the last full-width row. The
+            // ramp side is level across the lane while the street rises.
+            auto toe = point(r);
+            T(m,j,j+1,j+2); T(m,j,j+2,toe); T(m,j,toe,j+3);
+          } else Q(m,j,j+1,j+2,j+3);
+        }
+      }
+      if (!draw) continue;
+      if (s <= 0) {
+        Vec3 out = i == 0 ? n : s == 0 ? splitter::normal : perpR(unit2(fork[i+1].outer-fork[i-1].outer));
+        float pave = 2.f + (splitter::walk(e.x)-2.f)*splitter::smooth((s+17.f)/17.f);
+        promenade.push_back({e,out,pave,true,0,s,0});
+        promenade.back().road = ri;
+        Vec3 p = e+out*(pave+.07f)+kUp*(.124f+.015f*pave);
+        if (i == 0) for (float x = -2132; x < p.x-1.f; x += 3) {
+          Vec3 q = abraj::lineAt(*street.w,x,street.hw+2.07f)+kUp*.154f;
+          arc.push_back(rail.empty() ? 0.f : arc.back()+dist2d(q,rail.back()));
+          rail.push_back(q); normals.push_back(n);
+        }
+        arc.push_back(rail.empty() ? 0.f : arc.back()+dist2d(p,rail.back()));
+        rail.push_back(p); normals.push_back(out);
+      }
+      if (s < splitter::cap) continue;
+      if (s >= 0) {
+        kerb.push_back({l,n,.16f,true,0,s,0});
+        kerb.back().road = ri;
+      }
+      if (s > 0) continue;
+      // The kerbs face opposite ways. The paving between them widens to
+      // the cream wall and leaves a continuous channel on each side.
+      auto v = [](Vec3 p, Vec3 normal, Color col, Material mat = Stone) {
+        return VX(p,normal,p.x*.5f,p.z*.5f,col,mat);
+      };
+      Vec3 a = l+n*.015f+kUp*kKerbH, b = l+n*kKerbW+kUp*.124f;
+      Vec3 c = r-splitter::normal*kKerbW+kUp*.124f, d = r-splitter::normal*.015f+kUp*kKerbH;
+      // Keep the street-side lip low. Bank the last part of the pavers up
+      // to the rail support, then meet the ramp walk at its actual crossfall.
+      Vec3 low = b+n*.16f+kUp*(.015f*.16f);
+      float u = splitter::smooth(1.f+s/splitter::taper);
+      Vec3 seat = lerp(lerp(low,c,.48f),splitter::at(s,-splitter::wall(r.x)-.16f),u);
+      seat.y = c.y + u*.015f*splitter::walk(r.x);
+      Vec3 back = seat+splitter::normal*(.32f*u);
+      Vec3 bank = unit(cross(seat-low,splitter::tangent));
+      island.push_back({v(l,-n,dark),v(a,-n,dark),v(a,kUp,dark),v(b,kUp,dark),
+                        v(b,kUp,pink,Pavers),v(low,kUp,pink,Pavers),v(low,bank,pink,Pavers),v(seat,bank,pink,Pavers),
+                        v(seat,kUp,pink,Pavers),v(back,kUp,pink,Pavers),v(c,kUp,pink,Pavers),
+                        v(c,kUp,stone),v(d,kUp,stone),v(d,splitter::normal,stone),v(r,splitter::normal,stone)});
+      if (s == 0) {
+        Mesh& m = detail.at(low);
+        uint32_t j = uint32_t(m.v.size());
+        for (Vec3 p : {low,seat,Vec3{seat.x,l.y,seat.z},Vec3{low.x,l.y,low.z}})
+          m.v.push_back(v(p,splitter::tangent,pink,Pavers));
+        Q(m,j,j+1,j+2,j+3);
+      }
+      if (s == splitter::cap) {
+        Mesh& m = detail.at(l);
+        uint32_t j = uint32_t(m.v.size());
+        for (Vec3 p : {l,a,b,low,seat,c,d,r}) m.v.push_back(v(p,-splitter::tangent,dark));
+        for (uint32_t k = 1; k < 7; ++k) T(m,j,j+k,j+k+1);
+      }
+    }
+    if (!draw) return;
+    edgeStrip(promenade,false);
+    edgeStrip(kerb,false);
+    strip(detail,island,{1,0,1,0,1,0,1,0,1,1,0,1,0,1});
+    ironFence(rail,normals,arc,0,1.04f,false);
+  }
+
+  // On the left, join the slip to Al Safliya under the white hatching.
+  // The seaward fork on the right has its own kerbs and surveyed cross-sections.
   void entranceAprons(bool draw) {
     const Road *a = byId(abraj::safliya), *b = byId(abraj::slip);
+    if (throat) emitSplitter(draw);
     if (!a || !b) return;
     auto panel = [&](Vec3 l, Vec3 r, Vec3 nextL, Vec3 nextR) {
       if (!draw) {
@@ -2049,11 +2259,6 @@ struct Builder {
     auto right = [&](float x) { return abraj::lineAt(*a->w,x,-a->hw+.12f); };
     for (float x = -2048; x < -1920; x += 2)
       panel(left(x),right(x),left(x+2),right(x+2));
-    if (!draw) {
-      auto outer = [&](float x) { return abraj::lineAt(*a->w,x,a->hw+abraj::flare(x)); };
-      for (float x = -2108; x < -1982; x += 3)
-        panel(abraj::lineAt(*a->w,x,a->hw),outer(x),abraj::lineAt(*a->w,x+3,a->hw),outer(x+3));
-    }
   }
 
   // Wrap the raised asphalt back to the neighbouring kerb, ramp wall or land.
@@ -2106,11 +2311,10 @@ struct Builder {
     }
     // Grass climbs towards the Gewan retaining wall. Beyond its abutment
     // the video shows a paved promenade with black ironwork instead.
-    band(-1962,-1886,Grass,[&](float x) {
+    band(splitter::land.x,-1886,Grass,[&](float x) {
       const Way& side = x < -1892.37f ? *a->w : *c->w;
       auto l = abraj::lineAt(side,x,abraj::seawardEdge(side.id,x)+.34f);
-      auto r = abraj::lineAt(*ramp->w,x,-ramp->hw-2.45f);
-      r.z = std::min(r.z,l.z+15.f);
+      auto r = abraj::lineAt(*ramp->w,x,-splitter::wall(x)-.10f);
       return std::pair{l+kUp*.11f,r+kUp*(.11f+std::max(.0f,r.z-l.z)*.074f)};
     });
     // The UDC forecourt opens on the right. Leave both driveway mouths free.
@@ -2130,7 +2334,7 @@ struct Builder {
       int count = int(std::ceil((x1-x0)/3));
       for (int i = 0; i <= count; ++i) {
         float x = x0+(x1-x0)*i/count;
-        auto p = abraj::lineAt(*r.w,x,r.hw+2.f+apron(r,{x,0,0},true));
+        auto p = abraj::lineAt(*r.w,x,r.hw+2.f);
         p.y += .145f;
         Vec3 t = unit2(abraj::lineAt(*r.w,x+1,0)-abraj::lineAt(*r.w,x,0));
         arc.push_back(i ? arc.back()+dist2d(p,base.back()) : 0.f);
@@ -2138,7 +2342,7 @@ struct Builder {
       }
       ironFence(base,nn,arc,0,1.04f,false);
     };
-    rail(*a,-2132,-1987);
+    if (!throat) rail(*a,-2132,-1987);
     rail(*c,-1880,-1736);
 
     // Low concrete wall with two pale rails alongside the cut, Q_12880.
@@ -2279,31 +2483,27 @@ struct Builder {
       flatPoly(marks.at(rightLine(-1480)),{surface.lift(through(-1479,z)),surface.lift(through(-1479,z+.62f)),
                 surface.lift(through(-1482.5f,z+.31f))},kUp,white,RoadMark);
     }
-    if (const Road* ramp = byId(kGewanEntry)) {
-      // Yellow line follows the side turn, never the through lanes.
-      const auto& p = ramp->w->pts;
-      for (size_t i = 2; i < p.size(); ++i) {
-        Vec3 d = unit2(p[i]-p[i-1]), n = perpR(d);
-        int steps = int(std::ceil(dist2d(p[i],p[i-1])/2));
-        for (int k = 0; k < steps; ++k) {
-          auto at = [&](int q) {
-            float t = float(q)/steps;
-            Vec3 v = lerp(p[i-1],p[i],t) - n*(ramp->hw-.24f);
-            v.y = heightOf(*ramp,ramp->cum[i-1] + (ramp->cum[i]-ramp->cum[i-1])*t);
-            return v;
-          };
-          stroke(at(k),at(k+1),.12f,yellow);
-        }
+    if (throat) {
+      // The yellow box is between the two kerbs before the guardrails.
+      // The white merge hatching and both stud seams stay on the through road.
+      const Road& entry = *byId(kGewanEntry);
+      for (float s = -16.f; s < -5.f; s += 2.f) {
+        Vec3 l = splitter::at(s,splitter::innerOffset(s)+.15f), r = splitter::at(s+2.4f,splitter::half-.43f);
+        l.y = heightOf(entry,entry.cum[throat]+s);
+        r.y = heightOf(entry,entry.cum[throat]+s+2.4f);
+        stroke(l,r,.12f,yellow);
       }
-      // Diagonal yellow separation bars lie entirely on the side branch.
-      for (float x = -1971.f; x < -1963.f; x += 1.6f) {
-        auto end = [&](float east, float off) {
-          Vec3 v = abraj::lineAt(*ramp->w,east,off);
-          v.y = gewanGrade((east+1981.9f)*1.23f);
-          return v;
-        };
-        stroke(end(x,-1.37f),end(x+1.4f,1.30f),.12f,yellow);
-      }
+      // Use the swept edge of the actual triangles, including the bends.
+      // A per-segment normal leaves gaps and corners floating above grade.
+      std::vector<std::vector<Vertex>> line;
+      auto border = [&](Vec3 e, Vec3 n) {
+        Vec3 l = surface.lift(e-n*.42f), r = surface.lift(e-n*.30f);
+        line.push_back({VX(l,kUp,0,l.x,yellow,RoadMark),VX(r,kUp,1,r.x,yellow,RoadMark)});
+      };
+      for (const auto& row : fork)
+        if (row.s >= -splitter::taper && row.s < 0) border(row.outer,splitter::normal);
+      for (auto [l,r] : rampEdges) border(r,unit2(r-l));
+      strip(marks,line,{1});
     }
   }
 
@@ -2403,6 +2603,7 @@ struct Builder {
     groupRoundabouts();
     buildCover();
     buildJunctions();
+    prepareSplitter();
     headPrepare();
     findCrossings();
     for (int ci = 0; ci < int(chains.size()); ci++) emitChain(ci);
@@ -2434,7 +2635,7 @@ void buildRoads(Scene& scene, const MapData& map) { (void)buildRoadsStats(scene,
 
 struct RoadFootprint::Impl { roads_detail::Builder b; std::vector<Vec3> trench; explicit Impl(const MapData& m) : b(m) {} };
 RoadFootprint::RoadFootprint(const MapData& map) : m(std::make_unique<Impl>(map)) {
-  auto& b = m->b; b.collectRoads(); b.buildChains(); b.groupRoundabouts(); b.buildCover(); b.buildJunctions(); b.headPrepare();
+  auto& b = m->b; b.collectRoads(); b.buildChains(); b.groupRoundabouts(); b.buildCover(); b.buildJunctions(); b.prepareSplitter(); b.headPrepare();
   b.entranceAprons(false);
   for (const auto& c : b.chains) for (const auto& v : c.v) if (b.roads[v.r].tunnel && v.p.y < -0.2f) m->trench.push_back(v.p);
 }

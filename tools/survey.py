@@ -380,6 +380,20 @@ def main(src, dst, report=None):
         539858476: (0., 0., 201.), 548147178: (0., 0., 201.)
     }
     def register(i, pts, tags):
+        # Video 03 and the CGIS plan, docs/GewanFork.md. Replace only the
+        # surveyed approach. Keep the through node, last six points and deck.
+        if i == 1034237764 and tags.get('pearl') == 'road':
+            original = [(-1981.9, -270.73), (-1976.85, -265.95), (-1971.43, -261.88),
+                        (-1965.65, -258.31), (-1959.58, -255.27), (-1944.92, -249.5),
+                        (-1931.61, -244.3), (-1918.75, -238.06), (-1906.44, -230.84),
+                        (-1894.74, -222.66), (-1883.74, -213.58)]
+            junction = (-2038.92, -287.77)
+            if pts == original and any(n == 615999327 and junction in q for n, _, q, _ in out):
+                pts = [junction, (-2033, -284.58), (-2027, -280.92),
+                       (-2021, -277.09), (-2015, -273.36), (-2009, -269.98),
+                       (-2003, -267.21), (-1998.35, -265.65), (-1990, -263.39),
+                       (-1980.97, -260.95), (-1976.97, -259.87), (-1971, -258.21),
+                       (-1964, -256.13), (-1957, -253.87), (-1951, -251.78)] + pts[5:]
         # At the first Ras Saihan access, a boundary point on area 1081419002
         # produces two near-right angles in 6.4 m. Qatar CGIS shows a continuous
         # curve. Leave the area and the actual junction with 151523695 intact.
