@@ -10,7 +10,20 @@ int main() {
     constexpr float turn = 1.57079633f;
     close(rotation(turn,0,0)*Vec3{0,0,-1}, {1,0,0});
     close(rotation(0,turn,0)*Vec3{0,0,-1}, {0,1,0});
-    close(rotation(0,0,turn)*Vec3{1,0,0}, {0,1,0});
+    // Motion.hpp defines positive body roll as right side down. A point one metre right
+    // of centre drops 0.5 m under a thirty degree lean, including its camera reference.
+    Instance rig;
+    rig.roll = turn/3.f;
+    auto rightCorner = place(rig,Bounds{{1,0,0},.1f});
+    if(std::abs(rightCorner.world.centre.y+.5f)>.001f) {
+        std::fprintf(stderr, "Right side of car should fall by 0.50 m, got %+.2f m\n",rightCorner.world.centre.y);
+        return 1;
+    }
+    Frame leaning;
+    leaning.camera.roll = rig.roll;
+    View lean(leaning,1280,720);
+    close(lean.rightAxis,{.8660254f,-.5f,0.f});
+    close(lean.upAxis,{.5f,.8660254f,0.f});
     auto axes = rotation(.32f,.47f,.7f);
     close(cross(axes.x,axes.y),axes.z);
     Mesh mesh;

@@ -15,14 +15,14 @@ struct Basis {
     Vec3 operator*(Vec3 p) const { return x*p.x + y*p.y + z*p.z; }
 };
 
-// Pitch lifts the nose (-Z). Roll is about local +Z, followed by pitch
+// Pitch lifts the nose (-Z). Positive roll lowers the right side, followed by pitch
 // and then the contract's clockwise yaw. Camera and model use one basis.
 inline Basis rotation(float yaw, float pitch, float roll) {
     const Vec3 r = right(yaw), f = forward(yaw);
     const Vec3 y{0,1,0};
     const Vec3 u = y*std::cos(pitch) - f*std::sin(pitch);
-    return {r*std::cos(roll) + u*std::sin(roll),
-            u*std::cos(roll) - r*std::sin(roll),
+    return {r*std::cos(roll) - u*std::sin(roll),
+            u*std::cos(roll) + r*std::sin(roll),
             -f*std::cos(pitch) - y*std::sin(pitch)};
 }
 

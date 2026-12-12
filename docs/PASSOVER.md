@@ -18,3 +18,5 @@ Reserved wave2/landscape · claude-3 · sonnet · high · /Users/bolyki/.codex/w
 Reserved wave2/vehicles · claude-1 · sonnet · high · /Users/bolyki/.codex/worktrees/pearl-vehicles/the-pearl-qatar · /Volumes/4TB/dev/work/jobs/the-pearl-qatar/wave2-vehicles · ownership per docs/briefs/wave2-vehicles.md
 Wave 2 integration · pearl/radiance · native Codex · surface ratios, real sky, shadow atlas and illumination · src/Renderer.mm, src/Pearl.metal, render types and related test only.
 Reserved integrate2/routefix · claude-5 · opus · high · /Users/bolyki/.codex/worktrees/pearl-routefix/the-pearl-qatar · /Volumes/4TB/dev/work/jobs/the-pearl-qatar/integrate2-routefix · ownership per docs/briefs/integrate2-routefix.md
+Reserved integrate3/yieldfix · claude-5 · opus · high · /Users/bolyki/.codex/worktrees/pearl-yieldfix/the-pearl-qatar · /Volumes/4TB/dev/work/jobs/the-pearl-qatar/integrate3-yieldfix · ownership per docs/briefs/integrate3-yieldfix.md
+15:11 GMT | Combined roll convention. Test observable placed right-side point, basis and camera up direction at a known right lean. This checks geometry, instance and camera sign. Check actual visual movement later in the app.

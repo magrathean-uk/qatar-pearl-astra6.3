@@ -2,6 +2,7 @@
 #include "Motion.hpp"
 #include "Pearl.hpp"
 #include "Renderer.hpp"
+#include "RenderScene.hpp"
 #include "World.hpp"
 #import <AVFoundation/AVFoundation.h>
 #import <Cocoa/Cocoa.h>
@@ -228,18 +229,11 @@ struct Engine {
     auto p = motion.player();
     Frame f;
     f.time = time;
-    float cy = std::cos(p.yaw), sy = std::sin(p.yaw);
-    auto local = [&](Vec3 v) { // roll, pitch, yaw about vehicle axes
-      float cr = std::cos(p.roll), sr = std::sin(p.roll),
-            cp = std::cos(p.pitch), sp = std::sin(p.pitch);
-      Vec3 r{v.x * cr + v.y * sr, -v.x * sr + v.y * cr, v.z};
-      Vec3 q{r.x, r.y * cp - r.z * sp, r.y * sp + r.z * cp};
-      return Vec3{q.x * cy - q.z * sy, q.y, q.x * sy + q.z * cy};
-    };
+    auto basis = render::rotation(p.yaw, p.pitch, p.roll);
     Vec3 offset = camera == 0   ? Vec3{-.365f, 1.635f, .08f}
                   : camera == 1 ? Vec3{0, 3.4f, 8.f}
                                 : Vec3{0, 1.55f, -2.5f};
-    f.camera.p = p.p + local(offset);
+    f.camera.p = p.p + basis * offset;
     f.camera.yaw = p.yaw + lookYaw;
     f.camera.pitch = p.pitch + lookPitch + (camera == 1 ? -.12f : 0);
     f.camera.roll = p.roll;
