@@ -249,6 +249,15 @@ int main() {
   RoadFootprint roads(map);
   Motion m;
   m.init(map);
+  // At the turning head the car can leave the approach's 6.2 m corridor.
+  // The front of the pad and both shoulders still use asphalt grip.
+  for (Vec3 q : {Vec3{3250.f, 0, -414.f}, Vec3{3280.f, 0, -414.f}, Vec3{3265.f, 0, -430.f},
+                 Vec3{3257.f, 0, -396.f}}) {
+    check(roads.onCarriageway(q.x, q.z), "lost the surveyed turning head");
+    check(m.onRoad(q), "drivetrain misses turning head asphalt");
+  }
+  for (Vec3 q : {Vec3{3286.f, 0, -414.f}, Vec3{3265.f, 0, -435.f}})
+    check(!m.onRoad(q) && !roads.onCarriageway(q.x, q.z), "turning head spills onto the pavement");
   { Scene scene; buildLandscape(scene, map); }
   size_t kept = applyWorldFixtures(m, map);
   check(kept > 1000 && !landscapeSolids().empty(), "missing world fixtures");
@@ -258,4 +267,29 @@ int main() {
   run(m, drive, survey, roads, sound, true);
   m.setSeed(2);
   run(m, drive, survey, roads, sound, false);
+  // Leave the arrival point in either direction using only steering and throttle.
+  // Check the whole car on the actual surfaced pad, including the outside corner.
+  m.setTrafficDensity(0);
+  for (float lock : {-1.f, 1.f}) {
+    const Pose start{{3266.38f, 0, -413.22f}, .6024f};
+    m.reset(start.p, start.yaw);
+    bool facingBack = false;
+    for (int i = 0; i < 18 * 120; ++i) {
+      m.step(dt, {.throttle = m.player().speed < 2.8f ? .32f : 0.f, .turn = lock});
+      const auto p = m.player();
+      check(m.telemetry().onRoad && !m.telemetry().hits, "turn on real pad", i);
+      Vec3 f = forward(p.yaw), r{-f.z, 0, f.x};
+      for (float a : {-halfLength, halfLength}) for (float b : {-halfWidth, halfWidth}) {
+        const auto corner = p.p + f * a + r * b;
+        check(roads.onCarriageway(corner.x, corner.z), "corner crossed the kerb", i);
+      }
+      if (dot(f, forward(start.yaw)) < -.999f) {
+        std::printf("Manual U-turn %s %.2f m in %.2f s\n",
+                    lock < 0 ? "left" : "right", m.telemetry().odometer, (i + 1) * dt);
+        facingBack = true;
+        break;
+      }
+    }
+    check(facingBack, "manual U-turn did not complete");
+  }
 }

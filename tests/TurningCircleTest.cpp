@@ -215,7 +215,8 @@ int main(int argc, char** argv) {
     auto q = [](Vec3 p) { return std::make_tuple(std::lround(p.x * 500), std::lround(p.y * 500), std::lround(p.z * 500)); };
     std::map<std::pair<std::tuple<long, long, long>, std::tuple<long, long, long>>, int> edges; std::set<std::tuple<long, long, long>> foot;
     for (const Tri& t : g.tris) {
-      if (t.lod != 0) continue; float a, l; loc((t.a + t.b + t.c) / 3, a, l); if (a < aT) continue;
+      if (t.lod != 0) continue;
+      float a, l; loc((t.a + t.b + t.c) / 3, a, l); if (a < aT) continue;
       if (t.mat == Stone && std::fabs(t.n.y) < 0.3f) for (Vec3 v : {t.a, t.b, t.c}) if (std::fabs(v.y) < 0.002f) foot.insert(q(v));
       if (t.mat != Asphalt) continue;
       Vec3 vs[3] = {t.a, t.b, t.c};
@@ -238,7 +239,8 @@ int main(int argc, char** argv) {
     auto q = [](Vec3 p) { return std::make_tuple(std::lround(p.x * 500), std::lround(p.y * 500), std::lround(p.z * 500)); };
     std::set<std::tuple<long, long, long>> before, after;
     for (const Tri& t : g.tris) {
-      if (t.lod != 0) continue; float ca, cl; loc((t.a + t.b + t.c) / 3, ca, cl); if (std::fabs(ca - aT) > 2) continue;
+      if (t.lod != 0) continue;
+      float ca, cl; loc((t.a + t.b + t.c) / 3, ca, cl); if (std::fabs(ca - aT) > 2) continue;
       for (Vec3 v : {t.a, t.b, t.c}) { float a, l; loc(v, a, l); if (std::fabs(a - aT) < 0.003f && std::fabs(l) > tc::kHalf - 0.01f) (ca < aT ? before : after).insert(q(v)); }
     }
     int lone = 0;

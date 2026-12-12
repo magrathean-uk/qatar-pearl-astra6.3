@@ -33,3 +33,9 @@ On Linux, run `bash tests/check-causeway.sh` from the source root. The portable 
 | Seed 2 | 317.13 s | 2,062.6 m | 0.420 m | 1.104 m | 0 |
 
 The default car stopped at (3266.38, −413.22) in map metres, with the front bumper about 0.86 m before the end of the lane. The portable test measures the simulated drive and sound inputs. Keyboard events, rendered views and encoded files require the native app.
+
+## Turning back
+
+After the car stops, steer in either direction and accelerate gently to take over. Use the 38.6 m [turning area](TurningCircle.md) to come back along the causeway. The road surface query recognises the surfaced head and the two tangent entry curves. A different map must include both the correct approach and turning node to enable this surface.
+
+The real-map check drives two slow U-turns from the normal arrival point with steering and pedal inputs. At 120 Hz, each half-turn took 7.61 seconds and covered 19.31 m. The centre and all four corners remained on the modelled asphalt throughout. This check uses an empty turning area. The two full approach runs use normal traffic.

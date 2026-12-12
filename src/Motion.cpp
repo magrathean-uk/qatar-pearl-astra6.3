@@ -1,5 +1,6 @@
 #include "Motion.hpp"
 #include "RouteClearance.hpp"
+#include "TurningCircle.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -236,6 +237,7 @@ struct Motion::Impl {
   std::vector<SegRef> segRefs; Grid pathGrid{24};
   struct RSeg { V2 a, b; float ha, hb, half; int edge; };
   std::vector<RSeg> rsegs; Grid roadGrid{24};
+  bool hasRasSaihanHead = false;
   std::vector<Solid> solids; Grid solidGrid{32};
   std::vector<TrafficCar> parkedPub; std::vector<Obb> parkedObb; Grid parkGrid{24};
   std::vector<int> lanePaths;
@@ -333,6 +335,7 @@ struct Motion::Impl {
 
   // ===========================================================================================
   void init(const MapData& map) {
+    hasRasSaihanHead = turning::matches(map);
     edges.clear(); paths.clear(); segRefs.clear(); pathGrid.clear(); rsegs.clear(); roadGrid.clear(); solids.clear(); solidGrid.clear();
     parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear();
     laneFits = connFits = 0;
@@ -1097,7 +1100,8 @@ struct Motion::Impl {
   bool onRoadXZ(V2 q) {
     roadGrid.query(q, 0, qbuf);
     for (int i : qbuf) if (segDist(q, rsegs[i].a, rsegs[i].b) <= rsegs[i].half + 0.25f) return true;
-    return false;
+    // The end of the mapped line lies inside the flared turning head.
+    return hasRasSaihanHead && turning::contains(q.x, q.z);
   }
   // The hint (usually last tick's height) picks the deck at stacked roads. A segment the point has run past only
   // offers its clamped end height, which on a climb sits below the road ahead by grade x overrun. Without a cost

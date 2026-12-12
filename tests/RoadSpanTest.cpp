@@ -71,7 +71,8 @@ int main(int argc, char** argv) {
   for (const Tri& t : grid.tris) {
     if (layer[t.inst] != 1) continue;
     Vec3 c = (t.a + t.b + t.c) / 3.f; uint64_t key = Grid::k(int(std::floor(c.x / 5)), int(std::floor(c.z / 5)));
-    if (taken.count(key)) continue; taken[key] = 1; samples.push_back({c});
+    if (taken.count(key)) continue;
+    taken[key] = 1; samples.push_back({c});
   }
   const Way* bridge = nullptr; for (const Way& w : map.ways) if (w.id == kRasSaihan && !w.get("highway").empty()) bridge = &w;
   CHECK(bridge, "bridge %lld missing", (long long)kRasSaihan);
@@ -178,7 +179,8 @@ int main(int argc, char** argv) {
           if (q.lay != lay || q.mat != Concrete) continue;
           Vec3 d = q.c - p; float lat = dot(d, r) * sd, al = dot(d, t);
           if (lat < 4 || lat > 12 || std::fabs(al) > 1.5f) continue;
-          if (q.lo < -1.6f) below++; top = std::max(top, q.hi);
+          if (q.lo < -1.6f) below++;
+          top = std::max(top, q.hi);
         }
         CHECK(below >= 2, "Ras Saihan %s pier at %.2f L side %d does not reach the sea (%d faces)", lay == 1 ? "detail" : "far", f, sd, below);
         CHECK(top < p.y + 1.4f, "Ras Saihan pier at %.2f L side %d rises to %.2f over deck %.2f", f, sd, top, p.y);
