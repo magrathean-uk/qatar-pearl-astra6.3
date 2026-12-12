@@ -4,3 +4,9 @@ GMT	task	driver	summary
 14:26	wave1/motion	claude-3	Land Cruiser and traffic
 14:28	wave1/geometry	claude-1	Geometry toolkit
 14:49	integrate1/bridgefix	claude-3	Real-map clearance integration
+14:58	wave2/districts	codex2	Facade architecture and skyline
+14:58	wave2/roads	claude-4	Driveable surfaces
+14:58	wave2/landscape	claude-3	Planting and street lamps
+14:58	wave2/vehicles	claude-1	Land Cruiser and traffic fleet
+14:59	integrate1/impact1	claude-5	Bridge collision regression analysis
+15:01	integrate2/routefix	claude-5	Dead-end lookahead
