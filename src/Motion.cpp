@@ -998,12 +998,26 @@ struct Motion::Impl {
           V2 c = best * a + pr * b;
           if (!pointInPoly(c, poly)) continue;
           uint32_t h = hash32(uint64_t(w.id), uint64_t(std::llround(a * 10)) * 7919 + uint64_t(std::llround(b * 10)));
-          if ((h & 1023) / 1024.0f > 0.55f) continue;
+          // In the Street 201 survey, deliveries and residents share the
+          // first dozen bays beside the pale-blue building. Number them
+          // northwards irrespective of the polygon's winding.
+          const int bay = w.id == 1034551142 ? int(std::lround((-772.2f - c.z) / 2.468f)) : -1;
+          static constexpr int row[] = {7, 2, -1, 0, 4, 7, 0, -1, 1, 7, 0, 3, 7};
+          const bool surveyed = bay >= 0 && bay < int(sizeof(row) / sizeof(row[0]));
+          if (surveyed ? row[bay] < 0 : (h & 1023) / 1024.0f > 0.55f) continue;
           // most drive in nose first; about one in four reversed in; a few centimetres and under a degree of slack
           float cyaw = yaw + (((h >> 20) & 3) == 0 ? PI : 0.f) + 0.018f * (float((h >> 22) & 255) / 127.5f - 1.f);
           float slack = 0.12f * (float((h >> 30) & 3) / 1.5f - 1.f);
           // The drawn style first; a bay too shallow for it takes the next shorter styles (a hatchback in the short end).
-          uint32_t first = (h >> 12) % kCarStyles; uint32_t order[kCarStyles]; int no = 0; order[no++] = first;
+          uint32_t first = surveyed ? uint32_t(row[bay]) : (h >> 12) % kCarStyles;
+          if (surveyed && (std::sin(cyaw) < 0) != (first == 2 || bay == 4 || bay == 6 || bay == 9 || bay == 11))
+            cyaw = wrap(cyaw + PI);
+          if (surveyed && first == 2) {
+            // The long passenger van fits square to the hedge.
+            cyaw = std::sin(yaw) < 0 ? yaw : wrap(yaw+PI);
+            slack = 0;
+          }
+          uint32_t order[kCarStyles]; int no = 0; order[no++] = first;
           for (int t = 0; t < 2; t++) {
             int pick = -1;
             for (uint32_t s = 0; s < kCarStyles; s++) {
@@ -1017,14 +1031,21 @@ struct Motion::Impl {
             uint32_t style = order[u]; CarDims cd = kDims[style];
             V2 bestC{}; float bestClr = -1e9f;
             // Smallest shift first; clearance beyond 0.5 m earns nothing, so a roadless lot keeps its grid (no blanket -1.2 m).
-            for (int j = 0; j <= 16; j++) {
-              float sh = slack + 0.15f * float((j + 1) / 2) * (j % 2 ? 1.0f : -1.0f);
+            for (int j = 0; j <= (surveyed ? 48 : 16); j++) {
+              float sh = slack + (surveyed ? .05f : .15f) * float((j + 1) / 2) * (j % 2 ? 1.0f : -1.0f);
               V2 cc = c + pr * sh; if (!pointInPoly(cc, poly)) continue;
               Obb o = mkObb(cc, cyaw, 0.5f * cd.length, 0.5f * cd.width); V2 cs[4]; corners(o, cs);
               bool ok = true; float clr = std::min(0.5f, roadClear(cc, true));
               for (V2 q : cs) { if (!nearPoly(q)) ok = false; clr = std::min(clr, roadClear(q, true)); }
+              if (surveyed) {
+                // Try the actual wheel contact at 5 cm intervals before
+                // giving up on the van and substituting a shorter car.
+                if (ok && clr >= -.1f && addParked(cc, cyaw, style, true, &poly, true)) { placed = true; break; }
+                continue;
+              }
               if (ok && clr > bestClr + 1e-3f) { bestClr = clr; bestC = cc; }
             }
+            if (surveyed) continue;
             if (bestClr > -1e8f) placed = addParked(bestC, cyaw, style, true, &poly, true); else bayStats.outline++;
           }
         }

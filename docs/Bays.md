@@ -36,3 +36,7 @@ Starts (150 m): Qanat 27 -> 15, Porto Arabia 70 -> 61, Medina Centrale 273 -> 28
 - Landscape hedges and shrubs are procedural and not known to Motion; the 0.3 m outline limit keeps bodies out of the Street 201 planter strip, but a planter mapped inside a lot outline could still be shared.
 - Bay lines are not painted (Roads owns markings); cars hold a 2.6 x 5.6 m grid a marking pass can follow.
 - Marsa Malaz and Fasht Al Heraif lots lose their cars because their outlines lie on pavement and lawn; the map, not placement, would have to change to bring them back.
+
+## Street 201, first row
+
+The approach from the south at 04:50 in drive 01 shows a passenger van and a busy row of cars along the west side. Way 1034551142 gets a locally chosen mix in the first thirteen bays, with two left open, and ordinary seeded occupancy elsewhere. These are representative vehicles. The 5.3 m van only fits at the wider end. Test each 5 cm shift against the same footprint, kerb, path, vegetation and tyre support checks before trying a shorter body. The regression includes the van, row occupancy and all existing island-wide clearance limits.

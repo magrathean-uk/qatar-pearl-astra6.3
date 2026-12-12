@@ -190,6 +190,14 @@ int main(int argc, char** argv) {
   need(A.overhang == 0, "bay cars stay inside their bay outline (0.3 m)");
   need(A.touching == 0, "parked bodies keep 0.18 m apart");
   need(Q.noseIn > 0 && Q.tailIn > 0, "Qanat lot mixes nose-in and tail-in");
+  int arrivals = 0, vans = 0;
+  for (const auto& car : pk) {
+    const auto& p = car.pose.p;
+    if (p.z < -803 || p.z > -772 || std::fabs(p.x + 395.2f + (p.z + 772.f) * .331f) > 1.5f) continue;
+    ++arrivals;
+    vans += car.style == 2 && std::sin(car.pose.yaw) < 0;
+  }
+  need(arrivals >= 8 && vans >= 1, "Street 201 arrivals include a van backed up to the hedge");
 #endif
   std::printf(fail ? "bays: %d failures\n" : "bays: ok\n", fail);
   return fail ? 1 : 0;
