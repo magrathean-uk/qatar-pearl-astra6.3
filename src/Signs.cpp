@@ -8,6 +8,8 @@
 #include <unordered_map>
 #include <unordered_set>
 namespace pearl::signs {
+const SpawnPose kSpawns[9] = {{-382.65f, -770.00f, 13.13f}, {-1815.40f, -243.80f, 103.43f}, {-1010.15f, -323.66f, 229.10f}, {108.12f, 130.61f, 207.00f},
+  {755.87f, -103.55f, 76.89f}, {-658.12f, -804.43f, 334.21f}, {-284.11f, -631.53f, 77.48f}, {1645.92f, 1004.67f, 137.87f}, {-545.84f, -516.93f, 94.89f}};
 namespace {
 struct RoadRef { const Way* w = nullptr; float L = 0, hw = 0; std::vector<float> cum; int rank = 7; bool oneway = false, service = false, round = false; };
 struct Hit { int road = -1; float s = 0, dist = 1e30f; Vec3 p{}, t{}; float side = 0; };   // side > 0: query point is right of t
@@ -111,9 +113,14 @@ struct Planner {
       if (w.id == 2621574361 || w.id == 7213686202) continue;
       Hit h = nearest(net, w.pts[0], [](const RoadRef& r) { return r.rank <= 5 && !r.service && r.hw >= 2.9f; }, 3.f); if (h.road < 0) continue;
       const RoadRef& r = net.roads[h.road]; if (isBridge(*r.w) || isTunnel(*r.w)) continue;
-      if (hash32(uint64_t(w.id)) % 100 >= 45) continue;
+      bool ahead = false;   // every marked crossing within 260 m ahead of a reference start is signed
+      for (const SpawnPose& sp : kSpawns) {
+        Vec3 dv{w.pts[0].x - sp.x, 0, w.pts[0].z - sp.z}; float dl = length(dv);
+        if (dl < 260.f && dl > 1.f && dot(dv / dl, forward(sp.yawDeg * 3.14159265f / 180.f)) > 0.3f) ahead = true;
+      }
+      if (!ahead && hash32(uint64_t(w.id)) % 100 >= 45) continue;
       bool tooNear = false;
-      for (const Placement& q : out) if ((q.key == "ped_post" || q.key == "ped_plain") && std::hypot(q.p.x - w.pts[0].x, q.p.z - w.pts[0].z) < 30.f) tooNear = true;
+      for (const Placement& q : out) if ((q.key == "ped_post" || q.key == "ped_plain") && std::hypot(q.p.x - w.pts[0].x, q.p.z - w.pts[0].z) < (ahead ? 14.f : 30.f)) tooNear = true;
       if (tooNear) continue;
       for (int dirSign : {1, -1}) {
         if (dirSign < 0 && r.oneway) continue;
@@ -190,6 +197,25 @@ struct Planner {
         }
       }
       (void)J;
+    }
+  }
+  // ---- a speed limit 70 m ahead of each reference start, on the road the driver is on (value from maxspeed, else by class) ----
+  void spawnSpeed() {
+    for (const SpawnPose& sp : kSpawns) {
+      float yaw = sp.yawDeg * 3.14159265f / 180.f; Vec3 fwd = forward(yaw);
+      Hit h = nearest(net, {sp.x, 0, sp.z}, [](const RoadRef& r) { return r.rank <= 6 && !r.round && !r.service; }, 12.f); if (h.road < 0) continue;
+      const RoadRef& r = net.roads[h.road]; float sg = dot(h.t, fwd) >= 0 ? 1.f : -1.f;
+      if (sg < 0 && r.oneway) continue;
+      float ms = motionTagNum(*r.w, "maxspeed", 0);
+      int v = ms > 20 ? int(ms) : r.rank <= 3 ? 80 : r.rank == 4 ? 50 : r.rank == 5 ? 40 : 30;
+      static const int vals[] = {25, 30, 40, 50, 60, 80, 100}; bool ok = false; for (int c : vals) ok |= c == v; if (!ok) v = 40;
+      for (float ahead : {70.f, 55.f, 90.f, 40.f}) {
+        float s = h.s + sg * ahead; if (s < 4.f || s > r.L - 4.f) continue;
+        Vec3 c, t; pointAt(r, s, c, t); Vec3 d = t * sg; Vec3 p = c + rightOf(d) * verge(r, 0.75f); groundAt(p, r, s);
+        bool dup = false; for (const Placement& q : out) if (q.key.rfind("speed_", 0) == 0 && std::hypot(q.p.x - p.x, q.p.z - p.z) < 100.f && dot(forward(q.yaw), d) > 0.5f) dup = true;
+        if (dup) break;
+        if (add("speed_" + std::to_string(v), p, yawOf(d), r.w->id, 0, "ahead of reference start " + std::to_string(int(&sp - kSpawns) + 1))) break;
+      }
     }
   }
   // ---- Pearl gantry on the inbound main route, eastbound Pearl Boulevard 563391868 ----
@@ -294,6 +320,7 @@ std::vector<Placement> planSigns(const MapData& map) {
   p.nodes();
   p.junctions();
   p.speeds();
+  p.spawnSpeed();
   p.crossings();
   return std::move(p.out);
 }

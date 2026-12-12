@@ -66,8 +66,8 @@ float num(const std::string& s, size_t from) { return float(std::atof(s.c_str() 
 // ---- individual templates -------------------------------------------------------------------------------------------
 void pedPost(Geo& g, bool lamp) {
   const AtlasPanel& p = *findPanel("warn_ped");
-  float S = 0.9f, y0 = 2.1f, H = S * 0.866f;
-  post(g, 0, -0.05f, y0 + H * 0.55f, 0.048f, kBlackPaint);
+  float S = 1.0f, y0 = 2.15f, H = S * 0.866f;
+  post(g, 0, -0.05f, y0 + H * 0.55f, 0.05f, kBlackPaint);
   texTriangle(g, p, 0, y0, S, 0.0f);
   solidTri(g, {-S / 2, y0, -0.014f}, {0, y0 + H, -0.014f}, {S / 2, y0, -0.014f}, kBack, {0, 0, -1});   // plain back
   for (int e = 0; e < 3; e++) {   // sheet-metal rim so the sign has thickness
@@ -78,12 +78,12 @@ void pedPost(Geo& g, bool lamp) {
     (void)nrm;
   }
   if (lamp) {   // black signal head with one amber lens, hood above it (q294, q310)
-    g.box({0, 1.66f, 0.02f}, {0.24f, 0.5f, 0.17f}, kBlackPaint, Paint);
-    g.box({0, 1.93f, 0.11f}, {0.2f, 0.03f, 0.13f}, kBlackPaint, Paint);                        // visor
-    g.disc({0, 1.78f, 0.1065f}, 0.075f, {0, 0, 1}, kAmber, Lamp, 16);
-    g.disc({0, 1.78f, 0.1055f}, 0.088f, {0, 0, 1}, kBlackPaint, Paint, 16);                    // bezel
-    g.disc({0, 1.54f, 0.1065f}, 0.05f, {0, 0, 1}, Color{0.10f, 0.07f, 0.03f}, Paint, 12);      // dead lower lens
-    g.box({0, 1.66f, -0.045f}, {0.12f, 0.46f, 0.05f}, kBlackPaint, Paint);                     // clamp to the post
+    g.box({0, 1.66f, 0.02f}, {0.30f, 0.56f, 0.17f}, kBlackPaint, Paint);
+    g.box({0, 1.96f, 0.11f}, {0.26f, 0.03f, 0.13f}, kBlackPaint, Paint);                       // visor
+    g.disc({0, 1.79f, 0.1065f}, 0.095f, {0, 0, 1}, kAmber, Lamp, 20);
+    g.disc({0, 1.79f, 0.1055f}, 0.112f, {0, 0, 1}, kBlackPaint, Paint, 20);                    // bezel
+    g.disc({0, 1.52f, 0.1065f}, 0.06f, {0, 0, 1}, Color{0.10f, 0.07f, 0.03f}, Paint, 12);      // dead lower lens
+    g.box({0, 1.66f, -0.045f}, {0.14f, 0.5f, 0.05f}, kBlackPaint, Paint);                      // clamp to the post
   }
 }
 void roundPost(Geo& g) {

@@ -29,6 +29,10 @@ struct Stats {
   std::vector<std::pair<std::string, size_t>> byKey;
 };
 
+// The nine reference starts (same values as assets/spawns.txt; tests compare). The plan guarantees signage ahead of each.
+struct SpawnPose { float x, z, yawDeg; };
+extern const SpawnPose kSpawns[9];
+
 std::vector<Placement> planSigns(const MapData&);
 Mesh makeTemplate(const std::string& key);
 std::vector<Obstacle> obstacles(const std::vector<Placement>&);

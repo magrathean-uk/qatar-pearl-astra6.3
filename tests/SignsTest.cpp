@@ -96,6 +96,11 @@ int main(int argc, char** argv) {
   CHECK(templBytes < 2u * 1024 * 1024, "templates total %zu bytes", templBytes);
   CHECK(makeTemplate("nonsense").i.empty(), "unknown key must give an empty mesh");
 
+  {   // reference starts agree with assets/spawns.txt
+    std::ifstream sf("assets/spawns.txt"); std::string line; int i = 0;
+    while (std::getline(sf, line)) { if (line.empty() || line[0] == '#') continue; float x, z, y; if (std::sscanf(line.c_str(), "%f %f %f", &x, &z, &y) == 3 && i < 9) { CHECK(std::fabs(kSpawns[i].x - x) < 0.01f && std::fabs(kSpawns[i].z - z) < 0.01f && std::fabs(kSpawns[i].yawDeg - y) < 0.01f, "spawn %d differs from assets/spawns.txt", i + 1); i++; } }
+    CHECK(i == 9, "read %d spawns", i);
+  }
   // --- real map
   MapData map = loadMap(mapPath);
   auto t0 = clk::now();
@@ -187,6 +192,12 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < plan.size(); i++) for (size_t j = i + 1; j < plan.size(); j++)
       if (plan[i].key == plan[j].key && plan[i].why != "survey q294 right verge" && plan[i].why != "survey q294 left verge" && std::hypot(plan[i].p.x - plan[j].p.x, plan[i].p.z - plan[j].p.z) < 6.f) close++;
     CHECK(close <= 12, "%zu same-key pairs within 6 m", close);
+  }
+  // every reference start has a sign within 160 m ahead of it (inside +-40 degrees of the heading)
+  for (int i = 0; i < 9; i++) {
+    Vec3 f = forward(kSpawns[i].yawDeg * 3.14159265f / 180.f); size_t cnt = 0;
+    for (const Placement& p : plan) { Vec3 d{p.p.x - kSpawns[i].x, 0, p.p.z - kSpawns[i].z}; float l = length(d); if (l > 5 && l < 160 && dot(d / l, f) > 0.76f) cnt++; }
+    CHECK(cnt >= 1, "reference start %d has no signage within 160 m ahead", i + 1);
   }
   // Obstacles
   auto obs = obstacles(plan); CHECK(obs.size() >= plan.size(), "obstacles %zu", obs.size());
