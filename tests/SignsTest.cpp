@@ -109,6 +109,9 @@ int main(int argc, char** argv) {
   std::printf("plan: %zu placements in %.0f ms\n", plan.size(), ms);
   CHECK(plan.size() > 150 && plan.size() < 2500, "placement count %zu", plan.size());
   CHECK(ms < 4000, "planning took %.0f ms", ms);
+  for (const Placement& p : plan)
+    CHECK(p.key != "speed_40" || p.way != 256499053 || p.p.z > -784.f,
+          "an inferred speed board appeared between the crossing and the Street 201 crest");
   RoadFootprint fp(map);
   std::set<std::string> uniqueKeys; for (const Placement& p : plan) uniqueKeys.insert(p.key);
   std::printf("%zu distinct keys\n", uniqueKeys.size());

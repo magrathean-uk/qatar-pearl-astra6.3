@@ -140,6 +140,9 @@ struct Planner {
       if (!v) continue;
       for (int end = 0; end < 2; end++) {
         if (end && r.oneway) continue;
+        // The map records the limit. Q_0882 through Q_0900 show the
+        // crossing posts and lanterns but no speed board by the crest.
+        if (!end && r.w->id == 256499053) continue;
         float s = end ? r.L - std::min(24.f, r.L * 0.25f) : std::min(24.f, r.L * 0.25f); Vec3 c, t; pointAt(r, s, c, t);
         Vec3 d = end ? -t : t;
         Vec3 p = c + rightOf(d) * verge(r, 0.75f); groundAt(p, r, s);
@@ -207,6 +210,7 @@ struct Planner {
       Hit h = nearest(net, {sp.x, 0, sp.z}, [](const RoadRef& r) { return r.rank <= 6 && !r.round && !r.service; }, 12.f); if (h.road < 0) continue;
       const RoadRef& r = net.roads[h.road]; float sg = dot(h.t, fwd) >= 0 ? 1.f : -1.f;
       if (sg < 0 && r.oneway) continue;
+      if (r.w->id == 256499053) continue; // surveyed Street 201 crossing
       float ms = motionTagNum(*r.w, "maxspeed", 0);
       int v = ms > 20 ? int(ms) : r.rank <= 3 ? 80 : r.rank == 4 ? 50 : r.rank == 5 ? 40 : 30;
       static const int vals[] = {25, 30, 40, 50, 60, 80, 100}; bool ok = false; for (int c : vals) ok |= c == v; if (!ok) v = 40;

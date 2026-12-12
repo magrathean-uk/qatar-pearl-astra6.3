@@ -4,6 +4,7 @@
 #include "StreetLifeKit.hpp"
 #include "MarinaFleet.hpp"
 #include "MotionRoad.hpp"
+#include "ParkGrade.hpp"
 #include "Roads.hpp"
 #include "Quays.hpp"
 #include "MedinaLife.hpp"
@@ -451,6 +452,8 @@ Stats buildStats(Scene& sc, const MapData& map) {
   // bins: green on the apartment side before the crossing (q294), black on the park side (01_0290)
   onPavement(s201, -387.6f, -777.5f, 0.88f, {0, 0, -1}, PropKind::Bin, 0);
   if (s201) {
+    // Lower edge of the west loading strip, measured in Q_0861 through Q_0870.
+    prop(PropKind::Cone, {-392.45f, 0.f, -769.08f}, .16f);
     Snap sn = snapTo(*s201, -376.f, -779.f);
     Vec3 p = pavePoint(*s201, sn.s, sn.lat >= 0 ? 1.f : -1.f, 0.9f); Vec3 d; wayPoint(*s201, sn.s, &d);
     prop(PropKind::Bin, p, yawOf(d), {0.28f, 0.22f, 0.26f});
@@ -511,6 +514,8 @@ Stats buildStats(Scene& sc, const MapData& map) {
     std::vector<Vec3> pts;
     for (auto q : way.pts) if (q.z < -745.f && q.z > -814.f) { q.y = -0.018f; pts.push_back(q); }
     pts = resample(pts, 1.f);
+    const verge201::Grade grade(map);
+    for (auto& q : pts) q = grade.walkPoint(q);
     std::vector<Route> runs;
     auto ok = [&](Vec3 q) { for (float dx = -0.8f; dx <= 0.81f; dx += 0.4f) for (float dz = -0.8f; dz <= 0.81f; dz += 0.4f) if (fp.onCarriageway(q.x + dx, q.z + dz, 0.5f) || w.buildings.contains(q.x + dx, q.z + dz)) return false; return true; };
     addRuns(runs, pts, ok, 15.f, way.id);

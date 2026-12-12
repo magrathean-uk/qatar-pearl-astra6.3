@@ -153,7 +153,13 @@ int main(int argc, char** argv) {
     Vec3 h2 = hyd[1].p;
     CHECK(std::hypot(h2.x + 315.41f, h2.z + 920.48f) < 12.f && h2.z > -920.48f, "hydrant 2 not before crossing 2 (%.1f,%.1f)", h2.x, h2.z);
   }
-  CHECK(cones.size() >= 10, "Abraj cones %zu", cones.size());
+  size_t abrajCones = 0, loadingCones = 0;
+  for (const auto& c : cones) {
+    if (c.p.x < -1500.f) ++abrajCones;
+    if (std::hypot(c.p.x + 392.45f, c.p.z + 769.08f) < .6f) ++loadingCones;
+  }
+  CHECK(abrajCones >= 10, "Abraj cones %zu", abrajCones);
+  CHECK(loadingCones == 1, "west loading cone count %zu", loadingCones);
   // ---- boats
   const auto& B = streetlife::boats();
   CHECK(B.size() > 150, "only %zu boats", B.size());
@@ -181,7 +187,7 @@ int main(int argc, char** argv) {
   auto P0 = streetlife::people(10.f), P1 = streetlife::people(10.f);
   CHECK(P0.size() == P1.size() && (P0.empty() || (P0[3].pelvis.x == P1[3].pelvis.x)), "people not deterministic");
   CHECK(P0.size() >= 40 && P0.size() <= 260, "%zu people (credible, not crowded)", P0.size());
-  bool tshirt = false;
+  bool tshirt = false, onRise = false;
   const Way *slip = nullptr, *street100 = nullptr;
   for (const auto& way : map.ways) {
     if (way.id == abraj::slip) slip = &way;
@@ -205,7 +211,10 @@ int main(int argc, char** argv) {
           if (b.route >= 0) ++onWaterside;
         }
       }
-      if (b.outfit == 3 && b.route >= 0 && std::fabs(b.pelvis.x + 372) < 12 && b.pelvis.z < -745 && b.pelvis.z > -815) tshirt = true;
+      if (b.outfit == 3 && b.route >= 0 && std::fabs(b.pelvis.x + 372) < 12 && b.pelvis.z < -745 && b.pelvis.z > -815) {
+        tshirt = true;
+        if (b.pelvis.z < -804 && b.pelvis.z > -810 && b.ground > .38f && b.ground < .82f) onRise = true;
+      }
       if (int(t * 20) % 20 == 0) {
         int why = streetlife::inBuilding(b.pelvis.x, b.pelvis.z) ? 1 : streetlife::water(b.pelvis.x, b.pelvis.z) ? 2 : fp.onCarriageway(b.pelvis.x, b.pelvis.z, b.ground + 0.5f) ? 3 : 0;
         if (why) { if (bad++ < 6) std::printf("  person %zu (route %d) at %.1f,%.1f off walkable ground (%s)\n", i, b.route, b.pelvis.x, b.pelvis.z, why == 1 ? "building" : why == 2 ? "water" : "carriageway"); }
@@ -227,6 +236,7 @@ int main(int argc, char** argv) {
   CHECK(floatBad == 0, "%d floating or sunk feet", floatBad);
   CHECK(slipBad < samples / 40, "feet slide: %d", slipBad);
   CHECK(tshirt, "no white T-shirt stroller on the right park path at Street 201");
+  CHECK(onRise, "the Street 201 walker never climbed the raised garden path");
   CHECK(inPlanting == 0, "%d pedestrian samples inside the Street 100 planting", inPlanting);
   CHECK(onWaterside > 1200, "Street 100 footway empty (%d pedestrian samples)", onWaterside);
   CHECK(!beyondRail, "%d pedestrian samples touch or cross the waterside rail", beyondRail);

@@ -14,3 +14,5 @@ The observation list is in [qanat.py](../tools/measure/qanat.py) and uses the sa
 | Base of the lantern | 6 | −391.79 | −0.01 | −770.79 | 3.4 |
 
 The two signposts at the crossing set the local scale together with the pair across the canal. The points describe particular visible features on one side of a stationary vehicle, so some differ from its centre by as much as half the length of the body. The survey is from a monocular drive. Colour and model choices are interpretations.
+
+The cone stands on the west strip at the measured x and z. Its base is seated at the modelled parking height. The opening scene also uses the [garden walk slope](ParkGrade.md) for the pedestrian on the east side of the carriageway. The number 40 is present in the road data, but the approach up to the bridge has no visible speed board in frames Q_0882 through Q_0900.
