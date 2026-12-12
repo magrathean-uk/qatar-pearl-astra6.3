@@ -4,6 +4,7 @@
 #include "VehiclesLoft.hpp"
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -103,7 +104,88 @@ Vec3 carToWorld(const Pose& p, Vec3 v) {
 
 // ---------------------------------------------------------------- wheel
 namespace {
+#include "VehiclesBody.inl"
+
+// LC300 VXR. Wheel local +x is outboard. The tyre, barrel and swept spoke
+// faces rotate together. The four callipers belong to the stationary trim.
+Mesh cruiserWheel(const Spec& S) {
+  Geo g;
+  const float R = S.wr, w = S.tyreW * .5f;
+  const Vec3 axle{1, 0, 0};
+  const Color rubber{.072f,.074f,.079f}, graphite{.19f,.20f,.22f}, alloy{.57f,.59f,.62f};
+  auto polar = [](float x, float r, float a) -> Vec3 { return {x, r * std::cos(a), r * std::sin(a)}; };
+
+  // A continuous carcass, rounded shoulders, three recessed water channels,
+  // a moulded sidewall rib and the rolled bead of a 20 inch rim.
+  g.lathe({}, axle, {{.252f,-.106f}, {.278f,-.12f}, {.324f,-w}, {.356f,-.124f}, {.38f,-.107f},
+    {R-.002f,-.085f}, {R,-.061f}, {R-.007f,-.058f}, {R-.007f,-.051f}, {R,-.048f},
+    {R,-.006f}, {R-.007f,-.003f}, {R-.007f,.003f}, {R,.006f},
+    {R,.048f}, {R-.007f,.051f}, {R-.007f,.058f}, {R,.061f}, {R-.002f,.085f},
+    {.38f,.107f}, {.361f,.122f}, {.339f,.13f}, {.314f,w}, {.291f,.129f},
+    {.284f,.13f}, {.28f,.126f}, {.254f,.116f}, {.248f,.098f}}, rubber, Tyre, 40, true, 48);
+  for (auto& v : g.m.v) {
+    float r=std::hypot(v.p.y,v.p.z);
+    if (std::fabs(v.p.x)<.08f && r<R-.004f) v.c=kTyre;
+    if (r>.282f && r<.285f) v.c={.105f,.107f,.11f};
+  }
+  // Offset the shoulder blocks by half a pitch across the tread. Their ends
+  // run around the shoulder, where the sipes are visible in three-quarter view.
+  for (int i = 0; i < 40; ++i) for (float s : {-1.f, 1.f}) {
+    float a = (i + (s > 0 ? .5f : 0.f)) * kPi / 20;
+    Vec3 lastA{}, lastB{};
+    for (auto [x,r] : {P2{.064f,R+.0005f}, P2{.086f,R-.0005f}, P2{.108f,.382f}, P2{.122f,.365f}}) {
+      float angle = a + (x-.064f) * .82f;
+      Vec3 p = polar(s*x,r,angle), q = polar(s*x,r,angle+.123f);
+      if (lastA.x != 0) {
+        if (s > 0) g.quad(lastA,lastB,q,p,{.105f,.107f,.11f},Tyre);
+        else g.quad(lastB,lastA,p,q,{.105f,.107f,.11f},Tyre);
+      }
+      lastA = p; lastB = q;
+    }
+  }
+  g.lathe({}, axle, {{.231f,.095f},{.231f,-.105f},{.256f,-.107f},{.259f,.11f}},
+          graphite, Metal, 36, true);
+  g.lathe({}, axle, {{.258f,.106f},{.261f,.116f},{.256f,.122f},{.245f,.122f},{.237f,.114f},{.231f,.095f}},
+          alloy, Metal, 48);
+  g.lathe({}, axle, {{.259f,.118f},{.256f,.123f},{.252f,.123f}}, kChrome, Chrome, 48);
+  // Ventilated rotor and centre bell. Keep the void between rim and disc.
+  g.lathe({}, axle, {{.078f,-.027f},{.181f,-.027f},{.181f,-.005f},{.173f,0},{.095f,0},{.078f,.011f}},
+          {.34f,.335f,.32f}, Metal, 32, true);
+  g.lathe({}, axle, {{0,-.09f},{.082f,-.09f},{.085f,.052f},{.073f,.093f},{.058f,.103f},{0,.103f}},
+          graphite, Metal, 24);
+
+  // Six pairs of milled, dished spokes. Each blade opens out at the rim.
+  // A skewed centre ridge catches a different reflection to the return facet.
+  for (int i = 0; i < 6; ++i) {
+    float a = i*kPi/3;
+    for (float s : {-1.f,1.f}) {
+      Vec3 prev[5]{};
+      for (auto [r,x,spread] : {Vec3{.061f,.097f,.19f}, Vec3{.115f,.112f,.215f},
+                                Vec3{.191f,.121f,.256f}, Vec3{.249f,.113f,.303f}}) {
+        float centre = a + s*spread, width = .101f + .055f * std::fabs(r-.15f)/.10f;
+        Vec3 row[] = {polar(x-.038f,r,centre-width), polar(x-.006f,r,centre-width),
+                      polar(x+.003f,r,centre+.043f*s), polar(x-.011f,r,centre+width),
+                      polar(x-.038f,r,centre+width)};
+        if (prev[0].x != 0) for (int k=0; k<4; ++k) {
+          bool bright = k == (s>0 ? 1 : 2);
+          g.quad(prev[k],row[k],row[k+1],prev[k+1],
+                 bright ? alloy : (k==1 || k==2 ? kSteel : graphite), bright ? Chrome : Metal);
+        }
+        std::copy_n(row,5,prev);
+      }
+    }
+    Vec3 nut = polar(.102f,.052f,a);
+    g.disc(nut+axle*.002f,.0125f,axle,kBlack,Tyre,10);
+    g.tube(nut,nut+axle*.012f,.0085f,kChrome,Chrome,6);
+  }
+  g.lathe({},axle,{{.035f,.098f},{.035f,.113f},{.031f,.118f},{.027f,.118f}},alloy,Metal,24);
+  g.disc({.117f,0,0},.029f,axle,kBlack,Glass,24);
+  toyotaMark(g,{{.118f,0,0},{0,0,-1},{0,1,0},axle},0,0,.046f);
+  return std::move(g.m);
+}
+
 Mesh buildWheelMesh(const Spec& S, bool lod) {
+  if (S.style == 1 && !lod) return cruiserWheel(S);
   Geo g; const float R = S.wr, tw = S.tyreW, rimR = R - std::max(0.095f, 0.46f * tw * (S.kind == 1 || S.kind == 4 ? 0.62f : 0.78f));
   int sides = lod ? 10 : 36;
   g.lathe({-tw * 0.5f, 0, 0}, {1, 0, 0}, {{0, 0}, {rimR - 0.01f, 0}, {R - 0.07f, 0.010f}, {R - 0.018f, 0.040f}, {R - 0.003f, 0.085f}, {R, 0.125f}, {R, tw - 0.125f}, {R - 0.003f, tw - 0.085f},
@@ -153,8 +235,8 @@ void archTunnel(Geo& g, float x0, float x1, float zc, float yc, float r, float c
   }
 }
 
-#include "VehiclesBody.inl"
 #include "VehiclesLC.inl"
+#include "VehiclesLCDetails.inl"
 #include "VehiclesVan.inl"
 }  // namespace
 
@@ -163,12 +245,15 @@ namespace {
 void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
   const float L = S.L, W = S.W, hw0 = W * 0.5f, z0 = -L * 0.5f, belt = S.belt, c = S.clear, H = S.H;
   Geo& TT = lod ? P : T;
+  static const char* kPlates[kCarStyles] = {"416302", "73519", "281064", "10947", "635280", "58213", "90371", "724136"};
+  const char* num = kPlates[S.style % kCarStyles];
+  if (S.style == 1) { lc300::body(S, lod, P, TT, B, num); return; }
   if (S.kind == 2) { vanBody(S, lod, P, TT, B); return; }   // dedicated shuttle van (VehiclesVan.inl)
   const bool suv = S.kind == 1, van = S.kind == 2, pick = S.kind == 4, sedan = S.kind == 0, hatch = S.kind == 3;
   const float tCowl = S.cowl * L, tHdr = S.hdr * L, tR0 = S.rdr0 * L, tR1 = S.rdr1 * L, tB = S.bPillar * L, tC = S.cPillar * L;
   const float tEnd = pick ? tR1 : L;
   auto Z = [&](float t) { return z0 + t; };
-  Curve hwC = suv ? Curve{{0, .90f}, {0.05f, .95f}, {0.15f, .978f}, {0.35f, .99f}, {0.7f, 1.0f}, {L - 0.7f, 1.0f}, {L - 0.35f, .985f}, {L - 0.12f, .95f}, {L, .88f}}   // broad, blunt LC300 nose
+  Curve hwC = suv ? Curve{{0, .90f}, {0.05f, .95f}, {0.15f, .978f}, {0.35f, .99f}, {0.7f, 1.0f}, {L - 0.7f, 1.0f}, {L - 0.35f, .985f}, {L - 0.12f, .95f}, {L, .88f}}   // broad SUV nose
                   : Curve{{0, .80f}, {0.05f, .89f}, {0.15f, .95f}, {0.35f, .985f}, {0.7f, 1.0f}, {L - 0.7f, 1.0f}, {L - 0.35f, .985f}, {L - 0.12f, .95f}, {L, .88f}};
   Curve ybC{{0, c + .22f}, {0.15f, c + .12f}, {0.5f, c + .02f}, {0.7f, c}, {L - 0.8f, c}, {L - 0.35f, c + .05f}, {L, c + .22f}};
   std::vector<std::pair<float, float>> yk{{0, S.lip - (suv ? .035f : .07f)}, {0.06f, S.lip - (suv ? .008f : .02f)}, {0.20f, S.lip}, {tCowl * 0.55f, S.hoodMid}, {tCowl, S.hoodEnd}, {tCowl + 0.12f, belt - .015f}};
@@ -253,7 +338,7 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
   // ---- greenhouse
   if (suv) {
     LCShape G{L, hw0, z0, H, tCowl, tHdr, tR0, tR1, tB, tC, lerp(tC, tR0, 0.75f), hwC, ytC, roofC};
-    lcGreenhouse(G, lod, S.style == 1, P, TT);
+    lcGreenhouse(G, lod, P, TT);
   } else {
     auto ts = stationsFor(tR1, true);
     std::vector<Station> st;
@@ -308,9 +393,7 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
 
   // ---- front fascia
   const float yb0 = c + 0.22f, ytop0 = S.lip - 0.07f, zF = Z(0);
-  static const char* kPlates[kCarStyles] = {"416302", "73519", "281064", "10947", "635280", "58213", "90371", "724136"};
-  const char* num = kPlates[S.style % kCarStyles];
-  if (suv) { suvFront(P, TT, zF, hw0, yb0, ytop0, S.style == 1); plate(TT, {0, yb0 + 0.05f, zF - 0.014f}, 0.52f, 0.11f, -1.f, num); }
+  if (suv) { suvFront(P, TT, zF, hw0, yb0, ytop0); plate(TT, {0, yb0 + 0.05f, zF - 0.014f}, 0.52f, 0.11f, -1.f, num); }
   else {
     float gx = (suv ? 0.50f : van ? 0.40f : 0.42f) * hw0, gy0 = yb0 + (suv ? 0.16f : 0.12f), gy1 = ytop0 - (suv ? 0.05f : 0.08f);
     if (sedan || hatch) { gy0 = yb0 + 0.10f; gy1 = yb0 + 0.26f; }
@@ -342,7 +425,7 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
   }
   // ---- rear
   if (suv) {
-    RearKit k{Z(L), hw0 * hwC(L), ytC(L), ybC(L), c, belt, z0, tR0, tR1, hw0, S.style == 1, num};
+    RearKit k{Z(L), hw0 * hwC(L), ytC(L), ybC(L), c, belt, z0, tR0, tR1, hw0, num};
     suvRear(k, roofC, P, TT, B);
   } else {
     float zR = Z(L), yt = suv || van || hatch || pick ? belt - 0.10f : belt - 0.13f;
@@ -370,13 +453,11 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
     for (float t : {tB - 0.30f, tC - 0.30f}) if (t < tEnd - 0.3f) TT.roundedBox({sx * (hw0 + 0.012f), belt - 0.11f, Z(t)}, {0.025f, 0.035f, 0.16f}, 0.012f, kChrome, Chrome, 0, 1);
     // mirror
     float tm = 0.5f * (tCowl + tHdr) + 0.05f;
-    if (S.style == 1) TT.roundedBox({sx * (hw0 + 0.12f), belt + 0.02f, Z(tm)}, {0.12f, 0.17f, 0.25f}, 0.05f, kChrome, Chrome, 0, 2);   // VXR chrome mirror caps
-    else P.roundedBox({sx * (hw0 + 0.12f), belt + 0.02f, Z(tm)}, {0.12f, 0.17f, 0.25f}, 0.05f, kWhite, Paint, 0, 2);
+    P.roundedBox({sx * (hw0 + 0.12f), belt + 0.02f, Z(tm)}, {0.12f, 0.17f, 0.25f}, 0.05f, kWhite, Paint, 0, 2);
     TT.beam({sx * (hw0 - 0.02f), belt - 0.03f, Z(tm) + 0.02f}, {sx * (hw0 + 0.07f), belt + 0.0f, Z(tm) + 0.02f}, 0.04f, 0.04f, kBlack, Tyre);
     TT.box({sx * (hw0 + 0.12f), belt + 0.02f, Z(tm) + 0.126f}, {0.10f, 0.14f, 0.008f}, {0.62f, 0.64f, 0.66f}, Chrome);   // mirror glass
     TT.roundedBox({sx * (hw0 + 0.12f), belt + 0.025f, Z(tm) - 0.128f}, {0.03f, 0.015f, 0.01f}, 0.004f, {0.30f, 0.13f, 0.02f}, Lamp, 0, 1);   // repeater
     if (suv) runningBoard(P, TT, sx, hw0, c + 0.04f, Z(zf + Ra + 0.05f), Z(zr - Ra - 0.05f));
-    if (S.style == 1) TT.roundedBox({sx * (hw0 + 0.006f), c + 0.34f, 0.5f * (Z(tDoorF + 0.12f) + Z(tC - 0.06f))}, {0.012f, 0.028f, tC - tDoorF - 0.18f}, 0.006f, kChrome, Chrome, 0, 1);   // VXR lower door moulding
     if (van || pick) {   // roof rails (SUVs: footed rails in lcGreenhouse)
       float tA = tHdr + 0.12f, tZ = std::min(tR0 - 0.2f, tEnd - 0.3f); float hwr = hw0 * hwC(0.5f * (tA + tZ)) * 0.935f * (0.935f - 0.07f) - 0.03f;
       float yr = roofC(0.5f * (tA + tZ)) + 0.012f;
