@@ -1,0 +1,252 @@
+// Road layer checks on the real map: buffers, normals, deck heights against MotionRoad, markings resting on the
+// surface, budget, and the two reference sites (Street 201 Qanat, Pearl Boulevard at Abraj).
+#include "Roads.hpp"
+#include "Geo.hpp"
+#include "Map.hpp"
+#include "MotionRoad.hpp"
+#include <chrono>
+#include <cstdio>
+#include <cmath>
+#include <unordered_map>
+using namespace pearl;
+// Optional top-down debug render: ROADS_PPM=<dir> writes ortho views of the two reference sites (vertex colours, height-sorted).
+#include <fstream>
+#include <cstdlib>
+static void topDown(const Scene& s, Vec3 c, float half, int W, const char* path) {
+  std::vector<float> zb(W * W, -1e9f); std::vector<unsigned char> img(W * W * 3, 0);
+  for (int i = 0; i < W * W; i++) { img[3 * i] = 40; img[3 * i + 1] = 70; img[3 * i + 2] = 40; }
+  float sc = W / (2 * half);
+  for (const Instance& in : s.objects) {
+    if (std::hypot(in.p.x - c.x, in.p.z - c.z) > half + 500 || in.nearD > 0 || (in.farD < 600)) continue;
+    const Mesh& m = s.meshes[in.mesh];
+    for (size_t k = 0; k + 2 < m.i.size(); k += 3) {
+      const Vertex* v[3] = {&m.v[m.i[k]], &m.v[m.i[k + 1]], &m.v[m.i[k + 2]]};
+      float X[3], Y[3], Z[3];
+      for (int q = 0; q < 3; q++) { Vec3 w = v[q]->p + in.p; X[q] = (w.x - c.x + half) * sc; Y[q] = (w.z - c.z + half) * sc; Z[q] = w.y; }
+      int x0 = std::max(0, int(std::floor(std::fmin(X[0], std::fmin(X[1], X[2]))))), x1 = std::min(W - 1, int(std::ceil(std::fmax(X[0], std::fmax(X[1], X[2])))));
+      int y0 = std::max(0, int(std::floor(std::fmin(Y[0], std::fmin(Y[1], Y[2]))))), y1 = std::min(W - 1, int(std::ceil(std::fmax(Y[0], std::fmax(Y[1], Y[2])))));
+      float d = (Y[1] - Y[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Y[0] - Y[2]); if (std::fabs(d) < 1e-9f) continue;
+      float lit = std::fmax(0.25f, v[0]->n.y * 0.8f + 0.2f);
+      for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+        float px = x + 0.5f, py = y + 0.5f;
+        float l1 = ((Y[1] - Y[2]) * (px - X[2]) + (X[2] - X[1]) * (py - Y[2])) / d, l2 = ((Y[2] - Y[0]) * (px - X[2]) + (X[0] - X[2]) * (py - Y[2])) / d, l3 = 1 - l1 - l2;
+        if (l1 < 0 || l2 < 0 || l3 < 0) continue;
+        float z = l1 * Z[0] + l2 * Z[1] + l3 * Z[2]; if (z < zb[y * W + x]) continue; zb[y * W + x] = z;
+        Color col = v[0]->c; if (v[0]->mat == Metal) col = col * 0.8f;
+        img[3 * (y * W + x)] = (unsigned char)std::fmin(255.f, col.x * 255 * lit); img[3 * (y * W + x) + 1] = (unsigned char)std::fmin(255.f, col.y * 255 * lit); img[3 * (y * W + x) + 2] = (unsigned char)std::fmin(255.f, col.z * 255 * lit);
+      }
+    }
+  }
+  std::ofstream f(path, std::ios::binary); f << "P6\n" << W << " " << W << "\n255\n"; f.write((const char*)img.data(), img.size());
+}
+
+static int fails = 0;
+#define CHECK(c, ...) do { if (!(c)) { std::printf("FAIL %s:%d ", __FILE__, __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); fails++; } } while (0)
+
+struct Tri { Vec3 a, b, c; uint32_t mat; };
+struct Grid {
+  float cell = 8; std::unordered_map<uint64_t, std::vector<int>> g; std::vector<Tri> tris;
+  static uint64_t k(int x, int z) { return (uint64_t(uint32_t(x)) << 32) | uint32_t(z); }
+  void add(const Tri& t) {
+    int id = int(tris.size()); tris.push_back(t);
+    float x0 = std::fmin(t.a.x, std::fmin(t.b.x, t.c.x)), x1 = std::fmax(t.a.x, std::fmax(t.b.x, t.c.x));
+    float z0 = std::fmin(t.a.z, std::fmin(t.b.z, t.c.z)), z1 = std::fmax(t.a.z, std::fmax(t.b.z, t.c.z));
+    for (int x = int(std::floor(x0 / cell)); x <= int(std::floor(x1 / cell)); x++)
+      for (int z = int(std::floor(z0 / cell)); z <= int(std::floor(z1 / cell)); z++) g[k(x, z)].push_back(id);
+  }
+  // height of the closest-in-y surface of material mat under (x,z) near y; NAN if none
+  float at(float x, float z, float y, uint32_t mat, float tol = 2.f) const {
+    auto it = g.find(k(int(std::floor(x / cell)), int(std::floor(z / cell)))); if (it == g.end()) return NAN;
+    float best = NAN;
+    for (int id : it->second) {
+      const Tri& t = tris[id]; if (t.mat != mat) continue;
+      float d = (t.b.z - t.c.z) * (t.a.x - t.c.x) + (t.c.x - t.b.x) * (t.a.z - t.c.z); if (std::fabs(d) < 1e-9f) continue;
+      float l1 = ((t.b.z - t.c.z) * (x - t.c.x) + (t.c.x - t.b.x) * (z - t.c.z)) / d;
+      float l2 = ((t.c.z - t.a.z) * (x - t.c.x) + (t.a.x - t.c.x) * (z - t.c.z)) / d, l3 = 1 - l1 - l2;
+      if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+      float h = l1 * t.a.y + l2 * t.b.y + l3 * t.c.y;
+      if (std::fabs(h - y) < tol && (std::isnan(best) || std::fabs(h - y) < std::fabs(best - y))) best = h;
+    }
+    return best;
+  }
+};
+static int countNear(const Scene& s, Vec3 p, float r, uint32_t mat, Color* want = nullptr) {
+  int n = 0;
+  for (const Instance& in : s.objects) {
+    if (std::hypot(in.p.x - p.x, in.p.z - p.z) > 400) continue;
+    for (const Vertex& v : s.meshes[in.mesh].v) {
+      Vec3 w = v.p + in.p; if (v.mat != mat || std::hypot(w.x - p.x, w.z - p.z) > r) continue;
+      if (want && std::fabs(v.c.x - want->x) > 0.05f) continue;
+      n++;
+    }
+  }
+  return n;
+}
+static void driverView(const Scene& s, Vec3 eye, float yaw, float pitch, int W, int H, const char* path) {
+  std::vector<float> zb(W * H, 1e30f); std::vector<unsigned char> img(W * H * 3);
+  for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { float t = float(y) / H; unsigned char* p = &img[3 * (y * W + x)];
+    p[0] = (unsigned char)(150 + 60 * t); p[1] = (unsigned char)(175 + 40 * t); p[2] = (unsigned char)(205 + 20 * t); }
+  Vec3 F = forward(yaw), R = right(yaw); F = Vec3{F.x * std::cos(pitch), std::sin(pitch), F.z * std::cos(pitch)}; Vec3 U = cross(R, F);
+  float th = std::tan(1.02f / 2), asp = float(W) / H; Vec3 sun = unit(Vec3{0.68f, 0.47f, 0.56f});
+  for (const Instance& in : s.objects) {
+    if (std::hypot(in.p.x - eye.x, in.p.z - eye.z) > in.farD + 120 || std::hypot(in.p.x - eye.x, in.p.z - eye.z) < in.nearD - 120) continue;
+    const Mesh& m = s.meshes[in.mesh];
+    for (size_t k = 0; k + 2 < m.i.size(); k += 3) {
+      Vec3 cp[3]; const Vertex* v[3];
+      for (int q = 0; q < 3; q++) { v[q] = &m.v[m.i[k + q]]; Vec3 d = v[q]->p + in.p - eye; cp[q] = {dot(d, R), dot(d, U), dot(d, F)}; }
+      // clip against near plane z = 0.05
+      std::vector<Vec3> poly; for (int q = 0; q < 3; q++) { Vec3 a = cp[q], b = cp[(q + 1) % 3];
+        if (a.z >= 0.05f) poly.push_back(a);
+        if ((a.z >= 0.05f) != (b.z >= 0.05f)) { float t = (0.05f - a.z) / (b.z - a.z); poly.push_back(a + (b - a) * t); } }
+      if (poly.size() < 3) continue;
+      Vec3 n = v[0]->n; float lit = 0.45f + 0.75f * std::fmax(0.f, dot(n, sun));
+      Color col = v[0]->c;
+      for (size_t f = 1; f + 1 < poly.size(); f++) {
+        Vec3 P[3] = {poly[0], poly[f], poly[f + 1]}; float X[3], Y[3];
+        for (int q = 0; q < 3; q++) { X[q] = (P[q].x / (P[q].z * th * asp) * 0.5f + 0.5f) * W; Y[q] = (0.5f - P[q].y / (P[q].z * th) * 0.5f) * H; }
+        float d = (Y[1] - Y[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Y[0] - Y[2]); if (std::fabs(d) < 1e-9f) continue;
+        int x0 = std::max(0, int(std::fmin(X[0], std::fmin(X[1], X[2])))), x1 = std::min(W - 1, int(std::fmax(X[0], std::fmax(X[1], X[2]))) + 1);
+        int y0 = std::max(0, int(std::fmin(Y[0], std::fmin(Y[1], Y[2])))), y1 = std::min(H - 1, int(std::fmax(Y[0], std::fmax(Y[1], Y[2]))) + 1);
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+          float px = x + 0.5f, py = y + 0.5f;
+          float l1 = ((Y[1] - Y[2]) * (px - X[2]) + (X[2] - X[1]) * (py - Y[2])) / d, l2 = ((Y[2] - Y[0]) * (px - X[2]) + (X[0] - X[2]) * (py - Y[2])) / d, l3 = 1 - l1 - l2;
+          if (l1 < 0 || l2 < 0 || l3 < 0) continue;
+          float iz = l1 / P[0].z + l2 / P[1].z + l3 / P[2].z; float z = 1 / iz;
+          float bias = (v[0]->mat == RoadMark || v[0]->mat == Metal) ? 0.002f * z : 0.f;
+          if (z - bias >= zb[y * W + x]) continue;
+          zb[y * W + x] = z - bias;
+          float fog = std::fmin(1.f, z / 900.f);
+          unsigned char* p = &img[3 * (y * W + x)];
+          p[0] = (unsigned char)std::fmin(255.f, (col.x * lit * (1 - fog) + 0.75f * fog) * 255); p[1] = (unsigned char)std::fmin(255.f, (col.y * lit * (1 - fog) + 0.78f * fog) * 255); p[2] = (unsigned char)std::fmin(255.f, (col.z * lit * (1 - fog) + 0.82f * fog) * 255);
+        }
+      }
+    }
+  }
+  std::ofstream f(path, std::ios::binary); f << "P6\n" << W << " " << H << "\n255\n"; f.write((const char*)img.data(), img.size());
+}
+
+int main(int argc, char** argv) {
+  MapData map = loadMap(argc > 1 ? argv[1] : "assets/pearl.map");
+  Scene scene; scene.meshes.push_back({}); scene.objects.push_back({});  // pre-existing entries must survive
+  auto t0 = std::chrono::steady_clock::now();
+  RoadsStats st = buildRoadsStats(scene, map);
+  double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  std::printf("roads: %zu ways %.1f km, %zu chains, %zu junctions, %zu roundabout islands, %zu crossings, %zu zigzag runs, %zu arrows, %zu give-ways, %zu bumps, %zu bridge ways, %zu tunnel ways\n",
+              st.ways, st.km, st.chains, st.junctions, st.roundabouts, st.crossings, st.zigzags, st.arrows, st.giveWays, st.bumps, st.bridgeWays, st.tunnelWays);
+  std::printf("roads: %zu meshes/instances, %zu vertices, %zu triangles, %.1f MB (surface %.1f, markings+decals %.1f, far LOD %.1f), build %.0f ms\n",
+              st.meshes, st.vertices, st.triangles, st.bytes / 1048576.0, st.bytesSurface / 1048576.0, st.bytesMarkings / 1048576.0, st.bytesFar / 1048576.0, ms);
+  for (size_t i = 0; i < st.notes.size() && i < 12; i++) std::printf("note: %s\n", st.notes[i].c_str());
+  std::printf("notes: %zu\n", st.notes.size());
+  CHECK(st.km > 150 && st.km < 160, "road km %.1f", st.km);
+  CHECK(st.bytes < 95u * 1048576u, "geometry %.1f MB over 95 MB", st.bytes / 1048576.0);
+  CHECK(scene.objects.size() == st.instances + 1 && scene.meshes.size() == st.meshes + 1, "scene append only");
+  CHECK(st.crossings > 60, "crossings %zu", st.crossings);
+  CHECK(st.arrows > 20, "arrows %zu", st.arrows);
+  CHECK(st.roundabouts > 5, "roundabout islands %zu", st.roundabouts);
+
+  // buffers
+  size_t badMesh = 0, notUp = 0, asph = 0;
+  Grid surf, marks;
+  for (size_t oi = 1; oi < scene.objects.size(); oi++) {
+    const Instance& in = scene.objects[oi]; const Mesh& m = scene.meshes[in.mesh];
+    std::string e = Geo::validate(m);
+    if (!e.empty()) { if (badMesh < 3) std::printf("mesh %u: %s\n", in.mesh, e.c_str()); badMesh++;
+      if (std::getenv("ROADS_DEBUG")) for (size_t k = 0; k + 2 < m.i.size(); k += 3) {
+        const Vertex &a = m.v[m.i[k]], &b = m.v[m.i[k + 1]], &c = m.v[m.i[k + 2]];
+        Vec3 g = cross(b.p - a.p, c.p - a.p); float l = length(g); Vec3 an = unit(a.n + b.n + c.n);
+        if (l > 1e-12f && dot(g / l, an) <= 0.3f) std::printf("  bad tri mat %u at %.2f,%.2f,%.2f n %.2f,%.2f,%.2f / %.2f,%.2f,%.2f / %.2f,%.2f,%.2f area %.2e\n", a.mat, a.p.x + in.p.x, a.p.y, a.p.z + in.p.z, a.n.x, a.n.y, a.n.z, b.n.x, b.n.y, b.n.z, c.n.x, c.n.y, c.n.z, l);
+      } }
+    CHECK(in.farD > in.nearD, "bands");
+    for (const Vertex& v : m.v) if (v.mat == Asphalt) { asph++; if (v.n.y < 0.7f) notUp++; }
+    bool detail = in.nearD == 0 && in.farD > 1000;
+    bool mk = in.nearD == 0 && in.farD < 1000 && in.farD > 400;
+    for (size_t k = 0; k + 2 < m.i.size(); k += 3) {
+      const Vertex &a = m.v[m.i[k]], &b = m.v[m.i[k + 1]], &c = m.v[m.i[k + 2]];
+      Tri t{a.p + in.p, b.p + in.p, c.p + in.p, a.mat};
+      if (detail && a.mat == Asphalt) surf.add(t);
+      if (mk && a.mat == RoadMark) marks.add(t);
+    }
+  }
+  CHECK(badMesh == 0, "%zu meshes fail Geo::validate", badMesh);
+  CHECK(notUp == 0, "%zu of %zu asphalt normals not upward", notUp, asph);
+
+  // deck height and coverage against MotionRoad along every road centreline
+  size_t samples = 0, miss = 0, off = 0; float worst = 0; Vec3 worstP{};
+  for (const Way& w : map.ways) {
+    if (w.get("pearl") != "road" || w.pts.size() < 2 || w.get("area") == "yes") continue;
+    float L = wayLength(w), acc = 0;
+    for (size_t i = 1; i < w.pts.size(); i++) {
+      float l = std::hypot(w.pts[i].x - w.pts[i - 1].x, w.pts[i].z - w.pts[i - 1].z);
+      for (float s = 0; s < l; s += 7.f) {
+        float f = s / l; float x = w.pts[i - 1].x + (w.pts[i].x - w.pts[i - 1].x) * f, z = w.pts[i - 1].z + (w.pts[i].z - w.pts[i - 1].z) * f;
+        float y = wayHeight(w, acc + s, L); samples++;
+        float h = surf.at(x, z, y, Asphalt);
+        if (std::isnan(h)) { miss++; continue; }
+        float d = std::fabs(h - y); if (d > 0.06f) off++;
+        if (d > worst) { worst = d; worstP = {x, y, z}; }
+      }
+      acc += l;
+    }
+  }
+  std::printf("centreline: %zu samples, %zu without surface (%.2f%%), %zu off deck height >6 cm, worst %.3f m at %.1f,%.1f\n",
+              samples, miss, 100.0 * miss / samples, off, worst, worstP.x, worstP.z);
+  CHECK(miss < samples / 100, "centreline coverage");
+  CHECK(off < samples / 200, "deck height mismatch");
+
+  // markings rest on the surface: 5-20 mm above it, never under or floating
+  size_t mchk = 0, floatN = 0, sunk = 0;
+  for (size_t k = 0; k < marks.tris.size(); k += 7) {
+    const Tri& t = marks.tris[k]; Vec3 c = (t.a + t.b + t.c) / 3.f;
+    float h = surf.at(c.x, c.z, c.y, Asphalt, 0.3f); if (std::isnan(h)) continue;
+    mchk++; float d = c.y - h; if (d > 0.03f) floatN++; if (d < 0.004f) sunk++;
+  }
+  std::printf("markings: %zu checked, %zu floating, %zu sunk\n", mchk, floatN, sunk);
+  CHECK(mchk > 1000 && floatN < mchk / 200 && sunk < mchk / 200, "marking lift");
+
+  // Street 201, Qanat: start pose, crossing 2621574361, bridge 256498981 parapet and rail, black and white kerb
+  CHECK(!std::isnan(surf.at(-382.65f, -770.f, 0, Asphalt)), "Street 201 start has no surface");
+  CHECK(countNear(scene, {-377.99f, 0, -793.07f}, 4.f, RoadMark) > 40, "zebra at crossing 2621574361");
+  Color black{0.07f, 0.07f, 0.075f};
+  CHECK(countNear(scene, {-378.f, 0, -793.f}, 20.f, Paint, &black) > 8, "black and white kerb at crossing");
+  CHECK(countNear(scene, {-352.3f, 0, -855.4f}, 25.f, Stucco) > 20, "bridge 256498981 parapet");
+  CHECK(countNear(scene, {-352.3f, 0, -855.4f}, 25.f, Metal) > 20, "bridge 256498981 rail");
+  {
+    float h = surf.at(-352.3f, -855.4f, 1.0f, Asphalt);
+    std::printf("Street 201 bridge deck at mid span: %.2f m\n", h);
+  }
+  // clearance under road decks crossing Pearl Boulevard at Abraj (eastbound 151542340, 151542337)
+  {
+    float minClear = 1e9f; Vec3 at{};
+    for (const Way& w : map.ways) if (w.id == 151542340 || w.id == 151542337) {
+      for (size_t i = 1; i < w.pts.size(); i++) for (float f = 0; f < 1; f += 0.02f) {
+        float x = w.pts[i - 1].x + (w.pts[i].x - w.pts[i - 1].x) * f, z = w.pts[i - 1].z + (w.pts[i].z - w.pts[i - 1].z) * f;
+        float h = surf.at(x, z, 5.0f, Asphalt, 4.2f);
+        if (!std::isnan(h) && h > 1.0f && h - 0.95f < minClear) { minClear = h - 0.95f; at = {x, h, z}; }
+      }
+    }
+    if (minClear < 1e8f) std::printf("Abraj: lowest deck over Pearl Boulevard eastbound leaves %.2f m clearance at %.1f,%.1f\n", minClear, at.x, at.z);
+    else std::printf("Abraj: no road deck over Pearl Boulevard eastbound\n");
+  }
+  // Abraj: Pearl Boulevard eastbound start pose, lane lines
+  CHECK(!std::isnan(surf.at(-1815.4f, -243.8f, 0, Asphalt)), "Abraj start has no surface");
+  CHECK(countNear(scene, {-1815.4f, 0, -243.8f}, 30.f, RoadMark) > 20, "Abraj lane lines");
+  // spawns all on surface
+  for (auto p : {Vec3{-1010.15f, 0, -323.66f}, Vec3{108.12f, 0, 130.61f}, Vec3{755.87f, 0, -103.55f}, Vec3{-658.12f, 0, -804.43f}, Vec3{-284.11f, 0, -631.53f}, Vec3{-545.84f, 0, -516.93f}})
+    CHECK(!std::isnan(surf.at(p.x, p.z, 0, Asphalt, 3.f)), "spawn %.1f,%.1f has no surface", p.x, p.z);
+
+  if (const char* dir = std::getenv("ROADS_PPM")) {
+    std::string d = dir;
+    topDown(scene, {-375, 0, -800}, 60, 1400, (d + "/qanat.ppm").c_str());
+    topDown(scene, {-1790, 0, -245}, 60, 1400, (d + "/abraj.ppm").c_str());
+    topDown(scene, {-480, 0, -650}, 160, 1400, (d + "/qanat-wide.ppm").c_str());
+    float y1 = 13.13f * 3.14159265f / 180, y3 = 1.805f;
+    driverView(scene, Vec3{-382.65f, 0, -770.f} + right(y1) * -0.365f + Vec3{0, 1.635f, 0}, y1, -0.03f, 1280, 720, (d + "/qanat-driver.ppm").c_str());
+    driverView(scene, Vec3{-1815.4f, 0, -243.8f} + right(y3) * -0.365f + Vec3{0, 1.635f, 0}, y3, -0.03f, 1280, 720, (d + "/abraj-driver.ppm").c_str());
+    driverView(scene, Vec3{-362.f, 0, -831.f} + Vec3{0, 1.635f, 0}, 0.45f, -0.05f, 1280, 720, (d + "/qanat-bridge.ppm").c_str());
+  }
+  RoadFootprint fp(map);
+  CHECK(fp.onCarriageway(-382.65f, -770.f), "footprint at Street 201");
+  CHECK(!fp.onCarriageway(-420.f, -800.f), "footprint inside Qanat building");
+  std::printf(fails ? "check-roads: %d FAILED\n" : "check-roads: ok\n", fails);
+  return fails ? 1 : 0;
+}
