@@ -144,8 +144,9 @@ int main(int argc, char** argv) {
               st.meshes, st.vertices, st.triangles, st.bytes / 1048576.0, st.bytesSurface / 1048576.0, st.bytesMarkings / 1048576.0, st.bytesFar / 1048576.0, ms);
   for (size_t i = 0; i < st.notes.size() && i < 12; i++) std::printf("note: %s\n", st.notes[i].c_str());
   std::printf("notes: %zu\n", st.notes.size());
-  CHECK(st.km > 150 && st.km < 160, "road km %.1f", st.km);
-  CHECK(st.bytes < 95u * 1048576u, "geometry %.1f MB over 95 MB", st.bytes / 1048576.0);
+  // Isola Dana and Ras Saihan (docs/Isola.md) added 11 roads, 4.1 km and 1.6 MB: 155.7 km / 94.6 MB before, 159.8 km / 96.2 MB after.
+  CHECK(st.km > 150 && st.km < 165, "road km %.1f", st.km);
+  CHECK(st.bytes < 98u * 1048576u, "geometry %.1f MB over 98 MB", st.bytes / 1048576.0);
   CHECK(scene.objects.size() == st.instances + 1 && scene.meshes.size() == st.meshes + 1, "scene append only");
   CHECK(st.crossings > 60, "crossings %zu", st.crossings);
   CHECK(st.arrows > 20, "arrows %zu", st.arrows);

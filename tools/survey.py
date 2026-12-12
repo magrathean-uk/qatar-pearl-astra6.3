@@ -23,7 +23,12 @@ def r2(v): return round(v, 2)
 
 # MAIN world box in metres (x west..east, z north..south). Everything detailed
 # lives here; mainland detail is further limited to MAINLAND_R of the entrance.
-MAIN = (-4200.0, -3300.0, 2600.0, 2300.0)
+# The east edge reaches 3600 so the eastern tip (Isola Dana, Ras Saihan and its
+# beaches) is whole. LEGACY_MAIN is the earlier 2600 crop: every way it would
+# emit keeps its per-kind position, and ways only the wider box adds are
+# appended after them, by id, at the end of their kind (docs/Isola.md).
+MAIN = (-4200.0, -3300.0, 3600.0, 2300.0)
+LEGACY_MAIN = (-4200.0, -3300.0, 2600.0, 2300.0)
 MAINLAND_R = 1100.0
 # Mainland detail is kept only inside these circles (x, z, radius): the Pearl
 # interchange on Lusail Expressway plus ~1 km. Gewan Island (causeway-linked to
@@ -33,7 +38,6 @@ KEEP_CIRCLES = [(-2780.0, -330.0, MAINLAND_R)]
 SYNTH_PLACES = [('Gewan Island', -1330.0, -620.0, 'yes')]
 DISTRICT_AREAS = ('Medina Centrale', 'Marsa Malaz', 'Marsa Arabia')
 SKY_MIN_H = 90.0          # distant buildings at least this tall become skyline
-MAIN_BOX = box(MAIN[0], MAIN[1], MAIN[2], MAIN[3])
 
 DRIVE = {'motorway','trunk','primary','secondary','tertiary','unclassified','residential',
   'service','living_street','road','motorway_link','trunk_link','primary_link',
@@ -150,11 +154,10 @@ def no_holes(poly, depth=0):
         out += no_holes(g, depth + 1)
     return out
 
-def land_polygons(coast):
-    """Coastline (land on the left) -> closed land faces clipped to MAIN."""
+def land_polygons(coast, clip):
+    """Coastline (land on the left) -> closed land faces clipped to the box."""
     lines = [LineString([xz(*c) for c in cs]) for _, cs in coast]
     merged = linemerge(unary_union(lines))
-    clip = MAIN_BOX
     edges = unary_union([merged.intersection(clip), clip.boundary])
     faces = list(polygonize(edges))
     coastline = merged.intersection(clip)
@@ -195,10 +198,10 @@ def ring_pts(ring, tol):
     if len(out) > 2 and out[0] == out[-1]: out.pop()
     return out
 
-def main(src, dst, report=None):
-    h = Collect()
-    h.apply_file(src, locations=True, idx='flex_mem')
-    print('coast', len(h.coast), 'lines', len(h.lines), 'areas', len(h.areas), 'points', len(h.points), flush=True)
+def extract(h, MAIN):
+    """All ways for one world box, unsorted. Tags are copied, so the same
+    collected data can be extracted again for another box."""
+    MAIN_BOX = box(MAIN[0], MAIN[1], MAIN[2], MAIN[3])
     out = []   # (id, closed, pts, tags)
     synth = [0]
     def emit(i, closed, pts, tags):
@@ -206,7 +209,7 @@ def main(src, dst, report=None):
         if not closed and len(pts) < 1: return
         out.append((i, closed, pts, tags))
 
-    land, faces = land_polygons(h.coast)
+    land, faces = land_polygons(h.coast, MAIN_BOX)
     land_u = unary_union(land)
     # mainland = land face touching the west edge of MAIN with the largest area
     # mainland = every land face touching the MAIN frame (Lusail, Legtaifiya,
@@ -233,6 +236,7 @@ def main(src, dst, report=None):
 
     # ---- linear features
     for i, cs, closed, t in h.lines:
+        t = dict(t)
         pts = [xz(*c) for c in cs]
         hw = t.get('highway')
         if hw in DRIVE or hw in PATHS:
@@ -282,6 +286,7 @@ def main(src, dst, report=None):
 
     # ---- areas
     for oid, kind, g, t in h.areas:
+        t = dict(t)
         pg = proj_geom(g)
         if pg.is_empty: continue
         if not pg.is_valid: pg = pg.buffer(0)
@@ -323,6 +328,7 @@ def main(src, dst, report=None):
 
     # ---- points
     for i, lon, lat, t in h.points:
+        t = dict(t)
         x, z = xz(lon, lat)
         p = Point(x, z)
         if not MAIN_BOX.contains(p): continue
@@ -346,11 +352,22 @@ def main(src, dst, report=None):
             c = proj_geom(g).representative_point()
             emit(oid, False, [(r2(c.x), r2(c.y))], {'pearl': 'place', 'place': 'quarter', 'name': nm, 'name:en': nm,
                  'osm': kind, 'pearl:inferred': 'no'}); have.add(nm)
+    return out, land, faces, mainland, land_u, entr
 
-    # deterministic order: land, water, area, plaza, beach, road, path, other lines, buildings, points
+def main(src, dst, report=None):
+    h = Collect()
+    h.apply_file(src, locations=True, idx='flex_mem')
+    print('coast', len(h.coast), 'lines', len(h.lines), 'areas', len(h.areas), 'points', len(h.points), flush=True)
+    legacy = {(o[3]['pearl'], o[0]) for o in extract(h, LEGACY_MAIN)[0]}
+    out, land, faces, mainland, land_u, entr = extract(h, MAIN)
+
+    # deterministic order: land, water, area, plaza, beach, road, path, other lines, buildings, points.
+    # Within a kind, ways the legacy crop emits come first in id order (the historic
+    # per-kind indices), then ways only the wider box adds, also in id order.
     order = {k: n for n, k in enumerate(['land','water','beach','area','plaza','road','path','barrier','tree_row',
              'waterway','rail','line','building','buildingpart','skyline','tree','signal','lamp','point','place'])}
-    out.sort(key=lambda o: (order.get(o[3]['pearl'], 99), o[0]))
+    out.sort(key=lambda o: (order.get(o[3]['pearl'], 99), (o[3]['pearl'], o[0]) not in legacy, o[0]))
+    added = sum(1 for o in out if (o[3]['pearl'], o[0]) not in legacy)
     esc = lambda s: s.replace('\\', '\\\\').replace('\t', '\\t').replace('\n', '\\n').replace('\r', '')
     def fmt(v):
         s = ('%.2f' % v).rstrip('0').rstrip('.')
@@ -386,7 +403,7 @@ def main(src, dst, report=None):
     for o in out: stats[o[3]['pearl']] = stats.get(o[3]['pearl'], 0) + 1
     rep = {'ways': len(out), 'kinds': stats, 'entrance': [round(entr.x, 1), round(entr.y, 1)],
            'land_faces': len(land), 'faces': len(faces), 'mainland_area_km2': round(mainland.area / 1e6, 3),
-           'island_land_km2': round(land_u.difference(mainland).area / 1e6, 3)}
+           'island_land_km2': round(land_u.difference(mainland).area / 1e6, 3), 'beyond_legacy': added}
     print(json.dumps(rep), flush=True)
     if report:
         with open(report, 'w') as f: json.dump(rep, f, indent=1)
