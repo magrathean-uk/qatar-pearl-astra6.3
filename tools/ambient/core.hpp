@@ -2,7 +2,7 @@
 #include "../probes/core.hpp"
 namespace groundlight {
 using namespace probes;
-constexpr float X0=-2350.f,Z0=-1640.f,CELL=.5f;constexpr int WIDTH=8900,HEIGHT=6680;
+constexpr float X0=-2700.f,Z0=-1640.f,CELL=.5f;constexpr int WIDTH=12500,HEIGHT=6680;
 constexpr float BASE=-12.f,STEP=.125f;constexpr int FOLIAGE=100,LEAVES=12;
 struct Pixel {uint8_t visibility,height;};
 static_assert(sizeof(Pixel)==2);

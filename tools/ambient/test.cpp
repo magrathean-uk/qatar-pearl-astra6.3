@@ -2,6 +2,9 @@
 #include "bake.cpp"
 #include <cassert>
 #include <cstdio>
+// Western approach to Gewan through the farthest Isola Dana beach.
+static_assert(groundlight::X0 <= -2600 && groundlight::X0 + groundlight::WIDTH*groundlight::CELL >= 3500);
+static_assert(2ull*groundlight::WIDTH*groundlight::HEIGHT <= 160ull*1024*1024);
 int main(int argc,char**argv){if(argc!=2)return 2;using namespace probes;using groundlight::Pixel;
  Vertex v[8]={{{-100,0,-100},{0,1,0},{1,1,1}},{{100,0,-100},{0,1,0},{1,1,1}},{{100,0,100},{0,1,0},{1,1,1}},{{-100,0,100},{0,1,0},{1,1,1}},{{-3,3,-3},{0,-1,0},{1,1,1}},{{3,3,-3},{0,-1,0},{1,1,1}},{{3,3,3},{0,-1,0},{1,1,1}},{{-3,3,3},{0,-1,0},{1,1,1}}};Triangle groundTri[2]={{0,1,2,0},{0,2,3,0}},canopyTri[2]={{4,5,6,groundlight::FOLIAGE},{4,6,7,groundlight::FOLIAGE}};Node groundNode{{-100,-.01f,-100},{100,.01f,100},-1,-1,0,2},canopyNode{{-3,2.99f,-3},{3,3.01f,3},-1,-1,0,2};Inst in{{0,0,0},{1,0,0},{0,1,0},{0,0,1},{1,1,1},{1,1,1},{0,0,0},0,1e7f,0};uint32_t ord=0;Node groundTop=groundNode,canopyTop=canopyNode;groundTop.count=1;canopyTop.count=1;DeviceScene ground{v,groundTri,&groundNode,&in,&groundTop,&ord,0},canopy{v,canopyTri,&canopyNode,&in,&canopyTop,&ord,0},empty{nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,-1};
  Pixel open=groundlight::evaluate(ground,empty,0,0,42);assert(open.visibility==255&&open.height==97);auto missing=groundlight::evaluate(empty,empty,0,0,42);assert(missing.visibility==255&&missing.height==0);int under=0,edge=0,far=0;for(unsigned i=0;i<64;i++){under+=groundlight::evaluate(ground,canopy,0,0,i).visibility;edge+=groundlight::evaluate(ground,canopy,3,0,i).visibility;far+=groundlight::evaluate(ground,canopy,12,0,i).visibility;}printf("held-out canopy mean: under %.2f edge %.2f open %.2f\n",under/64.f,edge/64.f,far/64.f);assert(under<edge&&edge<far&&far==64*255&&under>64*107);

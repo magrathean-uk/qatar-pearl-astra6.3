@@ -43,7 +43,7 @@ cat > 03-clock.txt <<'TRACK'
 1.8182 -1343 14 -217 -1299 22 -41 27
 5 -1329 17 -218 -1292 20 -39 26
 TRACK
-shot 03-clock 5 --track 03-clock.txt --sun -0.968 0.243 -0.252 --pose -1375.05 -155.08 115 --demo --time 0
+shot 03-clock 5 --track 03-clock.txt --sun 0.91 0.35 0.144 --pose -1375.05 -155.08 115 --demo --time 0
 
 cat > 04-cruiser.txt <<'TRACK'
 # seconds x y z aimX aimY aimZ verticalField
@@ -53,7 +53,7 @@ cat > 04-cruiser.txt <<'TRACK'
 5 -378.2 1.92 -802.6 -376.11 1.19 -793.54 32
 6 -375.1 2.4 -809.8 -373.57 1.56 -800.6 32
 TRACK
-shot 04-cruiser 6 --track 04-cruiser.txt --sun -0.938 0.4 0.1 --tour --show-car --time 0
+shot 04-cruiser 6 --track 04-cruiser.txt --sun 0.66 0.54 0.42 --tour --show-car --time 0
 
 cat > 05-bridge.txt <<'TRACK'
 # seconds x y z aimX aimY aimZ verticalField
@@ -62,7 +62,7 @@ cat > 05-bridge.txt <<'TRACK'
 6 -449.3 0.01 -802.87 -438.6 3.51 -835.4 46
 8 -447 0.37 -810 -435.2 4.65 -844.1 46.5
 TRACK
-shot 05-bridge 8 --track 05-bridge.txt --sun 0.875 0.423 -0.305 --time 0
+shot 05-bridge 8 --track 05-bridge.txt --sun 0.707 0.59 -0.266 --time 0
 
 cat > 06-shopwalk.txt <<'TRACK'
 # seconds x y z aimX aimY aimZ verticalField
@@ -70,21 +70,21 @@ cat > 06-shopwalk.txt <<'TRACK'
 8 85.3 1.9 209 95 2.1 227 38
 13 87.9 2.21 222 95.6 2.27 240 36
 TRACK
-shot 06-shopwalk 5 --track 06-shopwalk.txt --sun 0.878 0.413 -0.219 --pose 108.12 130.61 207 --demo --show-car --time 8
+shot 06-shopwalk 5 --track 06-shopwalk.txt --sun -0.316 0.661 0.4 --pose 108.12 130.61 207 --demo --show-car --time 8
 
 cat > 07-palace.txt <<'TRACK'
 # seconds x y z aimX aimY aimZ verticalField
 0 242 173 -872 -18 -9 -694 29.6
 6 184 135 -933 -34 1 -711 27.8
 TRACK
-shot 07-palace 6 --track 07-palace.txt --sun 0.736 0.233 -0.58 --time 0
+shot 07-palace 6 --track 07-palace.txt --sun -0.578 0.489 0.23 --time 0
 
 cat > 08-yachts.txt <<'TRACK'
 # seconds x y z aimX aimY aimZ verticalField
 0 -840 1.65 149 -858 3.92 124 33
 6 -839 1.41 126 -867 3.3 111 33
 TRACK
-shot 08-yachts 6 --track 08-yachts.txt --sun -0.928 0.15 -0.22 --time 0
+shot 08-yachts 6 --track 08-yachts.txt --sun -0.905 0.246 -0.235 --time 0
 
 cat > 09-quays.txt <<'TRACK'
 # seconds x y z aimX aimY aimZ verticalField
@@ -92,14 +92,14 @@ cat > 09-quays.txt <<'TRACK'
 9 -437.432 1.65 -828.483 -425.538 2.84 -834.294 28
 14 -432.339 1.2 -837.218 -422.541 2.84 -841.819 34
 TRACK
-shot 09-quays 5 --track 09-quays.txt --sun -0.884 0.208 -0.267 --time 9
+shot 09-quays 5 --track 09-quays.txt --sun -0.972 0.185 0.204 --time 9
 
 cat > 10-sunset.txt <<'TRACK'
 # seconds x y z aimX aimY aimZ verticalField
-0 -138 90 305 -705 35 128 44
-8 -89 146 232 -697 17 70 47
+0 -146 91 242 -839 35 101 38
+8 -222 138 265 -815 26 109 39
 TRACK
-shot 10-sunset 8 --track 10-sunset.txt --sun -0.967 0.137 -0.14 --time 0
+shot 10-sunset 8 --track 10-sunset.txt --sun -0.957 0.134 -0.205 --time 0
 
 ffmpeg -nostdin -v error -f concat -safe 1 -i clips.txt -c:v copy -an -movflags +faststart silent.mp4
 bash "$here/mix.sh" "$PWD"

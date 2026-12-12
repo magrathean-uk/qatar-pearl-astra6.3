@@ -7,7 +7,7 @@ The simulator includes a locally processed GCC extract from Geofabrik, dated 11 
 https://opendatacommons.org/licenses/odbl/1-0/
 https://download.geofabrik.de/asia/gcc-states.html
 
-Surface data and daylight panorama supplied by Poly Haven under CC0.
+Surface data and sky panoramas supplied by Poly Haven under CC0.
 https://polyhaven.com/
 
 The Leaves, Facade and Merchants atlases are original generated textures. All roads, vehicles, architecture and landscape are modelled geometry. Distances and headings are local estimates. Driving footage supplied visual references. This is an independent simulator.
@@ -53,6 +53,9 @@ Lighting and cinematography
 
 Qwantani Afternoon (Pure Sky) by Greg Zaal and Jarod Guest
 https://polyhaven.com/a/qwantani_afternoon_puresky
+
+Citrus Orchard (Pure Sky) by Dimitrios Savva and Jarod Guest
+https://polyhaven.com/a/citrus_orchard_puresky
 
 The owner supplied a film of Sutro Baths as a visual reference. PeterGPT’s Twelve Steps from the Sea informed the treatment of reflected light and motion during a turn. The Pearl has its own camera, renderer, models, audio and locations.
 https://github.com/petergpt/cpp-3d-styles/tree/main/films/twelve-steps-from-the-sea
