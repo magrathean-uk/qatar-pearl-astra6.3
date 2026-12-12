@@ -20,7 +20,8 @@ P2 operator-(P2 a, P2 b) { return {a.x - b.x, a.z - b.z}; }
 float dot2(P2 a, P2 b) { return a.x * b.x + a.z * b.z; }
 float segD(P2 p, P2 a, P2 b, float* t = nullptr) {
   P2 d = b - a; float l2 = dot2(d, d); float u = l2 > 1e-9f ? std::clamp(dot2(p - a, d) / l2, 0.f, 1.f) : 0.f;
-  if (t) *t = u; P2 q{a.x + d.x * u, a.z + d.z * u}; return std::hypot(p.x - q.x, p.z - q.z);
+  if (t) *t = u;
+  P2 q{a.x + d.x * u, a.z + d.z * u}; return std::hypot(p.x - q.x, p.z - q.z);
 }
 bool inPoly(P2 p, const std::vector<P2>& v) {
   bool c = false;
@@ -132,7 +133,8 @@ int main(int argc, char** argv) {
     }
     bool touch = false;
     for (size_t j = 0; j < pk.size() && !touch; j++) {
-      if (j == i) continue; const Pose& o = pk[j].pose; if (std::hypot(o.p.x - p.p.x, o.p.z - p.p.z) > 7) continue;
+      if (j == i) continue;
+      const Pose& o = pk[j].pose; if (std::hypot(o.p.x - p.p.x, o.p.z - p.p.z) > 7) continue;
       CarDims e = carDims(pk[j].style); P2 of{std::sin(o.yaw), -std::cos(o.yaw)}, orr{std::cos(o.yaw), std::sin(o.yaw)};
       // grown OBB separating-axis test: closer than 0.18 m counts as touching
       float g = 0.09f; P2 ax[4] = {f, r, of, orr}; bool sep = false; P2 dc{o.p.x - p.p.x, o.p.z - p.p.z};

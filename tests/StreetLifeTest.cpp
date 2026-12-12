@@ -21,6 +21,7 @@ static void nearest(const Way& w, Vec3 p, float& s, float& d, Vec3& dir) {
   d = 1e9f; float acc = 0;
   for (size_t i = 1; i < w.pts.size(); i++) {
     Vec3 a = w.pts[i - 1], b = w.pts[i]; float l = std::hypot(b.x - a.x, b.z - a.z);
+    if (l < 1e-6f) continue;
     float t = std::clamp(((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / (l * l), 0.f, 1.f);
     float q = std::hypot(p.x - a.x - (b.x - a.x) * t, p.z - a.z - (b.z - a.z) * t);
     if (q < d) { d = q; s = acc + t * l; dir = unit(Vec3{b.x - a.x, 0, b.z - a.z}); }
@@ -136,7 +137,8 @@ int main(int argc, char** argv) {
   }
   CHECK(hyd.size() == 2 && guard.size() == 2, "hydrants %zu guards %zu", hyd.size(), guard.size());
   if (s201 && hyd.size() == 2) {
-    Vec3 h = hyd[0].p; float s, d; Vec3 dir; nearest(*s201, h, s, d, dir);
+    Vec3 h = hyd[0].p; float s = 0, d; Vec3 dir{}; nearest(*s201, h, s, d, dir);
+    CHECK(d < 1e9f, "cannot project the hydrant onto Street 201");
     float hw = roadHalfWidth(*s201);
     float yRoad = wayHeight(*s201, s, wayLength(*s201));
     std::printf("hydrant 1 at %.2f,%.3f,%.2f: %.2f m from centreline (pavement %.2f..%.2f), road y %.3f, survey offset %.2f m\n", h.x, h.y, h.z, d, hw + 0.24f, hw + 2.64f, yRoad,
