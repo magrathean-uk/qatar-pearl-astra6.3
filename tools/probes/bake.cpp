@@ -63,11 +63,11 @@ int main(int argc,char**argv){try{if(argc<3){std::fprintf(stderr,"usage: bake ma
 #ifdef HAVE_LANDSCAPE
  pearl::buildLandscape(scene,map);layers|=16u;
 #endif
-#ifdef HAVE_SIGNS
- pearl::buildSigns(scene,map);layers|=32u;
-#endif
 #ifdef HAVE_STREETLIFE
- pearl::buildStreetLife(scene,map);layers|=64u;
+ // buildStreetLife already appends the complete Signs layer.
+ pearl::buildStreetLife(scene,map);layers|=64u|32u;
+#elif defined(HAVE_SIGNS)
+ pearl::buildSigns(scene,map);layers|=32u;
 #endif
  if(scene.objects.empty())throw std::runtime_error("no world layers available");auto pos=placeProbes(map,3500);if(int(pos.size())>cap){std::vector<V> subset;subset.reserve(cap);size_t first=0;for(size_t i=0;i<pos.size();i++)if(pos[i].x>=-900&&pos[i].x<=-250&&pos[i].z>=-1150&&pos[i].z<=-500){first=i;break;}subset.push_back(pos[first]);for(int i=1;i<cap;i++)subset.push_back(pos[(size_t(i)*pos.size())/size_t(cap)]);pos=std::move(subset);std::printf("trial probe subset=%zu\n",pos.size());}if(pos.empty())throw std::runtime_error("no road probes");Build build;build.build(scene);if(build.root<0)throw std::runtime_error("no traceable geometry");scene={};std::vector<RGBA> data;
 #ifdef PROBE_CUDA
