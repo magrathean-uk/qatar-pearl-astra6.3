@@ -56,7 +56,12 @@ inline bool isOneway(const Way& w) {
 }
 
 inline bool isBridge(const Way& w) { std::string b = w.get("bridge"); return !b.empty() && b != "no"; }
-inline bool isTunnel(const Way& w) { std::string b = w.get("tunnel"); return !b.empty() && b != "no" && b != "building_passage"; }
+// Pearl Boulevard under the Abraj roundabout (both centre ways) runs in a trench; see gradeProfile below.
+inline bool isAbrajUnderpass(const Way& w) { return w.id == 151542337 || w.id == 162348035; }
+inline bool isTunnel(const Way& w) {
+  if (isAbrajUnderpass(w)) return true;
+  std::string b = w.get("tunnel"); return !b.empty() && b != "no" && b != "building_passage";
+}
 
 // Travel lanes in ONE direction.
 inline int lanesPerDirection(const Way& w) {
@@ -107,7 +112,53 @@ inline float wayLength(const Way& w) {
   return L;
 }
 
+// Surveyed grade corrections from the reference drives (multi-view reconstruction), keyed by OSM way id.
+// Street 201 over the Qanat: one crest 2.35 m at z=-858 between the crossings at z=-793.07 and z=-920.48, across
+// 256499053, 256498981 and 256499042; the two short side ways at each end taper back to pavement level.
+// Pearl Boulevard at Abraj: both centre ways dive to -6.1 m under the roundabout, 125 m ramps; its bridges stay at grade.
+inline bool isQanatCrest(const Way& w) { return w.id == 256499053 || w.id == 256498981 || w.id == 256499042; }
+inline bool hasGradeProfile(const Way& w) {
+  switch (w.id) {
+    case 256499053: case 256498981: case 256499042: case 1301449579: case 771916795: case 1301449674: case 772666892:
+    case 151542337: case 162348035: case 151530852: case 151530860: return true;
+    default: return false;
+  }
+}
+inline float qanatCrest(float z) {
+  const float zA = -793.07f, zP = -858.f, zB = -920.48f;
+  if (z >= zA || z <= zB) return 0;
+  float u = z > zP ? 0.5f * (zA - z) / (zA - zP) : 0.5f + 0.5f * (zP - z) / (zP - zB);
+  return 2.35f * std::pow(std::sin(3.14159265f * u), z > zP ? 1.35f : 1.2f);
+}
+inline float wayPointZ(const Way& w, float s) {
+  for (size_t i = 1; i < w.pts.size(); i++) {
+    float l = std::hypot(w.pts[i].x - w.pts[i - 1].x, w.pts[i].z - w.pts[i - 1].z);
+    if (s <= l || i + 1 == w.pts.size()) return w.pts[i - 1].z + (w.pts[i].z - w.pts[i - 1].z) * std::clamp(l > 1e-6f ? s / l : 0.f, 0.f, 1.f);
+    s -= l;
+  }
+  return w.pts.empty() ? 0.f : w.pts.back().z;
+}
+inline float gradeProfile(const Way& w, float s) {
+  if (isQanatCrest(w)) return qanatCrest(wayPointZ(w, s));
+  auto stub = [&](float jx, float jz, float D) {  // side way: junction height easing to 0 at D metres from the junction
+    float d = std::hypot(w.pts[0].x - jx, w.pts[0].z - jz) + s, t = 1.f - std::clamp(d / D, 0.f, 1.f);
+    return qanatCrest(jz) * t * t * (3 - 2 * t);
+  };
+  auto dive = [&](float a, float b) {  // trench floor at -6.1 m over [a,b], smoothstep ramps of 125 m
+    float d = s < a ? (a - s) / 125.f : s > b ? (s - b) / 125.f : 0.f, t = 1.f - std::min(d, 1.f);
+    return -6.1f * t * t * (3 - 2 * t);
+  };
+  switch (w.id) {
+    case 1301449579: case 771916795: return stub(-369.22f, -815.00f, 25.9f);
+    case 1301449674: case 772666892: return stub(-327.21f, -901.63f, 26.8f);
+    case 151542337: return dive(365.f, 488.f);
+    case 162348035: return dive(392.f, 525.f);
+    default: return 0;  // Abraj roundabout bridges 151530852, 151530860: spans at grade
+  }
+}
+
 inline bool wayHasExplicitHeight(const Way& w) {
+  if (hasGradeProfile(w)) return true;
   for (const Vec3& p : w.pts) if (std::fabs(p.y) > 1e-3f) return true;
   return false;
 }
@@ -115,6 +166,7 @@ inline bool wayHasExplicitHeight(const Way& w) {
 // Height of the carriageway at arc length s along an open way of length total.
 // Uses node y if the map carries elevation; else bridges rise and tunnels dive with a 5% grade, smoothstep ends.
 inline float wayHeight(const Way& w, float s, float total) {
+  if (hasGradeProfile(w)) return gradeProfile(w, s);
   if (wayHasExplicitHeight(w)) {
     float acc = 0;
     for (size_t i = 1; i < w.pts.size(); i++) {

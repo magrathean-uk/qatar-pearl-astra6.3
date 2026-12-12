@@ -40,6 +40,7 @@ static void topDown(const Scene& s, Vec3 c, float half, int W, const char* path)
   std::ofstream f(path, std::ios::binary); f << "P6\n" << W << " " << W << "\n255\n"; f.write((const char*)img.data(), img.size());
 }
 
+static Vec3 mix(Vec3 a, Vec3 b, float f) { return a + (b - a) * f; }
 static int fails = 0;
 #define CHECK(c, ...) do { if (!(c)) { std::printf("FAIL %s:%d ", __FILE__, __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); fails++; } } while (0)
 
@@ -146,7 +147,7 @@ int main(int argc, char** argv) {
 
   // buffers
   size_t badMesh = 0, notUp = 0, asph = 0;
-  Grid surf, marks;
+  Grid surf, marks, solid;  // solid: non-road detail geometry near the two graded sites
   for (size_t oi = 1; oi < scene.objects.size(); oi++) {
     const Instance& in = scene.objects[oi]; const Mesh& m = scene.meshes[in.mesh];
     std::string e = Geo::validate(m);
@@ -165,6 +166,8 @@ int main(int argc, char** argv) {
       Tri t{a.p + in.p, b.p + in.p, c.p + in.p, a.mat};
       if (detail && a.mat == Asphalt) surf.add(t);
       if (mk && a.mat == RoadMark) marks.add(t);
+      Vec3 ce = (t.a + t.b + t.c) / 3.f;
+      if (in.nearD == 0 && a.mat != Asphalt && a.mat != RoadMark && (std::hypot(ce.x + 1320, ce.z + 200) < 360 || std::hypot(ce.x + 345, ce.z + 860) < 150)) solid.add(t);
     }
   }
   CHECK(badMesh == 0, "%zu meshes fail Geo::validate", badMesh);
@@ -211,22 +214,78 @@ int main(int argc, char** argv) {
   CHECK(countNear(scene, {-352.3f, 0, -855.4f}, 25.f, Stucco) > 20, "bridge 256498981 parapet");
   CHECK(countNear(scene, {-352.3f, 0, -855.4f}, 25.f, Metal) > 20, "bridge 256498981 rail");
   {
-    float h = surf.at(-352.3f, -855.4f, 1.0f, Asphalt);
+    float h = surf.at(-352.3f, -855.4f, 2.3f, Asphalt);
     std::printf("Street 201 bridge deck at mid span: %.2f m\n", h);
+    CHECK(std::fabs(h - 2.34f) < 0.06f, "Street 201 crest %.2f, want 2.34", h);
   }
-  // clearance under road decks crossing Pearl Boulevard at Abraj (eastbound 151542340, 151542337)
+  auto wayById = [&](int64_t id) -> const Way* { for (const Way& w : map.ways) if (w.id == id) return &w; return nullptr; };
+  // Motion.cpp samples heights only when !closed && (wayHasExplicitHeight || isBridge || isTunnel)
+  for (int64_t id : {256499053LL, 256498981LL, 256499042LL, 1301449579LL, 771916795LL, 1301449674LL, 772666892LL, 151542337LL, 162348035LL, 151530852LL, 151530860LL}) {
+    const Way* w = wayById(id); CHECK(w, "way %lld missing", (long long)id);
+    if (w) CHECK(!w->closed && (wayHasExplicitHeight(*w) || isBridge(*w) || isTunnel(*w)), "Motion would not sample grade of %lld", (long long)id);
+  }
+  // nothing solid inside the clear envelope (0.3..3 m above the deck, hw-0.4 laterally) along a way's [s0,s1]
+  auto blockages = [&](const Way& w, float s0, float s1) {
+    int n = 0; float L = wayLength(w), acc = 0, hw = roadHalfWidth(w) - 0.4f;
+    for (size_t i = 1; i < w.pts.size(); i++) {
+      float l = std::hypot(w.pts[i].x - w.pts[i - 1].x, w.pts[i].z - w.pts[i - 1].z);
+      for (float s = 0; s < l; s += 1.f) {
+        if (acc + s < s0 || acc + s > s1) continue;
+        Vec3 p = mix(w.pts[i - 1], w.pts[i], s / l); p.y = wayHeight(w, acc + s, L);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+          auto it = solid.g.find(Grid::k(int(std::floor(p.x / solid.cell)) + dx, int(std::floor(p.z / solid.cell)) + dz)); if (it == solid.g.end()) continue;
+          for (int id : it->second) { const Tri& t = solid.tris[id]; Vec3 c = (t.a + t.b + t.c) / 3.f;
+            if (std::hypot(c.x - p.x, c.z - p.z) < hw && c.y > p.y + 0.3f && c.y < p.y + 3.f) n++; }
+        }
+      }
+      acc += l;
+    }
+    return n;
+  };
+  // Street 201: surveyed heights along the crest, surface follows, side ways taper, west wall only, nothing blocking
   {
-    float minClear = 1e9f; Vec3 at{};
-    for (const Way& w : map.ways) if (w.id == 151542340 || w.id == 151542337) {
-      for (size_t i = 1; i < w.pts.size(); i++) for (float f = 0; f < 1; f += 0.02f) {
-        float x = w.pts[i - 1].x + (w.pts[i].x - w.pts[i - 1].x) * f, z = w.pts[i - 1].z + (w.pts[i].z - w.pts[i - 1].z) * f;
-        float h = surf.at(x, z, 5.0f, Asphalt, 4.2f);
-        if (!std::isnan(h) && h > 1.0f && h - 0.95f < minClear) { minClear = h - 0.95f; at = {x, h, z}; }
+    const float zs[] = {-804, -819, -835, -850, -866, -882, -897, -911}, hs[] = {0.38f, 1.15f, 1.86f, 2.27f, 2.28f, 1.87f, 1.15f, 0.5f};
+    for (int k = 0; k < 8; k++) for (int64_t id : {256499053LL, 256498981LL, 256499042LL}) {
+      const Way* w = wayById(id); if (!w) continue; float acc = 0;
+      for (size_t i = 1; i < w->pts.size(); i++) {
+        Vec3 a = w->pts[i - 1], b = w->pts[i]; float l = std::hypot(b.x - a.x, b.z - a.z);
+        if ((a.z - zs[k]) * (b.z - zs[k]) <= 0 && std::fabs(b.z - a.z) > 1e-3f) {
+          float f = (zs[k] - a.z) / (b.z - a.z), y = wayHeight(*w, acc + f * l, wayLength(*w)); Vec3 p = mix(a, b, f);
+          float h = surf.at(p.x, p.z, y, Asphalt, 0.5f);
+          CHECK(std::fabs(y - hs[k]) < 0.15f && std::fabs(h - y) < 0.06f, "Street 201 z %.0f: grade %.2f surface %.2f, surveyed %.2f", zs[k], y, h, hs[k]);
+        }
+        acc += l;
       }
     }
-    if (minClear < 1e8f) std::printf("Abraj: lowest deck over Pearl Boulevard eastbound leaves %.2f m clearance at %.1f,%.1f\n", minClear, at.x, at.z);
-    else std::printf("Abraj: no road deck over Pearl Boulevard eastbound\n");
+    for (int64_t id : {256499053LL, 256498981LL, 256499042LL, 1301449579LL, 771916795LL, 1301449674LL, 772666892LL}) {
+      const Way* w = wayById(id); if (!w) continue; float L = wayLength(*w);
+      CHECK(blockages(*w, 0, L) == 0, "Street 201 way %lld blocked", (long long)id);
+      if (id == 771916795 || id == 772666892) CHECK(std::fabs(wayHeight(*w, L, L)) < 0.01f, "side way %lld does not reach pavement", (long long)id);
+    }
+    CHECK(std::fabs(wayHeight(*wayById(1301449579), 0, 4.3f) - wayHeight(*wayById(256499053), 23.7f, 196.7f)) < 0.02f, "side way 1301449579 meets Street 201");
+    CHECK(countNear(scene, {-368.6f, 0, -831.9f}, 3.f, Stucco) > 8, "Street 201 west crest wall");
+    CHECK(countNear(scene, {-359.3f, 0, -828.1f}, 3.f, Stucco) == 0, "Street 201 park side open off the deck");
   }
+  // Abraj: both Pearl Boulevard centre ways in the trench under the roundabout bridges (spans at grade, soffit 0.95 m)
+  for (int64_t id : {151542337LL, 162348035LL}) {
+    const Way* w = wayById(id); if (!w) continue;
+    float L = wayLength(*w), acc = 0, minClear = 1e9f, lowest = 0; Vec3 at{}; int decks = 0; bool over = false;
+    for (size_t i = 1; i < w->pts.size(); i++) {
+      float l = std::hypot(w->pts[i].x - w->pts[i - 1].x, w->pts[i].z - w->pts[i - 1].z);
+      for (float s = 0; s < l; s += 0.5f) {
+        Vec3 p = mix(w->pts[i - 1], w->pts[i], s / l); float y = wayHeight(*w, acc + s, L); lowest = std::min(lowest, y);
+        float h = surf.at(p.x, p.z, y + 5.5f, Asphalt, 4.0f), deck = !std::isnan(h) && h > y + 1.5f ? h : 1e9f;
+        if (deck < 1e8f && deck - 0.95f - y < minClear) { minClear = deck - 0.95f - y; at = p; }
+        if ((deck < 1e8f) != over) { over = deck < 1e8f; if (over) decks++; }
+      }
+      acc += l;
+    }
+    std::printf("Abraj %lld: trench floor %.2f m, %d decks over, least clearance %.2f m at %.1f,%.1f, %d blockages\n", (long long)id, lowest, decks, minClear, at.x, at.z, blockages(*w, 0, L));
+    CHECK(decks >= 2 && minClear > 4.6f, "Abraj %lld clearance %.2f under %d decks", (long long)id, minClear, decks);
+    CHECK(std::fabs(lowest + 6.1f) < 0.01f && blockages(*w, 0, L) == 0, "Abraj %lld trench", (long long)id);
+  }
+  for (int64_t id : {151530852LL, 151530860LL}) if (const Way* w = wayById(id)) CHECK(std::fabs(wayHeight(*w, wayLength(*w) * 0.5f, wayLength(*w))) < 0.01f, "Abraj bridge %lld off grade", (long long)id);
+  CHECK(RoadFootprint(map).inTrench(-1309.4f, -195.9f), "Abraj trench not cut for Terrain");
   // Abraj: Pearl Boulevard eastbound start pose, lane lines
   CHECK(!std::isnan(surf.at(-1815.4f, -243.8f, 0, Asphalt)), "Abraj start has no surface");
   CHECK(countNear(scene, {-1815.4f, 0, -243.8f}, 30.f, RoadMark) > 20, "Abraj lane lines");
@@ -242,7 +301,7 @@ int main(int argc, char** argv) {
     float y1 = 13.13f * 3.14159265f / 180, y3 = 1.805f;
     driverView(scene, Vec3{-382.65f, 0, -770.f} + right(y1) * -0.365f + Vec3{0, 1.635f, 0}, y1, -0.03f, 1280, 720, (d + "/qanat-driver.ppm").c_str());
     driverView(scene, Vec3{-1815.4f, 0, -243.8f} + right(y3) * -0.365f + Vec3{0, 1.635f, 0}, y3, -0.03f, 1280, 720, (d + "/abraj-driver.ppm").c_str());
-    driverView(scene, Vec3{-362.f, 0, -831.f} + Vec3{0, 1.635f, 0}, 0.45f, -0.05f, 1280, 720, (d + "/qanat-bridge.ppm").c_str());
+    driverView(scene, Vec3{-362.f, 0, -831.f} + Vec3{0, 1.635f + qanatCrest(-831.f), 0}, 0.45f, -0.05f, 1280, 720, (d + "/qanat-bridge.ppm").c_str());
   }
   RoadFootprint fp(map);
   CHECK(fp.onCarriageway(-382.65f, -770.f), "footprint at Street 201");
