@@ -413,6 +413,54 @@ int main() {
     Controls ap = m.autopilot(); (void)ap;
     Pose sp = m.spawnNear(P(10, 10), 1.0f); CHECK(sp.p.x == 10, "spawn fallback");
   }
+  // 11. clearance (impact critic 20261212-145906, ranks 1-3)
+  {
+    // 11a. a lot cut by a two-way parking aisle: no bay car may lie across the aisle, and the lot still fills
+    int across = 0, inLane = 0, lotCars = 0;
+    for (float za = 16.0f; za <= 21.01f; za += 0.5f) {
+      MapData m; m.ways.push_back(mk({P(0, 0), P(80, 0), P(80, 40), P(0, 40)}, {{"amenity", "parking"}}, true));
+      m.ways.push_back(mk({P(-20, za), P(100, za)}, {{"highway", "service"}, {"service", "parking_aisle"}}));
+      Motion mo; mo.init(m);
+      for (auto& c : mo.parked()) {
+        float hl = carDims(c.style).length * 0.5f, fz = -std::cos(c.pose.yaw) * hl;
+        float z0 = c.pose.p.z - za + fz, z1 = c.pose.p.z - za - fz;
+        if (c.pose.p.x < -1 || c.pose.p.x > 81) continue;
+        lotCars++; if (z0 * z1 < 0) across++; if (mo.onRoad(c.pose.p)) inLane++;
+      }
+    }
+    std::printf("lot aisle: %d bay cars over 11 offsets, %d across the aisle, %d centres on it\n", lotCars, across, inLane);
+    CHECK(across == 0 && inLane == 0, "bay cars across aisle %d, centres on it %d", across, inLane);
+    CHECK(lotCars >= 11 * 12, "lot too empty: %d", lotCars);
+    // 11b. a canal crossing a bridge ramp at any offset and angle leaves no stub in either lane; the canal still walls the bank
+    int stubHits = 0, runs = 0, bankHits = 0;
+    for (int kind = 0; kind < 2; kind++) for (float ang : {0.0f, 15.0f, 30.0f}) for (float dx = 0; dx < 0.95f; dx += 0.1f) {
+      MapData m; m.ways.push_back(mk({P(0, -100), P(0, 0)}, {{"highway", "secondary"}}));  // kind 1: a building arch over a street
+      if (kind) m.ways.push_back(mk({P(0, 0), P(0, 150), P(0, 300)}, {{"highway", "secondary"}}));
+      else m.ways.push_back(mk({P(0, 0), P(0, 150), P(0, 300)}, {{"highway", "secondary"}, {"bridge", "yes"}, {"layer", "1"}}));
+      float a = ang * 3.14159265f / 180, ca = std::cos(a), sa = std::sin(a); std::vector<Vec3> poly;
+      for (auto [u, v] : {std::pair{-30.f, -4.f}, {30.f, -4.f}, {30.f, 4.f}, {-30.f, 4.f}}) poly.push_back(P(dx + u * ca - v * sa, 9 + u * sa + v * ca));
+      m.ways.push_back(mk(poly, {{kind ? "building" : "natural", kind ? "yes" : "water"}}, true));
+      Motion mo; mo.init(m); mo.setTrafficDensity(0.0f);
+      for (int dir = 0; dir < 2; dir++) for (float lat : {-0.3f, 0.0f, 0.3f}) {
+        Pose sp = mo.spawnNear(P(0, dir ? 60.f : -40.f), dir ? 0.0f : 3.14159265f);
+        float side = dir ? -1.0f : 1.0f; mo.reset({sp.p.x + side * lat, 0, sp.p.z}, sp.yaw);
+        for (int i = 0; i < 8 * 60; i++) { Controls c; c.throttle = mo.player().speed < 8 ? 0.4f : 0.1f; mo.step(1.0f / 60, c); }
+        runs++; if (mo.telemetry().hits) { if (stubHits++ < 6) std::printf("  stub: kind %d ang %.0f dx %.1f dir %d lat %.1f hits %d z %.1f\n", kind, ang, dx, dir, lat, mo.telemetry().hits, mo.player().p.z); }
+      }
+      if (dx == 0) { mo.reset(P(14, -10), 3.14159265f); for (int i = 0; i < 6 * 60; i++) { Controls c; c.throttle = 0.4f; mo.step(1.0f / 60, c); }
+        if (mo.telemetry().hits > 0 && mo.player().p.z < 9 + 14 * sa / ca) bankHits++; }
+    }
+    std::printf("bridge stubs: %d of %d crossings hit, side walls held %d of 6\n", stubHits, runs, bankHits);
+    CHECK(stubHits == 0 && bankHits == 6, "stub hits %d, side walls %d", stubHits, bankHits);
+    // 11c. a building over a deep tunnel stays solid to a car leaving the parallel surface street
+    MapData m; m.ways.push_back(mk({P(-150, 0), P(0, 0), P(150, 0)}, {{"highway", "service"}, {"tunnel", "yes"}, {"layer", "-1"}}));
+    m.ways.push_back(mk({P(-150, 7.5f), P(150, 7.5f)}, {{"highway", "residential"}}));
+    rect(m, -20, -12, 20, 2.0f, "building", "yes");
+    Motion mo; mo.init(m); mo.setTrafficDensity(0.0f); mo.reset(P(0, 8.5f), 0.0f);
+    for (int i = 0; i < 5 * 60; i++) { Controls c; c.throttle = 0.4f; mo.step(1.0f / 60, c); }
+    std::printf("tunnel under building: z %.2f y %.2f hits %d\n", mo.player().p.z, mo.player().p.y, mo.telemetry().hits);
+    CHECK(mo.telemetry().hits > 0 && mo.player().p.z > 2.0f, "drove into building over tunnel z=%.2f", mo.player().p.z);
+  }
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }
