@@ -625,6 +625,14 @@ struct Builder {
                  VX(w2, n, a, 0, cream, Stucco), VX(w3, n, a, w2.y - w3.y, cream, Stucco),
                  VX(w3, -kUp, a, 0, conc, Concrete), VX(c0, -kUp, a, dist2d(w3, c0), conc, Concrete)}) row.push_back(v);
             link = {1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1};
+          } else if (kind == 4) {  // raised ramp (Gewan): cream retaining wall to ground, stucco coping meets the deck parapet
+            float wh = 0.92f * std::clamp(E.y / 0.6f, 0.f, 1.f);
+            Vec3 w0 = p1, w1 = p1 + kUp * wh, w2 = p1 + n * 0.32f + kUp * wh, w3 = Vec3{w2.x, -0.25f, w2.z};
+            const Color coping{0.93f, 0.89f, 0.79f};
+            for (Vertex v : std::initializer_list<Vertex>{VX(w0, out, a, 0, cream, Stucco), VX(w1, out, a, wh, cream, Stucco),
+                 VX(w1, kUp, a, 0, coping, Stucco), VX(w2, kUp, a, 0.32f, coping, Stucco),
+                 VX(w2, n, a, 0, cream, Stucco), VX(w3, n, a, w2.y - w3.y, cream, Stucco)}) row.push_back(v);
+            link = {1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1};
           } else {
             Vec3 d0 = p1, d1 = Vec3{p1.x, std::min(E.y, 0.f) - 0.25f, p1.z};  // raised grade: face down to ground, no air
             row.push_back(VX(d0, n, a * 0.5f, 0, pav, Pavers)); row.push_back(VX(d1, n, a * 0.5f, 0.3f, pav, Pavers));
@@ -731,6 +739,7 @@ struct Builder {
             pave = ok >= 0.9f ? ok : 0.f;
           }
         }
+        if (kind == 0 && isGewanRamp(*r.w) && v.p.y > 0.05f) kind = 4;
         float hTop = kind == 2 ? (v.p.y < -4.6f ? -0.5f : 0.9f) : (kind == 1 ? v.hw : 0.f);
         if (kind == 2) trenchPts.push_back(e);
         er.push_back({e, n, pave, kerb, kind, along, hTop, r.rank <= 3});
@@ -763,9 +772,22 @@ struct Builder {
       }
     }
     // bridges: piers under high decks
+    // Gewan deck: one cream abutment where each ramp wall meets the deck, generic piers only off the pylon span (deck s
+    // 70..185, pylons belong to Landmarks). gs: arc length along the deck way.
+    float gRun = 0, gPrev = 0;
     for (size_t i = 0; i < tv.size(); i++) {
-      const TV& v = tv[i]; if (!roads[v.road].bridge || v.p.y < 3.2f) continue;
-      if (std::fmod(v.a, 28.f) > 3.6f) continue;
+      const TV& v = tv[i]; const Road& rd = roads[v.road];
+      bool gewan = rd.w->id == kGewanDeck, runA = i == 0 || tv[i - 1].road != v.road, runB = i + 1 == tv.size() || tv[i + 1].road != v.road;
+      if (gewan) gRun = runA ? 0.f : gRun + dist2d(v.p, tv[i - 1].p);
+      float gs = v.fwd ? gRun : rd.L - gRun, gp = gPrev; gPrev = gs;
+      if (!rd.bridge || v.p.y < 3.2f) continue;
+      if (gewan && (runA || runB)) {
+        float hA = v.p.y - 0.95f + 2.0f;
+        box(detail.at(v.p), Vec3{v.p.x, v.p.y - 0.95f - hA * 0.5f, v.p.z}, v.r, v.t, {v.hw + rd.pave + 0.32f, hA * 0.5f, 1.2f}, {0.93f, 0.90f, 0.82f}, Stucco);
+        continue;
+      }
+      if (gewan) { if (runA || gs > 70.f || int(gs / 28.f) == int(gp / 28.f)) continue; }  // one pier each at s 28, 56
+      else if (std::fmod(v.a, 28.f) > 3.6f) continue;
       float h = v.p.y - 0.95f + 2.0f; Vec3 c0 = Vec3{v.p.x, v.p.y - 0.95f - h * 0.5f, v.p.z};
       // never stand a pier on a road below: probe the footprint at ground level
       float pw = std::max(1.0f, v.hw * 0.55f) + 0.8f; bool blocked = false;
