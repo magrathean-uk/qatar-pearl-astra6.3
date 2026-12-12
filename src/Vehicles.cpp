@@ -457,8 +457,8 @@ Mesh buildCockpit() {
     std::reverse(st.begin(), st.end());
     loft({&g}, st, [](int, int) { return Seg{0, Interior, kLeather}; }, true, true, kLeather, Interior);
     // stitched seams on the dash top, vent, defroster slot
-    auto top = [&](float s) { return yt(s) + 0.0012f; };
-    for (float s : {0.585f, 0.545f}) g.beam({-0.88f, top(s), -s}, {0.88f, top(s), -s}, 0.0035f, 0.002f, kStitch, Cloth);
+    auto top = [&](float s) { return yt(s) + 0.0035f; };
+    for (float s : {0.600f, 0.575f, 0.550f}) g.beam({-0.88f, top(s), -s}, {0.88f, top(s), -s}, 0.0055f, 0.004f, kStitch, Cloth);
     g.box({0.10f, yt(0.59f) + 0.0010f, -0.615f}, {0.36f, 0.002f, 0.075f}, {0.015f, 0.015f, 0.016f}, Tyre);
     for (int i = 0; i < 8; i++) g.box({0.10f, yt(0.6f) + 0.0020f, -0.585f - i * 0.0095f}, {0.34f, 0.0015f, 0.0035f}, {0.10f, 0.10f, 0.11f}, Metal);
     g.box({-0.20f, yt(0.66f) - 0.003f, -0.66f}, {1.5f, 0.002f, 0.028f}, {0.02f, 0.02f, 0.02f}, Tyre);   // defroster slot
@@ -476,7 +476,7 @@ Mesh buildCockpit() {
   // ---- pillars, header, roof (open windows: no glass anywhere in the cabin mesh)
   for (float sx : {-1.f, 1.f}) {
     Vec3 b{sx * 0.90f, 1.349f, -0.66f}, t{sx * 0.78f, 1.90f, -0.15f}, o{sx * 0.05f, 0, 0};   // inner edge calibrated to the approved mock (left pillar enters the frame low on the left)
-    g.beam(b + o + Vec3{0, 0, -0.02f}, t + o, 0.09f, 0.075f, kTrimDark, Interior);
+    g.beam(b + o + Vec3{0, 0, -0.02f}, t + o, 0.07f, 0.06f, kTrimDark, Interior);
     g.beam(Vec3{sx * 0.975f, 1.05f, -0.80f}, b + o + Vec3{0, 0, -0.02f}, 0.05f, 0.05f, kTrimDark, Interior);
     g.roundedBox({sx * 0.955f, 0.64f, -1.15f}, {0.07f, 0.56f, 0.9f}, 0.03f, paint, Paint, 0, 1);   // front wing top, level with the hood
   }
@@ -579,7 +579,8 @@ void placeParked(Scene& sc, const Fleet& f, const std::vector<TrafficCar>& parke
   for (const TrafficCar& c : parked) {
     uint32_t s = c.style % kCarStyles; const Pose& p = c.pose;
     Key k{int32_t(std::lround(p.p.x * 20)), int32_t(std::lround(p.p.z * 20)), f.extra[kParked + s]};
-    if (have.count(k)) continue; have[k] = true;
+    if (have.count(k)) continue;
+    have[k] = true;
     uint32_t seed = hash32(uint32_t(k.x) * 73856093u ^ uint32_t(k.z) * 19349663u ^ (s + 1) * 83492791u);
     Color paint = paintColour(s, seed);
     Instance body = inst(f.body[s], p.p, p.yaw, paint, 0, kStaticLod, p.pitch, p.roll);
