@@ -238,6 +238,7 @@ void archTunnel(Geo& g, float x0, float x1, float zc, float yc, float r, float c
 #include "VehiclesLC.inl"
 #include "VehiclesLCDetails.inl"
 #include "VehiclesVan.inl"
+#include "VehiclesPanelVan.inl"
 }  // namespace
 
 // ---------------------------------------------------------------- exterior body
@@ -505,15 +506,40 @@ void placeParked(Scene& sc, const Fleet& f, const std::vector<TrafficCar>& parke
   // Exactly once per car: skip a car whose full-detail instance already sits in the scene (a second call adds nothing).
   struct Key { int32_t x, z; uint32_t mesh; bool operator<(const Key& o) const { return std::tie(mesh, x, z) < std::tie(o.mesh, o.x, o.z); } };
   std::map<Key, bool> have;
-  for (const Instance& o : sc.objects) for (uint32_t s = 0; s < kCarStyles; s++) if (o.mesh == f.extra[kParked + s]) have[{int32_t(std::lround(o.p.x * 20)), int32_t(std::lround(o.p.z * 20)), o.mesh}] = true;
+  const Instance *panelNear = nullptr, *panelFar = nullptr;
+  for (const Instance& o : sc.objects) {
+    for (uint32_t s = 0; s < kCarStyles; s++) if (o.mesh == f.extra[kParked + s])
+      have[{int32_t(std::lround(o.p.x * 20)), int32_t(std::lround(o.p.z * 20)), o.mesh}] = true;
+    // The one-off panel body includes its trim and wheels, so it has no stock parked mesh.
+    if ((o.farD == delivery::switchDistance || o.nearD == delivery::switchDistance) &&
+        delivery::inBay(o.p, o.yaw, o.pitch, o.roll, true)) {
+      if (o.nearD == 0 && o.farD == delivery::switchDistance) panelNear = &o;
+      if (o.nearD == delivery::switchDistance && o.farD == kStaticFar) panelFar = &o;
+    }
+  }
+  bool panelPlaced = panelNear && panelFar && panelNear->mesh + 1 == panelFar->mesh &&
+                     length(panelNear->p - panelFar->p) < .001f;
+  if (panelPlaced)
+    have[{int32_t(std::lround(panelNear->p.x * 20)), int32_t(std::lround(panelNear->p.z * 20)), f.extra[kParked + 1]}] = true;
   sc.objects.reserve(sc.objects.size() + parked.size() * 3);
   for (const TrafficCar& c : parked) {
     uint32_t s = c.style % kCarStyles; const Pose& p = c.pose;
     Key k{int32_t(std::lround(p.p.x * 20)), int32_t(std::lround(p.p.z * 20)), f.extra[kParked + s]};
     if (have.count(k)) continue;
     have[k] = true;
+    if (delivery::matches(c, true)) {
+      if (panelPlaced) continue;
+      // Add both bands lazily to this scene. No new moving style or fleet slot.
+      for (bool lod : {false,true}) {
+        uint32_t mesh = sc.add(delivery::model(lod));
+        sc.objects.push_back(inst(mesh, p.p, p.yaw, kWhite, lod ? delivery::switchDistance : 0,
+                                  lod ? kStaticFar : delivery::switchDistance, p.pitch, p.roll));
+      }
+      panelPlaced = true;
+      continue;
+    }
     uint32_t seed = hash32(uint32_t(k.x) * 73856093u ^ uint32_t(k.z) * 19349663u ^ (s + 1) * 83492791u);
-    Color paint = paintColour(s, seed);
+    Color paint = delivery::matches(c, false) ? delivery::pearlWhite : paintColour(s, seed);
     Instance body = inst(f.body[s], p.p, p.yaw, paint, 0, kStaticLod, p.pitch, p.roll);
     Instance trim = inst(f.extra[kParked + s], p.p, p.yaw, {1, 1, 1}, 0, kStaticLod, p.pitch, p.roll);
     Instance far = inst(f.extra[kLod + s], p.p, p.yaw, paint, kStaticLod, kStaticFar, p.pitch, p.roll);
