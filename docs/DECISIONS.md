@@ -129,3 +129,5 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 23:24 GMT · Keep all four lion piers solid. With 8,622 active sloping wall sections and the other static fixtures, 30 Hostman traffic drives covered 131.1 km. No player contacts or overlapping cars, longest stationary period 14.30s.
 
 12 Dec 23:31 GMT · Start 12 m further back on the Street 201 lane, giving the driver a view of the cross street and the row of loading bays seen in the film and the agreed framing. Tested nine starts with 50 Qanat drives each on Linux. Moving back 10, 11.5 or 14 m triggered a queue with some delays. The selected 12 m and five other variants cleared all 50 cases. Keep the previous survey cameras fixed.
+
+12 Dec 23:33 GMT · Compared six lighting variants with matched views in Qanat and Abraj. On a clear morning reduce short-path extinction and the broad solar halo, preserve more blue in the sky and recover long-range atmospheric perspective across water. Keep both low sun settings and the H setting unchanged. The four junction delays, full offset matrix and fixtures passed with the new default start.

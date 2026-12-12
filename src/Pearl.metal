@@ -742,12 +742,15 @@ float3 sceneSky(texture2d<float> sky, texture2d<float> golden, float3 ray, float
     float alt=max(0.f,ray.y);
     float cosS=clamp(dot(ray,sun),-1.f,1.f);
     float amber=1-smoothstep(.04f,.33f,sun.y);
+    float dust=pearlHazeDust(flags,sun);
+    float clearDay=(1.f-step(.001f,dust))*smoothstep(.19f,.36f,sun.y);
     float lobe=pow(saturate(cosS),7.f);
     float3 horizonL=mix(float3(2.180f,2.170f,2.110f),mix(float3(1.38f,.96f,.721f),float3(2.63f,1.304f,.597f),lobe),amber);
     float3 zenith=image*float3(.45f,.74f,1.02f)+float3(.006f,.121f,.335f);
-    zenith=mix(zenith,horizonL,0.069f*(1.f-amber));
+    zenith=mix(zenith,horizonL,mix(.069f,.054f,clearDay)*(1.f-amber));
     zenith*=mix(float3(1),float3(.815f,.756f,.671f),amber);
     float3 skyL=mix(zenith,horizonL,exp(-alt*mix(11.8f,7.1f,amber)));
+    skyL.b*=1.f+.30f*clearDay;
     // A distant horizontal layer of fine ice crystals. Broad prevailing wind
     // with smaller sheared streaks. Fade their contrast into the dust.
     if(alt>.035f && rough<.35f) {
@@ -760,10 +763,10 @@ float3 sceneSky(texture2d<float> sky, texture2d<float> golden, float3 ray, float
                    noiseField(st*.21f,32)*.11f+noiseField(st*.205f,64)*.08f+
                    noiseField(st*.106f,4)*.31f;
         float veil=smoothstep(.42f,.76f,scud)*smoothstep(.035f,.26f,alt);
-        skyL=mix(skyL,horizonL*mix(1.16f,mix(.38f,.89f,lobe),amber),(.285f+.51f*amber)*veil)+amber*veil*float3(.117f,.067f,.029f);
+        float cover=mix(.285f,.224f,clearDay)+.51f*amber;
+        skyL=mix(skyL,horizonL*mix(1.16f,mix(.38f,.89f,lobe),amber),cover*veil)+amber*veil*float3(.117f,.067f,.029f);
     }
-    float scattering=.053f/(1.016f-cosS);
-    float dust=pearlHazeDust(flags,sun);
+    float scattering=mix(.053f,.029f,clearDay)/(1.016f-cosS);
     if (dust>0) {
         // Marine haze: forward-scattered sunlight spreads into a pearl veil.
         skyL=mix(skyL,pearlHazeVeil(horizonL,alt,amber),dust);
@@ -1101,6 +1104,10 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     light += softSky*diffuseF*visibility.x*(.16f+.36f*s.z)*(1-.77f*s.z)*skyWeight;
     float distance=length(p);
     float density=(0.000285f+.000262f*exp(-abs(ray.y)*8.f))*mix(1.f,0.550f,smoothstep(25.f,220.f,v.eyeTime.y));
+    // Clear mornings keep the short street views distinct. Preserve the
+    // veil across the water and the haze at both low sun settings.
+    float clearDay=(1.f-step(.001f,dust))*smoothstep(.19f,.36f,sun.y);
+    density*=mix(1.f,mix(.284f,.95f,smoothstep(510.f,1800.f,distance)),clearDay);
     float transmission=exp(-density*max(distance-9.f,0.f)*smoothstep(1.f,118.f,distance));
     float3 haze=sceneSky(skySpec,golden,safeUnit(float3(ray.x,.06f,ray.z)),sun,v.pad0,.6f);
     // Path radiance subtends only a fraction of the forward-scattered sky.
