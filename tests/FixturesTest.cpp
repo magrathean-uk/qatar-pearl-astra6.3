@@ -144,7 +144,7 @@ int main(int argc, char** argv) {
     std::printf("Parked cars beside or below a deck over 1.3 m up: %d\n", under);
   }
 
-  // 3. All nine starts, default traffic, autopilot, fixtures applied through the adapter; then the tour once.
+  // 3. All ten starts, default traffic, autopilot, fixtures applied through the adapter; then the tour once.
   m.setTrafficDensity(1);
   std::ifstream sp("assets/spawns.txt"); int n = 0; double us = 0; uint64_t passes = 0, pairs = 0; uint32_t maxPairs = 0; float worstHold = 0;
   Motion bare; if (compare) bare.init(map);
@@ -154,13 +154,13 @@ int main(int argc, char** argv) {
     ++n; Drive d = autopilot(m, {x, 0, z}, y * rad, seconds);
     us += d.us; passes += d.passes; pairs += d.pairs; maxPairs = std::max(maxPairs, d.maxPairs); worstHold = std::max(worstHold, d.longest);
     std::printf("Key %d %3.0f s: %7.1f m, %d hits, %llu fixture contacts, longest standstill %.1f s, %.1f us/step, pairs/pass %.2f max %u",
-                n, seconds, d.metres, d.hits, (unsigned long long)d.contacts, d.longest, d.us, d.passes ? double(d.pairs) / d.passes : 0., d.maxPairs);
+                n % 10, seconds, d.metres, d.hits, (unsigned long long)d.contacts, d.longest, d.us, d.passes ? double(d.pairs) / d.passes : 0., d.maxPairs);
     if (compare) { Drive b = autopilot(bare, {x, 0, z}, y * rad, seconds); std::printf("  | bare %7.1f m, %d hits, standstill %.1f s, %.1f us/step", b.metres, b.hits, b.longest, b.us); }
     std::printf("\n");
     check(d.hits == 0 && d.contacts == 0, "autopilot touched a fixture or hit something");
   }
-  check(n == 9, "expected nine starts in assets/spawns.txt");
-  std::printf("Nine starts: worst standstill %.1f s, %.1f us/step, %llu collide passes, mean %.2f fixture pairs per pass, max %u\n",
+  check(n == 10, "expected ten starts in assets/spawns.txt");
+  std::printf("Ten starts: worst standstill %.1f s, %.1f us/step, %llu collide passes, mean %.2f fixture pairs per pass, max %u\n",
               worstHold, us / std::max(n, 1), (unsigned long long)passes, passes ? double(pairs) / passes : 0., maxPairs);
   check(maxPairs <= 48, "fixture pair count per collide pass above 48");
   {

@@ -130,12 +130,12 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output)
   tap(w, camera);
   check(!e.camera, "back in cockpit");
 
-  const unsigned short numbers[] = {18, 19, 20, 21, 23, 22, 26, 28, 25};
-  check(e.locations.size() >= 9, "nine starts loaded");
-  for (int i = 0; i < 9 && i < (int)e.locations.size(); ++i) {
+  const unsigned short numbers[] = {18, 19, 20, 21, 23, 22, 26, 28, 25, 29};
+  check(e.locations.size() == std::size(numbers), "ten starts loaded");
+  for (int i = 0; i < int(std::size(numbers)) && i < (int)e.locations.size(); ++i) {
     if (i == 1) tap(w, tourKey);
     [v mouseDragged:drag()];
-    tap(w, {numbers[i], [NSString stringWithFormat:@"%d", i + 1]});
+    tap(w, {numbers[i], [NSString stringWithFormat:@"%d", (i + 1) % 10]});
     Pose p = e.motion.player();
     const Spawn &start = e.locations[i];
     check(std::hypot(p.p.x - start.p.x, p.p.z - start.p.z) < .01f &&

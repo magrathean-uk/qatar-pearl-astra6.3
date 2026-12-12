@@ -10,20 +10,21 @@
 int main(int argc, char** argv) {
   using namespace pearl;
   if (argc < 3) {
-    std::fprintf(stderr,"usage: drive start-index seconds [traffic density] [seed]\n");
+    std::fprintf(stderr,"usage: drive start-key seconds [traffic density] [seed]\n");
     return 2;
   }
   std::ifstream starts("assets/spawns.txt");
   int key=std::atoi(argv[1]), seconds=std::atoi(argv[2]), row=0;
-  if (!starts || key<1 || seconds<1 || seconds>3600) return 2;
+  if (!starts || key<0 || key>9 || seconds<1 || seconds>3600) return 2;
+  const int startRow=key ? key : 10;
   float yaw=0;
   Vec3 x{};
   for(std::string line;std::getline(starts,line);) {
     if (line.empty() || line.front()=='#') continue;
-    if (++row==key && !(std::istringstream(line)>>x.x>>x.z>>yaw)) return 2;
-    if (row==key) break;
+    if (++row==startRow && !(std::istringstream(line)>>x.x>>x.z>>yaw)) return 2;
+    if (row==startRow) break;
   }
-  if(row!=key) return 2;
+  if(row!=startRow) return 2;
   constexpr float deg=3.14159265358979323846f/180.f;
   auto map=loadMap("assets/pearl.map");
   Motion m;

@@ -11,7 +11,8 @@
 | Left drag | Look around, or orbit the car in chase view |
 | Right click | Centre the view |
 | Delete or Forward Delete | Reset the car to its initial position |
-| 1 to 9 | Jump to a start in `spawns.txt` |
+| 1 to 9 | Jump to a district start |
+| 0 | Start on Al Safliya Street for the outside approach to the twin towers |
 | P | Toggle hands-free driving |
 | T | Start the [tour](Capture.md) from the first start |
 | M | Mute or restore sound |

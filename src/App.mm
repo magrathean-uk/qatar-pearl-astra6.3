@@ -491,8 +491,8 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
   }
   if (k == 51 || k == 117)
     engine->resetInteractive();
-  const unsigned jumps[] = {18, 19, 20, 21, 23, 22, 26, 28, 25};
-  for (int i = 0; i < 9; ++i)
+  const unsigned jumps[] = {18, 19, 20, 21, 23, 22, 26, 28, 25, 29};
+  for (int i = 0; i < int(std::size(jumps)); ++i)
     if (k == jumps[i])
       engine->jump(i);
 }

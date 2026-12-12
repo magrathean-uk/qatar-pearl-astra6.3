@@ -130,7 +130,7 @@ int main(int argc,char** argv) {
                     (i+1)/120,p.p.x,p.p.z,p.yaw/rad,p.speed,p.p.y,m.telemetry().hits);
         }
         auto& t=m.telemetry();
-        std::printf("Key %d  %4.1fm %6.2fkm/h %d hits %.2fs off road %zu traffic\n",n,t.odometer,t.speedKph,t.hits,off/120.f,m.traffic().size());
+        std::printf("Key %d  %4.1fm %6.2fkm/h %d hits %.2fs off road %zu traffic\n",n%10,t.odometer,t.speedKph,t.hits,off/120.f,m.traffic().size());
         if (t.odometer<1.0f && duration>=5) return 4;
         // Distance floors below were measured at 75 s; a 60 s run scales them by its own duration.
         const float sc = std::min(1.0f, duration/75.0f);
@@ -148,11 +148,12 @@ int main(int argc,char** argv) {
             std::printf("FAIL: key 6 stalled or hit near the Marina Drive gate (%.1f m, %d hits)\n",t.odometer,t.hits); return 17; }
         if (n==7 && duration>=60 && (t.odometer<450.0f*sc || t.hits)) {
             std::printf("FAIL: key 7 hit or stalled at the Marsa Malaz forecourt (%.1f m, %d hits)\n",t.odometer,t.hits); return 12; }
+        if (n==10 && duration>=60 && (t.odometer<450.0f*sc || t.hits)) { std::printf("FAIL: Al Safliya approach stalled or hit\n"); return 20; }
     }
     // Roundabout gridlock, 300 s stress from key 4 (Marsa Malaz approach): the ring filled bumper to bumper and entry
     // cars waited with their noses in the circulating lane, so ring and entries locked; the car stood 72.9 s from
     // 227.1 s at 94.3,346.2. Entries are now metered to the ring's room and wait clear of it.
-    if (duration>=75 && n==9) {
+    if (duration>=75 && n==10) {
         std::ifstream sp("assets/spawns.txt"); float x=0,z=0,y=0; int row=0;
         for (std::string line; std::getline(sp,line);) { if (line.empty() || line[0]=='#') continue; if (++row==4) { std::istringstream(line)>>x>>z>>y; break; } }
         Motion k4; k4.init(map); k4.setTrafficDensity(1); k4.reset({x,0,z},y*rad);
@@ -169,5 +170,5 @@ int main(int argc,char** argv) {
         std::printf("Key 7 300 s: %.1f m, %d hits, longest standstill %.1f s\n",k7.telemetry().odometer,k7.telemetry().hits,longest/120.f);
         if (k7.telemetry().hits || longest>15*120 || k7.telemetry().odometer<1500.f) { std::printf("FAIL: key 7 locked in the gyratory box or hit\n"); return 19; }
     }
-    return n==9 ? 0 : 5;
+    return n==10 ? 0 : 5;
 }

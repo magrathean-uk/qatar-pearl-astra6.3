@@ -4,7 +4,7 @@
 
 Key 2 starts in the middle of the three inbound lanes on 563391868. The normal route follows 1034236597 and 151542340, passes **under** the cable bridge and takes 151542337 into the trench under the Abraj roundabout. The main carriageway has two lanes after the split. The ramp onto 1034237765 is an optional side turn.
 
-The nine comparison frames follow a different line. Video 03 runs beside the main route on Al Safliya Street (615999327), alongside the slip from the causeway (479801255, then 133985043), and on to Street 100 (618658242). The driver keeps going at the Gewan fork. There are two white-arrow lanes and a darker outer strip separated by small studs. At 3210 both through arrows read PEARL. At 3222 to 3225 the outer strip carries approaching traffic.
+Key 0 starts on the outside approach used in the nine comparison frames. Video 03 runs beside the main route on Al Safliya Street (615999327), alongside the slip from the causeway (479801255, then 133985043), and on to Street 100 (618658242). The driver keeps going at the Gewan fork. There are two white-arrow lanes and a darker outer strip separated by small studs. At 3210 both through arrows read PEARL. At 3222 to 3225 the outer strip carries approaching traffic.
 
 I modelled the outer strip as an auxiliary lane continuing into the third lane of 1275262357. The original two-lane OSM tag is unchanged. With two simulated paths, right-aligned connectors crossed a full lane at the joint and the queue stalled at x = −1454. Motion uses one lane count for the whole way, so traffic can use the auxiliary along all of Street 100. The footage does not establish where this use starts or a turn-only restriction.
 
