@@ -1,0 +1,7 @@
+{
+ "schemaVersion":2, "enabled":true, "heavy":false,"buildDirs":["build"],"depDirs":[".venv"],
+ "lanes":{
+ "test":{"host":"linux","cmd":"bash tests/run.sh","reason":"Portable C++ geometry and driving checks"},
+ "native":{"host":"mac","cmd":"bash tools/build.sh","reason":"Cocoa, Metal and Apple frameworks"},
+ "native-test":{"host":"mac","cmd":"bash tools/native-test.sh","reason":"Apple Metal screenshot and app validation"}
+ }}

@@ -1,0 +1,7 @@
+build/
+.DS_Store
+hostman-results/
+.venv/
+__pycache__/
+*.partial
+*.dSYM
