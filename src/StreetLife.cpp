@@ -4,6 +4,7 @@
 #include "StreetLifeKit.hpp"
 #include "MotionRoad.hpp"
 #include "Roads.hpp"
+#include "Quays.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -564,8 +565,10 @@ Stats buildStats(Scene& sc, const MapData& map) {
   }
   w.people = fixedPeople;
   w.people.insert(w.people.end(), genPeople.begin(), genPeople.end());
+  // canal-front cafe terraces in Qanat (src/Quays.hpp), placed before the sweep so walkers keep clear of the tables
+  { quays::Stats qs = quays::build(sc, map, fp); for (auto& n : qs.notes) st.notes.push_back("quays: " + n); }
   {  // sweep every schedule over a full cycle; drop anyone who would leave walkable ground (corners between samples)
-    auto walkable = [&](Vec3 q) { return !fp.onCarriageway(q.x, q.z, q.y + 0.5f) && !w.buildings.contains(q.x, q.z) && !water(q.x, q.z); };
+    auto walkable = [&](Vec3 q) { return !fp.onCarriageway(q.x, q.z, q.y + 0.5f) && !w.buildings.contains(q.x, q.z) && !water(q.x, q.z) && !quays::blocked(q.x, q.z); };
     std::vector<Person> keep;
     size_t dropped = 0;
     for (const Person& p : w.people) {
