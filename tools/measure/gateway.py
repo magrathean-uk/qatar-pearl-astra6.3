@@ -67,6 +67,16 @@ h=np.mean(centres@up)-1.5/ab.x[-1]
 def W(p):x,z=wf(p,ab.x);return np.array([x,(p@up-h)*ab.x[-1],z])
 def D(p):x,z=wf(p,ab.x)-wf(np.zeros(3),ab.x);return np.array([x,p@up*ab.x[-1],z])/ab.x[-1]
 for k,p in pts.items():print(k, np.round(W(p),2))
+# Gewan split, 1280 by 720 native frames. The first pair samples one post.
+# The two yellow reflectors mark the opposing ends of the guardrails.
+for name,obs in {
+ 'post':[(12772,773,529),(12774,794,530),(12776,828,533),(12778,888,538),(12780,1005,551)],
+ 'blue':[(12772,774,510),(12774,794,510),(12776,828,509),(12778,886,506),(12780,1001,498)],
+ 'westend':[(12776,778,514),(12778,805,513),(12780,846,511),(12782,914,509),(12783,977,507),(12784,1071,502)],
+ 'eastend':[(12772,858,506),(12774,885,505),(12776,924,503),(12778,979,501),(12780,1059,494),(12782,1192,483)],
+ 'speed':[(12772,881,514),(12774,921,514),(12776,978,513),(12778,1067,511),(12780,1208,509)],
+}.items():
+ print('ramp',name,np.round(W(tr(*[(i,u*630/1280,v*354/720) for i,u,v in obs])),2))
 for w,(o,A,P) in sorted(s.items()):
  if w%16==0 or w in [12796,12822,12808]:
   d=D(A[2]); print(w/4,np.round(W(o),1),'y p',np.round(np.degrees([np.arctan2(d[0],-d[2]),np.arcsin(d[1])]),2),np.round(dist(road,wf([o],ab.x))[0],2))
