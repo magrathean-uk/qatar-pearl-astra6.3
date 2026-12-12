@@ -2,6 +2,7 @@
 #include "RouteClearance.hpp"
 #include "TurningCircle.hpp"
 #include "RubbiPlots.hpp"
+#include "BarrierContact.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -318,6 +319,15 @@ struct Motion::Impl {
     fixStats.kept = fixtures.size();
     return fixtures.size();
   }
+  // ---- road wall faces (player contact only; src/BarrierContact.hpp, docs/BarrierContact.md) ----
+  std::vector<wall::Face> walls; Grid wallGrid{8};
+  size_t setRoadBarriers(const std::vector<RoadBarrier>& in) {
+    walls.clear(); wallGrid.clear(); walls.reserve(in.size());
+    for (const RoadBarrier& r : in) { wall::Face f; if (wall::makeFace(r, f)) walls.push_back(f); }
+    wall::markJoints(walls);
+    for (int i = 0; i < int(walls.size()); i++) wallGrid.addSeg(i, {walls[i].a.x, walls[i].a.z}, {walls[i].b.x, walls[i].b.z});
+    return walls.size();
+  }
   // Car ground height at a planar point, following the body pitch (the car's own deck and grade).
   float groundAt(V2 q) const { return P.y + std::tan(P.slope) * dot(q - P.p, fwd2(P.yaw)); }
   // Player body against one round fixture. n pushes the car away, cp is the touching point on the body.
@@ -343,6 +353,7 @@ struct Motion::Impl {
     laneFits = connFits = 0;
     buildRoads(map); buildSolids(map); finishRoutes(); buildParked(map);
     fixtures.clear(); fixGrid.clear(); fixMaxR = 0; fixStats = FixtureStats();
+    walls.clear(); wallGrid.clear();
     ready = true;
   }
 
@@ -1321,15 +1332,25 @@ struct Motion::Impl {
         Obb co = mkObb(c.p, c.yaw, c.hl, c.hw); V2 n; float d;
         if (satObb(o, co, n, d) && d > best) { best = d; bn = n; vo = fwd2(c.yaw) * c.speed; e = 0.1f; }
       }
-      bool fix = false; V2 at{};
+      bool fix = false, wallHit = false; V2 at{};
       if (!fixtures.empty()) {
         fixGrid.query(p.p, HL + fixMaxR, qbuf);
         fixStats.passes++; fixStats.pairTests += qbuf.size(); fixStats.maxPairs = std::max(fixStats.maxPairs, uint32_t(qbuf.size()));
         for (int i : qbuf) { V2 n, cp; float d; if (fixtureHit(o, fixtures[i], n, d, cp) && d > best) { best = d; bn = n; vo = {}; e = 0.1f; fix = true; at = cp; } }
       }
+      if (!walls.empty()) {
+        wallGrid.query(p.p, HL + 0.5f, qbuf);
+        auto ground = [&](wall::P2 q) { return groundAt({q.x, q.z}); };
+        for (int i : qbuf) {
+          wall::Hit h;
+          if (wall::bodyContact(walls[i], {o.c.x, o.c.z}, {o.f.x, o.f.z}, {o.r.x, o.r.z}, o.hl, o.hw, ground, h) && h.depth > best) {
+            best = h.depth; bn = {h.n.x, h.n.z}; vo = {}; e = 0.12f; fix = false; wallHit = true; at = {h.at.x, h.at.z};
+          }
+        }
+      }
       if (best <= 0) break;
       if (fix) fixStats.contacts++;
-      if (contact(bn, best, o, vo, e, 1.0f, fix ? &at : nullptr) && fix) fixStats.hits++;
+      if (contact(bn, best, o, vo, e, 1.0f, (fix || wallHit) ? &at : nullptr) && fix) fixStats.hits++;
     }
     // cars touched by the player stop
     Obb o = mkObb(p.p, p.yaw, HL + 0.25f, HW + 0.25f);
@@ -2883,6 +2904,7 @@ void Motion::setSeed(uint32_t s) { m->seed = s; m->rng = Rng(); m->rng.s ^= uint
 size_t Motion::roadSegmentCount() const { return m->rsegs.size(); }
 const std::vector<uint32_t>& Motion::trafficIds() const { return m->pubIds; }
 size_t Motion::setFixtures(const std::vector<Fixture>& f, bool keepInLane) { return m->setFixtures(f, keepInLane); }
+size_t Motion::setRoadBarriers(const std::vector<RoadBarrier>& b) { return m->setRoadBarriers(b); }
 const std::vector<Fixture>& Motion::fixtures() const { return m->fixtures; }
 const FixtureStats& Motion::fixtureStats() const { return m->fixStats; }
 }  // namespace pearl
