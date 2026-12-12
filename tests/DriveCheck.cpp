@@ -160,6 +160,14 @@ int main(int argc,char** argv) {
         for (int i=0;i<240*120;i++) { k4.step(1.f/120.f,k4.autopilot()); held=std::abs(k4.player().speed)<.3f?held+1:0; longest=std::max(longest,held); }
         std::printf("Key 4 240 s: %.1f m, %d hits, longest standstill %.1f s\n",k4.telemetry().odometer,k4.telemetry().hits,longest/120.f);
         if (k4.telemetry().hits || longest>20*120) { std::printf("FAIL: key 4 gridlocked or hit at a roundabout\n"); return 18; }
+        // Box blocking, 300 s from key 7: at 84 s the five-link gyratory at -440,-566 (6974, 5964, 6976, 6975, 5965)
+        // locked with car 113 waiting on 5965 for room, its tail across exit 17746; the car stood 215.7 s at 524.2 m.
+        std::ifstream sp7("assets/spawns.txt"); row=0;
+        for (std::string line; std::getline(sp7,line);) { if (line.empty() || line[0]=='#') continue; if (++row==7) { std::istringstream(line)>>x>>z>>y; break; } }
+        Motion k7; k7.init(map); k7.setTrafficDensity(1); k7.reset({x,0,z},y*rad); held=longest=0;
+        for (int i=0;i<300*120;i++) { k7.step(1.f/120.f,k7.autopilot()); held=std::abs(k7.player().speed)<.3f?held+1:0; longest=std::max(longest,held); }
+        std::printf("Key 7 300 s: %.1f m, %d hits, longest standstill %.1f s\n",k7.telemetry().odometer,k7.telemetry().hits,longest/120.f);
+        if (k7.telemetry().hits || longest>15*120 || k7.telemetry().odometer<1500.f) { std::printf("FAIL: key 7 locked in the gyratory box or hit\n"); return 19; }
     }
     return n==9 ? 0 : 5;
 }
