@@ -252,7 +252,7 @@ struct Motion::Impl {
     uint32_t id = 0, style = 0; int path = -1, nextConn = -1; float s = 0, lat = 0, latTarget = 0, speed = 0, acc = 0;
     V2 p; float yaw = 0, h = 0, pitch = 0, roll = 0, steer = 0, spin = 0, hl = 2.4f, hw = 0.95f, kapF = 0;
     float vScale = 1, T = 1.4f, stun = 0, stuck = 0, idle = 0, decT = 0; bool bypass = false, braking = false, dead = false;
-    bool yielding = false; float gapDbg = 0; int leaderDbg = -99; uint32_t passId = 0;
+    bool yielding = false; int why = 0; float gapDbg = 0; int leaderDbg = -99; uint32_t passId = 0;
   };
   std::vector<Car> cars; std::vector<TrafficCar> pub; std::vector<uint32_t> pubIds;
   Rng rng; uint32_t seed = 12345, nextId = 1; float spawnT = 0, density = 1, simTime = 0;
@@ -1106,20 +1106,38 @@ struct Motion::Impl {
     }
     return false;
   }
+  mutable int whyDbg = 0;  // last yield reason: 2 no room, 3 ring full, 100000+conn occupied, 200000/300000+car gap
+  // Don't block the box. A car queued at the give-way line of a short link whose tail still stands in the junction
+  // behind it, across the path of a stopped car bound elsewhere, closes a loop: the five links of the gyratory at
+  // -440,-566 (6974, 5964, 6976, 6975, 5965, 1 to 5 m of standing room each) locked when car 113 waited on 5965 for
+  // room on 6974 with its tail across exit 17746, so car 118 could not leave the loop and its followers filled it.
+  // Such a car closes up to the car ahead (car-following, still yielding to crossing traffic) to clear the box.
+  int boxSelf = -1;
+  bool blocksBox(int self) const {
+    const Car& c = cars[self];
+    if (paths[c.path].conn || c.s > 2.0f * c.hl + 3.0f) return false;  // only a tail still near the junction behind
+    for (const Car& q : cars) {
+      if (q.leaderDbg != self || q.speed > 0.3f || q.idle < 1.5f || q.path == c.path) continue;
+      int to = paths[q.path].conn ? paths[q.path].to : (q.nextConn >= 0 ? paths[q.nextConn].to : -1);
+      if (to != c.path) return true;  // not queued behind us for our lane: we stand across its way
+    }
+    return false;
+  }
   bool mustYield(const Drv& d, int conn, float dStopLane, const std::vector<Body>& B) const {
     const Path& C = paths[conn];
     float myEta = std::max(0.1f, dStopLane / std::max(d.speed, 1.5f));
-    for (int c2 : C.conflicts) if (occupiedConn(c2, B, d.self)) return true;
-    if (noRoom(d, conn, B)) return true;
-    if (ringFull(d.self, conn)) return true;
+    for (int c2 : C.conflicts) if (occupiedConn(c2, B, d.self)) { whyDbg = 100000 + c2; return true; }
+    if (d.self != boxSelf && noRoom(d, conn, B)) { whyDbg = 2; return true; }
+    if (ringFull(d.self, conn)) { whyDbg = 3; return true; }
     for (size_t i = 0; i < cars.size(); i++) {
       const Car& o = cars[i]; if (int(i) == d.self || o.nextConn < 0) continue;
       const Path& OP = paths[o.path]; if (OP.conn) continue;
+      if (d.self == boxSelf && o.yielding && o.why == 2 && o.speed < 0.3f) continue;  // it waits for room, not for the gap
       if (std::find(C.conflicts.begin(), C.conflicts.end(), o.nextConn) == C.conflicts.end()) continue;
       float dB = OP.len - paths[o.nextConn].inTrim - o.s; if (dB < -0.5f || dB > 45) continue;
       float eta = std::max(0.1f, dB / std::max(o.speed, 1.5f)); float pB = paths[o.nextConn].prio, pM = C.prio;
-      if (pB < pM - 0.2f) { if (eta < 6.5f) return true; }
-      else if (pB < pM + 0.2f) { if (eta < myEta - 0.3f || (std::fabs(eta - myEta) <= 0.3f && o.id < d.id)) return true; }
+      if (pB < pM - 0.2f) { if (eta < 6.5f) { whyDbg = 300000 + int(i); return true; } }
+      else if (pB < pM + 0.2f) { if (eta < myEta - 0.3f || (std::fabs(eta - myEta) <= 0.3f && o.id < d.id)) { whyDbg = 200000 + int(i); return true; } }
     }
     return false;
   }
@@ -1326,6 +1344,7 @@ struct Motion::Impl {
         c.decT = 0.05f + 0.01f * float(i % 5);
         Drv d{int(i), c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, c.lat, c.hl, c.hw, c.vScale, c.T, c.id};
         DrvOut o = evalDrv(d, B, false, 0, 0);
+        if (o.yielding && blocksBox(int(i))) { boxSelf = int(i); o = evalDrv(d, B, false, 0, 0); boxSelf = -1; }
         // A ring exit with no room ahead: go round again rather than stop on the ring (Marsa Malaz, exit 13889 to 4062
         // at -380,-626: ring car 11 stood on 5380 for its queued exit and the ring, whose 4058/4059 loop feeds that same
         // exit queue, locked behind it). The ring continuation is fixed, so no random draw.
@@ -1335,7 +1354,7 @@ struct Motion::Impl {
           for (int n : paths[c.path].nexts) if (paths[n].ring && (r < 0 || std::fabs(paths[n].turn) < std::fabs(paths[r].turn))) r = n;
           if (r >= 0) { c.nextConn = d.nextConn = r; o = evalDrv(d, B, false, 0, 0); }
         }
-        c.yielding = o.yielding; c.gapDbg = o.gap; c.leaderDbg = o.leader; c.acc = o.acc; c.braking = o.acc < -0.7f || (o.yielding && c.speed < 1.0f);
+        c.why = o.yielding ? whyDbg : 0; c.yielding = o.yielding; c.gapDbg = o.gap; c.leaderDbg = o.leader; c.acc = o.acc; c.braking = o.acc < -0.7f || (o.yielding && c.speed < 1.0f);
         bypassCheck(c, o, B, 0.05f);
         sideLockCheck(c, o);
         if (c.speed < 0.2f && (o.yielding || o.gap < 4.0f || (c.nextConn < 0))) c.idle += 0.05f; else c.idle = 0;
@@ -1454,7 +1473,7 @@ std::string Motion::debugState() const {
     const auto& c = m->cars[ci];
     const auto& P_ = m->paths[c.path];
     if (c.speed > 0.3f && !P_.conn) continue;
-    std::snprintf(b, sizeof b, "car[%zu] id %u v=%.1f at (%.1f,%.1f) path %d %s s=%.1f/%.1f next=%d yield=%d gap=%.1f leader=%d idle=%.1f pass=%u yaw=%.0f\n", ci, c.id, c.speed, c.p.x, c.p.z, c.path, P_.conn ? "conn" : "lane", c.s, P_.len, c.nextConn, int(c.yielding), c.gapDbg, c.leaderDbg, c.idle, c.passId, c.yaw * 57.2958f);
+    std::snprintf(b, sizeof b, "car[%zu] id %u v=%.1f at (%.1f,%.1f) path %d %s s=%.1f/%.1f next=%d yield=%d gap=%.1f leader=%d idle=%.1f pass=%u yaw=%.0f why=%d\n", ci, c.id, c.speed, c.p.x, c.p.z, c.path, P_.conn ? "conn" : "lane", c.s, P_.len, c.nextConn, int(c.yielding), c.gapDbg, c.leaderDbg, c.idle, c.passId, c.yaw * 57.2958f, c.why);
     out += b;
   }
   return out;
