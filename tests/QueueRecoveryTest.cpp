@@ -137,6 +137,14 @@ int main(int argc, char** argv) {
       ok &= drive(m, j, true, true);
     return ok ? 0 : 1;
   }
+  if (argc == 2 && std::string_view(argv[1]) == "--routequeue") {
+    // Two-party holds with the Cruiser after the Gewan realignment (docs/RouteQueue.md): on key 2 it gave way at a
+    // merge to car 417 standing behind it (stock 2,710.1 m, 972 s stopped over 1,200 s); on key 7 it stood beside car
+    // 1077 on a bend of 4699 (stock 6,159.6 m, 223.9 s stopped). Every pair, the motion limits and a 30 s stop cap.
+    bool ok = true;
+    for (Journey j : {Journey{2, 12345, 300, 3000}, {7, 12345, 1200, 6500}}) ok &= drive(m, j, true, true);
+    return ok ? 0 : 1;
+  }
   if (argc == 5 && std::string_view(argv[1]) == "--fleet") {
     Journey j{};
     auto parse = [](std::string_view s, auto& n) {

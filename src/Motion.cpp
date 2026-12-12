@@ -1583,8 +1583,9 @@ struct Motion::Impl {
 
   // Gridlock: an occupant that has stood 2 s in a queue whose leader chain comes back to us waits on us, so we go
   // (Marsa Malaz, 4.6 m link 5380 at -379,-625: its car yielded to conn 13870, whose car queued behind it via 13875).
+  // self -1 is the Cruiser, which traffic records as leader -1.
   bool waitsOn(int a, int self) const {
-    if (self < 0 || self >= int(cars.size())) return false;
+    if (self < -1 || self >= int(cars.size())) return false;
     for (int hop = 0; hop < 5 && a >= 0 && a < int(cars.size()); hop++) {
       if (cars[a].speed > 0.3f || cars[a].idle < 2.0f) return false;
       a = cars[a].leaderDbg; if (a == self) return true;
@@ -1815,7 +1816,9 @@ struct Motion::Impl {
       if (d.self == boxSelf && o.yielding && o.why == 2 && o.speed < 0.3f) continue;  // it waits for room, not for the gap
       // A queued car whose leader chain comes back to us cannot arrive first (Qanat 4577 at -523,-984: car 72 gave way
       // to car 68, queued behind car 38, which stood with car 72 in its path). Same chain test as occupiedConn.
-      if (waitsOn(int(i), d.self)) continue;
+      // The Cruiser is leader -1 to traffic: a car standing behind it at a merge, waiting on it, cannot arrive first
+      // either (key 2 at 151,-181: the Cruiser on 2599 gave way to car 417 on 4110, which stood behind its body).
+      if (waitsOn(int(i), d.self == int(cars.size()) ? -1 : d.self)) continue;
       if (std::find(C.conflicts.begin(), C.conflicts.end(), o.nextConn) == C.conflicts.end()) continue;
       float dB = OP.len - paths[o.nextConn].inTrim - o.s; if (dB < -0.5f || dB > 45) continue;
       float eta = std::max(0.1f, dB / std::max(o.speed, 1.5f)); float pB = paths[o.nextConn].prio, pM = C.prio;
@@ -1917,8 +1920,15 @@ struct Motion::Impl {
     // The same lock with the standing player inside the junction box (Qanat -300,-940.6: car 39 turning on 17819 and
     // the player at its give-way on 4105 each held the other within its corridor for good). The player cannot back
     // off, so the traffic car goes when its swept path clears the player.
+    // In a two-party lock (each the other's wait) where the Cruiser's own sweep meets the car and the car has no room
+    // to back off, the car may go once its swept body clears the Cruiser beyond the 0.25 m bubble that stops it on
+    // contact (key 7 at -2020,447: car 1077 on the bend of 4699 cleared the Cruiser by 0.30 m and both stood for good).
+    // Elsewhere the pass keeps 0.35 m.
+    bool locked = c.idle > 4 && ap.held > 4 && ap.waitingFor == c.id && c.waitingFor == kPlayerPass &&
+                  pilotContact(mkObb(c.p, c.yaw, c.hl, c.hw), c.h, 0.0f) < 1e8f;
     if (k == -1 && ap.passId != c.id && c.speed < 0.5f && c.idle > 1.5f && std::fabs(P.u) < 0.3f &&
-        (sideBy(c.p, c.yaw, c.hl, P.p, false) || headOn(c.p, c.yaw, c.hl, P.p, P.yaw, false)) && sweepClear(self, P.p, P.yaw, HL, HW, 0.35f)) {
+        (sideBy(c.p, c.yaw, c.hl, P.p, false) || headOn(c.p, c.yaw, c.hl, P.p, P.yaw, false)) &&
+        sweepClear(self, P.p, P.yaw, HL, HW, locked ? 0.3f : 0.35f)) {
       c.passId = kPlayerPass; return;
     }
     if (k < 0 || k >= int(cars.size()) || k == self) return;
@@ -2709,6 +2719,16 @@ struct Motion::Impl {
       }
     }
     brakeForTraffic(o);
+    // A car granted the pass past the standing Cruiser (sideLockCheck) loses it as soon as the Cruiser moves, and it
+    // would stop alongside again (key 7, car 1077). Let a pass under way finish before moving off.
+    if (std::fabs(P.u) < 0.3f)
+      for (size_t i = 0; i < cars.size(); ++i) {
+        const Car& q = cars[i];
+        if (q.passId != kPlayerPass || (q.speed < 0.05f && q.acc <= 0) || q.stun > 0 ||
+            !(sideBy(q.p, q.yaw, q.hl, P.p, true) || headOn(q.p, q.yaw, q.hl, P.p, P.yaw, true))) continue;
+        if (o.acc > -1.0f) { o.acc = -1.0f; o.yielding = true; o.leader = int(i); o.gap = 0; o.leaderV = 0; whyDbg = 6; }
+        break;
+      }
     ap.waitingFor = dependency(o);
     followQueue(d, o, ap.held, ap.follow);
     ap.path = loc.path; ap.s = loc.s; ap.leaderDbg = o.leader; ap.gapDbg = o.gap; ap.yielding = o.yielding; ap.why = o.yielding ? whyDbg : 0; ap.roomDbg = roomDbg;
