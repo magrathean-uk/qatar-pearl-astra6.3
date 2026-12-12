@@ -251,7 +251,7 @@ float3 waterNormal(float2 p, float t, texture2d<float> noise, float shelter) {
     float2 wave = p*float2(.78f,1.31f);
     float2 high = float2(sin(dot(wave,float2(3.7f,1.8f)) + 1.5f*t),
                          cos(dot(wave,float2(-.92f,5.62f)) - 1.09f*t));
-    tilt=tilt*mix(.81f,.133f,shelter)+high*(.0026f*shelter)*(1.f-wind);
+    tilt=tilt*mix(.81f,.102f,shelter)+high*(.0017f*shelter)*(1.f-wind);
     return normalize(float3(tilt.x,1,tilt.y));
 }
 
@@ -376,7 +376,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             float shelter = 0;
             if(view.pad0 & 2u) {
                 float open = pearlStreetLighting(streets,p,float3(0,1,0),0).visibility;
-                shelter = 1-smoothstep(.799f,.957f,open);
+                shelter = 1-smoothstep(0.829f,0.958f,open);
             }
             n = waterNormal(p.xz,view.eyeTime.w,noise,shelter);
             // The open flats return more green light than a sheltered channel.
@@ -394,7 +394,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             }
             float pool=smoothstep(.365f,.47f,base.g);
             gulf=mix(gulf,base*float3(.175f,.75f,.855f),pool);
-            base=mix(gulf,float3(.0011f,.056f,.046f)*(1+.31f*stain),shelter);
+            base=mix(gulf,float3(.0023f,.063f,.033f)*(1+.31f*stain),shelter);
             rough=mix(.121f+.033f*coarse.r,.047f+.009f*coarse.r,shelter);
             break;
         }
@@ -1023,7 +1023,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     if (m==Paint) albedo *= .656f*(1-coatReflection(nv));
     if (m==Metal) albedo *= .29f;
     if (m==Chrome) albedo *= .063f;
-    if (m==Water) albedo *= mix(.48f,0.754f,smoothstep(.05f,.14f,s.z));
+    if (m==Water) albedo *= mix(.335f,0.754f,smoothstep(.05f,.14f,s.z));
     if (m==Glass || m==Facade) albedo *= m==Glass ? .41f : .92f;
     if (m==Interior) {
         solar *= .40f;
@@ -1057,7 +1057,10 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         : mix(float3(.136f,.11f,.097f),float3(.43f,.54f,.69f),saturate(.5f+.5f*reflected.y));
     softSky=mix(float3(.136f,.11f,.097f),softSky,smoothstep(-.14f,.1f,reflected.y));
     float3 diffuseF = mix(f0,max(f0,float3(1-s.z)),pow5(1-nv));
-    light += softSky*diffuseF*visibility.x*(.16f+.36f*s.z)*(1-.77f*s.z);
+    // A still canal has a sharp mirror pass already. Avoid counting the
+    // blurred sky twice where the overhead sky is hidden by the quays.
+    float skyWeight=m==Water ? mix(.164f,1.f,smoothstep(.060f,.135f,s.z)) : 1.f;
+    light += softSky*diffuseF*visibility.x*(.16f+.36f*s.z)*(1-.77f*s.z)*skyWeight;
     float distance=length(p);
     float density=(0.000285f+.000262f*exp(-abs(ray.y)*8.f))*mix(1.f,0.550f,smoothstep(25.f,220.f,v.eyeTime.y));
     float transmission=exp(-density*max(distance-9.f,0.f)*smoothstep(1.f,118.f,distance));
@@ -1209,7 +1212,7 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
     float3 radiance = mix(environment,hit.xyz,hit.w);
     if (m==Water) {
         float calm=1-smoothstep(.052f,.136f,rough);
-        radiance *= mix(float3(.645f,.779f,.848f),float3(.565f,.768f,.693f),calm);
+        radiance *= mix(float3(.645f,.779f,.848f),float3(.41f,.579f,.524f),calm);
     }
     if(m==Glass || m==Facade) radiance= min(radiance,float3(.865f,.982f,1.116f))*float3(.80f,.92f,.99f);
     float3 f = fresnel(reflectance(m,base),nv);

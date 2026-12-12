@@ -49,3 +49,9 @@ Values are held well below the references' saturation; sky reflection and haze i
 
 - `tests/check-shore.sh` (lane test, Linux): bakes twice and compares bytes, header and bounds rejection, open-water probes, enclosed canals, pale beach edges and shelf falling with distance from land, on the fresh bake and the committed asset.
 - `tests/native-shore.sh` (Mac): compiles `Pearl.metal` and `Renderer.mm`, loads the asset, rejects missing, empty, truncated and mismatched files, compares GPU samples with the file, checks the outside fade and the placeholder, and writes `shore-albedo.png` (top-down albedo, old sea swatch top-left).
+
+## Enclosed water viewed from street level
+
+Four views from the walking film (04 at 123, 198, 228 and 453 seconds) show very dark green reflections under the wall and a much brighter open reach. The first material doubled the white sky on smooth water. Six native comparisons with the same camera positions and light were judged at water level, from the bridge, on the quay, between the Porto yachts and from the air. The selected response cuts the extra diffuse sky contribution as the surface becomes mirror-like, lowers the amplitude of the shorter waves in enclosed water and keeps suspended colour when looking down. The wave and light settings use sky visibility and surface roughness across the map. There is no named viewpoint test or image overlay.
+
+In one opening frame from the canal pass the mean of the bottom strip, from 2 to 97.7 percent across and 77.8 to 98.5 percent down, went from RGB (53, 74, 78) to (35, 55, 53). In a sample below the bridge at 228 s it was (30, 49, 46). The two cameras are at different heights. This is a check on colour, not a calibrated view match. The same strip between the Porto yachts stayed at (72, 104, 102). All numbers refer to 1536 by 864 simulator output or the ungraded source frame.
