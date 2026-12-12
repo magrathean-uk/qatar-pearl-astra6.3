@@ -92,7 +92,7 @@ Scene fixture() {
         Color wall = b%2 ? Color{.91f,.55f,.40f} : Color{.54f,.71f,.82f};
         box(Stucco,{-12,6.5f,z},{8,13,15.8f},wall);
         box(Facade,{22,7,z},{8,14,15.8f},{.32f,.50f,.64f});
-        box(Concrete,{0,.03f,z},{0.02f,.06f,.02f},cream);
+        box(Concrete,{-5,.063f,z},{.22f,.135f,15.96f},cream);
         for (int k=0;k<4;++k) {
             float h = .5f+k*3.1f;
             box(Stone,{-7.92f,h,z},{.45f,.21f,16},cream);
@@ -118,7 +118,8 @@ Scene fixture() {
         for (float a : {-1.5f,1.5f}) for (float x : {-4.33f,-2.57f})
             box(Tyre,{x,.31f,z+a},{.26f,.62f,.62f},black);
     }
-    box(Interior,{1.6f,1.22f,2.91f},{3,.08f,.36f},black);
+    box(Interior,{1.6f,.8f,3},{3,.50f,.36f},{.19f,.16f,.15f});
+    box(Paint,{1.6f,.95f,2.55f},{2,.09f,.56f},cream);
     box(Sand,{0,-.4f,-180},{220,.2f,100},cream);
     return scene;
 }
@@ -146,6 +147,14 @@ int main(int argc, char** argv) {
         f.dynamic.clear();
         complete(renderer.draw(small,f));
         assert(pixel(small,159,89)==sky);
+        for (int row=0;row<100;++row) for (int col=0;col<200;++col) {
+            test.objects.push_back({0,{(col-100)*.38f,0,-42-row*.5f},0,
+                                      {.36f,.65f,.36f},{.95f,.05f,.04f}});
+        }
+        renderer.upload(test);
+        complete(renderer.draw(small,f));
+        auto crowd = pixel(small,159,89);
+        assert(crowd[2]>crowd[0]+80);
         renderer.upload(fixture());
         f.camera = {{1.6f,1.65f,4},0,-.073f,0,.956f};
         id<MTLTexture> medium = target(device,1280,720);
@@ -159,12 +168,18 @@ int main(int argc, char** argv) {
         std::printf("%s, 1280x720 sample %.2f ms GPU\n",device.name.UTF8String,
                     1000*(last.GPUEndTime-last.GPUStartTime));
         id<MTLTexture> large = target(device,3840,2160);
-        last = renderer.draw(large,f);
-        complete(last);
+        complete(renderer.draw(large,f));
+        double elapsed = 0;
+        for (int frame=0;frame<3;++frame) {
+            f.time += 1/60.f;
+            last = renderer.draw(large,f);
+            complete(last);
+            elapsed += last.GPUEndTime-last.GPUStartTime;
+        }
         auto road = pixel(large,1920,1404);
         assert(road[0]>10 && road[0]<200);
-        std::printf("3840x2160 sample %.2f ms GPU, road RGB %u %u %u\n",
-                    1000*(last.GPUEndTime-last.GPUStartTime),road[2],road[1],road[0]);
+        std::printf("3840x2160 three-frame mean %.2f ms GPU, road RGB %u %u %u\n",
+                    1000*elapsed/3,road[2],road[1],road[0]);
         if (argc>=3) save(large,argv[2]);
         f.camera = {{9,1.65f,-12},.44f,-.19f,0,.986f};
         complete(renderer.draw(medium,f));
@@ -177,6 +192,15 @@ int main(int argc, char** argv) {
         for (unsigned i=0;i<waves.size();++i) changed += waves[i]!=pixel(medium,540+7*i,590);
         assert(changed>8);
         complete(renderer.draw(small,f));
+        CAMetalLayer* layer = [CAMetalLayer layer];
+        layer.device = device;
+        layer.pixelFormat = format;
+        layer.framebufferOnly = YES;
+        layer.drawableSize = CGSizeMake(320,180);
+        id<CAMetalDrawable> drawable = [layer nextDrawable];
+        assert(drawable);
+        assert(!renderer.draw(small,f,drawable));
+        complete(renderer.draw(drawable.texture,f,drawable));
         std::puts("Metal smoke passed");
     }
 }

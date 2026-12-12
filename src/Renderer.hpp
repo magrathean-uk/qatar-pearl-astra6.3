@@ -16,6 +16,8 @@ namespace pearl {
 // (linear tangent-space RGB, +Y along increasing V). Use opaque 512 or 1024 px
 // squares, origin top left. Vertex UV units are repeats. Missing files fall
 // back individually to procedural materials. Textures load once at init.
+// Glass is opaque reflective glazing. Leave the driver's line of sight
+// clear of windscreen geometry. Water reflects across world y = -1.50 m.
 //
 // Call serially. Upload again to replace static geometry. Frame.dynamic uses
 // the same mesh indices. Targets must be single-sample 2D render targets in
