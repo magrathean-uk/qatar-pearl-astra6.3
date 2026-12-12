@@ -284,7 +284,7 @@ struct City {
             require(found,"missing mapped corner "+std::to_string(w.id));
             ++count;
         }
-        require(count==1210,"building, part and skyline count");
+        require(count==1222,"building, part and skyline count");   // 1210 + 12 Isola Dana buildings (docs/Isola.md)
     }
     void budget(const Scene& scene,const MapData& map) const {
         std::ifstream input("assets/spawns.txt");

@@ -22,7 +22,7 @@ constexpr float kPi = 3.14159265f;
 constexpr float kSea = -1.5f, kLand = -0.105f, kBeach = -0.075f, kGrass = -0.055f, kPlaza = -0.035f, kPath = -0.018f;
 constexpr float kLagoon = -0.32f, kPool = -0.02f, kFarDrop = 0.2f;
 constexpr float kChunk = 200.f, kFarChunk = 800.f, kNearFar = 2000.f, kFarNear = 1200.f, kSeaBlock = 1000.f, kSeaCell = 100.f;
-constexpr float kBoxX0 = -4200, kBoxX1 = 2600, kBoxZ0 = -3300, kBoxZ1 = 2300;
+constexpr float kBoxX0 = -4200, kBoxX1 = 3600, kBoxZ0 = -3300, kBoxZ1 = 2300;
 const Vec3 kUp{0, 1, 0};
 
 inline uint32_t hash3(int a, int b, int c) {
