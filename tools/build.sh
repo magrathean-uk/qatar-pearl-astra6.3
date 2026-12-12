@@ -23,6 +23,22 @@ if [[ -d "$root/assets" ]]; then ditto "$root/assets" "$app/Contents/Resources";
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>CFBundleExecutable</key><string>Pearl</string><key>CFBundleIdentifier</key><string>uk.magrathean.pearl</string><key>CFBundleName</key><string>The Pearl Qatar</string><key>CFBundlePackageType</key><string>APPL</string><key>NSHighResolutionCapable</key><true/></dict></plist>
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>Pearl</string>
+  <key>CFBundleIdentifier</key><string>uk.magrathean.pearl</string>
+  <key>CFBundleName</key><string>The Pearl Qatar</string>
+  <key>CFBundleDisplayName</key><string>The Pearl Qatar</string>
+  <key>CFBundleIconFile</key><string>Pearl.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.simulation-games</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
 PLIST
+plutil -lint "$app/Contents/Info.plist" >/dev/null
+codesign --force --sign - --timestamp=none "$app"
+codesign --verify --strict "$app"
 printf '%s\n' "$app"

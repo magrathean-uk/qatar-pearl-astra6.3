@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024" width="1024" height="1024">
+<title>The Pearl, Qatar</title>
+<defs>
+ <path id="base" d="M512 90C718 90 789 89 854 150C921 213 934 265 934 512C934 759 922 813 854 874C789 935 719 934 512 934S235 935 170 874C102 813 90 759 90 512S103 213 170 150C235 89 306 90 512 90Z"/>
+ <clipPath id="world"><use xlink:href="#base"/></clipPath>
+ <filter id="shade" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="15"/></filter>
+ <filter id="soft"><feGaussianBlur stdDeviation="4"/></filter>
+ <linearGradient id="sky" x2="0.15" y2="1">
+  <stop stop-color="#092e42"/><stop offset=".45" stop-color="#056777"/><stop offset=".67" stop-color="#079aa0"/><stop offset="1" stop-color="#02303f"/>
+ </linearGradient>
+ <radialGradient id="bloom" cx="50%" cy="48%" r=".62">
+  <stop stop-color="#baf7d9"/><stop offset=".56" stop-color="#2eb4b1" stop-opacity=".5"/><stop offset="1" stop-color="#0a5662" stop-opacity="0"/>
+ </radialGradient>
+ <linearGradient id="rim" x2=".3" y2="1">
+  <stop stop-color="#f7ffff" stop-opacity=".84"/><stop offset=".67" stop-color="#257885" stop-opacity=".22"/><stop offset="1" stop-color="#032b3d" stop-opacity=".77"/>
+ </linearGradient>
+ <radialGradient id="pearl" cx="32%" cy="22%" r=".82">
+  <stop stop-color="#fff"/><stop offset=".23" stop-color="#fffbea"/>
+  <stop offset=".48" stop-color="#f2e4d2"/><stop offset=".63" stop-color="#d6e0e7"/>
+  <stop offset=".79" stop-color="#a7a5be"/><stop offset=".92" stop-color="#68b9bf"/><stop offset="1" stop-color="#26798b"/>
+ </radialGradient>
+ <radialGradient id="shell" cx="49%" cy="48%" r="51%">
+  <stop offset=".72" stop-color="#e2ffe7" stop-opacity="0"/><stop offset=".89" stop-color="#96dfde" stop-opacity=".2"/>
+  <stop offset=".987" stop-color="#fff9de" stop-opacity=".61"/><stop offset="1" stop-color="#fffbec"/>
+ </radialGradient>
+ <linearGradient id="curve" x2=".34" y2="1">
+  <stop stop-color="#fdf3c7"/><stop offset=".28" stop-color="#f8ebd4"/><stop offset="1" stop-color="#f8d299"/>
+ </linearGradient>
+ <linearGradient id="tarmac" x2=".35" y2="1">
+  <stop stop-color="#32778a"/><stop offset=".46" stop-color="#0a4759"/><stop offset="1" stop-color="#072a3b"/>
+ </linearGradient>
+ <linearGradient id="foam" x2="1" y2=".08">
+  <stop stop-color="#09747d"/><stop offset=".52" stop-color="#7ee2cb"/><stop offset="1" stop-color="#1c9594"/>
+ </linearGradient>
+</defs>
+<use xlink:href="#base" fill="#0c1d2a" opacity=".35" filter="url(#shade)" transform="translate(0 18)"/>
+<g clip-path="url(#world)">
+ <rect width="1024" height="1024" fill="url(#sky)"/>
+ <ellipse cx="506" cy="509" rx="528" ry="452" fill="url(#bloom)"/>
+ <circle cx="514" cy="382" r="190" fill="#0f4757" opacity=".37" filter="url(#shade)"/>
+ <circle cx="512" cy="359" r="182" fill="url(#pearl)"/>
+ <circle cx="512" cy="359" r="182" fill="url(#shell)"/>
+ <path d="M361 309Q400 203 512 202Q406 222 361 309Z" fill="white" opacity=".82" filter="url(#soft)"/>
+ <ellipse cx="429" cy="260" rx="33" ry="18" fill="white" opacity=".95" transform="rotate(-35 429 260)" filter="url(#soft)"/>
+ <path fill="url(#foam)" d="M0 412C177 440 251 540 573 528C845 516 878 438 1070 438V990H0Z"/>
+ <path fill="#007b86" d="M0 446C273 449 272 568 600 549C786 538 935 471 1024 496V1024H0Z"/>
+ <path fill="#09a3a0" d="M0 523C280 459 384 682 830 552L1050 505V1024H0Z"/>
+ <path fill="#086170" d="M-55 626C188 504 481 724 1010 548L1030 1024H0Z"/>
+ <path fill="#06394a" opacity=".71" d="M0 678C330 539 429 805 1024 563V1024H0Z"/>
+ <path fill="url(#curve)" d="M529 531C809 534 908 638 674 757C580 805 471 874 558 1010L107 1003C111 753 299 720 531 670C786 615 753 543 529 531Z"/>
+ <path fill="url(#tarmac)" d="M536 533C794 541 874 636 646 745C497 816 411 891 499 1021L162 1013C154 779 326 732 546 676C783 616 762 547 536 533Z"/>
+ <path fill="#fff4cc" d="M611 542Q681 554 716 572Q680 550 611 542ZM749 596Q763 613 724 637L732 639Q769 615 749 596ZM678 659L693 664Q664 681 610 702L592 694Q636 679 678 659ZM511 723L538 732Q467 764 433 805L393 795Q438 750 511 723ZM337 883L385 889Q376 928 393 1000L322 995Q311 942 337 883Z"/>
+ <use xlink:href="#base" fill="none" stroke="url(#rim)" stroke-width="14"/>
+</g>
+</svg>
