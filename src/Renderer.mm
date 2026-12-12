@@ -1,6 +1,7 @@
 #include "Renderer.hpp"
 #include "RenderScene.hpp"
 #include "Sky.hpp"
+#include "GoldenHourMetal.hpp"
 #include "Streets.hpp"
 #include "ProbesMetal.hpp"
 #include "GroundLightMetal.hpp"
@@ -23,6 +24,7 @@ constexpr auto reflectionFormat = MTLPixelFormatRGBA16Float;
 constexpr auto lightFormat = MTLPixelFormatRG11B10Float;
 constexpr auto filmFormat = MTLPixelFormatRGBA8Unorm;
 constexpr uint32_t collectHighlights = 1u<<7; // after the three rear-view bits in ViewData.pad0
+constexpr uint32_t goldenSkyFlag = 1u<<8;     // golden-hour sky layer bound (docs/GoldenHour.md)
 constexpr auto sharedWrite = MTLResourceStorageModeShared | MTLResourceCPUCacheModeWriteCombined;
 constexpr size_t inFlight = 3;
 
@@ -416,6 +418,8 @@ struct Renderer::Impl {
     ProbeTextures probes;
     GroundLightTexture ground;
     id<MTLTexture> streets;
+    id<MTLTexture> golden; // golden-hour sky layer, or the 1x1 fallback
+    bool hasGolden = false;
     bool hasSky = false, hasStreets = false, hasProbes = false, hasGround = false;
     Targets targets;
     id<MTLBuffer> vertices, indices;
@@ -532,6 +536,10 @@ struct Renderer::Impl {
         hasStreets = loadStreetLighting(device,resourceDir,streets);
         hasGround = loadGroundLight(device,resourceDir,ground);
         hasProbes = loadProbeTextures(device,resourceDir+"/sky/probes.prb",probes);
+        // The golden-hour layer only refines the image sky; PEARL_GOLDEN=0 keeps day sky for A/B.
+        const char* goldenSetting = std::getenv("PEARL_GOLDEN");
+        if (hasSky && !(goldenSetting && std::string(goldenSetting)=="0")) golden = pearl::golden::load(device,resourceDir);
+        hasGolden = golden!=nil;
         // A real texture is always bound, including on missing-asset paths.
         auto fallback = [device newTextureWithDescriptor:[MTLTextureDescriptor
             texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:1 height:1 mipmapped:NO]];
@@ -543,6 +551,7 @@ struct Renderer::Impl {
         if (!streets) streets = fallback;
         if (!ground.texture) ground.texture = fallback;
         if (!probes.atlas) probes.atlas = fallback;
+        if (!golden) golden = fallback;
         auto d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                   width:512 height:512 mipmapped:YES];
         d.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
@@ -566,6 +575,7 @@ struct Renderer::Impl {
         [blit generateMipmapsForTexture:grain];
         if (albedoMask) [blit generateMipmapsForTexture:albedos];
         if (normalMask) [blit generateMipmapsForTexture:normals];
+        if (hasGolden) [blit generateMipmapsForTexture:golden];
         [blit endEncoding];
         [cmd commit];
         [cmd waitUntilCompleted];
@@ -683,6 +693,7 @@ struct Renderer::Impl {
             [e setFragmentTexture:albedos atIndex:1];
             [e setFragmentTexture:sky.specular atIndex:2];
             [e setFragmentTexture:sky.diffuse atIndex:3];
+            [e setFragmentTexture:golden atIndex:4];
         } else {
             [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
             [e setFragmentTexture:grain atIndex:0];
@@ -734,6 +745,7 @@ struct Renderer::Impl {
         [e setRenderPipelineState:rearSkyState];
         [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
         [e setFragmentTexture:sky.specular atIndex:0];
+        [e setFragmentTexture:golden atIndex:1];
         [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
         [e setRenderPipelineState:rearSceneState];[e setDepthStencilState:greater];
         [e setCullMode:MTLCullModeNone];[e setFrontFacingWinding:MTLWindingCounterClockwise];
@@ -858,7 +870,8 @@ struct Renderer::Impl {
         }
         view.data.albedos = albedoMask;
         view.data.normals = normalMask;
-        view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u) | (hasProbes ? 4u : 0u) | (hasGround ? 8u : 0u);
+        view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u) | (hasProbes ? 4u : 0u) | (hasGround ? 8u : 0u) |
+                         (hasSky && hasGolden ? goldenSkyFlag : 0u);
         if (targets.smallLight) view.data.pad0 |= collectHighlights;
         ProbeView probeView;
         if (hasProbes) {
@@ -903,8 +916,8 @@ struct Renderer::Impl {
         for (uint32_t j=0; j<=opaquePass; ++j) raster(cmd,slot,view.data,j);
         auto& t = targets;
         screen(cmd,view.data,occlusion,t.ambient,{t.depth,t.surface,overhead});
-        screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps,sky.specular,sky.diffuse,streets,ground.texture});
-        screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour,sky.specular,probes.atlas},&probeView);
+        screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps,sky.specular,sky.diffuse,streets,ground.texture,golden});
+        screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour,sky.specular,probes.atlas,golden},&probeView);
         if (useTemporal) {
             unsigned next=1-historyIndex;
             resolveTemporal(cmd,view.data,previous,historyIndex,next);

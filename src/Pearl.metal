@@ -1,6 +1,7 @@
 #include <metal_stdlib>
 #include "RenderTypes.h"
 #include "Sky.metal.h"
+#include "GoldenHour.metal.h"
 #include "Streets.metal.h"
 #include "Probes.metal.h"
 #include "GroundLight.metal.h"
@@ -27,6 +28,7 @@ constexpr sampler atlas(coord::normalized, address::clamp_to_edge, filter::linea
 constexpr sampler bilinear(coord::normalized, address::clamp_to_edge, filter::linear);
 constexpr sampler nearest(coord::normalized, address::clamp_to_edge, filter::nearest);
 constant uint collectHighlights = 1u<<7;
+constant uint goldenSkyFlag = 1u<<8; // golden-hour sky layer bound (needs image sky, bit 0)
 constexpr sampler pcf(coord::normalized, address::clamp_to_edge, filter::linear,
                       compare_func::less_equal);
 
@@ -651,9 +653,22 @@ float3 skyColour(float3 ray, float3 sun) {
 // The panorama includes its own solar disc and lens flare. Bound its peaks
 // before scene exposure; the separate shadowed directional sun carries that
 // energy. Never project the photographed lower hemisphere onto the scene.
-float3 imageSky(texture2d<float> sky, float3 ray, float3 sun, float rough) {
+// Golden-hour blend weight: zero (day sky untouched) without the layer or
+// with the sun above y=.325.
+float goldenWeight(uint flags, float3 sun) {
+    return (flags&goldenSkyFlag) ? pearlGoldenWeight(sun.y) : 0.f;
+}
+// Specular sky radiance, day panorama blended into the golden-hour layer.
+// Each side is only sampled when its weight is non-zero.
+float3 skyTap(texture2d<float> sky, texture2d<float> golden, float3 d, float3 sun, float rough, float g) {
+    if (g<=0) return pearlSkySpecular(sky,d,sun,rough);
+    float3 low=pearlGoldenSky(golden,d,sun,rough);
+    return g>=1 ? low : mix(pearlSkySpecular(sky,d,sun,rough),low,g);
+}
+float3 imageSky(texture2d<float> sky, texture2d<float> golden, float3 ray, float3 sun, float rough, uint flags) {
+    float g=goldenWeight(flags,sun);
     float3 above=safeUnit(float3(ray.x,max(ray.y,.012f),ray.z));
-    float3 hdr=pearlSkySpecular(sky,above,sun,rough);
+    float3 hdr=skyTap(sky,golden,above,sun,rough,g);
     float cosSun=clamp(dot(above,sun),-1.f,1.f);
     float nearSun=1-smoothstep(.20f,.36f,acos(cosSun));
     if (nearSun>0) {
@@ -662,10 +677,10 @@ float3 imageSky(texture2d<float> sky, float3 ray, float3 sun, float rough) {
         float3 y=cross(sun,x);
         float3 a=safeUnit(x*.92388f+y*.38268f);
         float3 b=cross(sun,a);
-        float3 p=pearlSkySpecular(sky,safeUnit(sun*.92106f+a*.38942f),sun,rough);
-        float3 q=pearlSkySpecular(sky,safeUnit(sun*.92106f-a*.38942f),sun,rough);
-        float3 r=pearlSkySpecular(sky,safeUnit(sun*.92106f+b*.38942f),sun,rough);
-        float3 t=pearlSkySpecular(sky,safeUnit(sun*.92106f-b*.38942f),sun,rough);
+        float3 p=skyTap(sky,golden,safeUnit(sun*.92106f+a*.38942f),sun,rough,g);
+        float3 q=skyTap(sky,golden,safeUnit(sun*.92106f-a*.38942f),sun,rough,g);
+        float3 r=skyTap(sky,golden,safeUnit(sun*.92106f+b*.38942f),sun,rough,g);
+        float3 t=skyTap(sky,golden,safeUnit(sun*.92106f-b*.38942f),sun,rough,g);
         float2 offset=clamp(float2(dot(above,a),dot(above,b))/.38942f,-1.f,1.f);
         float3 reference=(p+q+r+t)*.25f+(p-q)*(.5f*offset.x)+(r-t)*(.5f*offset.y);
         hdr=mix(hdr,max(reference,float3(0)),nearSun);
@@ -682,9 +697,9 @@ float3 diffuseSkyWithoutSun(texture2d<float> sky, float3 normal, float3 sun) {
     float3 irradiance=pearlSkyDiffuse(sky,normal,sun)-float3(.56f,.55f,.54f)*solar;
     return max(irradiance,float3(.012f,.018f,.028f));
 }
-float3 sceneSky(texture2d<float> sky, float3 ray, float3 sun, uint flags, float rough) {
+float3 sceneSky(texture2d<float> sky, texture2d<float> golden, float3 ray, float3 sun, uint flags, float rough) {
     if (!(flags&1u)) return skyColour(ray,sun);
-    float3 image=imageSky(sky,ray,sun,rough);
+    float3 image=imageSky(sky,golden,ray,sun,rough,flags);
     // Dusty Gulf horizon lifts the sky and gives the short path overhead more blue.
     float alt=max(0.f,ray.y);
     float cosS=clamp(dot(ray,sun),-1.f,1.f);
@@ -710,6 +725,17 @@ float3 sceneSky(texture2d<float> sky, float3 ray, float3 sun, uint flags, float 
         skyL=mix(skyL,horizonL*mix(1.16f,mix(.38f,.89f,lobe),amber),(.285f+.51f*amber)*veil)+amber*veil*float3(.117f,.067f,.029f);
     }
     float scattering=.053f/(1.016f-cosS);
+    // Golden hour: the photographed cloud deck as real radiance, warmed and
+    // capped below its own sun so the single procedural disc stays the sun.
+    float g=goldenWeight(flags,sun);
+    if (g>0) {
+        float3 upper=safeUnit(float3(ray.x,max(.009f,ray.y),ray.z));
+        float3 photons=pearlGoldenSky(golden,upper,sun,rough);
+        float3 cloud=min(photons,float3(.94f))*float3(6.25f,5.02f,4.05f);
+        float3 amberSky=mix(cloud,horizonL,.60f*exp(-alt*13.9f));
+        skyL=mix(skyL,amberSky,.795f*g);
+        scattering*=mix(1.f,.41f,g);
+    }
     float disc=smoothstep(.999980f,.999995f,cosS);
     return skyL+mix(float3(1,.815f,.53f),float3(.797f,.411f,.142f),amber)*(scattering+disc*33.f);
 }
@@ -722,9 +748,10 @@ float3 atmospheric(float3 colour, float3 ray, float dist, float3 sun) {
 // Compact forward pass for a rear-view surface. It sees the real static and
 // dynamic scene but does not recursively render mirrors or water reflections.
 fragment float4 rearSky(float4 frag [[position]], constant ViewData& view [[buffer(0)]],
-                        texture2d<float> sky [[texture(0)]]) {
+                        texture2d<float> sky [[texture(0)]],
+                        texture2d<float> golden [[texture(1)]]) {
     float3 ray=normalize(rayAt(frag.xy*view.viewport.zw,view));
-    return float4(sceneSky(sky,ray,view.sun.xyz,view.pad0,0),1);
+    return float4(sceneSky(sky,golden,ray,view.sun.xyz,view.pad0,0),1);
 }
 fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buffer(0)]],
                              constant TileData& stats [[buffer(1)]],
@@ -809,7 +836,8 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
                            depth2d_array<float> maps [[texture(0)]],
                            texture2d_array<float> albedos [[texture(1)]],
                            texture2d<float> skySpec [[texture(2)]],
-                           texture2d<float> skyDiffuse [[texture(3)]]) {
+                           texture2d<float> skyDiffuse [[texture(3)]],
+                           texture2d<float> golden [[texture(4)]]) {
     clipBranch(i.mat,i.uv,v.albedos,albedos);
     float3 n = safeUnit(float3(i.n));
     float3 q = i.p;
@@ -836,7 +864,7 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
         base*=shopAlbedo(albedos,v.albedos,i.room,i.uv,q,n);
     }
     float3 c = base*(indirect+direct);
-    float3 haze=sceneSky(skySpec,safeUnit(float3(q.x,.06f,q.z)),v.sun.xyz,v.pad0,.6f);
+    float3 haze=sceneSky(skySpec,golden,safeUnit(float3(q.x,.06f,q.z)),v.sun.xyz,v.pad0,.6f);
     float transmission=exp(-.0009f*max(length(q)-7.f,0.f));
     float aureole=pow(saturate(dot(safeUnit(q),v.sun.xyz)),8.f);
     transmission=pow(transmission,1.f+lowSun*(.46f+1.51f*aureole));
@@ -883,6 +911,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
                          texture2d<float> skyDiffuse [[texture(6)]],
                          texture2d<float> streets [[texture(7)]],
                          texture2d<float> groundField [[texture(8)]],
+                         texture2d<float> golden [[texture(9)]],
                          constant PearlGroundLightUniforms& contactField [[buffer(1)]]) {
     uint2 px = uint2(frag.xy);
     float raw = depth.read(px);
@@ -891,7 +920,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 unscaled = rayAt(frag.xy*v.viewport.zw+offset,v);
     float3 ray = normalize(unscaled);
     float3 sun = v.sun.xyz;
-    if (raw<=0) return float4(sceneSky(skySpec,ray,sun,v.pad0,0),1);
+    if (raw<=0) return float4(sceneSky(skySpec,golden,ray,sun,v.pad0,0),1);
     float z = eyeDepth(raw,v);
     float3 p = unscaled*z;
     float3 n = decodeNormal(s.xy);
@@ -978,7 +1007,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     // Broad sky reflection for rough dielectrics, with reduced energy in
     // sheltered recesses. Glossy surfaces get traced reflections below.
     float3 reflected = reflect(ray,n);
-    float3 softSky = (v.pad0&1u) ? imageSky(skySpec,reflected,sun,s.z)
+    float3 softSky = (v.pad0&1u) ? imageSky(skySpec,golden,reflected,sun,s.z,v.pad0)
         : mix(float3(.136f,.11f,.097f),float3(.43f,.54f,.69f),saturate(.5f+.5f*reflected.y));
     softSky=mix(float3(.136f,.11f,.097f),softSky,smoothstep(-.14f,.1f,reflected.y));
     float3 diffuseF = mix(f0,max(f0,float3(1-s.z)),pow5(1-nv));
@@ -986,7 +1015,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float distance=length(p);
     float density=0.000285f+.000262f*exp(-abs(ray.y)*8.f);
     float transmission=exp(-density*max(distance-9.f,0.f)*smoothstep(1.f,118.f,distance));
-    float3 haze=sceneSky(skySpec,safeUnit(float3(ray.x,.06f,ray.z)),sun,v.pad0,.6f);
+    float3 haze=sceneSky(skySpec,golden,safeUnit(float3(ray.x,.06f,ray.z)),sun,v.pad0,.6f);
     // Path radiance subtends only a fraction of the forward-scattered sky.
     float3 air=mix(float3(.297f,.363f,.443f),haze*.296f,.36f);
     float aureole=pow(saturate(dot(ray,sun)),8.f);
@@ -1088,11 +1117,11 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
                     constant ViewData& v, depth2d<float> depth, texture2d<float> light,
                     texture2d<float> surface, texture2d<float> mirror,
                     depth2d<float> overhead, texture2d<float> localColour, texture2d<float> skySpec,
-                    texture2d<float> probeAtlas, constant ProbeView& probeView) {
+                    texture2d<float> probeAtlas, texture2d<float> golden, constant ProbeView& probeView) {
     float nv = saturate(dot(-ray,n));
     float3 r = reflect(ray,n);
     float3 ground = float3(.112f,.101f,.087f)*(.68f+.32f*saturate(r.y+1));
-    float3 sky = sceneSky(skySpec,r,v.sun.xyz,v.pad0,rough);
+    float3 sky = sceneSky(skySpec,golden,r,v.sun.xyz,v.pad0,rough);
     float3 environment = mix(ground,sky,smoothstep(-.16f,.21f,r.y));
     float4 hit = 0;
     if (m==Water) {
@@ -1162,6 +1191,7 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
                         texture2d<float> localColour [[texture(6)]],
                         texture2d<float> skySpec [[texture(7)]],
                         texture2d<float> probeAtlas [[texture(8)]],
+                        texture2d<float> golden [[texture(9)]],
                         constant ProbeView& probeView [[buffer(1)]]) {
     uint2 px = uint2(frag.xy);
     float2 uv = frag.xy*v.viewport.zw;
@@ -1177,7 +1207,7 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
             float2 offset = s.w<.5f ? v.jitter.xy*v.viewport.zw : float2(0);
             float3 p = rayAt(uv+offset,v)*z;
             scene += reflectionAt(normalize(p),z,p,n,s.z,m,paint.rgb,v,depth,light,
-                                  surface,mirror,overhead,localColour,skySpec,probeAtlas,probeView);
+                                  surface,mirror,overhead,localColour,skySpec,probeAtlas,golden,probeView);
         }
     }
     // Keep a scalar from actual scene radiance (including traced highlights)
