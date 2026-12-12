@@ -1,5 +1,6 @@
 // Sign and roadside fitting templates (Signs worker). Local frame: ground at y=0, face towards +z. See Signs.hpp.
 #include "Geo.hpp"
+#include "GewanSplitter.hpp"
 #include "Signs.hpp"
 #include "SignsAtlas.hpp"
 #include <cmath>
@@ -120,6 +121,145 @@ void bladePost(Geo& g, const std::string& panel) {
   g.box({0, y - H * 0.5f + 0.03f, -0.06f}, {0.1f, 0.06f, 0.04f}, kBlackPaint, Paint);
 }
 void arrowPost(Geo& g, const std::string& panel) { discPost(g, panel, 0.65f, 2.3f, kGalv, Metal); }
+
+namespace gewan {
+// Face artwork in the driver's XY plane. Keep it on Sign's untextured
+// path, including the narrow strokes, so it gets the same sampling as 30.
+constexpr Vec3 front{0,0,1};
+constexpr Color ink{.035f,.037f,.05f}, red{.84f,.055f,.075f}, blue{.025f,.16f,.69f};
+constexpr Color silver{.66f,.70f,.74f}, steel{.34f,.38f,.42f}, yellow{1.f,.745f,.022f};
+void shape(Geo& g, Vec3 c, Color colour, std::initializer_list<GeoPt> outline) {
+  std::vector<Vec3> ring;
+  uint32_t base = uint32_t(g.m.v.size());
+  for (auto [x,y] : outline) {
+    ring.push_back({x,0,-y});
+    g.vtx(c+Vec3{x,y,0},front,.5f,.5f,colour,Sign);
+  }
+  for (auto i : Geo::triangulate(ring)) g.m.i.push_back(base+i);
+}
+void circle(Geo& g, Vec3 c, float r, Color colour, int sides = 40) {
+  auto start = g.mark();
+  g.disc(c,r,front,colour,Sign,sides);
+  for (size_t i = start.v; i < g.m.v.size(); ++i) g.m.v[i].u = g.m.v[i].v = .5f;
+}
+void stroke(Geo& g, Vec3 a, Vec3 b, float width, Color colour) {
+  Vec3 d = unit(b-a)*(width*.5f), n{-d.y,d.x,0};
+  g.quadUV(a-d-n,b+d-n,b+d+n,a-d+n,colour,Sign,.5f,.5f,.5f,.5f);
+}
+void legend(Geo& g) {
+  // Seven condensed capitals. Coordinates run from baseline 0 to cap 10.
+  auto letter = [&](float x, std::initializer_list<GeoPt> path) {
+    auto at = [x](GeoPt p) { return Vec3{(x+p.x)*.01f,1.595f+p.y*.01f,.101f}; };
+    for (auto i = path.begin()+1; i != path.end(); ++i) stroke(g,at(i[-1]),at(*i),.016f,ink);
+  };
+  letter(-29,{{0,0},{0,10},{5,0},{5,10}});                                       // N
+  letter(-21,{{0,2},{0,8},{1.5,10},{4,10},{5.5,8},{5.5,2},{4,0},{1.5,0},{0,2}});  // O
+  letter(-10,{{0,10},{6,10}}); letter(-10,{{3,10},{3,0}});                        // T
+  letter(-1,{{0,0},{0,10},{4,10},{5,9},{5,6},{4,5},{0,5}});                       // R
+  letter(-1,{{2,5},{5.5,0}});
+  letter(7,{{0,10},{0,1.5},{1.5,0},{4,0},{5.5,1.5},{5.5,10}});                   // U
+  letter(15.5,{{5,8.5},{4,10},{1.5,10},{0,8.5},{0,1.5},{1.5,0},{4,0},{5,1.5}});   // C
+  letter(24,{{0,10},{0,0}}); letter(24,{{0,4},{5,10}}); letter(24,{{2,6},{5,0}}); // K
+}
+void noTruck(Geo& g, Vec3 c, float radius) {
+  circle(g,c,radius,red);
+  circle(g,c+front*.003f,radius*.79f,kWhite);
+  // Left-facing cab, windscreen, separate box body, chassis and wheels.
+  auto start = g.mark();
+  shape(g,{0,0,.006f},ink,{{-.65f,-.16f},{-.65f,.025f},{-.54f,.20f},{-.27f,.20f},
+                           {-.27f,-.075f},{.65f,-.075f},{.65f,-.16f}});
+  shape(g,{0,0,.006f},ink,{{-.22f,-.04f},{.65f,-.04f},{.65f,.31f},{-.22f,.31f}});
+  shape(g,{0,0,.009f},kWhite,{{-.59f,.02f},{-.51f,.15f},{-.36f,.15f},{-.36f,.02f}});
+  for (float x : {-.46f,.26f,.48f}) {
+    circle(g,{x,-.18f,.008f},.102f,ink,12);
+    circle(g,{x,-.18f,.011f},.036f,kWhite,8);
+  }
+  stroke(g,{-.56f,.61f,.014f},{.56f,-.61f,.014f},.145f,red);
+  g.transform(start,c,0,0,0,{radius,radius,1});
+}
+void ironPost(Geo& g) {
+  // Turned plinth, mouldings, shaft and tapered bud above the board.
+  g.lathe({},{0,1,0},{{0,-.025f},{.145f,-.025f},{.145f,.034f},{.128f,.055f},{.12f,.095f},
+      {.092f,.124f},{.078f,.168f},{.066f,.355f},{.082f,.38f},{.082f,.416f},{.061f,.43f},
+      {.048f,.49f},{.039f,2.865f},{.056f,2.89f},{.056f,2.92f},{.033f,2.94f},
+      {.045f,2.994f},{.032f,3.044f},{0,3.07f}},kBlackPaint,Paint,12);
+  for (int i = 0; i < 12; ++i) {
+    Vec3 radial = right(i*kPi/6);
+    g.beam(radial*.078f+Vec3{0,.157f,0},radial*.066f+Vec3{0,.363f,0},
+           .015f,.015f,{.115f,.12f,.135f},Paint);
+  }
+}
+void clamps(Geo& g, float y, float span, float separation) {
+  for (float h : {y-separation,y+separation})
+    g.box({0,h,.047f},{span,.045f,.04f},steel,Metal);
+}
+void discBack(Geo& g, float y, float r) {
+  clamps(g,y,1.32f*r,.44f*r);
+  g.lathe({0,y,0},front,{{0,.066f},{r,.066f},{r,.091f},{r-.009f,.097f}},silver,Metal,40);
+}
+void island(Geo& g) {
+  ironPost(g);
+  clamps(g,2.13f,.57f,.52f);
+  const std::initializer_list<GeoPt> outline{{-.349f,-.715f},{.349f,-.715f},{.375f,-.689f},{.375f,.689f},
+                                              {.349f,.715f},{-.349f,.715f},{-.375f,.689f},{-.375f,-.689f}};
+  g.sweep({{0,2.13f,.095f},{0,2.13f,.065f}},outline,silver,Metal,false,true,true);
+  shape(g,{0,2.13f,.097f},ink,outline);
+  shape(g,{0,2.13f,.099f},kWhite,{{-.351f,-.691f},{.351f,-.691f},{.351f,.691f},{-.351f,.691f}});
+  noTruck(g,{0,2.38f,.101f},.321f);
+  legend(g);
+  discBack(g,1.01f,.31f);
+  circle(g,{0,1.01f,.097f},.301f,blue);
+  // One joined stem with two complete arrowheads, as in Q_12781.
+  shape(g,{0,1.01f,.101f},kWhite,{{-.118f,-.223f},{-.047f,-.223f},{.135f,.012f},{.183f,-.031f},
+      {.2f,.132f},{.044f,.105f},{.086f,.06f},{-.047f,-.099f},{-.047f,.11f},
+      {.013f,.11f},{-.083f,.243f},{-.179f,.11f},{-.118f,.11f}});
+}
+void promenade(Geo& g) {
+  ironPost(g);
+  discBack(g,2.32f,.368f);
+  noTruck(g,{0,2.32f,.097f},.359f);
+  discBack(g,1.53f,.31f);
+  texDisc(g,*findPanel("speed_30"),{0,1.53f,.097f},.301f,40,0);
+}
+void terminal(Geo& g) {
+  // The wall starts at z=0 and occupies |x| <= .16 behind the plate.
+  // Leave its coping clear. The last promenade baluster is at z=.081.
+  g.box({0,.545f,.03f},{.76f,.54f,.044f},steel,Metal);
+  shape(g,{0,.545f,.055f},yellow,{{-.355f,-.225f},{.355f,-.225f},{.355f,.225f},{-.355f,.225f}});
+  g.box({0,.034f,.017f},{.32f,.066f,.038f},steel,Metal);
+  auto side = g.mark();
+  solidTri(g,{.15f,.399f,.059f},{.321f,.545f,.059f},{.15f,.691f,.059f},kWhite,front);
+  g.box({.119f,.144f,.026f},{.065f,.329f,.042f},steel,Metal);
+  g.box({.119f,.012f,.029f},{.095f,.044f,.055f},silver,Metal);
+  // Three pressed ribs in one folded section, tapered against the wall.
+  // The open spaces below are separated by short wall-mounted brackets.
+  constexpr float run = 1.62f;
+  std::vector<GeoPt> fold{{0,-.267f}};
+  for (float y : {-.176f,0.f,.176f})
+    for (GeoPt p : {GeoPt{.032f,-.082f},{.113f,-.031f},{.113f,.031f},{.032f,.082f}})
+      fold.push_back({p.x,p.y+y});
+  fold.push_back({0,.267f});
+  g.sweep({{.264f,.545f,.02f},{.19f,.545f+run*splitter::railGrade,-run}},
+          fold,silver,Metal,false,true,true,15.f);
+  for (float s : {.08f,.55f,1.02f,1.5f}) {
+    float w = .264f-.074f*s/run-.16f;
+    g.box({.16f+w*.5f,.38f+s*splitter::railGrade,-s},{w+.012f,.59f,.075f},steel,Metal);
+    g.box({.168f,.38f+s*splitter::railGrade,-s},{.022f,.67f,.126f},silver,Metal);
+  }
+  g.mirrorCopyX(side);
+}
+void unitBack(Geo& g) {
+  // Only the back and folded hood are visible in the approach sequence.
+  g.box({0,.008f,0},{.35f,.048f,.29f},steel,Metal);
+  g.tube({0,.02f,0},{0,2.13f,0},.034f,{.88f,.60f,.09f},Paint,10);
+  g.tube({0,.035f,0},{0,.31f,0},.046f,{.78f,.49f,.09f},Paint,10);
+  g.box({0,2.375f,0},{.52f,.79f,.22f},steel,Metal);
+  g.box({0,2.35f,.115f},{.478f,.68f,.022f},{.46f,.47f,.48f},Paint);
+  g.box({0,2.76f,-.108f},{.546f,.04f,.46f},ink,Paint);
+  for (float side : {-.26f,.26f})
+    g.obox({side,2.48f,-.216f},{.024f,.526f,.252f},steel,Metal,0,.16f,0);
+}
+} // namespace gewan
 
 void stopGo(Geo& g) {   // STOP and GO signs on two stanchions with sandbag weights, as at the guard post in q318
   const AtlasPanel& st = *findPanel("stop"); const AtlasPanel& go = *findPanel("go");
@@ -287,6 +427,10 @@ Mesh makeTemplate(const std::string& key) {
   if (key == "ped_post") pedPost(g, true);
   else if (key == "ped_plain") pedPost(g, false);
   else if (key == "round_post") roundPost(g);
+  else if (key == "gewan_fork") gewan::island(g);
+  else if (key == "gewan_30") gewan::promenade(g);
+  else if (key == "gewan_end") gewan::terminal(g);
+  else if (key == "gewan_unit") gewan::unitBack(g);
   else if (key == "yield") yieldPost(g);
   else if (has("speed_")) { if (!findPanel(key)) return Mesh{}; discPost(g, key, 0.7f, 2.35f, kGalv, Metal); }
   else if (has("blade_")) { if (!findPanel(key)) return Mesh{}; bladePost(g, key); }
