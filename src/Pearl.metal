@@ -114,7 +114,7 @@ bool branchAtlas(uint mat, float2 uv, uint mask) {
     return mat==Leaves && uv.x>=2.f && uv.x<=3.f && (mask&(1u<<Leaves));
 }
 void clipBranch(uint mat, float2 uv, uint mask, texture2d_array<float> albedos) {
-    if (branchAtlas(mat,uv,mask) && atlasSample(albedos,mask,Leaves,uv-float2(2,0)).a<.28f)
+    if (branchAtlas(mat,uv,mask) && atlasSample(albedos,mask,Leaves,uv-float2(2,0)).a<0.36f)
         discard_fragment();
 }
 vertex CutoutPixel sunVertex(uint index [[vertex_id]], uint instance [[instance_id]],
@@ -414,6 +414,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
     if (atlasLeaf) {
         float4 leaf=atlasSample(albedos,view.albedos,m,i.uv-float2(2,0));
         base=float3(i.colour)*leaf.rgb/max(leaf.a,.001f);
+        base*=clamp(1.f+0.36f*(leaf.a-.68f),.74f,1.2f);
         cavity=1;
         n=safeUnit(i.n); if (dot(n,i.p)>0) n=-n;
     } else if (i.room) {
@@ -454,6 +455,13 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         // Centred variation preserves the artist's tint under linear lighting.
         base = mix(float3(i.colour),base,m==Asphalt ? .844f : (m==Stucco ? .53f : .21f))*mix(float3(1),clamp(ratio,float3(.35f),float3(2.f)),m==Asphalt ? 0.691f : .48f)
              /max(stats.modulation[m].rgb,float3(.01f));
+        if(m==Grass){
+            // Break up the grass tile in world space where the irrigation varies.
+            float verdure=noise.sample(tiled,rotated*.00357f+fine.ga*.0009f).r-.5f;
+            float irrigation=smoothstep(.19f,.74f,verdure+.64f*coarse.r+.28f*pores);
+            base*=mix(float3(.68f,.78f,.81f),float3(1.26f,1.01f,.845f),irrigation);
+            base*=(1.f+0.84f*verdure);
+        }
         if(m!=Asphalt) cavity=1;
     }
     if (view.normals & bit) {
@@ -961,12 +969,18 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         indirect+=(.054f+float3(.481f,.597f,.707f)*grazing)*visibility.x;
     }
     if(m==Grass){
-        albedo*=float3(.88f,.815f,.596f);
+        float value = dot(albedo, float3(.3f,.57f,.13f));
+        albedo=mix(albedo,float3(value),0.13f);
+        albedo*=float3(.434f,.499f,.426f);
+        float3 turfPoint=p+v.eyeTime.xyz;
+        float mowing=cos(dot(turfPoint.xz,float2(.92f,2.63f)))*.051f*(1.f-smoothstep(46.f,125.f,z));
+        float vertical=smoothstep(.05f,.26f,nv);
+        albedo *= mix(0.79f,1.f,vertical)*(1.f+mowing);
     }
     if(m==Leaves) {
         float lum=dot(albedo,float3(.3f,.57f,.13f));
-        albedo=mix(albedo,float3(lum),.125f);
-        indirect+=float3(.504f,.425f,.205f);
+        albedo=mix(albedo,float3(lum),0.178f);
+        indirect+=float3(.408f,.44f,.239f);
     }
     // The field covers outdoor receivers. Keep it off glass, the car
     // and people even if they pass very close to the recorded ground.
@@ -996,7 +1010,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     if(m==Water) light *= 1.06f;
     if (leaf) {
         float scatter = saturate(-signedNL)*(.34f+.66f*pow(saturate(dot(ray,sun)),3.f));
-        light += solar*base*float3(1.4f,1.5f,.45f)*scatter + albedo*float3(.30f,.296f,.15f)*saturate(.65f-.35f*signedNL);
+        light += solar*base*float3(1.49f,1.56f,.54f)*scatter + albedo*float3(.30f,.296f,.15f)*saturate(.65f-.35f*signedNL);
     }
     if (nl>0 && shadow>0) {
         float3 spec = specular(n,-ray,sun,nl,nv,s.z,f0);
