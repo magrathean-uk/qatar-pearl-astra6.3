@@ -258,6 +258,7 @@ struct Motion::Impl {
     bool yielding = false; int why = 0; float gapDbg = 0; int leaderDbg = -99; uint32_t passId = 0;
     int roomDbg = -1;  // car standing in the exit when why == 2 (debugState)
     float backLeft = 0;  // metres still to back off a nose-to-nose lock (unlockBack)
+    bool backingForPilot = false;
     int prevConn = -1;   // connector this lane was entered from, for backing off past the lane start
   };
   std::vector<Car> cars; std::vector<TrafficCar> pub; std::vector<uint32_t> pubIds;
@@ -1304,7 +1305,7 @@ struct Motion::Impl {
   // ===========================================================================================
   // traffic and driver model
   struct Body { V2 p, v; float yaw, hl, hw; int owner; bool ghost; float h = 0; };  // h: deck height (grade separation)
-  struct FS { V2 p, t; float d, k; int path; float s, h; };
+  struct FS { V2 p, t; float d, k; int path; float h; };
   struct Loc { int path = -1; float s = 0, dist = 1e9f; };
   struct Drv { int self; V2 p; float yaw, speed; int path; float s; int nextConn; float lat, hl, hw, vScale, T; uint32_t id; };
   struct DrvOut { float acc = 0; bool yielding = false; float gap = 1e9f, leaderV = 0, dStop = -1, vt = 0; int leader = -99; };
@@ -1369,7 +1370,7 @@ struct Motion::Impl {
     if (!paths[cur].conn && nc >= 0) { dStop = paths[cur].len - std::max(paths[nc].inTrim, paths[cur].stopTrim) - cs; stopConn = nc; }
     for (int guard = 0; guard < 400 && d <= maxD; guard++) {
       const Path& P_ = paths[cur]; Smp sm = sampleAt(P_, cs);
-      out.push_back({sm.p + perp(sm.t) * lat, sm.t, d, sm.k, cur, cs, sm.h});
+      out.push_back({sm.p + perp(sm.t) * lat, sm.t, d, sm.k, cur, sm.h});
       cs += step; d += step;
       for (int g2 = 0; g2 < 4; g2++) {
         const Path& Q = paths[cur];
@@ -1384,7 +1385,7 @@ struct Motion::Impl {
     }
   }
 
-  // A lane tangent is not the Cruiser's heading. The rear axle pursues the route and the nose sweeps out
+  // The rear axle pursues the route and the nose sweeps out
   // nearly four metres ahead of it. Roll the steering forward from the real pose using the same pursuit
   // targets and lock limit. This only predicts occupancy, never moves the player or changes the steering.
   void predictPilot(const std::vector<FS>& route, float steer) {
@@ -1433,10 +1434,25 @@ struct Motion::Impl {
     return free <= 0 ? -9.5f : std::max(-9.5f, -0.5f * sq(u) / free);
   }
 
-  void yieldMeeting(const Car& c, DrvOut& o) const {
+  static constexpr float kMaxBack = 6.0f;
+  void yieldMeeting(int self, DrvOut& o) const {
+    const Car& c = cars[self];
     if (pilotSweep.empty() || c.backLeft > 0 || c.passId == kPlayerPass) return;
+    // Do not close up behind a driver who needs to make room at a bend.
+    // Allow its full reverse travel while it is in the opposing sweep.
+    if (o.leader >= 0 && o.leader < int(cars.size())) {
+      const Car& q = cars[o.leader];
+      if (c.path == q.path && c.s < q.s && len(q.p - P.p) < 24) {
+        bool stopping = (q.speed < 0.5f || q.braking) &&
+                        pilotContact(mkObb(q.p, q.yaw, q.hl, q.hw), q.h, 0.35f, true) < 18;
+        if (q.backLeft > 0 || stopping) {
+          float a = stopFor(c.speed, q.s - c.s - q.hl - c.hl - kMaxBack);
+          if (a < o.acc) { o.acc = a; o.yielding = true; whyDbg = 6; }
+        }
+      }
+    }
     if (o.leader != -1 && (!o.yielding || paths[c.path].conn)) return;
-    if (P.u < 0.3f && ap.leaderDbg != int(&c - cars.data())) return;
+    if (P.u < 0.3f && ap.leaderDbg != self) return;
     float reach = 1.5f + c.speed * 0.25f + sq(c.speed) / 8;
     if (len(c.p - P.p) > reach + pilotSweep.back().d + 6) return;
     // Stop short of the first place on our own curved lane where we would obstruct the approaching
@@ -1601,7 +1617,7 @@ struct Motion::Impl {
           V2 q = b.p + b.v * t;
           if (std::fabs(q.x - f.p.x) > 9 || std::fabs(q.z - f.p.z) > 9) continue;
           V2 n; float depth;
-          if (satObb(me, mkObb(q, b.yaw, b.hl, b.hw), n, depth) && std::fabs(b.h - sampleAt(paths[f.path], f.s).h) <= 2.5f) hit = true;
+          if (satObb(me, mkObb(q, b.yaw, b.hl, b.hw), n, depth) && std::fabs(b.h - f.h) <= 2.5f) hit = true;
         }
         if (hit) return true;
       }
@@ -1706,6 +1722,16 @@ struct Motion::Impl {
     }
     if (k < 0 || k >= int(cars.size()) || k == self) return;
     const Car& q = cars[k];
+    // At a skew merge the coarse lane corridor can catch the corner of a stopped
+    // car in the next lane even when the bodies are clear. Let a car already
+    // alongside finish its turn only if its sweep stays clear.
+    if (paths[c.path].conn && c.idle > 4 && q.idle > 4 && c.speed < 0.05f && q.speed < 0.05f &&
+        !o.yielding && !q.passId && q.backLeft <= 0 && dot(q.p - c.p, fwd2(c.yaw)) < c.hl &&
+        dot(fwd2(c.yaw), fwd2(q.yaw)) > 0.7f && len(q.p - c.p) < 8 &&
+        sweepClear(self, q.p, q.yaw, q.hl, q.hw, 0.3f)) {
+      c.passId = q.id;
+      return;
+    }
     // Lower id first; the other car takes the gap only when the lower id's own sweep is blocked and its own is clear.
     if (q.leaderDbg == self && q.passId != c.id && c.speed < 0.5f && q.speed < 0.5f && c.idle > 1.5f && q.idle > 1.5f &&
         (sideBy(c.p, c.yaw, c.hl, q.p, false) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, false)) &&
@@ -1725,24 +1751,29 @@ struct Motion::Impl {
     if (!paths[p].conn && c.prevConn >= 0 && s < paths[c.prevConn].outTrim) { s = paths[c.prevConn].len - (paths[c.prevConn].outTrim - s); p = c.prevConn; }
     Smp sm = sampleAt(paths[p], s); return {sm.p + perp(sm.t) * c.lat, yawOf(sm.t), sm.h};
   }
+  bool reverseClear(int self, int partner, const Obb& me, float h) const {
+    V2 n; float depth;
+    for (size_t j = 0; j < cars.size(); j++) {
+      if (int(j) == self || int(j) == partner) continue;
+      const Car& q = cars[j];
+      if (std::fabs(q.p.x - me.c.x) > 9 || std::fabs(q.p.z - me.c.z) > 9 || std::fabs(q.h - h) > 1.3f) continue;
+      if (satObb(me, mkObb(q.p, q.yaw, q.hl, q.hw), n, depth)) return false;
+    }
+    return std::fabs(groundAt(me.c) - h) > 1.3f || !satObb(me, mkObb(P.p, P.yaw, HL, HW), n, depth);
+  }
   float backRoom(int self, int k) const {
     const Car& c = cars[self];
     float minS = (!paths[c.path].conn && c.prevConn >= 0) ? paths[c.prevConn].outTrim - (paths[c.prevConn].len - 0.3f) : 0.3f;
-    float maxBack = std::min(c.s - minS, 6.0f);
+    float maxBack = std::min(c.s - minS, kMaxBack);
     std::vector<FS> pf; float pd; int pc;
     if (k == -1 && pilotSweep.empty()) walk(ap.path, ap.s, paths[ap.path].conn ? -1 : ap.next, 0.0f, len(c.p - P.p) + HL + c.hl + 6.0f, 0.5f, true, ap.goal, ap.ringCount, pf, pd, pc);
     for (float x = 0.5f; x <= maxBack + 1e-3f; x += 0.5f) {
       auto [p, yaw, h_] = backPose(c, x);
-      Obb me = mkObb(p, yaw, c.hl + 0.3f, c.hw + 0.3f); V2 n; float dp;
-      for (size_t j = 0; j < cars.size(); j++) {
-        if (int(j) == self || int(j) == k) continue;
-        const Car& q = cars[j]; if (std::fabs(q.p.x - p.x) > 9 || std::fabs(q.p.z - p.z) > 9) continue;
-        if (std::fabs(q.h - h_) <= 1.3f && satObb(me, mkObb(q.p, q.yaw, q.hl, q.hw), n, dp)) return 0;
-      }
-      if (std::fabs(groundAt(p) - h_) <= 1.3f && satObb(me, mkObb(P.p, P.yaw, HL, HW), n, dp)) return 0;
+      if (!reverseClear(self, k, mkObb(p, yaw, c.hl + 0.3f, c.hw + 0.3f), h_)) return 0;
       if (k >= 0) { if (sweepClear(k, p, yaw, c.hl, c.hw, 0.3f)) return x; continue; }
-      bool clear = pilotContact(mkObb(p, yaw, c.hl, c.hw), h_, 0.4f) > 1e8f;
-      for (const FS& f : pf) if (satObb(mkObb(f.p, yawOf(f.t), HL + 0.3f, HW + 0.3f), mkObb(p, yaw, c.hl, c.hw), n, dp)) { clear = false; break; }
+      Obb stop = mkObb(p, yaw, c.hl, c.hw); V2 n; float dp;
+      bool clear = pilotContact(stop, h_, 0.4f) > 1e8f;
+      for (const FS& f : pf) if (std::fabs(h_ - f.h) <= 1.3f && satObb(mkObb(f.p, yawOf(f.t), HL + 0.3f, HW + 0.3f), stop, n, dp)) { clear = false; break; }
       if (clear) return x;
     }
     return 0;
@@ -1755,7 +1786,7 @@ struct Motion::Impl {
         len(c.p - P.p) < 16 && (ap.leaderDbg == self || P.u > 0.3f) &&
         pilotContact(mkObb(c.p, c.yaw, c.hl, c.hw), c.h, ap.leaderDbg == self ? 0.3f : 0.15f, true) < 10.0f) {
       c.backLeft = backRoom(self, -1);
-      if (c.backLeft > 0) { c.passId = 0; return; }
+      if (c.backLeft > 0) { c.backingForPilot = true; c.passId = 0; return; }
     }
     if (c.backLeft > 0 || c.passId || c.speed > 0.3f || c.idle < 4.0f || ap.path < 0) return;
     if (k == -1) {
@@ -1769,7 +1800,7 @@ struct Motion::Impl {
       if (c.id < q.id && backRoom(k, self) > 0) return;  // the higher id backs
     }
     float x = backRoom(self, k);
-    if (x > 0) c.backLeft = x;
+    if (x > 0) { c.backLeft = x; c.backingForPilot = k == -1; }
   }
   DrvOut evalDrv(const Drv& d, const std::vector<Body>& B, bool goalMode, float goal, int ringCount) const {
     DrvOut o; const Path& cur = paths[d.path];
@@ -1794,7 +1825,7 @@ struct Motion::Impl {
         if (std::fabs(dot(rel, rg)) < d.hw + extLat + 0.25f && std::fabs(dot(rel, f.t)) < d.hl + extLon + 0.1f) {
           // A car on another level (a ramp or deck over the road, no shared node) is not in the way. Abraj: lanes
           // 2231 and 2664 cross at -1278,-205 a deck apart and a queue on each waited on the other for good.
-          if (std::fabs(b.h - sampleAt(paths[f.path], f.s).h) > 2.5f) continue;
+          if (std::fabs(b.h - f.h) > 2.5f) continue;
           float g = std::max(0.0f, f.d - 1.0f);
           if (g < gap) { gap = g; o.leader = b.owner; vl = (!b.ghost && std::fabs(dl) < 1.2f) ? std::max(0.0f, dot(b.v, f.t)) : 0.0f; }
         }
@@ -1964,7 +1995,7 @@ struct Motion::Impl {
           for (int n : paths[c.path].nexts) if (paths[n].ring && (r < 0 || std::fabs(paths[n].turn) < std::fabs(paths[r].turn))) r = n;
           if (r >= 0) { c.nextConn = d.nextConn = r; o = evalDrv(d, B, false, 0, 0); }
         }
-        yieldMeeting(c, o);
+        yieldMeeting(int(i), o);
         c.roomDbg = roomDbg; c.why = o.yielding ? whyDbg : 0; c.yielding = o.yielding; c.gapDbg = o.gap; c.leaderDbg = o.leader; c.acc = o.acc; c.braking = o.acc < -0.7f || (o.yielding && c.speed < 1.0f);
         bypassCheck(c, o, B, 0.05f);
         sideLockCheck(c, o);
@@ -1974,13 +2005,19 @@ struct Motion::Impl {
       if (c.stun > 0) { c.stun -= dt; c.acc = -8.0f; c.braking = true; }
       if (c.backLeft > 0) {  // creep back along its own path at 1 m/s, then stand; the lock partner goes past
         c.speed = 0; c.acc = 0; c.braking = false;
-        float mv = std::min(c.backLeft, 1.0f * dt); c.backLeft -= mv; c.s -= mv;
+        float mv = std::min(c.backLeft, 1.0f * dt);
+        // Another car can move into the space after the manoeuvre was planned.
+        auto [next, yaw, h] = backPose(c, mv);
+        if (c.backingForPilot && !reverseClear(int(i), -1, mkObb(next, yaw, c.hl + 0.1f, c.hw + 0.1f), h)) {
+          c.backLeft = 0; c.braking = true; c.decT = 0;
+          continue;
+        }
+        c.backLeft -= mv; c.s -= mv;
         if (!paths[c.path].conn && c.prevConn >= 0 && c.s < paths[c.prevConn].outTrim) {  // back onto the connector we came by
           c.s = paths[c.prevConn].len - (paths[c.prevConn].outTrim - c.s); c.path = c.prevConn; c.prevConn = -1; c.nextConn = -1;
         }
         if (c.backLeft <= 1e-4f) c.backLeft = 0;
-        auto [bp, by, bh] = backPose(c, 0);
-        c.p = bp; c.h = bh; c.yaw = by;
+        c.p = next; c.h = h; c.yaw = yaw;
         continue;
       }
       float v0 = c.speed;
@@ -2074,16 +2111,16 @@ struct Motion::Impl {
     // Pass only while its actual body is clear of our whole sweep, including the nose swing.
     if (ap.passId) {
       bool keep = false;
-      for (const Car& q : cars) if (q.id == ap.passId && q.speed < 0.5f && !q.backLeft &&
+      for (const Car& q : cars) if (q.id == ap.passId && q.speed < 0.5f && q.backLeft <= 0 &&
           (sideBy(P.p, P.yaw, HL, q.p, true) || headOn(P.p, P.yaw, HL, q.p, q.yaw, true)) &&
           pilotContact(mkObb(q.p, q.yaw, q.hl, q.hw), q.h, 0.25f) > 1e8f) keep = true;
       if (!keep) { ap.passId = 0; o = evalDrv(d, B, true, ap.goal, ap.ringCount); }
     }
     if (!ap.passId && o.leader >= 0 && o.leader < int(cars.size()) && P.u < 0.5f) {
       const Car& q = cars[o.leader];
-      if (q.passId != kPlayerPass && q.speed < 0.3f && q.idle > 1.5f && !q.backLeft &&
+      if (q.passId != kPlayerPass && q.speed < 0.3f && q.idle > 1.5f && q.backLeft <= 0 &&
           ((q.leaderDbg == -1 && sideBy(P.p, P.yaw, HL, q.p, false)) || headOn(P.p, P.yaw, HL, q.p, q.yaw, false)) &&
-          pilotContact(mkObb(q.p, q.yaw, q.hl, q.hw), q.h, 0.35f) > 1e8f) {
+          pilotContact(mkObb(q.p, q.yaw, q.hl, q.hw), q.h, q.yielding && q.speed < 0.05f ? 0.25f : 0.35f) > 1e8f) {
         ap.passId = q.id; o = evalDrv(d, B, true, ap.goal, ap.ringCount);
       }
     }
