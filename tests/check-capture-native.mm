@@ -5,6 +5,7 @@
 #import <Metal/Metal.h>
 #include <memory>
 namespace pearl {
+namespace vehicles { void setPlayerBraking(bool) {} }
 MapData loadMap(const std::string &) {
   Way road;
   road.tags["highway"] = "residential";

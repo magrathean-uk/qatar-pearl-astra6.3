@@ -4,6 +4,7 @@
 #include "Pearl.hpp"
 #include "RenderScene.hpp"
 #include "Renderer.hpp"
+#include "Vehicles.hpp"
 #include "World.hpp"
 #import <AVFoundation/AVFoundation.h>
 #import <Cocoa/Cocoa.h>
@@ -263,6 +264,7 @@ struct Engine {
       f.camera.pitch += lookPitch;
       f.camera.fov = opt.vfov * pearlPi / 180.f;
     }
+    vehicles::setPlayerBraking(controls.brake > .05f || controls.handbrake);
     if (opt.eye) {
       // Request the fleet with an out-of-sight player while retaining traffic.
       Pose hidden = p;
