@@ -144,43 +144,80 @@ Mesh makeTree(const TreeSpec& s, int lod) {
 
 
 namespace {
-// Washingtonia-style fan crown: petioles from the crown top, each ending in a costapalmate blade of pointed solid segments
-// (Leaves with u,v in [0,1], so the segment silhouettes are geometry, not a cutout). Brown spent leaves hang below.
+// Washingtonia-style fan crown: petioles from the crown top, each ending in a costapalmate blade. The inner half of every
+// blade is a fused plate (adjacent segments overlap) and only the outer half splits into pointed, drooping segment tips,
+// so the crown reads as a mass of round fans (Q_0870, v02-1025) rather than a star of spikes. Solid Leaves (u,v in [0,1]).
+// Mid olive green, pleats shaded by alternating normals; a short trimmed skirt of spent leaves hangs below.
 void fanCrown(Geo& g, Rng& r, Vec3 T, float H, int lod) {
-  int N = lod == 0 ? 24 : lod == 1 ? 15 : 8;
+  int N = lod == 0 ? 24 : lod == 1 ? 16 : 10;
   int K = lod == 0 ? 13 : lod == 1 ? 8 : 5;   // segments per blade
   int rowsB = lod == 0 ? 3 : 2;
   float sc = 1.55f * std::clamp(H / 11.f, 0.75f, 1.2f), a0 = r.r(0, 2 * PI);
-  int nSpent = std::max(2, N / 6);
+  float wl = lod == 0 ? 1.f : lod == 1 ? 1.25f : 1.6f;   // fewer blades at range: slightly wider plates keep the same mass
+  int nSpent = std::max(2, N / 8);
   for (int i = 0; i < N; i++) {
     bool spent = i < nSpent;
-    float a = a0 + 2.39996f * i + r.r(-0.2f, 0.2f);
-    float e = spent ? r.r(-1.35f, -1.0f) : (i % 3 == 0 ? r.r(0.7f, 1.05f) : i % 3 == 1 ? r.r(0.25f, 0.55f) : r.r(-0.25f, 0.15f));
+    float a = a0 + 2.39996f * i + r.r(-0.3f, 0.3f);
+    float e = spent ? r.r(-1.4f, -1.1f) : (i % 3 == 0 ? r.r(0.75f, 1.05f) : i % 3 == 1 ? r.r(0.3f, 0.6f) : r.r(-0.2f, 0.15f));
     Vec3 dir{std::cos(e) * std::cos(a), std::sin(e), std::cos(e) * std::sin(a)};
     Vec3 side{-std::sin(a), 0, std::cos(a)};
-    float pl = sc * (spent ? 0.7f : r.r(1.0f, 1.45f)), Lb = sc * (spent ? 0.85f : r.r(0.95f, 1.2f));
+    float pl = sc * (spent ? 0.55f : r.r(0.85f, 1.25f)), Lb = sc * (spent ? 0.8f : r.r(0.95f, 1.2f)) * (lod == 2 ? 1.08f : 1.f);
     Vec3 Q = T + dir * pl;
-    Color col = spent ? Color{0.55f, 0.42f, 0.25f} : mulc(i % 3 == 0 ? Color{0.48f, 0.60f, 0.27f} : Color{0.40f, 0.53f, 0.23f}, r.r(0.9f, 1.08f));
-    if (lod < 2) taper(g, {T, T + dir * (pl * 0.5f) + Vec3{0, 0.04f, 0}, Q}, {0.035f, 0.028f, 0.02f}, 3, Color{0.50f, 0.44f, 0.30f}, Bark, 1.f, 1.f, [](int, int) { return 1.0f; });
+    Color col = spent ? mulc(Color{0.46f, 0.36f, 0.23f}, r.r(0.85f, 1.05f))
+                      : mulc(i % 3 == 0 ? Color{0.35f, 0.44f, 0.22f} : Color{0.30f, 0.38f, 0.19f}, r.r(0.88f, 1.08f));
+    if (lod < 2) taper(g, {T, T + dir * (pl * 0.5f) + Vec3{0, 0.04f, 0}, Q}, {0.035f, 0.028f, 0.02f}, 3, Color{0.46f, 0.40f, 0.28f}, Bark, 1.f, 1.f, [](int, int) { return 1.0f; });
     // blade plane: spanned by the (raised) petiole direction and the horizontal side; it faces mostly up and outwards
-    Vec3 ax = unit(dir + Vec3{0, spent ? -0.2f : 0.35f, 0});
+    Vec3 ax = unit(dir + Vec3{0, spent ? -0.2f : 0.3f, 0});
     Vec3 nB = unit(cross(side, ax)); if (nB.y < 0 && !spent) nB = -nB;
-    float spread = spent ? 1.1f : r.r(1.35f, 1.7f);
+    float spread = spent ? 0.8f : r.r(1.0f, 1.25f);   // about 120-145 degrees of fan, not a full rosette
     for (int k = 0; k < K; k++) {
       float th = -spread + 2 * spread * (float(k) + 0.5f) / float(K);
       Vec3 v = unit(ax * std::cos(th) + side * std::sin(th));
       Vec3 wv = unit(cross(nB, v));
-      float segL = Lb * (1 - 0.18f * std::fabs(th) / spread) * r.r(0.9f, 1.05f), w0 = Lb * 2 * spread / float(K) * 0.55f;
-      float droop = (spent ? 0.1f : 0.45f) * segL * (0.6f + 0.6f * std::fabs(th) / spread);
+      float segL = Lb * (1 - 0.16f * std::fabs(th) / spread) * r.r(0.9f, 1.05f);
+      float pitch = segL * 2 * spread / float(K) * wl;   // arc spacing at the tip
+      float droop = (spent ? 0.1f : 0.5f) * segL * (0.55f + 0.6f * std::fabs(th) / spread);
+      float pleat = (k % 2) ? 0.3f : -0.3f;
       uint32_t base = uint32_t(g.m.v.size());
       for (int j = 0; j <= rowsB; j++) {
         float t = float(j) / rowsB;
-        Vec3 c = Q + v * (segL * t) - Vec3{0, droop * t * t, 0} + nB * (0.04f * std::sin(PI * t));
-        float w = w0 * (j == 0 ? 0.35f : j == rowsB ? 0.0f : 1.0f - 0.55f * t);
-        Vec3 n = unit(nB * 0.8f + Vec3{0, 0.35f, 0} + v * (0.3f * t));
-        for (int cc = 0; cc < 2; cc++) g.vtx(c + wv * (w * (cc ? 0.5f : -0.5f)), n, 0.05f + 0.9f * float(cc), 0.05f + 0.9f * t, mulc(col, 0.9f + 0.18f * t), Leaves);
+        Vec3 c = Q + v * (segL * t) - Vec3{0, droop * t * t * t, 0} + nB * (0.05f * std::sin(PI * t));
+        float w = t <= 0.55f ? pitch * 1.12f * std::max(t, 0.12f) : pitch * 0.62f * std::max(0.06f, (1 - t) / 0.45f);
+        if (j == rowsB) w = pitch * 0.05f;
+        Vec3 n = unit(nB * 0.8f + Vec3{0, 0.35f, 0} + v * (0.3f * t) + wv * pleat);
+        Color cc = mulc(col, 0.84f + 0.26f * t);
+        for (int q = 0; q < 2; q++) g.vtx(c + wv * (w * (q ? 0.5f : -0.5f)), n, 0.05f + 0.9f * float(q), 0.05f + 0.9f * t, cc, Leaves);
       }
-      for (int j = 0; j < rowsB; j++) { uint32_t i0 = base + uint32_t(j) * 2; g.quad4(i0, i0 + 1, i0 + 3, i0 + 2); }
+      for (int j = 0; j < rowsB; j++) {
+        uint32_t i0 = base + uint32_t(j) * 2;
+        Vec3 gn = cross(g.m.v[i0 + 1].p - g.m.v[i0].p, g.m.v[i0 + 2].p - g.m.v[i0].p);
+        if (dot(gn, g.m.v[i0].n) >= 0) g.quad4(i0, i0 + 1, i0 + 3, i0 + 2); else g.quad4(i0, i0 + 2, i0 + 3, i0 + 1);
+      }
+    }
+  }
+}
+
+// One date palm frond in the LOD-independent crown layout.
+struct Frond { float a, e0, D, len, w, roll; int grp; Color col; bool mir; };
+
+// Cut leaf bases (boots) left on the upper trunk of a groomed date palm: short wedge stubs pointing up and out,
+// densest just under the crown and thinning down the trunk, so the trunk turns into the crown without a hard collar.
+void bootStubs(Geo& g, Rng& r, const std::vector<Vec3>& P, const std::vector<float>& R, float H, int lod) {
+  int rows = lod == 0 ? 4 : 2, per = lod == 0 ? 7 : 5, sides = lod == 0 ? 4 : 3;
+  size_t n = P.size();
+  for (int row = 0; row < rows; row++) {
+    float drop = 0.18f + 0.30f * float(row) + r.r(-0.04f, 0.04f);   // metres below the crown
+    float y = P.back().y - drop;
+    size_t ii = std::min(n - 1, size_t(std::max(0.f, (y + 0.25f) / (H + 0.25f)) * float(n - 1) + 0.5f));
+    float off = r.r(0, 2 * PI) + 0.45f * float(row);
+    for (int k = 0; k < per; k++) {
+      float a = off + 2 * PI * (float(k) + r.r(-0.2f, 0.2f)) / float(per);
+      Vec3 out{std::cos(a), 0, std::sin(a)};
+      Vec3 d = unit(out * std::cos(0.85f) + Vec3{0, std::sin(0.85f), 0} + randDir(r) * 0.12f);
+      float len = (row == 0 ? 0.36f : 0.30f - 0.03f * float(row)) * r.r(0.85f, 1.15f), rr = R[ii] * 0.36f;
+      Vec3 b = P[ii] + out * (R[ii] * 0.8f);
+      Color col = mulc(row == 0 ? Color{0.38f, 0.30f, 0.19f} : Color{0.46f, 0.38f, 0.27f}, r.r(0.85f, 1.1f));
+      taper(g, {b - d * 0.04f, b + d * len}, {rr, rr * 0.45f}, sides, col, Bark, 1.f, 1.f, [](int, int) { return 1.0f; });
     }
   }
 }
@@ -203,10 +240,14 @@ Mesh makePalm(const PalmSpec& s, int lod) {
     R.push_back(fan ? s.baseR * 0.78f * (1 - 0.22f * t) * (1 + 0.45f * std::exp(-t * 14.f)) : s.baseR * (1 - 0.30f * t) * (1 + 0.60f * std::exp(-t * 20.f)) * (1 + bulge));
   }
   float nsc = lod == 0 ? (fan ? 0.3f : 1.f) : 0.f;
-  taper(g, P, R, sides, fan ? Color{0.58f, 0.53f, 0.46f} : Color{0.56f, 0.48f, 0.37f}, Bark, 2.0f, 1.0f, [&](int i, int k) {
+  float bootFrom = 1 - std::min(0.45f, 2.6f / std::max(H, 1.f));   // date palms: the top ~2.6 m keeps its cut leaf bases
+  taper(g, P, R, sides, fan ? Color{0.58f, 0.53f, 0.46f} : Color{0.54f, 0.47f, 0.37f}, Bark, 2.0f, 1.0f, [&](int i, int k) {
+    float t = float(i) / float(nr), th = 2 * PI * k / sides;
     float ring = (i % 2 == 0) ? 1.06f : 0.965f;                                    // leaf-base scar rings
-    float scale = 0.026f * std::cos(7.f * (2 * PI * k / sides) + float(i) * 0.9f);   // staggered scales
-    return 1 + nsc * (ring - 1 + scale);
+    float scale = 0.026f * std::cos(7.f * th + float(i) * 0.9f);                     // staggered scales
+    float boot = fan ? 0.f : sstep(bootFrom - 0.08f, bootFrom + 0.06f, t);            // lattice of old bases near the top
+    float knob = boot * 0.11f * std::max(0.f, std::cos(3.f * th + float(i) * 1.5708f));
+    return 1 + nsc * ((ring - 1 + scale) * (1 - 0.5f * boot) + knob);
   });
   Vec3 T = P.back();
   if (fan) {   // fan palm: tight clean boot, no heart bud or date bunches
@@ -214,55 +255,80 @@ Mesh makePalm(const PalmSpec& s, int lod) {
     fanCrown(g, r, T + Vec3{0, 0.05f, 0}, H, lod);
     return std::move(g.m);
   }
-  g.cone(T - Vec3{0, 0.55f, 0}, T + Vec3{0, 0.18f, 0}, R.back() * 1.15f, R.back() * 1.35f, {0.30f, 0.23f, 0.13f}, Bark, lod == 0 ? 10 : 6);   // boots
-  { Rng rl(s.seed + 5); lump(g, T + Vec3{0, 0.45f, 0}, {0.17f, 0.42f, 0.17f}, {0.45f, 0.55f, 0.22f}, rl, 7, 4, 0.1f); }                            // heart bud
-  int N = lod == 0 ? s.fronds : lod == 1 ? std::max(14, s.fronds * 2 / 3) : std::max(9, s.fronds / 3);
-  int rowsF = lod == 0 ? 8 : lod == 1 ? 4 : 2;
-  int nSpent = std::max(3, N / 7), nIn = N * 22 / 100, nMid = N * 32 / 100;
-  float golden = 2.39996f, a0 = r.r(0, 2 * PI);
-  for (int i = 0; i < N; i++) {
-    int grp = i < nSpent ? 3 : i < nSpent + nIn ? 0 : i < nSpent + nIn + nMid ? 1 : 2;   // 0 inner upright, 1 mid, 2 outer droop, 3 spent
-    float a = a0 + golden * i + r.r(-0.15f, 0.15f);
-    float e0, D, len = s.frondLen * r.r(0.85f, 1.12f);
-    Color col;
-    switch (grp) {
-      case 0: e0 = r.r(1.0f, 1.25f); D = r.r(0.35f, 0.7f); len *= 0.8f; col = {1.0f, 1.08f, 0.9f}; break;
-      case 1: e0 = r.r(0.45f, 0.8f); D = r.r(0.8f, 1.15f); col = {0.96f, 1.05f, 0.86f}; break;
-      case 2: e0 = r.r(0.05f, 0.35f); D = r.r(1.15f, 1.55f); col = {0.92f, 1.0f, 0.82f}; break;
-      default: e0 = r.r(-0.9f, -0.5f); D = r.r(0.15f, 0.4f); len *= 0.7f; col = {0.66f, 0.50f, 0.27f}; break;   // spent, brown, hanging under the crown
+  // ---- date palm (Phoenix dactylifera): dense dark olive crown of arching feather fronds, Q_12848 and Q_12816.
+  // Layout is drawn once from its own generator so every LOD shows the same crown; lower LODs keep a stride of it.
+  Rng rf(s.seed * 0x2545F491ull + 77);
+  const int variety = int((s.seed / 3) % 3);   // 0 full round crown, 1 groomed (skirt cut, lifted), 2 heavy old crown
+  const int N0 = s.fronds + (variety == 2 ? 10 : variety == 0 ? 6 : 0);
+  const float a0 = rf.r(0, 2 * PI), ca = rf.r(0, 2 * PI), asym = rf.r(0.08f, 0.22f);
+  const int nSpent = variety == 1 ? 0 : std::max(2, N0 / (variety == 2 ? 6 : 10));
+  const int nOld = N0 * (variety == 1 ? 8 : 20) / 100, nIn = N0 * 18 / 100, nMid = N0 * 30 / 100;
+  std::vector<Frond> L;
+  for (int i = 0; i < N0; i++) {
+    Frond f{};
+    f.grp = i < nSpent ? 4 : i < nSpent + nOld ? 3 : i < nSpent + nOld + nIn ? 0 : i < nSpent + nOld + nIn + nMid ? 1 : 2;
+    f.a = a0 + 2.39996f * float(i) + rf.r(-0.35f, 0.35f);
+    float side = std::cos(f.a - ca);                       // the crown is fuller and lower on one side
+    f.len = s.frondLen * rf.r(0.86f, 1.1f) * (1 + asym * side);
+    switch (f.grp) {
+      case 0: f.e0 = rf.r(1.05f, 1.3f); f.D = rf.r(0.25f, 0.55f); f.len *= 0.72f; f.col = {0.74f, 0.74f, 0.62f}; break;   // young, upright
+      case 1: f.e0 = rf.r(0.55f, 0.85f) + (variety == 1 ? 0.12f : 0.f); f.D = rf.r(0.8f, 1.15f); f.len *= 0.95f; f.col = {0.66f, 0.64f, 0.56f}; break;
+      case 2: f.e0 = rf.r(0.2f, 0.45f); f.D = rf.r(1.25f, 1.65f) + (variety == 2 ? 0.25f : 0.f); f.col = {0.62f, 0.60f, 0.53f}; break;
+      case 3: f.e0 = rf.r(-0.15f, 0.15f); f.D = rf.r(1.0f, 1.4f); f.len *= 0.92f; f.col = {0.68f, 0.60f, 0.45f}; break;   // older, greyer, low
+      default: f.e0 = rf.r(-1.25f, -0.85f); f.D = rf.r(0.1f, 0.3f); f.len *= 0.62f; f.col = {0.50f, 0.38f, 0.22f}; break;   // spent, hanging
     }
-    col = mulc(col, r.r(0.92f, 1.06f));
-    Vec3 side{-std::sin(a), 0, std::cos(a)};
-    std::vector<Vec3> path{T + Vec3{0, grp == 3 ? -0.15f : 0.15f, 0}};
+    f.e0 -= 0.10f * asym * side * (f.grp == 4 ? 0.f : 1.f);
+    f.col = mulc(f.col, rf.r(0.9f, 1.06f));
+    f.w = f.len * rf.r(0.50f, 0.60f) * (f.grp == 4 ? 0.7f : 1.f);
+    f.roll = rf.r(-0.45f, 0.45f);
+    f.mir = rf.f() < 0.5f;
+    L.push_back(f);
+  }
+  const int N = lod == 0 ? N0 : lod == 1 ? std::max(16, N0 * 3 / 5) : std::max(12, N0 / 2);
+  const float wScale = lod == 0 ? 1.f : std::min(1.45f, 0.95f * std::sqrt(float(N0) / float(N)));
+  const int rowsF = lod == 0 ? 8 : lod == 1 ? 4 : 2;
+  // fibrous crown shaft: wraps the frond bases so no bare stalk or pole shows between them
+  g.cone(T - Vec3{0, 0.75f, 0}, T + Vec3{0, 0.22f, 0}, R.back() * 1.06f, R.back() * 1.5f, {0.31f, 0.25f, 0.16f}, Bark, lod == 0 ? 10 : lod == 1 ? 6 : 5);
+  if (lod < 2) { Rng rb(s.seed + 13); bootStubs(g, rb, P, R, H, lod); }
+  { // dark solid core: the crown stays dense where cutouts thin out in the mip chain; larger at range, always inside the fronds
+    Rng rl(s.seed + 5);
+    float k = lod == 0 ? 0.20f : lod == 1 ? 0.27f : 0.34f;
+    lump(g, T - Vec3{0, 0.05f, 0}, Vec3{s.frondLen * k, s.frondLen * k * 0.42f, s.frondLen * k}, {0.10f, 0.12f, 0.07f}, rl, lod == 0 ? 8 : 6, lod == 0 ? 5 : 4, 0.18f);
+  }
+  Atl at = atl(Leaf::Frond);
+  for (int q = 0; q < N; q++) {
+    const Frond& f = L[size_t(q * N0 / N)];
+    Vec3 side{-std::sin(f.a), 0, std::cos(f.a)}, outH{std::cos(f.a), 0, std::sin(f.a)};
+    std::vector<Vec3> path{T + outH * (R.back() * 0.9f) + Vec3{0, f.grp == 4 ? -0.25f : 0.02f, 0}};
     std::vector<Vec3> tang;
-    float seg = len / rowsF;
+    float seg = f.len / rowsF;
     for (int j = 0; j < rowsF; j++) {
       float t = float(j) / rowsF;
-      float e = e0 - D * std::pow(t + 0.08f, 1.4f);
-      Vec3 d{std::cos(e) * std::cos(a), std::sin(e), std::cos(e) * std::sin(a)};
+      float e = f.e0 - f.D * std::pow(t + 0.06f, 1.5f);
+      Vec3 d{std::cos(e) * std::cos(f.a), std::sin(e), std::cos(e) * std::sin(f.a)};
       tang.push_back(d);
       path.push_back(path.back() + d * seg);
     }
     tang.push_back(tang.back());
-    float w = len * r.r(0.52f, 0.62f) * (grp == 3 ? 0.7f : 1.f);
-    bool mir = r.f() < 0.5f;
-    Atl at = atl(Leaf::Frond);
+    float w = f.w * wScale, fold = 0.13f * w;
     uint32_t base = uint32_t(g.m.v.size());
     for (int j = 0; j <= rowsF; j++) {
       float t = float(j) / rowsF;
       Vec3 d = tang[size_t(j)];
       Vec3 front = unit(cross(side, d));
-      if (front.y < 0 && grp != 3) front = -front;
-      Vec3 sd = unit(cross(d, front)) ;
+      if (front.y < 0 && f.grp != 4) front = -front;
+      Vec3 sd = unit(cross(d, front));
       sd = sd * (dot(sd, side) < 0 ? -1.f : 1.f);
       Vec3 fr = unit(cross(sd, d));
-      float fold = 0.11f * w;
+      Vec3 sdR = unit(sd * std::cos(f.roll) + fr * std::sin(f.roll));   // fronds twist: no two lie in the same plane
+      Vec3 frR = unit(cross(sdR, d));
+      // pinnae ride in a V along the rachis and the inner third sits in the crown's own shade
+      Color cc = mulc(f.col, 0.72f + 0.28f * sstep(0.f, 0.45f, t));
       for (int c = 0; c < 3; c++) {
         float x = (float(c) - 1) * 0.5f;
-        float droop = (c == 1 ? 0.f : fold * 1.4f);
-        Vec3 p = path[size_t(j)] + sd * (x * w) - Vec3{0, droop, 0} * (1 - 0.3f * t);
-        Vec3 n = unit(fr * 0.55f + Vec3{0, 1, 0} * 0.45f + sd * (x * 0.5f));
-        g.vtx(p, n, at.u0 + (at.u1 - at.u0) * (mir ? 1.f - 0.5f * c : 0.5f * c), at.v1 + (at.v0 - at.v1) * t, col, Leaves);
+        Vec3 p = path[size_t(j)] + sdR * (x * w) - (frR * 0.7f + Vec3{0, 0.6f, 0}) * (c == 1 ? 0.f : fold * (1 - 0.3f * t));
+        Vec3 n = unit(frR * 0.55f + Vec3{0, 1, 0} * 0.45f + sdR * (x * 0.5f));
+        g.vtx(p, n, at.u0 + (at.u1 - at.u0) * (f.mir ? 1.f - 0.5f * c : 0.5f * c), at.v1 + (at.v0 - at.v1) * t, cc, Leaves);
       }
     }
     // winding: choose by facing so the geometric normal agrees with the vertex normal
@@ -296,12 +362,28 @@ void appendFarTree(Mesh& out, Vec3 p, float crownR, float crownH, float trunkH, 
 }
 void appendFarPalm(Mesh& out, Vec3 p, float height, float yaw, Color tint) {
   Geo g;
-  g.cone({0, -0.1f, 0}, {0, height, 0}, 0.22f, 0.14f, {0.56f * tint.x, 0.48f * tint.y, 0.37f * tint.z}, Bark, 4);
+  // open four-sided trunk (no caps): 10 vertices instead of a capped lathe, the saving pays for the crown core
+  taper(g, {{0, -0.1f, 0}, {0, height, 0}}, {0.22f, 0.14f}, 4, {0.54f * tint.x, 0.47f * tint.y, 0.37f * tint.z}, Bark, 1.f, 0.2f, [](int, int) { return 1.0f; });
   Rng r(uint64_t(std::fabs(p.x * 13.f + p.z * 7.f)) + 1);
+  // five arching fronds at irregular azimuths and elevations, dark olive like the near crowns, round a solid dark core
+  // (a bipyramid: 6 vertices) so a distant crown keeps its mass when the cutout mips thin out
+  float a = r.r(0, 2 * PI);
   for (int k = 0; k < 5; k++) {
-    float a = 2 * PI * k / 5 + r.r(0, 0.5f);
-    Vec3 d{std::cos(a), 0.18f, std::sin(a)};
-    card(g, {0, height, 0}, d, {-std::sin(a), 0, std::cos(a)}, 3.0f, 3.6f, Leaf::Frond, tint, {0, 1, 0}, 0.5f, 0.35f, k & 1, 1);
+    a += 2 * PI / 5 + r.r(-0.45f, 0.45f);
+    float e = k == 0 ? 0.55f : r.r(-0.05f, 0.3f);
+    Vec3 d{std::cos(a) * std::cos(e), std::sin(e), std::sin(a) * std::cos(e)};
+    Color c{0.64f * tint.x, 0.62f * tint.y, 0.54f * tint.z};
+    card(g, {0, height - 0.1f, 0}, d, {-std::sin(a), 0, std::cos(a)}, r.r(2.9f, 3.4f), r.r(3.3f, 3.9f), Leaf::Frond, c, {0, 1, 0}, 0.5f, r.r(0.4f, 0.6f), k & 1, 1);
+  }
+  const Vec3 C{0, height + 0.15f, 0}; const float cr = 1.25f, ch = 0.85f;
+  const Color core{0.10f * tint.x, 0.12f * tint.y, 0.07f * tint.z};
+  uint32_t top = g.vtx(C + Vec3{0, ch, 0}, {0, 1, 0}, 0.5f, 0.05f, core, Leaves), bot = g.vtx(C - Vec3{0, ch * 0.8f, 0}, {0, -1, 0}, 0.5f, 0.95f, core, Leaves);
+  uint32_t rim[4];
+  for (int k = 0; k < 4; k++) { float b = a + PI * 0.5f * float(k); Vec3 d{std::cos(b), 0, std::sin(b)}; rim[k] = g.vtx(C + d * cr, d, 0.05f + 0.3f * float(k), 0.5f, core, Leaves); }
+  for (int k = 0; k < 4; k++) {
+    uint32_t u = rim[k], v = rim[(k + 1) % 4];
+    Vec3 gn = cross(g.m.v[v].p - g.m.v[u].p, g.m.v[top].p - g.m.v[u].p);
+    if (dot(gn, g.m.v[u].n + g.m.v[v].n) >= 0) { g.tri3(u, v, top); g.tri3(v, u, bot); } else { g.tri3(v, u, top); g.tri3(u, v, bot); }
   }
   Geo o; o.m = std::move(out);
   o.append(g.m, p, yaw, {1, 1, 1}, {1, 1, 1});
