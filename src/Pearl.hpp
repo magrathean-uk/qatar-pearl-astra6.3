@@ -28,7 +28,13 @@ struct Mesh {std::vector<Vertex> v;std::vector<uint32_t> i;};
 struct Instance {uint32_t mesh=0;Vec3 p{};float yaw=0;Vec3 scale{1,1,1};Color tint{1,1,1};float nearD=0,farD=6000; float pitch=0,roll=0;};
 struct Scene {std::vector<Mesh> meshes;std::vector<Instance> objects; uint32_t add(Mesh m){meshes.emplace_back(std::move(m));return uint32_t(meshes.size()-1);}};
 struct Camera {Vec3 p{};float yaw=0,pitch=0,roll=0,fov=1.02f;};
-struct Frame {Camera camera; float time=0;Vec3 sun{.878f,.413f,-.219f};std::vector<Instance> dynamic;};
+struct Frame {
+ Camera camera;
+ float time=0;
+ Vec3 sun{.878f,.413f,-.219f};
+ std::vector<Instance> dynamic;
+ bool haze=false; // optional diffuse Gulf light, independent of the sun bearing
+};
 struct Way { int64_t id=0; bool closed=false; std::vector<Vec3> pts; std::unordered_map<std::string,std::string> tags;
  std::string get(const std::string& k)const{auto t=tags.find(k);return t==tags.end()?std::string{}:t->second;} };
 struct MapData {std::vector<Way> ways;};
