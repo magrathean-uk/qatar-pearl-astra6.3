@@ -17,6 +17,9 @@ enum class Bay {
     Grille, Garage, ShutterDoor, Shop, Cafe, Arcade, Porch, Lobby, Plant, // ground
     Fan, Triple, Gallery, Stair, Pointed, Lemon, Blush, Apricot, // Qanat
     Medina, Loggia, Marina, Villa, Shutters, Gewan, Ribbon, // other low rise
+    GateEye, GatePortal, GateWindow, Panels, Service, ArcDoors, Plinth,
+    Pair, RosePair, Shade, HighSill, Petal, Juliet, Venetian, Timber, Recessed, GardenPair, Garden,
+    CanalDeck, CanalIron, Planter, // fitted Qanat elevations and attachments
     Porto, Terrace, Viva, Recess, BayView, Curtain, Crown, Lancet, Colonnade // towers
 };
 enum class Lod { Near, Middle, Far };
@@ -24,9 +27,12 @@ enum class Lod { Near, Middle, Far };
 constexpr float widthOf(Bay b) {
     if (b >= Bay::Porto) return 10.8f;
     if (b == Bay::Stair) return 3.4f;
+    if (b >= Bay::GateEye && b <= Bay::GateWindow) return 4.5f;
     return 6.6f;
 }
-constexpr float pitchOf(Bay b) { return b <= Bay::Plant ? basePitch : floorPitch; }
+constexpr float pitchOf(Bay b) {
+    return b<=Bay::Plant || (b>=Bay::GateEye && b<=Bay::Plinth) ? basePitch : floorPitch;
+}
 
 struct Elevation {
     Geo g;
@@ -37,6 +43,11 @@ struct Elevation {
 
     Elevation(Bay b, int n, Lod level)
         : type(b), rows(n), near(level==Lod::Near), far(level==Lod::Far), width(widthOf(b)) {}
+
+    bool fitted() const {
+        return (type>=Bay::GateEye && type<Bay::Porto) || (type==Bay::Apricot && rows==4) ||
+               (type>=Bay::Fan && type<=Bay::Apricot && rows==5);
+    }
 
     // Backless, mitre-free trim. Shadowed returns meet the plaster at z=0.
     void face(float x, float y, float w, float h, float z, Color c, Material m = Stucco) {
@@ -57,7 +68,8 @@ struct Elevation {
     // individual panes inside the quadrant gutters. No atlas at long range.
     void glass(float x, float y, float w, float h, int swatch, float z=.055f) {
         if (swatch<0 || far) {
-            face(x,y,w,h,z,swatch==-2 ? seaGlass : pane,Glass);
+            Color clear=fitted() && swatch!=-1 ? Color{.467f,.571f,.553f} : pane;
+            face(x,y,w,h,z,swatch==-2 ? seaGlass : clear,Glass);
             return;
         }
         float u=.5f*(swatch&1), v=.5f*(swatch>>1);
@@ -110,12 +122,12 @@ struct Elevation {
     // both jambs. The glazing sits behind the frame and the masonry lip.
     void window(float x,float y,float w,float h,int swatch,Color stone=ivory) {
         if (far) {
-            if (type>=Bay::Fan && type<=Bay::Apricot)
+            if ((type>=Bay::Fan && type<=Bay::Apricot) || fitted())
                 face(x,y-.10f,w+.27f,h+.25f,.043f,stone);
             glass(x,y,w,h,swatch,.096f);
             return;
         }
-        const Color frame=(type==Bay::Medina || type==Bay::Loggia) ? bronze : iron;
+        const Color frame=fitted()?Color{.079f,.137f,.129f}:(type==Bay::Medina || type==Bay::Loggia) ? bronze : iron;
         face(x,y-.04f,w+.12f,h+.1f,.026f,frame,Metal);
         glass(x,y,w-.106f,h-.11f,swatch);
         if (near) {
@@ -123,7 +135,11 @@ struct Elevation {
                 relief(x+s*(w*.5f-.025f),y-.01f,.057f,h+.028f,.102f,frame,Metal,.024f);
             relief(x,y+h*.63f,w-.09f,.056f,.094f,frame,Metal,.047f);
             relief(x,y,.052f,h,.097f,frame,Metal,.05f);
-        } else face(x,y,.063f,h,.102f,frame,Metal);
+            if (fitted() && swatch>=0) relief(x+.047f,y+h*.39f,.034f,.144f,.129f,bronze,Metal,.089f);
+        } else {
+            face(x,y,fitted()?.084f:.063f,h,.102f,frame,Metal);
+            if (fitted()) face(x,y+h*.63f,w-.09f,.085f,.096f,frame,Metal);
+        }
         for (float s : {-1.f,1.f}) {
             float col=x+s*(w*.5f+.067f);
             if (near) {
@@ -202,15 +218,24 @@ struct Elevation {
         if (far) {
             face(0,y-.21f,w,.245f,d,ivory);
             face(0,y+.69f,w,black?.07f:.14f,d,black?iron:chalk);
+            if (fitted() || type==Bay::Apricot) {
+                g.quad({-half,y-.21f,0},{half,y-.21f,0},{half,y-.21f,d},{-half,y-.21f,d},limestone);
+                for (float x : {-half,half}) {
+                    Vec3 a{x,y-.21f,0}, b{x,y-.21f,d}, rise{0,.245f,0};
+                    if (x>0) std::swap(a,b);
+                    g.quad(a,b,b+rise,a+rise,ivory);
+                    face(x*.97f,y,.106f,.721f,d-.042f,black?iron:chalk);
+                }
+            }
             return;
         }
         relief(0,y-.233f,w,.236f,d,ivory);
-        if (near) {
+        if (near || fitted()) {
             relief(0,y-.068f,w+.06f,.082f,d+.043f,chalk);
             for (float s : {-1.f,1.f}) console(s*(half-.186f),y-.232f,d,.109f);
-            if (type==Bay::Gallery || type==Bay::Pointed) {
+            if (type==Bay::Gallery || type==Bay::Pointed || type==Bay::Petal) {
                 for (float s : {-1.f,1.f}) console(s*.952f,y-.232f,d,.109f);
-            } else console(0,y-.232f,d,.109f);
+            } else if (type!=Bay::CanalDeck && type!=Bay::CanalIron) console(0,y-.232f,d,.109f);
         }
         float px=half-.117f, pz=d-.119f;
         rail({-px,y,pz},{px,y,pz},black);
@@ -240,7 +265,7 @@ struct Elevation {
                 } else face(x,y-.458f,.17f,.242f,.44f,ivory);
             }
         }
-        if (type>=Bay::Fan && type<=Bay::Apricot) {
+        if ((type>=Bay::Fan && type<=Bay::Apricot) || (type>=Bay::Pair && type<=Bay::Garden)) {
             // The first course overhangs the cornice. Its individual clay
             // rolls are easiest to see looking up from the narrow canals.
             constexpr Color tile{.541f,.398f,.321f};
@@ -454,8 +479,9 @@ struct Elevation {
         bool top=row==rows-1;
         bool pointed=type==Bay::Pointed;
         bool italian=type==Bay::Blush || type==Bay::Lemon || type==Bay::Apricot;
-        bool gallery=type==Bay::Gallery || pointed || type==Bay::Blush || type==Bay::Apricot;
-        int count=type==Bay::Triple || type==Bay::Gallery || pointed ? 3 : 2;
+        bool gallery=type==Bay::Gallery || type==Bay::Petal || pointed || type==Bay::Blush || type==Bay::Apricot;
+        int count=type==Bay::Triple || type==Bay::Gallery || type==Bay::Petal ||
+                  (type==Bay::Apricot && rows==4) || pointed ? 3 : 2;
         float step=count==3 ? 1.903f : type==Bay::Stair ? 1.019f : type==Bay::Fan ? 3.15f : 2.43f;
         float w=type==Bay::Stair ? .505f : count==3 ? 1.102f : 1.185f;
         for (int i=0;i<count;++i) {
@@ -463,11 +489,14 @@ struct Elevation {
             float sill=y+(gallery?.177f:.332f);
             float spring=y+(top && type!=Bay::Stair ? 2.637f : pointed ? 2.285f : 2.351f);
             int swatch=(i+row*3+int(type))%5;
-            window(x,sill,w,spring-sill,swatch<2?swatch:-1,chalk);
+            // Parted curtains, lowered blinds and clear lights alternate across adjoining rooms.
+            constexpr int lights[]{0,1,-1,0,-3,1,0,-1,1,-3,0};
+            int room=fitted()?lights[(i*3+row*7+int(type))%11]:(swatch<2?swatch:-1);
+            window(x,sill,w,spring-sill,room,chalk);
             if (type==Bay::Stair || (!italian && !top)) {
                 bool dark=pointed || type==Bay::Stair;
                 arch(x,spring+.096f,w*.506f,pointed?.866f:type==Bay::Stair?.335f:.589f,
-                     type==Bay::Stair?.073f:.132f,chalk,dark?pane:salmon,
+                     type==Bay::Stair?.073f:.132f,chalk,dark?pane:type==Bay::Petal?Color{.972f,.854f,.599f}:salmon,
                      pointed?ArchShape::Pointed:ArchShape::Round,.241f,true,dark);
             } else if (type==Bay::Blush && row==rows-2) {
                 arch(x,spring+.10f,w*.521f,.252f,.106f,ivory,limestone,ArchShape::Segmental);
@@ -479,8 +508,10 @@ struct Elevation {
             bool black=type==Bay::Apricot || (top && type!=Bay::Blush);
             balcony(y+.153f,count==3 ? 5.621f : 4.513f,row==0?.872f:1.595f,black);
         }
-        if ((italian && row>0) || (top && type!=Bay::Stair) || row==1)
+        if ((italian && row>0) || (top && type!=Bay::Stair) || row==1) {
             relief(0,y-.106f,width,italian?.181f:.133f,.157f,ivory);
+            if (fitted() && !far) relief(0,y+.022f,width,.069f,.222f,chalk);
+        }
         if (top) cornice(y+floorPitch,type!=Bay::Blush);
     }
     void lowRise(int row, float y) {
@@ -637,7 +668,7 @@ struct Elevation {
         if (type<=Bay::Plant) ground();
         else for (int j=0;j<rows;++j) {
             float y=j*floorPitch;
-            if (type<=Bay::Apricot) palazzo(j,y);
+            if (type<=Bay::Apricot || type==Bay::Petal) palazzo(j,y);
             else if (type<Bay::Porto) lowRise(j,y);
             else tower(j,y);
         }

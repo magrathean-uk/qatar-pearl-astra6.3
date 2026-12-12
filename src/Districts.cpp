@@ -1,5 +1,5 @@
 #include "World.hpp"
-#include "DistrictsRoofs.hpp"
+#include "DistrictsPalazzi.hpp"
 #include <map>
 #include <tuple>
 
@@ -9,6 +9,8 @@ namespace {
 constexpr float horizon=16000.f;
 constexpr Color lagoon{.558f,.803f,.884f}, lime{.871f,.902f,.626f}, pink{.93f,.765f,.704f},
                 sunflower{.96f,.785f,.408f}, coral{.917f,.499f,.342f};
+constexpr Color powder{.665f,.856f,.926f}, sky{.618f,.829f,.913f}, blush{.958f,.823f,.776f},
+                apricot{.91f,.565f,.457f}, lemon{.97f,.857f,.595f}, aqua{.665f,.878f,.879f};
 constexpr Color qanatPaint[]{lagoon,pink,sunflower,{.66f,.846f,.866f},
                              coral,{.952f,.814f,.573f},lime,{.966f,.683f,.552f}};
 constexpr Color medinaPaint[]{{.888f,.751f,.523f},{.71f,.833f,.831f},{.952f,.877f,.719f},
@@ -42,6 +44,9 @@ struct Site {
     bool shopping=false, tiled=false;
     bool tower() const { return style>=Style::Porto; }
     bool street201() const { return id==10711129 || id==614021972 || id==912649423; }
+    bool gate() const { return id==772666904 || id==772666905; }
+    bool corso() const { return id==614021970 || id==614021971; }
+    bool villaRow() const { return (id>=614021973 && id<=614021976) || id==614021983; }
     int penthouseRows() const {return style==Style::Porto ? 2+int(seed%3) : 2;}
     float towerPitch() const {return (top-ground)/(levels-1);}
     float shoulder() const {return top-towerPitch()*penthouseRows();}
@@ -53,6 +58,16 @@ struct Site {
         const bool palace=name.find("Palazzo")!=std::string::npos || name.find("Pallazo")!=std::string::npos;
         bool inQanat=(p.x>=-814 && p.x<=-267 && p.z>=-1107 && p.z< -570) || palace;
         shopping=b=="retail" || b=="commercial" || w.get("shop")!="";
+        // The map's unmeasured 'yes' and 'apartments' defaults are 10 and
+        // 24 m respectively. Use the observed storey counts at this turn.
+        if (gate() || corso()) {
+            style=Style::Qanat;
+            tiled=true;
+            levels=gate()?1:5;
+            top=base+(gate()?4.24f:id==614021971?18.45f:19.12f);
+            ground=gate()?top:base+3.46f;
+            return;
+        }
         // Register the canal skyline in the map so its light bake and visible eaves agree.
         float span=top-base;
         levels=std::clamp(int(tagFloat(w,"building:levels",std::round(span/3.54f))),1,86);
@@ -169,8 +184,10 @@ struct Library {
         auto [it,newKit]=bays.try_emplace({b,rows});
         bool towerGrid=b>=Bay::Porto;
         if (newKit) {
-            auto build=[&](Lod lod) {return Elevation(b,rows,lod).build();};
-            if (towerGrid)
+            auto build=[&](Lod lod) {return Quarter(b,rows,lod).build();};
+            if (b==Bay::Planter)
+                it->second[0]=build(Lod::Near).finish(scene);
+            else if (towerGrid)
                 it->second=storeVariants<4>(scene,{build(Lod::Near),build(Lod::Middle),build(Lod::Far),
                                                    Elevation(b,rows,Lod::Far).distantTower()});
             else {
@@ -178,12 +195,13 @@ struct Library {
                 std::copy(ids.begin(),ids.end(),it->second.begin());
             }
         }
-        bool key=site.street201();
+        bool key=site.street201() || site.corso() || site.gate();
         float ranges[]={0,key?52.f:site.style==Style::Qanat?36.f:46.f,
                         key?204.f:site.tower()?215.f:136.f,towerGrid?938.f:1100.f,horizon};
         float t=.961f+.0065f*(seed%7);
         Vec3 scale{width/widthOf(b),height/(rows*pitchOf(b)),1};
-        for (size_t i=0;i<(towerGrid?4u:3u);++i)
+        if (b==Bay::Planter) ranges[1]=127.f;
+        for (size_t i=0;i<(towerGrid?4u:b==Bay::Planter?1u:3u);++i)
             scene.objects.push_back({it->second[i],p,yaw,scale,{t,t,t},ranges[i],ranges[i+1]});
     }
     void cap(Head h, Vec3 p, float yaw, float size=1, float height=1) {
@@ -218,6 +236,7 @@ struct Front {
     float weight;
     Color paint;
     bool salmonBand=false;
+    float projection=0;
 };
 using Pattern = std::vector<Front>;
 
@@ -227,13 +246,13 @@ using Pattern = std::vector<Front>;
 // at each floor, while the blush end has shallow pediments and white rails.
 Pattern reference(const Site& site,const Segment& wall) {
     if (site.id==10711129 && wall.length>75 && wall.out.x>.85f) {
-        return {{Bay::Gallery,6.2f,lagoon,true},{Bay::Fan,6.3f,lagoon,true},
-                {Bay::Gallery,6.2f,lagoon,true},{Bay::Fan,6.6f,lagoon,true},
-                {Bay::Fan,6.7f,lagoon,true},{Bay::Gallery,6.1f,lagoon,true},
-                {Bay::Stair,3.06f,lagoon},{Bay::Triple,5.94f,lagoon,true},
-                {Bay::Gallery,6.2f,lagoon,true},{Bay::Lemon,5.64f,lime},
-                {Bay::Fan,5.96f,lagoon,true},{Bay::Gallery,6.07f,lagoon,true},
-                {Bay::Blush,5.45f,pink},{Bay::Blush,5.60f,pink}};
+        return {{Bay::Blush,6.2f,lemon},{Bay::Gallery,6.3f,powder,true},
+                {Bay::Fan,6.2f,powder,true},{Bay::Gallery,6.6f,powder,true},
+                {Bay::Fan,6.7f,sky,true},{Bay::Fan,6.1f,sky,true},
+                {Bay::Gallery,6.2f,sky,true},{Bay::Fan,6.2f,sky,true},
+                {Bay::Stair,3.06f,powder},{Bay::Triple,5.94f,powder,true},
+                {Bay::Gallery,6.2f,powder,true},{Bay::Lemon,5.64f,lime},
+                {Bay::Lemon,5.45f,lime},{Bay::Lemon,5.60f,lime}};
     }
     if (site.id==912649423 && wall.length>42 && wall.out.x>.84f) {
         return {{Bay::Apricot,6.71f,coral},{Bay::Apricot,6.79f,coral},
@@ -242,25 +261,84 @@ Pattern reference(const Site& site,const Segment& wall) {
                 {Bay::Gallery,6.32f,lagoon,true}};
     }
     if (site.id==614021972 && wall.length>40 && wall.out.z>.79f) {
-        return {{Bay::Blush,6.5f,pink},{Bay::Lemon,5.5f,ivory},{Bay::Gallery,6.4f,lagoon,true},
-                {Bay::Fan,6.4f,lagoon,true},{Bay::Fan,6.4f,lagoon,true},
-                {Bay::Fan,6.4f,lagoon,true},{Bay::Gallery,6.4f,lagoon,true}};
+        return {{Bay::Blush,6.5f,blush},{Bay::Lemon,5.5f,ivory},{Bay::Gallery,6.4f,powder,true},
+                {Bay::Fan,6.4f,powder,true},{Bay::Fan,6.4f,powder,true},
+                {Bay::Fan,6.4f,powder,true},{Bay::Triple,6.6f,powder,true}};
     }
-    if (site.id==614021972 && wall.length>54 && wall.out.x>.8f) {
-        return {{Bay::Gallery,6.3f,lagoon,true},{Bay::Fan,6.2f,lagoon,true},
-                {Bay::Gallery,6.5f,lagoon,true},{Bay::Blush,6.3f,pink},
-                {Bay::Lemon,6.1f,pink},{Bay::Blush,6.6f,pink},
-                {Bay::Apricot,6.1f,coral},{Bay::Apricot,6.4f,coral},{Bay::Apricot,6.3f,coral}};
+    if (site.id==614021972 && wall.length>46 && wall.out.x>.8f) {
+        // Q_0894 and Q_0910. Paired lights turn the corner. A second
+        // projecting stack ends the blue section, well before the pink end.
+        return {{Bay::Pair,4.6f,powder,true},{Bay::Gallery,5.3f,powder,true},
+                {Bay::Pair,4.6f,powder,true},{Bay::Triple,6.6f,sky,true,.58f},
+                {Bay::RosePair,4.6f,blush},{Bay::Blush,6.4f,blush,false,.42f},
+                {Bay::RosePair,6.8f,blush},{Bay::RosePair,5.9f,blush}};
+    }
+    if (site.id==614021972 && site.levels==4 && wall.out.x>.8f)
+        return {{Bay::Blush,5,pink},{Bay::Blush,5,pink}};
+    if (site.id==614021971 && wall.out.x>.8f && wall.length>35) {
+        return {{Bay::RosePair,4.6f,apricot},{Bay::Apricot,6.f,apricot},
+                {Bay::RosePair,5.7f,apricot},{Bay::Apricot,6.5f,apricot,false,.32f},
+                {Bay::RosePair,6.2f,apricot},{Bay::Apricot,5.8f,apricot}};
+    }
+    if (site.id==614021971 && wall.out.z<-.8f && wall.length>50) {
+        return {{Bay::Apricot,6,apricot},{Bay::RosePair,5,apricot},{Bay::Apricot,7,apricot},
+                {Bay::Pair,6,apricot},{Bay::Petal,7,apricot,false,.44f},{Bay::RosePair,5,apricot},
+                {Bay::Petal,7,pink},{Bay::Fan,5,pink},{Bay::Petal,6,pink}};
+    }
+    if (site.id==614021970 && wall.out.z<-.55f && wall.length>43) {
+        return {{Bay::Gallery,6,aqua,true},{Bay::Pair,5,powder,true},{Bay::Shade,6,powder,true},
+                {Bay::HighSill,6,powder,true},{Bay::Shade,6,powder,true},{Bay::Shade,6,powder,true},
+                {Bay::HighSill,6,powder,true},{Bay::Gallery,6,aqua,true,.35f},
+                {Bay::Pair,5,aqua,true},{Bay::Gallery,6,aqua,true}};
     }
     return {};
 }
 
-Front choose(const Site& s,uint32_t edge,int j) {
+// North of Corso Venezia the garden elevations face the bends. The pastel
+// row visible straight across the turn in q318 is beyond the slip, on 983.
+Front villa(const Site& s,const Segment& wall,int j) {
+    bool side=wall.length<3 || wall.out.z<-.45f;
+    if (s.id==614021983) {
+        if (wall.out.x<-.6f) return {wall.out.z>0 && j==1?Bay::Timber:Bay::Garden,1,lemon};
+        if (wall.out.x>.6f && wall.out.z>0) {
+            if (wall.a.x< -289) return {Bay::Juliet,1,lemon};
+            if (wall.a.x< -280) return {Bay::Juliet,1,blush};
+            return {Bay::Venetian,1,aqua};
+        }
+    }
+    if (s.id==614021973) {
+        if (wall.out.x<-.45f && wall.out.z>0)
+            return {j==1?Bay::Timber:Bay::Venetian,1,j==1?pink:lemon};
+        return {side || j!=1?Bay::Garden:Bay::Timber,1,lemon};
+    }
+    if (s.id==614021974 && wall.out.z>.55f) {
+        if (wall.a.x< -380) return {j==1?Bay::GardenPair:Bay::Garden,1,{.922f,.665f,.548f}};
+        return {wall.a.x< -360?Bay::Recessed:Bay::Juliet,1,wall.a.x< -360?lemon:ivory};
+    }
+    if (s.id==614021975) {
+        if (wall.out.x<-.7f) return {j>=7?Bay::Garden:Bay::Timber,1,lemon};
+        return {j==2 && wall.out.z>.8f?Bay::Garden:Bay::Venetian,1,lemon};
+    }
+    if (s.id==614021976 && wall.out.x>0 && wall.out.z>.5f) {
+        if (wall.length>20 && j==1) return {Bay::Recessed,1,lemon};
+        return {wall.a.x< -459?Bay::Venetian:Bay::Juliet,1,wall.a.x< -459?pink:ivory};
+    }
+    return {side?Bay::Garden:Bay::Timber,1,wall.out.x<0?blush:lemon};
+}
+
+Front choose(const Site& s,const Segment& wall,uint32_t edge,int j) {
     uint32_t section=mix(edge+j/3), n=mix(edge+j);
     bool alternating=(j+(edge&1))%2==0;
     auto paint=s.paint(s.seed);
     switch (s.style) {
         case Style::Qanat: {
+            if (s.gate()) return {Bay::GateEye,1,{.97f,.909f,.794f}};
+            if (s.villaRow()) return villa(s,wall,j);
+            if (s.id==614021971 && wall.out.z>.8f && wall.a.x> -355)
+                return {Bay::Garden,1,apricot};
+            if (s.corso()) return {alternating?Bay::Blush:Bay::RosePair,1,s.id==614021971?apricot:blush};
+            if (s.id==614021972) return {alternating?Bay::RosePair:Bay::Blush,1,blush};
+            if (s.id==10711129 && wall.out.z<-.8f) return {Bay::Lemon,1,lime};
             if (s.id==10711129) return {alternating?Bay::Gallery:Bay::Fan,1,lagoon,true};
             if (s.id==912649423) return {alternating?Bay::Gallery:Bay::Apricot,1,alternating?lagoon:coral,alternating};
             Color c=s.paint(section);
@@ -279,9 +357,19 @@ Front choose(const Site& s,uint32_t edge,int j) {
     }
 }
 
-Bay entrance(const Site& s,int j,int count,uint32_t edge) {
+Bay entrance(const Site& s,const Segment& wall,Bay upper,int j,int count,uint32_t edge) {
     bool centre=j==count/2;
-    if (s.street201()) return s.id==912649423 && centre ? Bay::Garage : Bay::Grille;
+    if (s.gate()) return wall.out.x>0?Bay::GateWindow:wall.out.z>0?Bay::GateEye:Bay::GatePortal;
+    if (upper==Bay::Garden || upper==Bay::GardenPair) return Bay::Plinth;
+    if (s.id==614021973 && wall.out.x<-.45f && wall.out.z>0 && j==count-1) return Bay::ShutterDoor;
+    if (s.villaRow()) return upper==Bay::Timber?Bay::Porch:Bay::ArcDoors;
+    if (s.street201() || s.corso()) {
+        if (s.id==10711129 && wall.out.x>.85f) return j%4==2?Bay::Panels:Bay::Grille;
+        if (s.id==912649423 && wall.out.x>.84f) return centre?Bay::Garage:Bay::Grille;
+        if (wall.out.x<-.8f) return Bay::Porch;
+        if (s.id==614021972 && wall.out.z>.79f) return Bay::Panels;
+        return j%3==1?Bay::Service:Bay::Panels;
+    }
     switch (s.style) {
         case Style::Qanat:
             if (s.shopping) return edge%3==0?Bay::Cafe:Bay::Shop;
@@ -298,10 +386,10 @@ Bay entrance(const Site& s,int j,int count,uint32_t edge) {
 
 void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge) {
     float length=wall.length;
-    auto modules=s.street201()?reference(s,wall):Pattern{};
+    auto modules=s.street201() || s.corso()?reference(s,wall):Pattern{};
     if (modules.empty()) {
         int count=std::max(1,int(std::round(length/6.55f)));
-        for (int j=0;j<count;++j) modules.push_back(choose(s,edge,j));
+        for (int j=0;j<count;++j) modules.push_back(choose(s,wall,edge,j));
     }
     float sum=0;
     for (const auto& module:modules) sum+=module.weight;
@@ -318,26 +406,48 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge) {
         Vec3 a=wall.at(cursor), b=wall.at(end);
         bool qanat=s.style==Style::Qanat;
         bool stone=s.style==Style::Medina || s.style==Style::Marina;
-        Color ground=qanat && (s.street201() || (rows>2 && !s.shopping)) ? sunflower :
+        auto door=entrance(s,wall,mod.kind,j,n,edge);
+        Color ground=door==Bay::Porch || door==Bay::Plinth ? mod.paint :
+                     s.street201() || s.corso() ? lemon : qanat && rows>2 && !s.shopping ? sunflower :
                      stone ? limestone : s.shopping?ivory:mod.paint;
         plaster(g,a,b,groundBase,s.ground,ground,stone?Stone:Stucco,.815f,.974f);
         if (rows) {
             float band=mod.salmonBand?s.top-pitch:s.top;
-            plaster(g,a,b,s.ground,band,mod.paint,Stucco,.968f,.993f);
-            if (mod.salmonBand) plaster(g,a,b,band,s.top,salmon,Stucco,.997f,.884f);
+            Vec3 d=wall.out*mod.projection;
+            if (mod.projection>0) {
+                plaster(g,a,a+d,s.ground,s.top,mod.paint,Stucco,.91f,.979f);
+                plaster(g,b+d,b,s.ground,s.top,mod.paint,Stucco,.91f,.979f);
+                Vec3 u=a+up*s.ground, v=b+up*s.ground, p=a+up*s.top, q=b+up*s.top;
+                g.quad(u,v,v+d,u+d,ivory);
+                g.quad(p+d,q+d,q,p,limestone,Stone);
+            }
+            plaster(g,a+d,b+d,s.ground,band,mod.paint,Stucco,s.villaRow()?.92f:.968f,.993f);
+            if (mod.salmonBand) plaster(g,a+d,b+d,band,s.top,salmon,Stucco,.997f,.884f);
         }
         if (width>=2.81f) {
-            auto door=entrance(s,j,n,edge);
             lib.bay(door,1,wall.at(mid,s.base),wall.yaw,width,s.ground-s.base,s,mix(edge+j));
-            if (rows) lib.bay(mod.kind,rows,wall.at(mid,s.ground),wall.yaw,width,s.top-s.ground,s,mix(edge+j+12));
+            Vec3 foot=wall.at(mid,s.ground,mod.projection);
+            if (rows) lib.bay(mod.kind,rows,foot,wall.yaw,width,s.top-s.ground,s,mix(edge+j+12));
+            if (s.id==614021972 && mod.kind==Bay::Triple) {
+                for (int k=0;k<rows;++k)
+                    lib.bay(k==rows-1?Bay::CanalIron:Bay::CanalDeck,1,foot+up*(pitch*k),wall.yaw,width,pitch,s,0);
+            }
+            if ((s.id==10711129 && wall.out.x>.85f && mod.kind==Bay::Gallery && (j==6 || j==10)) ||
+                (s.id==614021972 && mod.kind==Bay::Triple) ||
+                (s.id==614021971 && (mod.kind==Bay::Petal || mod.projection>0)) ||
+                (s.id==614021970 && mod.kind==Bay::Gallery && j==7)) {
+                int storey=mod.projection>0?2:rows-1;
+                Vec3 p=foot+up*(pitch*(storey+.047f))+wall.out*.926f;
+                lib.bay(Bay::Planter,1,p+wall.along*(width*(j%2?.256f:-.259f)),wall.yaw,6.6f,3.45f,s,edge);
+            }
         }
         // Butt joints and quoins at returns or colour boundaries. Keep
         // their outer edges within the span, well clear of the fanlights.
         if (width>3.2f && rows && (qanat || stone || s.style==Style::Modern)) {
             Geo& trim=lib.detail(wall.at(mid));
             auto pilaster=[&](float pos) {
-                trim.box(wall.at(pos,(s.top+s.ground)*.5f,.055f),{.194f,s.top-s.ground,.24f},ivory,Stucco,wall.yaw);
-                trim.box(wall.at(pos,s.top-.32f,.124f),{.337f,.295f,.367f},ivory,Stucco,wall.yaw);
+                trim.box(wall.at(pos,(s.top+s.ground)*.5f,mod.projection+.055f),{.194f,s.top-s.ground,.24f},ivory,Stucco,wall.yaw);
+                trim.box(wall.at(pos,s.top-.32f,mod.projection+.124f),{.337f,.295f,.367f},ivory,Stucco,wall.yaw);
             };
             if (j==0) pilaster(cursor+.118f);
             if (j==n-1 || pearl::length(mod.paint-modules[j+1].paint)>.0001f)
@@ -345,6 +455,29 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge) {
         }
         cursor=end;
     }
+}
+
+// In Q_0910 the last three galleries sit on a lower wing. Carry the
+// existing courtyard return across to the street to find the terrace edge.
+Ring northWing(Library& lib,const Site& s,const Ring& ring) {
+    Site low=s;
+    low.levels=4;
+    low.top=s.ground+(s.top-s.ground)*3/5;
+    Segment street(ring[1],ring[2]);
+    Vec3 joint=street.at(dot(ring[4]-ring[1],street.along));
+    Ring terrace{joint,ring[2],ring[3],ring[4]};
+    streetWall(lib,s,Segment(ring[1],joint),mix(s.seed+1));
+    for (int i=0;i<3;++i)
+        streetWall(lib,low,Segment(terrace[i],terrace[i+1]),mix(s.seed+2+i));
+    Geo& g=lib.block(joint);
+    roofSlab(g,terrace,low.top,limestone,Stone);
+    plaster(g,joint,ring[4],low.top,s.top,blush,Stucco);
+    Segment end(joint,ring[4]);
+    for (int i=0;i<3;++i)
+        lib.bay(Bay::RosePair,2,end.at(end.length*(i+.5f)/3,low.top),end.yaw,end.length/3,s.top-low.top,s,s.seed+i);
+    Ring upper{ring[0],ring[1],joint};
+    upper.insert(upper.end(),ring.begin()+4,ring.end());
+    return upper;
 }
 
 // Podium, residential stacks and attic are fitted separately so a supertall
@@ -446,8 +579,28 @@ bool underRoof(const Ring& ring,const Ring& outer) {
 
 void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,bool primary) {
     Geo& g=lib.block(centre);
-    Color tile=s.seed%3 ? umber : clay;
-    if (s.style==Style::Porto && !split && ring.size()==4)
+    if (s.gate() && ring.size()==4) {
+        gateRoof(g,lib.detail(centre),ring,centre,s.top);
+        return;
+    }
+    Color tile=s.villaRow() ? Color{.682f,.463f,.363f} : s.seed%3 ? umber : clay;
+    if (s.villaRow() && ring.size()>4) {
+        // Narrow party-wall jogs would make a continuous hip nearly vertical.
+        // The photographed row has separate roofs behind the cornices.
+        roofSlab(g,ring,s.top,tile,Tile);
+        for (size_t i=0;i<ring.size();++i) {
+            Segment e(ring[i],ring[(i+1)%ring.size()]);
+            if (e.length<5.6f || e.out.z<.5f || (e.out.x<0)!=(s.id==614021974)) continue;
+            int count=std::max(1,int(std::round(e.length/10)));
+            float step=e.length/count;
+            for (int k=0;k<count;++k) {
+                float a=k*step+.12f, b=a+step-.24f;
+                Ring cap{e.at(a,0,-.13f),e.at(b,0,-.13f),e.at(b,0,-8.1f),e.at(a,0,-8.1f)};
+                if (std::all_of(cap.begin(),cap.end(),[&](Vec3 p){return pointInRing(ring,p.x,p.z);}))
+                    hip(g,cap,s.top,1.57f+.17f*(i%3),tile);
+            }
+        }
+    } else if (s.style==Style::Porto && !split && ring.size()==4)
         hip(g,ring,s.top,s.head==Head::Belvedere?4.01f:3.376f,tile);
     else if (s.tiled && !split) tiledRoof(g,ring,s.top,tile);
     else roofSlab(g,ring,s.top,limestone*.89f,Concrete);
@@ -535,6 +688,12 @@ void populate(Scene& scene,const MapData& map) {
         }
         bool covered=false;
         for (size_t j=0;j<ring.size();++j) {
+            if (site.id==614021972 && group.count==1 && ring.size()==16 && j==1 &&
+                length(ring[2]-ring[1])>54 && ring[2].z<ring[1].z) {
+                upper=northWing(lib,site,ring);
+                j=3;
+                continue;
+            }
             Vec3 a=ring[j],b=ring[(j+1)%ring.size()];
             float hiddenTo=-1e6f;
             for (const Claim& other:edges.at(cut(a,b))) {
