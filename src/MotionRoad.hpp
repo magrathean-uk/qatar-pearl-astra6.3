@@ -1,0 +1,141 @@
+#pragma once
+// Road conventions shared by the motion code and the road/world builders.
+// Everything is metric, planar in x,z. Include only Pearl.hpp types.
+//   roadWidth(way)      total carriageway width (both directions), centred on the way polyline
+//   laneOffset(way,k)   signed lateral offset of travel lane k from the polyline, +right of travel
+//   wayHeight(way,s,L)  deck/ground height at arc length s (bridges and tunnels ramp; flat otherwise)
+// Right-hand traffic: a vehicle travelling along the way direction uses lanes with positive offset.
+#include "Pearl.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+namespace pearl {
+
+inline float motionTagNum(const Way& w, const char* k, float d) {
+  std::string s = w.get(k);
+  if (s.empty()) return d;
+  char* e = nullptr;
+  float v = std::strtof(s.c_str(), &e);
+  return e == s.c_str() ? d : v;
+}
+
+inline bool isDrivable(const Way& w) {
+  if (w.pts.size() < 2) return false;
+  std::string h = w.get("highway");
+  static const char* ok[] = {"motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link",
+                             "secondary", "secondary_link", "tertiary", "tertiary_link", "unclassified",
+                             "residential", "living_street", "service", "road"};
+  bool f = false;
+  for (const char* o : ok) if (h == o) { f = true; break; }
+  if (!f) return false;
+  if (w.get("area") == "yes") return false;
+  for (const char* k : {"access", "motor_vehicle", "vehicle"}) if (w.get(k) == "no") return false;
+  return true;
+}
+
+// 0 most important. Used for priority at junctions.
+inline int roadRank(const Way& w) {
+  std::string h = w.get("highway");
+  if (h.rfind("motorway", 0) == 0) return 0;
+  if (h.rfind("trunk", 0) == 0) return 1;
+  if (h.rfind("primary", 0) == 0) return 2;
+  if (h.rfind("secondary", 0) == 0) return 3;
+  if (h.rfind("tertiary", 0) == 0) return 4;
+  if (h == "unclassified" || h == "residential" || h == "road") return 5;
+  if (h == "living_street") return 6;
+  return 7;
+}
+
+inline bool isRoundabout(const Way& w) { return w.get("junction") == "roundabout"; }
+
+inline bool isOneway(const Way& w) {
+  std::string o = w.get("oneway");
+  if (o == "yes" || o == "1" || o == "true") return true;
+  if (o == "no") return false;
+  return isRoundabout(w) || w.get("highway") == "motorway";
+}
+
+inline bool isBridge(const Way& w) { std::string b = w.get("bridge"); return !b.empty() && b != "no"; }
+inline bool isTunnel(const Way& w) { std::string b = w.get("tunnel"); return !b.empty() && b != "no" && b != "building_passage"; }
+
+// Travel lanes in ONE direction.
+inline int lanesPerDirection(const Way& w) {
+  int total = int(motionTagNum(w, "lanes", 0));
+  int rk = roadRank(w);
+  bool one = isOneway(w);
+  if (total <= 0) total = one ? (rk <= 2 ? 2 : 1) : (rk <= 2 ? 4 : 2);
+  int n = one ? total : std::max(1, total / 2);
+  return std::clamp(n, 1, 5);
+}
+
+inline float laneWidth(const Way& w) {
+  float wd = motionTagNum(w, "width", 0);
+  int n = lanesPerDirection(w) * (isOneway(w) ? 1 : 2);
+  if (wd >= 2.4f) return std::clamp(wd / float(n), 2.4f, 4.2f);
+  switch (roadRank(w)) {
+    case 0: return 3.65f; case 1: return 3.6f; case 2: return 3.5f; case 3: return 3.4f; case 4: return 3.3f;
+    case 5: return isRoundabout(w) ? 3.8f : 3.1f;
+    default: return 2.9f;
+  }
+}
+
+// Total carriageway width, both directions.
+inline float roadWidth(const Way& w) { return laneWidth(w) * float(lanesPerDirection(w) * (isOneway(w) ? 1 : 2)); }
+inline float roadHalfWidth(const Way& w) { return 0.5f * roadWidth(w); }
+
+// Lateral offset of lane k (0 = leftmost in travel direction) from the way polyline, positive to the right of travel.
+inline float laneOffset(const Way& w, int lane) {
+  int n = lanesPerDirection(w);
+  float lw = laneWidth(w);
+  return isOneway(w) ? (float(lane) - 0.5f * float(n - 1)) * lw : (float(lane) + 0.5f) * lw;
+}
+
+// m/s
+inline float speedLimit(const Way& w) {
+  float ms = motionTagNum(w, "maxspeed", 0);
+  if (ms > 5) return std::min(ms, 130.0f) / 3.6f;
+  switch (roadRank(w)) {
+    case 0: return 27.8f; case 1: return 22.2f; case 2: return 16.7f; case 3: return 13.9f; case 4: return 11.1f;
+    case 5: return 8.9f; default: return 5.6f;
+  }
+}
+
+inline float wayLength(const Way& w) {
+  float L = 0;
+  for (size_t i = 1; i < w.pts.size(); i++) L += std::hypot(w.pts[i].x - w.pts[i - 1].x, w.pts[i].z - w.pts[i - 1].z);
+  if (w.closed && w.pts.size() > 2) L += std::hypot(w.pts[0].x - w.pts.back().x, w.pts[0].z - w.pts.back().z);
+  return L;
+}
+
+inline bool wayHasExplicitHeight(const Way& w) {
+  for (const Vec3& p : w.pts) if (std::fabs(p.y) > 1e-3f) return true;
+  return false;
+}
+
+// Height of the carriageway at arc length s along an open way of length total.
+// Uses node y if the map carries elevation; else bridges rise and tunnels dive with a 5% grade, smoothstep ends.
+inline float wayHeight(const Way& w, float s, float total) {
+  if (wayHasExplicitHeight(w)) {
+    float acc = 0;
+    for (size_t i = 1; i < w.pts.size(); i++) {
+      float l = std::hypot(w.pts[i].x - w.pts[i - 1].x, w.pts[i].z - w.pts[i - 1].z);
+      if (s <= acc + l || i + 1 == w.pts.size()) {
+        float f = l > 1e-6f ? std::clamp((s - acc) / l, 0.0f, 1.0f) : 0.0f;
+        return w.pts[i - 1].y + (w.pts[i].y - w.pts[i - 1].y) * f;
+      }
+      acc += l;
+    }
+    return w.pts.back().y;
+  }
+  bool br = isBridge(w), tn = isTunnel(w);
+  if ((!br && !tn) || w.closed || total < 20) return 0;
+  float layer = std::max(1.0f, motionTagNum(w, "layer", 1));
+  float H = br ? 4.5f + 1.5f * std::min(layer, 3.0f) : -6.0f;
+  const float grade = 0.05f;
+  float ramp = std::min(std::fabs(H) / grade, total * 0.5f);
+  float Heff = (H < 0 ? -1.0f : 1.0f) * std::min(std::fabs(H), ramp * grade);
+  float d = std::min(s, total - s);
+  float t = std::clamp(d / ramp, 0.0f, 1.0f);
+  return Heff * t * t * (3 - 2 * t);
+}
+}

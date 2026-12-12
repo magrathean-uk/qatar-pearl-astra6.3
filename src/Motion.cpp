@@ -1,0 +1,1153 @@
+#include "Motion.hpp"
+#include <algorithm>
+#include <climits>
+#include <cstdio>
+#include <cstdint>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace pearl {
+namespace {
+constexpr float PI = 3.14159265358979f;
+struct V2 { float x = 0, z = 0; };
+inline V2 operator+(V2 a, V2 b) { return {a.x + b.x, a.z + b.z}; }
+inline V2 operator-(V2 a, V2 b) { return {a.x - b.x, a.z - b.z}; }
+inline V2 operator*(V2 a, float s) { return {a.x * s, a.z * s}; }
+inline V2 operator/(V2 a, float s) { return {a.x / s, a.z / s}; }
+inline V2 operator-(V2 a) { return {-a.x, -a.z}; }
+inline float dot(V2 a, V2 b) { return a.x * b.x + a.z * b.z; }
+inline float cross(V2 a, V2 b) { return a.x * b.z - a.z * b.x; }
+inline float len(V2 a) { return std::sqrt(dot(a, a)); }
+inline V2 norm(V2 a) { float l = len(a); return l > 1e-9f ? a / l : V2{0, -1}; }
+inline V2 perp(V2 a) { return {-a.z, a.x}; }  // right of a direction (x east, z south)
+inline V2 fwd2(float yaw) { return {std::sin(yaw), -std::cos(yaw)}; }
+inline V2 rgt2(float yaw) { return {std::cos(yaw), std::sin(yaw)}; }
+inline float wrap(float a) { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; }
+inline float yawOf(V2 d) { return std::atan2(d.x, -d.z); }
+inline V2 xz(Vec3 p) { return {p.x, p.z}; }
+inline float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
+inline float approach(float v, float target, float rate) { return v < target ? std::min(v + rate, target) : std::max(v - rate, target); }
+
+struct Rng {
+  uint64_t s = 0x9E3779B97F4A7C15ull;
+  uint32_t u() { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return uint32_t(s >> 16); }
+  float f() { return (u() & 0xFFFFFF) / 16777216.0f; }
+};
+inline uint32_t hash32(uint64_t a, uint64_t b = 0) {
+  uint64_t h = a * 0x9E3779B97F4A7C15ull ^ (b + 0x7F4A7C15ull + (a << 6) + (a >> 2));
+  h ^= h >> 31; h *= 0xBF58476D1CE4E5B9ull; h ^= h >> 29; h *= 0x94D049BB133111EBull; h ^= h >> 32;
+  return uint32_t(h);
+}
+
+struct Grid {
+  float cs = 24;
+  std::unordered_map<int64_t, std::vector<int>> m;
+  explicit Grid(float c = 24) : cs(c) {}
+  int cell(float v) const { return int(std::floor(v / cs)); }
+  static int64_t key(int cx, int cz) { return (int64_t(cx) << 32) ^ int64_t(uint32_t(cz)); }
+  void add(int id, V2 p) { auto& v = m[key(cell(p.x), cell(p.z))]; if (v.empty() || v.back() != id) v.push_back(id); }
+  void addSeg(int id, V2 a, V2 b) {
+    float L = len(b - a);
+    int n = std::max(1, int(std::ceil(L / (cs * 0.5f))));
+    for (int i = 0; i <= n; i++) add(id, a + (b - a) * (float(i) / float(n)));
+  }
+  void clear() { m.clear(); }
+  void query(V2 c, float r, std::vector<int>& out) const {
+    out.clear();
+    float mg = r + cs * 0.5f;
+    int x0 = cell(c.x - mg), x1 = cell(c.x + mg), z0 = cell(c.z - mg), z1 = cell(c.z + mg);
+    for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) {
+      auto it = m.find(key(x, z));
+      if (it != m.end()) out.insert(out.end(), it->second.begin(), it->second.end());
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+  }
+};
+
+inline float segDist(V2 p, V2 a, V2 b, float* tOut = nullptr) {
+  V2 d = b - a; float l2 = dot(d, d);
+  float t = l2 > 1e-12f ? clampf(dot(p - a, d) / l2, 0, 1) : 0;
+  if (tOut) *tOut = t;
+  return len(p - (a + d * t));
+}
+inline bool segIntersect(V2 a, V2 b, V2 c, V2 d) {
+  float d1 = cross(b - a, c - a), d2 = cross(b - a, d - a), d3 = cross(d - c, a - c), d4 = cross(d - c, b - c);
+  return ((d1 > 0) != (d2 > 0)) && ((d3 > 0) != (d4 > 0));
+}
+inline float polyArea(const std::vector<V2>& p) {  // standard math orientation in (x,z)
+  float a = 0; for (size_t i = 0; i < p.size(); i++) { V2 u = p[i], v = p[(i + 1) % p.size()]; a += cross(u, v); } return 0.5f * a;
+}
+inline bool pointInPoly(V2 q, const std::vector<V2>& p) {
+  bool in = false;
+  for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++)
+    if (((p[i].z > q.z) != (p[j].z > q.z)) && (q.x < (p[j].x - p[i].x) * (q.z - p[i].z) / (p[j].z - p[i].z) + p[i].x)) in = !in;
+  return in;
+}
+
+struct Obb { V2 c, f, r; float hl, hw; };
+inline Obb mkObb(V2 c, float yaw, float hl, float hw) { return {c, fwd2(yaw), rgt2(yaw), hl, hw}; }
+inline void corners(const Obb& o, V2 out[4]) {
+  out[0] = o.c + o.f * o.hl + o.r * o.hw; out[1] = o.c + o.f * o.hl - o.r * o.hw;
+  out[2] = o.c - o.f * o.hl - o.r * o.hw; out[3] = o.c - o.f * o.hl + o.r * o.hw;
+}
+// n pushes a away from b
+inline bool satObb(const Obb& a, const Obb& b, V2& n, float& depth) {
+  V2 ax[4] = {a.f, a.r, b.f, b.r};
+  float best = 1e9f; V2 bn{};
+  for (V2 A : ax) {
+    float ra = a.hl * std::fabs(dot(a.f, A)) + a.hw * std::fabs(dot(a.r, A));
+    float rb = b.hl * std::fabs(dot(b.f, A)) + b.hw * std::fabs(dot(b.r, A));
+    float d = dot(b.c - a.c, A);
+    float ov = ra + rb - std::fabs(d);
+    if (ov <= 0) return false;
+    if (ov < best) { best = ov; bn = d > 0 ? -A : A; }
+  }
+  n = bn; depth = best; return true;
+}
+
+struct Solid { V2 a, b, n; bool two = false; };
+inline bool satSeg(const Obb& o, const Solid& s, V2& n, float& depth) {
+  V2 N = s.n;
+  float e = o.hl * std::fabs(dot(o.f, N)) + o.hw * std::fabs(dot(o.r, N));
+  float c = dot(o.c, N), p = dot(s.a, N), minR = c - e, maxR = c + e;
+  float best; V2 bn;
+  if (!s.two) { if (minR >= p) return false; best = p - minR; bn = N; }
+  else {
+    if (minR >= p || maxR <= p) return false;
+    if (c >= p) { best = p - minR; bn = N; } else { best = maxR - p; bn = -N; }
+  }
+  V2 axes[2] = {o.f, o.r}; float ext[2] = {o.hl, o.hw};
+  for (int i = 0; i < 2; i++) {
+    float pa = dot(s.a, axes[i]), pb = dot(s.b, axes[i]);
+    float lo = std::min(pa, pb), hi = std::max(pa, pb), co = dot(o.c, axes[i]);
+    float up = (co + ext[i]) - lo, dn = hi - (co - ext[i]);  // push rect towards -axis by up, or +axis by dn
+    float ov = std::min(up, dn);
+    if (ov <= 0) return false;
+    if (ov < best) { best = ov; bn = up < dn ? -axes[i] : axes[i]; }
+  }
+  n = bn; depth = best; return true;
+}
+
+// ---- road graph -------------------------------------------------------------------------------
+struct Edge {
+  int way = -1; std::vector<V2> pts; std::vector<float> h, cum; float len = 0;
+  int from = -1, to = -1, rev = -1, nLanes = 1; float lw = 3, half = 3, speed = 10; int rank = 5; bool ring = false, oneway = false;
+  std::vector<int> lane;
+};
+struct Path {
+  std::vector<V2> pts; std::vector<float> h, cum, kap; float len = 0;
+  bool conn = false; int edge = -1, laneIdx = 0, from = -1, to = -1, node = -1;
+  float inTrim = 0, outTrim = 0, stopTrim = 0, speed = 10, prio = 5, turn = 0; bool ring = false;
+  std::vector<int> nexts, conflicts;
+};
+struct Smp { V2 p, t; float h, k; };
+
+inline void rebuildCum(Path& P) {
+  size_t n = P.pts.size(); P.cum.assign(n, 0); P.kap.assign(n, 0);
+  for (size_t i = 1; i < n; i++) P.cum[i] = P.cum[i - 1] + len(P.pts[i] - P.pts[i - 1]);
+  P.len = P.cum.back();
+  std::vector<float> k(n, 0);
+  for (size_t i = 1; i + 1 < n; i++) {
+    V2 a = norm(P.pts[i] - P.pts[i - 1]), b = norm(P.pts[i + 1] - P.pts[i]);
+    float ang = std::fabs(wrap(yawOf(b) - yawOf(a)));
+    float l = 0.5f * (P.cum[i + 1] - P.cum[i - 1]);
+    k[i] = l > 1e-3f ? ang / l : 0;
+  }
+  for (int it = 0; it < 2; it++) {
+    std::vector<float> k2 = k;
+    for (size_t i = 1; i + 1 < n; i++) k2[i] = 0.25f * k[i - 1] + 0.5f * k[i] + 0.25f * k[i + 1];
+    k = k2;
+  }
+  P.kap = k;
+}
+inline Smp sampleAt(const Path& P, float s) {
+  s = clampf(s, 0, P.len);
+  int n = int(P.pts.size());
+  int i = int(std::upper_bound(P.cum.begin(), P.cum.end(), s) - P.cum.begin()) - 1;
+  i = std::clamp(i, 0, n - 2);
+  float seg = P.cum[i + 1] - P.cum[i];
+  float f = seg > 1e-6f ? (s - P.cum[i]) / seg : 0;
+  V2 d = P.pts[i + 1] - P.pts[i];
+  return {P.pts[i] + d * f, norm(d), P.h[i] + (P.h[i + 1] - P.h[i]) * f, P.kap[i]};
+}
+
+inline std::vector<V2> offsetLine(const std::vector<V2>& p, float d) {
+  size_t n = p.size(); std::vector<V2> o(n);
+  for (size_t i = 0; i < n; i++) {
+    V2 t0 = i > 0 ? norm(p[i] - p[i - 1]) : norm(p[1] - p[0]);
+    V2 t1 = i + 1 < n ? norm(p[i + 1] - p[i]) : t0;
+    V2 n0 = perp(t0), n1 = perp(t1), m = n0 + n1; float ml = len(m);
+    m = ml < 1e-4f ? n0 : m / ml;
+    float c = std::max(dot(m, n0), 0.5f);
+    o[i] = p[i] + m * (d / c);
+  }
+  return o;
+}
+inline std::vector<V2> smoothLine(const std::vector<V2>& in) {
+  if (in.size() < 3) return in;
+  std::vector<V2> out{in[0]};
+  for (size_t i = 1; i + 1 < in.size(); i++) {
+    V2 a = in[i - 1], v = in[i], b = in[i + 1];
+    float l0 = len(v - a), l1 = len(b - v);
+    if (l0 < 1e-4f || l1 < 1e-4f) continue;
+    V2 t0 = (v - a) / l0, t1 = (b - v) / l1;
+    float ang = std::acos(clampf(dot(t0, t1), -1, 1));
+    if (ang < 0.12f) { out.push_back(v); continue; }
+    float c = std::min({0.4f * l0, 0.4f * l1, 4.0f});
+    V2 A = v - t0 * c, B = v + t1 * c;
+    for (int k = 0; k <= 4; k++) {
+      float t = k / 4.0f;
+      out.push_back(A * ((1 - t) * (1 - t)) + v * (2 * (1 - t) * t) + B * (t * t));
+    }
+  }
+  out.push_back(in.back());
+  return out;
+}
+inline std::vector<V2> subdivide(const std::vector<V2>& in, float maxSeg) {
+  std::vector<V2> out{in[0]};
+  for (size_t i = 1; i < in.size(); i++) {
+    float l = len(in[i] - in[i - 1]); int n = std::max(1, int(std::ceil(l / maxSeg)));
+    for (int k = 1; k <= n; k++) out.push_back(in[i - 1] + (in[i] - in[i - 1]) * (float(k) / n));
+  }
+  return out;
+}
+inline int64_t nodeKey(V2 p) { return (int64_t(std::llround(p.x * 100.0f)) << 32) ^ int64_t(uint32_t(std::llround(p.z * 100.0f))); }
+
+constexpr float HL = 2.475f, HW = 0.99f;  // Land Cruiser footprint half extents
+
+static const CarDims kDims[kCarStyles] = {{4.8f,1.85f},{4.95f,1.98f},{5.3f,1.95f},{4.2f,1.8f},{5.2f,2.0f},{3.9f,1.7f},{5.2f,2.0f},{4.9f,1.85f}};
+}  // namespace
+
+CarDims carDims(uint32_t style) { return kDims[style % kCarStyles]; }
+
+struct Motion::Impl {
+  // ---- map ----
+  std::vector<Edge> edges; std::vector<Path> paths;
+  struct SegRef { int path, i; };
+  std::vector<SegRef> segRefs; Grid pathGrid{24};
+  struct RSeg { V2 a, b; float ha, hb, half; int edge; };
+  std::vector<RSeg> rsegs; Grid roadGrid{24};
+  std::vector<Solid> solids; Grid solidGrid{32};
+  std::vector<TrafficCar> parkedPub; std::vector<Obb> parkedObb; Grid parkGrid{24};
+  std::vector<int> lanePaths;
+  std::unordered_map<int64_t, int> nodeId; std::vector<V2> nodePos;
+  bool ready = false;
+
+  // ---- player ----
+  struct Player {
+    V2 p; float yaw = 0, u = 0, v = 0, r = 0, steer = 0, thr = 0, brk = 0, rpm = 900, spin = 0;
+    int gear = 1; float shiftT = 0, shiftCool = 0;
+    float pitch = 0, pitchV = 0, roll = 0, rollV = 0, y = 0, yv = 0, slope = 0, aLong = 0, aLat = 0, noise = 0;
+    bool wasOn = true; bool reverse = false;
+  } P;
+  Telemetry tel; Pose pose;
+  Controls lastCtl;
+
+  // ---- traffic ----
+  struct Car {
+    uint32_t id = 0, style = 0; int path = -1, nextConn = -1; float s = 0, lat = 0, latTarget = 0, speed = 0, acc = 0;
+    V2 p; float yaw = 0, h = 0, pitch = 0, roll = 0, steer = 0, spin = 0, hl = 2.4f, hw = 0.95f, kapF = 0;
+    float vScale = 1, T = 1.4f, stun = 0, stuck = 0, idle = 0, decT = 0; bool bypass = false, braking = false, dead = false;
+    bool yielding = false; float gapDbg = 0; int leaderDbg = -99;
+  };
+  std::vector<Car> cars; std::vector<TrafficCar> pub; std::vector<uint32_t> pubIds;
+  Rng rng; uint32_t seed = 12345, nextId = 1; float spawnT = 0, density = 1, simTime = 0;
+  std::vector<int> nearSegs; float nearLen = 0; float nearT = -10;
+  float ctlStuck = 0;
+
+  // autopilot memory
+  struct Ap { float goal = 0; int lastPath = -1; int ringCount = 0; int ringEdge = -1; } ap;
+
+  std::vector<int> qbuf;
+
+  // ===========================================================================================
+  void init(const MapData& map) {
+    edges.clear(); paths.clear(); segRefs.clear(); pathGrid.clear(); rsegs.clear(); roadGrid.clear(); solids.clear(); solidGrid.clear();
+    parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear();
+    buildRoads(map); buildSolids(map); buildParked(map);
+    ready = true;
+  }
+
+  int nodeOf(V2 p) {
+    int64_t k = nodeKey(p); auto it = nodeId.find(k);
+    if (it != nodeId.end()) return it->second;
+    int id = int(nodePos.size()); nodeId[k] = id; nodePos.push_back(p); return id;
+  }
+
+  void buildRoads(const MapData& map) {
+    struct W { const Way* w; std::vector<V2> pts; bool closed; };
+    std::vector<W> roads;
+    std::unordered_map<int64_t, int> cnt;
+    for (const Way& w : map.ways) {
+      if (!isDrivable(w)) continue;
+      W r{&w, {}, w.closed && w.pts.size() > 2};
+      for (Vec3 p : w.pts) { V2 q = xz(p); if (r.pts.empty() || len(q - r.pts.back()) > 0.05f) r.pts.push_back(q); }
+      if (r.pts.size() < 2) continue;
+      if (isRoundabout(w) && r.closed) {  // counter-clockwise seen from above with north up: (x, north=-z)
+        float a = 0; for (size_t i = 0; i < r.pts.size(); i++) { V2 u = r.pts[i], v = r.pts[(i + 1) % r.pts.size()]; a += u.x * (-v.z) - v.x * (-u.z); }
+        if (a < 0) std::reverse(r.pts.begin(), r.pts.end());
+      }
+      for (V2 q : r.pts) cnt[nodeKey(q)]++;
+      roads.push_back(std::move(r));
+    }
+    for (const W& r : roads) {
+      const Way& w = *r.w;
+      const size_t n = r.pts.size();
+      auto isJ = [&](size_t i) { if (!r.closed && (i == 0 || i + 1 == n)) return true; return cnt[nodeKey(r.pts[i])] >= 2; };
+      std::vector<size_t> cuts;
+      for (size_t i = 0; i < n; i++) if (isJ(i)) cuts.push_back(i);
+      std::vector<std::vector<V2>> runs;
+      if (r.closed) {
+        if (cuts.empty()) cuts.push_back(0);
+        for (size_t c = 0; c < cuts.size(); c++) {
+          size_t i0 = cuts[c], i1 = cuts[(c + 1) % cuts.size()]; std::vector<V2> run;
+          size_t i = i0; run.push_back(r.pts[i]);
+          do { i = (i + 1) % n; run.push_back(r.pts[i]); } while (i != i1);
+          runs.push_back(run);
+        }
+      } else {
+        for (size_t c = 0; c + 1 < cuts.size(); c++) runs.emplace_back(r.pts.begin() + cuts[c], r.pts.begin() + cuts[c + 1] + 1);
+      }
+      float total = wayLength(w), sAcc = 0;
+      bool elev = !w.closed && (wayHasExplicitHeight(w) || isBridge(w) || isTunnel(w));
+      for (auto& run : runs) {
+        float runLen = 0; for (size_t i = 1; i < run.size(); i++) runLen += len(run[i] - run[i - 1]);
+        if (runLen < 0.3f) continue;
+        std::vector<V2> g = smoothLine(run); g = subdivide(g, elev ? 8.0f : 12.0f);
+        std::vector<float> gc(g.size(), 0); for (size_t i = 1; i < g.size(); i++) gc[i] = gc[i - 1] + len(g[i] - g[i - 1]);
+        std::vector<float> hh(g.size(), 0);
+        if (elev) for (size_t i = 0; i < g.size(); i++) hh[i] = wayHeight(w, sAcc + gc[i] / std::max(gc.back(), 1e-3f) * runLen, total);
+        sAcc += runLen;
+        int fa = nodeOf(run.front()), fb = nodeOf(run.back());
+        bool one = isOneway(w);
+        auto mk = [&](bool fwd) {
+          Edge e; e.way = int(&w - map.ways.data());
+          e.pts = g; e.h = hh; if (!fwd) { std::reverse(e.pts.begin(), e.pts.end()); std::reverse(e.h.begin(), e.h.end()); }
+          e.from = fwd ? fa : fb; e.to = fwd ? fb : fa;
+          e.nLanes = lanesPerDirection(w); e.lw = laneWidth(w); e.half = roadHalfWidth(w); e.speed = speedLimit(w); e.rank = roadRank(w);
+          e.ring = isRoundabout(w); e.oneway = one;
+          return e;
+        };
+        int ia = int(edges.size()); edges.push_back(mk(true));
+        if (!one) { edges.push_back(mk(false)); edges[ia].rev = ia + 1; edges[ia + 1].rev = ia; }
+      }
+    }
+    // lane paths
+    for (int ei = 0; ei < int(edges.size()); ei++) {
+      Edge& e = edges[ei];
+      const Way& w = map.ways[e.way];
+      float acc = 0; e.cum.assign(e.pts.size(), 0);
+      for (size_t i = 1; i < e.pts.size(); i++) e.cum[i] = e.cum[i - 1] + len(e.pts[i] - e.pts[i - 1]);
+      e.len = e.cum.back();
+      for (int k = 0; k < e.nLanes; k++) {
+        Path P_; P_.pts = offsetLine(e.pts, laneOffset(w, k)); P_.h = e.h; P_.edge = ei; P_.laneIdx = k; P_.speed = e.speed; P_.prio = float(e.rank) + 1; P_.ring = e.ring;
+        P_.node = e.to; rebuildCum(P_);
+        e.lane.push_back(int(paths.size())); lanePaths.push_back(int(paths.size())); paths.push_back(std::move(P_));
+      }
+      (void)acc;
+      for (size_t i = 0; i + 1 < e.pts.size(); i++) rsegs.push_back({e.pts[i], e.pts[i + 1], e.h[i], e.h[i + 1], e.half, ei});
+    }
+    for (int i = 0; i < int(rsegs.size()); i++) roadGrid.addSeg(i, rsegs[i].a, rsegs[i].b);
+    buildConnectors();
+    for (int pi = 0; pi < int(paths.size()); pi++)
+      for (int i = 0; i + 1 < int(paths[pi].pts.size()); i++) { pathGrid.addSeg(int(segRefs.size()), paths[pi].pts[i], paths[pi].pts[i + 1]); segRefs.push_back({pi, i}); }
+  }
+
+  void buildConnectors() {
+    std::vector<std::vector<int>> inE(nodePos.size()), outE(nodePos.size());
+    for (int i = 0; i < int(edges.size()); i++) { outE[edges[i].from].push_back(i); inE[edges[i].to].push_back(i); }
+    std::vector<std::vector<int>> nodeConns(nodePos.size());
+    for (int nd = 0; nd < int(nodePos.size()); nd++) {
+      for (int ei : inE[nd]) for (int eo : outE[nd]) {
+        if (edges[ei].rev == eo) continue;
+        Edge& A = edges[ei]; Edge& B = edges[eo];
+        for (int i = 0; i < A.nLanes; i++) {
+          // lane mapping (i counted from the left)
+          const Path& pa = paths[A.lane[i]];
+          V2 tin = sampleAt(pa, pa.len).t, tout = sampleAt(paths[B.lane[0]], 0).t;
+          float turn = wrap(yawOf(tout) - yawOf(tin));
+          int j;
+          int iR = A.nLanes - 1 - i;
+          if (turn < -0.6f) { if (i != 0) continue; j = 0; }
+          else if (turn > 0.6f) { if (iR != 0) continue; j = B.nLanes - 1; }
+          else { j = B.nLanes - 1 - std::min(iR, B.nLanes - 1); }
+          makeConnector(nd, A.lane[i], B.lane[j], turn, nodeConns[nd]);
+        }
+      }
+    }
+    for (int pi = 0; pi < int(paths.size()); pi++) {  // stop line: clear of the crossing carriageways
+      Path& lp = paths[pi]; if (lp.conn) continue;
+      const Edge& e = edges[lp.edge]; float st = 0, cross = 0;
+      for (int c : lp.nexts) st = std::max(st, paths[c].inTrim);
+      for (int e2 : inE[e.to]) if (e2 != lp.edge && e2 != e.rev) cross = std::max(cross, edges[e2].half);
+      for (int e2 : outE[e.to]) if (e2 != lp.edge && e2 != e.rev) cross = std::max(cross, edges[e2].half);
+      if (cross > 0) st = std::max(st, cross + 0.8f);
+      lp.stopTrim = std::min(st, 0.6f * lp.len);
+    }
+    for (int nd = 0; nd < int(nodePos.size()); nd++) {
+      auto& L = nodeConns[nd];
+      for (size_t a = 0; a < L.size(); a++) for (size_t b = a + 1; b < L.size(); b++) {
+        Path& ca = paths[L[a]]; Path& cb = paths[L[b]];
+        if (ca.from == cb.from) continue;
+        bool conf = ca.to == cb.to;
+        for (size_t i = 0; i + 1 < ca.pts.size() && !conf; i++)
+          for (size_t j = 0; j + 1 < cb.pts.size(); j++) if (segIntersect(ca.pts[i], ca.pts[i + 1], cb.pts[j], cb.pts[j + 1])) { conf = true; break; }
+        if (conf) { ca.conflicts.push_back(L[b]); cb.conflicts.push_back(L[a]); }
+      }
+    }
+  }
+
+  void makeConnector(int nd, int pin, int pout, float turn, std::vector<int>& list) {
+    Path& A = paths[pin]; Path& B = paths[pout];
+    float T = std::fabs(turn) < 0.1f ? 0.8f : 2.0f + 7.0f * std::sin(std::min(std::fabs(turn), 0.75f * PI) * 0.5f);
+    float tin = std::min(T, 0.45f * A.len), tout = std::min(T, 0.45f * B.len);
+    Smp s0 = sampleAt(A, A.len - tin), s1 = sampleAt(B, tout);
+    float d = len(s1.p - s0.p), k = clampf(0.4f * d, 0.3f, 20.0f);
+    Path C; C.conn = true; C.from = pin; C.to = pout; C.node = nd; C.inTrim = tin; C.outTrim = tout; C.turn = turn;
+    C.speed = std::min(A.speed, B.speed); C.ring = A.ring && B.ring;
+    bool enterRing = B.ring && !A.ring;
+    C.prio = C.ring ? 0.0f : (enterRing ? 50.0f : (A.ring ? 0.5f : A.prio + (turn < -0.5f ? 0.5f : 0.0f)));
+    V2 P0 = s0.p, P3 = s1.p, P1 = P0 + s0.t * k, P2 = P3 - s1.t * k;
+    for (int i = 0; i <= 12; i++) {
+      float t = i / 12.0f, u = 1 - t;
+      C.pts.push_back(P0 * (u * u * u) + P1 * (3 * u * u * t) + P2 * (3 * u * t * t) + P3 * (t * t * t));
+      C.h.push_back(s0.h + (s1.h - s0.h) * t);
+    }
+    rebuildCum(C);
+    int id = int(paths.size()); paths.push_back(std::move(C)); paths[pin].nexts.push_back(id); list.push_back(id);
+  }
+
+  // ---- static obstacles ----
+  bool insideRoad(V2 p, float shrink) const {
+    std::vector<int> q; roadGrid.query(p, 0, q);
+    for (int i : q) if (segDist(p, rsegs[i].a, rsegs[i].b) < rsegs[i].half - shrink) return true;
+    return false;
+  }
+  void addPoly(std::vector<V2> poly, bool freeOutside, bool isBuilding) {
+    if (poly.size() < 3) return;
+    bool ccw = polyArea(poly) > 0;
+    for (size_t i = 0; i < poly.size(); i++) {
+      V2 a = poly[i], b = poly[(i + 1) % poly.size()]; V2 d = norm(b - a);
+      if (len(b - a) < 1e-3f) continue;
+      V2 n = ccw ? V2{d.z, -d.x} : V2{-d.z, d.x};  // outward
+      if (!freeOutside) n = -n;
+      (void)isBuilding;
+      { V2 mid = (a + b) * 0.5f; if (insideRoad(a, 0.3f) || insideRoad(b, 0.3f) || insideRoad(mid, 0.3f)) continue; }
+      solids.push_back({a, b, n, false});
+    }
+  }
+  void buildSolids(const MapData& map) {
+    for (const Way& w : map.ways) {
+      std::vector<V2> pts; for (Vec3 p : w.pts) pts.push_back(xz(p));
+      if (pts.empty()) continue;
+      if (pts.size() == 1) {
+        float rad = 0; std::string nat = w.get("natural");
+        if (nat == "tree") rad = 0.4f; else if (w.get("barrier") == "bollard") rad = 0.2f; else if (w.get("highway") == "street_lamp") rad = 0.25f;
+        if (rad > 0) { std::vector<V2> o; for (int k = 0; k < 8; k++) { float a = 2 * PI * k / 8; o.push_back(pts[0] + V2{std::cos(a), std::sin(a)} * rad); } addPoly(o, true, false); }
+        continue;
+      }
+      if (!w.get("building").empty() && w.closed && w.get("building") != "roof") { addPoly(pts, true, true); continue; }
+      std::string nat = w.get("natural");
+      if (nat == "water" && w.closed) { addPoly(pts, true, false); continue; }
+      if (nat == "coastline") {
+        size_t n = pts.size(); size_t cnt = w.closed ? n : n - 1;
+        for (size_t i = 0; i < cnt; i++) {
+          V2 a = pts[i], b = pts[(i + 1) % n]; if (len(b - a) < 1e-3f) continue; V2 d = norm(b - a);
+          V2 mid = (a + b) * 0.5f; if (insideRoad(mid, 0.3f)) continue;
+          solids.push_back({a, b, V2{d.z, -d.x}, false});  // land (free side) on the left of travel
+        }
+        continue;
+      }
+      std::string bar = w.get("barrier");
+      if (bar == "wall" || bar == "fence" || bar == "hedge" || bar == "retaining_wall" || bar == "guard_rail" || bar == "jersey_barrier" || bar == "city_wall") {
+        size_t n = pts.size(); size_t cnt = w.closed ? n : n - 1;
+        for (size_t i = 0; i < cnt; i++) {
+          V2 a = pts[i], b = pts[(i + 1) % n]; if (len(b - a) < 1e-3f) continue; V2 mid = (a + b) * 0.5f;
+          if (insideRoad(mid, 0.3f)) continue;
+          solids.push_back({a, b, perp(norm(b - a)), true});
+        }
+      }
+    }
+    for (int i = 0; i < int(solids.size()); i++) solidGrid.addSeg(i, solids[i].a, solids[i].b);
+  }
+
+  // ---- parked cars ----
+  void addParked(V2 c, float yaw, uint32_t style) {
+    CarDims d = kDims[style % kCarStyles];
+    Obb o = mkObb(c, yaw, d.length * 0.5f, d.width * 0.5f);
+    V2 cs[4]; corners(o, cs);
+    for (V2 q : cs) { if (insideRoad(q, 0.1f)) return; }
+    std::vector<int> qb; solidGrid.query(c, 4, qb);
+    for (int i : qb) { V2 n; float dp; if (satSeg(o, solids[i], n, dp)) return; }
+    for (const Obb& e : parkedObb) if (len(e.c - c) < 6.5f) { V2 n; float dp; if (satObb(o, e, n, dp)) return; }
+    int id = int(parkedPub.size());
+    TrafficCar t; t.pose.p = {c.x, 0, c.z}; t.pose.yaw = yaw; t.style = style;
+    parkedPub.push_back(t); parkedObb.push_back(o); parkGrid.add(id, c);
+    parkGrid.add(id, c + o.f * o.hl); parkGrid.add(id, c - o.f * o.hl);
+  }
+  void buildParked(const MapData& map) {
+    for (int wi = 0; wi < int(map.ways.size()); wi++) {
+      const Way& w = map.ways[wi];
+      if (isDrivable(w) && !isBridge(w) && !isTunnel(w)) {
+        bool R = false, L = false;
+        for (const char* k : {"parking:lane:right", "parking:both", "parking:right"}) { std::string v = w.get(k); if (!v.empty() && v != "no" && v != "no_parking" && v != "no_stopping" && v != "separate") R = true; }
+        for (const char* k : {"parking:lane:left", "parking:both", "parking:left"}) { std::string v = w.get(k); if (!v.empty() && v != "no" && v != "no_parking" && v != "no_stopping" && v != "separate") L = true; }
+        if (!R && !L) continue;
+        float off = roadHalfWidth(w) + 1.1f;
+        float acc = 0; size_t n = w.pts.size();
+        for (size_t i = 0; i + 1 < n; i++) {
+          V2 a = xz(w.pts[i]), b = xz(w.pts[i + 1]); float l = len(b - a); if (l < 1e-3f) continue; V2 d = (b - a) / l;
+          float yaw = yawOf(d);
+          for (float s = std::fmod(acc, 6.4f) == 0 ? 0.0f : 6.4f - std::fmod(acc, 6.4f); s < l; s += 6.4f) {
+            V2 c = a + d * s; int64_t key = int64_t(std::llround(c.x)) * 73856093 ^ int64_t(std::llround(c.z)) * 19349663;
+            for (int side = 0; side < 2; side++) {
+              if (side == 0 && !R) continue;
+              if (side == 1 && !L) continue;
+              uint32_t h = hash32(uint64_t(w.id), uint64_t(key) + side);
+              if ((h & 1023) / 1024.0f > 0.55f) continue;
+              if (s < 9 || l - s < 9) { if (cnt_isJunction(a, b, s, l)) continue; }
+              V2 pos = c + perp(d) * (side == 0 ? off : -off);
+              addParked(pos, side == 0 ? yaw : yaw + PI, (h >> 12) % kCarStyles);
+            }
+          }
+          acc += l;
+        }
+      } else if (w.get("amenity") == "parking_space" && w.closed && w.pts.size() >= 3) {
+        std::vector<V2> poly; for (Vec3 p : w.pts) poly.push_back(xz(p));
+        float area = std::fabs(polyArea(poly)); if (area < 6 || area > 40) continue;
+        V2 c{0, 0}; for (V2 q : poly) c = c + q; c = c / float(poly.size());
+        V2 best{1, 0}; float bl = 0;
+        for (size_t i = 0; i < poly.size(); i++) { V2 d = poly[(i + 1) % poly.size()] - poly[i]; if (len(d) > bl) { bl = len(d); best = norm(d); } }
+        uint32_t h = hash32(uint64_t(w.id), 77);
+        if ((h & 1023) / 1024.0f > 0.6f) continue;
+        addParked(c, yawOf(best), (h >> 12) % kCarStyles);
+      } else if (w.get("amenity") == "parking" && w.closed && w.pts.size() >= 3) {
+        std::vector<V2> poly; for (Vec3 p : w.pts) poly.push_back(xz(p));
+        if (std::fabs(polyArea(poly)) > 60000) continue;
+        V2 best{1, 0}; float bl = 0;
+        for (size_t i = 0; i < poly.size(); i++) { V2 d = poly[(i + 1) % poly.size()] - poly[i]; if (len(d) > bl) { bl = len(d); best = norm(d); } }
+        V2 pr = perp(best); float minA = 1e9f, maxA = -1e9f, minB = 1e9f, maxB = -1e9f;
+        for (V2 q : poly) { minA = std::min(minA, dot(q, best)); maxA = std::max(maxA, dot(q, best)); minB = std::min(minB, dot(q, pr)); maxB = std::max(maxB, dot(q, pr)); }
+        float yaw = yawOf(pr);
+        for (float a = minA + 1.3f; a < maxA; a += 2.6f) for (float b = minB + 2.6f; b < maxB; b += 5.2f) {
+          V2 c = best * a + pr * b;
+          if (!pointInPoly(c, poly)) continue;
+          Obb o = mkObb(c, yaw, 2.4f, 1.0f); V2 cs[4]; corners(o, cs); bool ok = true; for (V2 q : cs) if (!pointInPoly(q, poly)) ok = false;
+          if (!ok) continue;
+          uint32_t h = hash32(uint64_t(w.id), uint64_t(std::llround(a * 10)) * 7919 + uint64_t(std::llround(b * 10)));
+          if ((h & 1023) / 1024.0f > 0.55f) continue;
+          addParked(c, yaw, (h >> 12) % kCarStyles);
+        }
+      }
+    }
+  }
+  bool cnt_isJunction(V2 a, V2 b, float s, float l) {  // is either end of the segment a junction (near another road)?
+    V2 d = norm(b - a); V2 pt = (s < 9) ? a : b; (void)d; (void)l;
+    std::vector<int> q; roadGrid.query(pt, 0, q);
+    int ways = 0; std::unordered_set<int> seen;
+    for (int i : q) if (segDist(pt, rsegs[i].a, rsegs[i].b) < 0.3f) seen.insert(edges[rsegs[i].edge].way);
+    ways = int(seen.size());
+    return ways >= 2;
+  }
+
+  // ===========================================================================================
+  // surface queries
+  bool onRoadXZ(V2 q) {
+    roadGrid.query(q, 0, qbuf);
+    for (int i : qbuf) if (segDist(q, rsegs[i].a, rsegs[i].b) <= rsegs[i].half + 0.25f) return true;
+    return false;
+  }
+  float groundH(V2 q, float hint) {
+    roadGrid.query(q, 0, qbuf);
+    float best = 0, bc = 1e9f; bool found = false;
+    for (int i : qbuf) {
+      float t; float d = segDist(q, rsegs[i].a, rsegs[i].b, &t);
+      if (d > rsegs[i].half + 2.5f) continue;
+      float h = rsegs[i].ha + (rsegs[i].hb - rsegs[i].ha) * t, c = std::fabs(h - hint) + d * 0.02f;
+      if (c < bc) { bc = c; best = h; found = true; }
+    }
+    return found ? best : 0.0f;
+  }
+
+  // ===========================================================================================
+  // player vehicle (Land Cruiser 300: 4.95 x 1.98 m, 2.7 t, 3.5 V6 twin turbo 305 kW / 650 Nm, 10 speed auto, AWD)
+  static constexpr float M = 2700, IZ = 5200, LA = 1.40f, LB = 1.45f, WB = 2.85f, RW = 0.40f, CGH = 0.80f, FD = 3.45f, G = 9.81f;
+  static float torqueAt(float rpm) {
+    static const float r[] = {700, 1200, 1600, 2400, 3600, 4400, 5200, 5800, 6400}, t[] = {300, 480, 650, 650, 640, 610, 560, 480, 330};
+    if (rpm <= r[0]) return t[0];
+    if (rpm >= r[8]) return t[8];
+    int i = 0; while (rpm > r[i + 1]) i++;
+    float f = (rpm - r[i]) / (r[i + 1] - r[i]); return t[i] + (t[i + 1] - t[i]) * f;
+  }
+  static float steerMax(float u) { float a = std::fabs(u) / 7.0f; return 0.50f / (1 + a * a); }
+
+  void resetPlayer(V2 pos, float yaw, float hintY = 0) {
+    P = Player(); P.p = pos; P.yaw = yaw; P.y = groundH(pos, hintY); P.wasOn = onRoadXZ(pos);
+    tel = Telemetry(); updatePose();
+  }
+
+  void gearbox(float h, float wheelRpm) {
+    P.shiftCool -= h; P.shiftT -= h;
+    if (P.reverse) { P.gear = 1; return; }
+    auto rpmIn = [&](int g) { return wheelRpm * gearRatio(g) * FD; };
+    if (P.shiftCool > 0) return;
+    float thr = P.thr;
+    float up = 2100 + thr * 3300, dn = 1050 + thr * 1250 + (P.brk > 0.2f ? 500.0f : 0.0f);
+    if (P.gear < 10 && rpmIn(P.gear) > up && rpmIn(P.gear + 1) > 1250) { P.gear++; P.shiftT = 0.28f; P.shiftCool = 0.8f; }
+    else if (P.gear > 1 && (rpmIn(P.gear) < dn || (thr > 0.85f && rpmIn(P.gear) < 2600)) && rpmIn(P.gear - 1) < 5400) { P.gear--; P.shiftT = 0.22f; P.shiftCool = 0.45f; }
+  }
+  static float gearRatio(int g) { static const float r[10] = {4.77f, 3.32f, 2.72f, 2.17f, 1.80f, 1.50f, 1.24f, 1.00f, 0.80f, 0.65f}; return r[std::clamp(g, 1, 10) - 1]; }
+
+  void playerSub(float h, const Controls& c) {
+    Player& p = P;
+    float thrIn = clampf(c.throttle, 0, 1), brkIn = clampf(c.brake, 0, 1), turn = clampf(c.turn, -1, 1);
+    p.thr = approach(p.thr, thrIn, (thrIn > p.thr ? 3.2f : 6.0f) * h);
+    p.brk = approach(p.brk, brkIn, (brkIn > p.brk ? 5.5f : 9.0f) * h);
+    bool onRd = onRoadXZ(p.p);
+    if (p.wasOn && !onRd && std::fabs(p.u) > 1.0f) {  // kerb: pitch/roll kick
+      V2 f = fwd2(p.yaw), rg = rgt2(p.yaw); float k = clampf(std::fabs(p.u) * 0.012f, 0.03f, 0.35f);
+      p.pitchV += k * 0.6f; p.rollV += (dot(f * p.u + rg * p.v, rg) >= 0 ? 1 : -1) * k;
+    } else if (!p.wasOn && onRd && std::fabs(p.u) > 1.0f) { p.pitchV += 0.1f * clampf(std::fabs(p.u) * 0.05f, 0, 1); }
+    p.wasOn = onRd;
+    float mu = onRd ? 1.0f : 0.75f, crr = onRd ? 0.012f : 0.032f;
+    // steering
+    float av = std::fabs(p.u), dmax = steerMax(p.u), target = turn * dmax;
+    float rate = 0.85f / (1 + av / 12) + 0.25f;
+    if (std::fabs(target) < std::fabs(p.steer)) rate *= 1.7f;
+    if (turn == 0) rate = 1.2f + 0.05f * av;
+    p.steer = approach(p.steer, target, rate * h);
+    p.steer = clampf(p.steer, -std::max(dmax, std::fabs(target)), std::max(dmax, std::fabs(target)));
+    // gear selection
+    if (c.reverse && p.u < 1.5f) p.reverse = true; else if (!c.reverse && p.u > -1.5f) p.reverse = false;
+    float wheelRpm = av / RW * 9.5493f;
+    gearbox(h, wheelRpm);
+    float ratio = (p.reverse ? 3.6f : gearRatio(p.gear)) * FD;
+    float rpmW = wheelRpm * ratio;
+    float lock = (p.gear <= 2 || p.reverse) ? 750 + p.thr * 1900 : 750;
+    float rpmE = std::max(rpmW, lock);
+    p.rpm += (rpmE - p.rpm) * std::min(1.0f, 12 * h);
+    float conv = 1 + 0.7f * std::max(0.0f, 1 - rpmW / 1600);
+    float thrE = std::pow(p.thr, 1.15f);
+    float Tq = torqueAt(p.rpm) * thrE * conv;
+    float dirSign = p.reverse ? -1.0f : 1.0f;
+    float drive = Tq * ratio * 0.78f / RW * dirSign;
+    if (p.reverse && p.u > 2) drive = 0;
+    if (p.reverse) drive *= clampf((8.0f - av) / 2.0f, 0, 1);
+    if (p.shiftT > 0) drive *= 0.15f;
+    float lim = clampf(1 - (std::fabs(p.u) - 57.0f) / 2.0f, 0, 1); if (p.u * dirSign > 0) drive *= lim;
+    float engBrake = (1 - p.thr) * (40 + 0.02f * p.rpm) * ratio * 0.9f / RW;
+    float sgnU = std::tanh(p.u / 0.5f);
+    if (p.thr < 0.5f && std::fabs(p.u) > 0.5f) drive -= engBrake * sgnU * (1 - p.thr * 2) * 0.6f;
+    if (p.thr < 0.04f && p.brk < 0.04f && !c.handbrake && av < 2.2f) drive += dirSign * 1300.0f * (1 - av / 2.2f);
+    float driveCap = mu * M * G * 0.95f; drive = clampf(drive, -driveCap, driveCap);
+    // axle loads and forces
+    float Fzf = clampf(M * G * LB / WB - M * p.aLong * CGH / WB, 0.25f * M * G, 0.75f * M * G), Fzr = M * G - Fzf;
+    float brakeF = p.brk * 29500.0f;
+    float bf = std::min(brakeF * 0.65f, mu * Fzf * 0.97f), br = std::min(brakeF * 0.35f, mu * Fzr * 0.97f);
+    float hb = c.handbrake ? mu * Fzr * 0.85f : 0.0f;
+    float Fxf = drive * 0.5f - bf * sgnU, Fxr = drive * 0.5f - br * sgnU - hb * sgnU;
+    Fxf = clampf(Fxf, -mu * Fzf * 0.98f, mu * Fzf * 0.98f); Fxr = clampf(Fxr, -mu * Fzr * 0.98f, mu * Fzr * 0.98f);
+    float cd = std::cos(p.steer), sd = std::sin(p.steer);
+    float vlongF = p.u * cd + (p.v + LA * p.r) * sd, vlatF = (p.v + LA * p.r) * cd - p.u * sd;
+    float vlatR = p.v - LB * p.r;
+    float af = std::atan(vlatF / std::max(std::fabs(vlongF), 1.0f)), ar = std::atan(vlatR / std::max(av, 1.0f));
+    auto lat = [&](float Fz, float Fx, float Ca, float a) {
+      float avail = std::sqrt(std::max(sq(mu * Fz) - Fx * Fx, sq(0.15f * mu * Fz)));
+      return -avail * std::tanh(Ca * a / avail);
+    };
+    float Fyf = lat(Fzf, Fxf, 120000.0f, af), Fyr = lat(Fzr, Fxr, 170000.0f, ar);
+    float Fxb = Fxf * cd - Fyf * sd + Fxr, Fyb = Fxf * sd + Fyf * cd + Fyr;
+    float N = LA * (Fxf * sd + Fyf * cd) - LB * Fyr;
+    float grav = M * G * std::sin(p.slope), drag = 0.745f * p.u * std::fabs(p.u), roll = crr * M * G * std::tanh(p.u / 0.3f);
+    float Fx = Fxb - drag - roll - grav;
+    float uPrev = p.u;
+    p.u += (Fx / (M * 1.08f) + p.v * p.r) * h;
+    p.v += (Fyb / M - p.u * p.r) * h;
+    p.r += (N / IZ - 0.15f * p.r) * h;
+    // low-speed kinematic blend (removes singularities, kills creep slides)
+    float w = clampf((4.0f - std::fabs(p.u)) / 2.0f, 0, 1);
+    if (w > 0) {
+      float rk = p.u * std::tan(p.steer) / WB, vk = LB * rk, k = w * std::min(1.0f, 25 * h);
+      p.v += (vk - p.v) * k; p.r += (rk - p.r) * k;
+    }
+    bool holding = p.brk > 0.05f || c.handbrake;
+    if (uPrev * p.u < 0 && (holding || std::fabs(drive) < 400)) p.u = 0;
+    if (std::fabs(p.u) < 0.04f && (holding || std::fabs(drive) < 150) && std::fabs(grav) < M * G * 0.06f) p.u = 0;
+    p.aLong += ((Fx / M) - p.aLong) * std::min(1.0f, 8 * h);
+    p.aLat += ((Fyb / M) - p.aLat) * std::min(1.0f, 8 * h);
+    V2 f = fwd2(p.yaw), rg = rgt2(p.yaw);
+    p.p = p.p + (f * p.u + rg * p.v) * h;
+    p.yaw = wrap(p.yaw + p.r * h);
+    p.spin = std::fmod(p.spin + p.u / RW * h, 2 * PI);
+    tel.odometer += std::fabs(p.u) * h;
+    p.noise += std::fabs(p.u) * h;
+    // suspension (pitch/roll second order)
+    float pT = p.aLong / G * 0.05f, rT = -(p.aLat / G) * 0.085f;
+    const float wn = 2 * PI * 1.25f, zt = 0.38f;
+    p.pitchV += (wn * wn * (pT - p.pitch) - 2 * zt * wn * p.pitchV) * h; p.pitch += p.pitchV * h;
+    p.rollV += (wn * wn * (rT - p.roll) - 2 * zt * wn * p.rollV) * h; p.roll += p.rollV * h;
+    // ground
+    V2 ff = p.p + f * LA, rr = p.p - f * LB;
+    float hc = groundH(p.p, p.y), hf = groundH(ff, hc), hr = groundH(rr, hc);
+    p.slope += (std::atan2(hf - hr, WB) - p.slope) * std::min(1.0f, 20 * h);
+    if (hc >= p.y) { p.y = hc; p.yv = 0; } else { p.yv -= G * h; p.y += p.yv * h; if (p.y <= hc) { p.y = hc; p.yv = 0; } }
+    tel.rpm = p.rpm; tel.gear = p.reverse ? -1 : p.gear; tel.onRoad = onRd; tel.throttle = p.thr; tel.brake = p.brk;
+  }
+  static float sq(float v) { return v * v; }
+
+  // ---- collisions ----
+  void contact(V2 n, float depth, const Obb& o, V2 vOther, float e, float strength) {
+    Player& p = P;
+    p.p = p.p + n * (depth + 0.002f);
+    V2 cs[4]; corners(o, cs); V2 cp = cs[0]; float md = dot(cs[0], n);
+    for (int i = 1; i < 4; i++) { float d = dot(cs[i], n); if (d < md) { md = d; cp = cs[i]; } }
+    V2 rc = cp - p.p, f = fwd2(p.yaw), rg = rgt2(p.yaw);
+    V2 V = f * p.u + rg * p.v;
+    V2 vc = (V + perp(rc) * p.r) - vOther;
+    float vn = dot(vc, n);
+    if (vn >= 0) return;
+    float invM = 1 / M, rn = cross(rc, n), den = invM + rn * rn / IZ;
+    float j = -(1 + e) * vn / den;
+    V = V + n * (j * invM); p.r += rn * j / IZ;
+    V2 t = perp(n); float vt = dot(vc, t), rt = cross(rc, t), jt = -vt / (invM + rt * rt / IZ);
+    jt = clampf(jt, -0.5f * j, 0.5f * j);
+    V = V + t * (jt * invM); p.r += rt * jt / IZ;
+    p.u = dot(V, f); p.v = dot(V, rg);
+    float impact = -vn * strength;
+    if (impact > 0.5f) {
+      tel.collided = true; tel.impact = std::max(tel.impact, impact); tel.hits++;
+      p.pitchV += 0.02f * impact; p.rollV += (dot(rc, rg) >= 0 ? 1.0f : -1.0f) * 0.015f * impact;
+    }
+  }
+  void collide(float dtSub) {
+    (void)dtSub;
+    Player& p = P;
+    for (int it = 0; it < 3; it++) {
+      Obb o = mkObb(p.p, p.yaw, HL, HW);
+      float best = 0; V2 bn{}; V2 vo{}; float e = 0.12f;
+      if (std::fabs(p.y) < 1.3f) {
+        solidGrid.query(p.p, 4.0f, qbuf);
+        for (int i : qbuf) { V2 n; float d; if (satSeg(o, solids[i], n, d) && d > best) { best = d; bn = n; vo = {}; e = 0.12f; } }
+      }
+      parkGrid.query(p.p, 6.0f, qbuf);
+      for (int i : qbuf) { V2 n; float d; if (satObb(o, parkedObb[i], n, d) && d > best) { best = d; bn = n; vo = {}; e = 0.15f; } }
+      for (const Car& c : cars) {
+        if (std::fabs(c.p.x - p.p.x) > 7 || std::fabs(c.p.z - p.p.z) > 7) continue;
+        Obb co = mkObb(c.p, c.yaw, c.hl, c.hw); V2 n; float d;
+        if (satObb(o, co, n, d) && d > best) { best = d; bn = n; vo = fwd2(c.yaw) * c.speed; e = 0.1f; }
+      }
+      if (best <= 0) break;
+      contact(bn, best, o, vo, e, 1.0f);
+    }
+    // cars touched by the player stop
+    Obb o = mkObb(p.p, p.yaw, HL + 0.25f, HW + 0.25f);
+    for (Car& c : cars) {
+      if (std::fabs(c.p.x - p.p.x) > 7 || std::fabs(c.p.z - p.p.z) > 7) continue;
+      V2 n; float d; if (satObb(o, mkObb(c.p, c.yaw, c.hl, c.hw), n, d)) c.stun = 1.0f;
+    }
+  }
+
+  void updatePose() {
+    Player& p = P;
+    pose.p = {p.p.x, p.y, p.p.z}; pose.yaw = p.yaw;
+    float rough = std::min(1.0f, std::fabs(p.u) / 6.0f) * 0.0007f;
+    float n1 = (std::sin(p.noise * 1.3f) + std::sin(p.noise * 2.9f + 1) + std::sin(p.noise * 5.3f + 2)) * rough;
+    float n2 = (std::sin(p.noise * 1.7f + 0.5f) + std::sin(p.noise * 3.3f + 4)) * rough;
+    pose.pitch = p.pitch + p.slope + n1; pose.roll = p.roll + n2;
+    pose.speed = p.u; pose.steer = p.steer; pose.spin = p.spin;
+    tel.speedKph = p.u * 3.6f; tel.longG = p.aLong / G; tel.latG = p.aLat / G;
+  }
+
+  void stepPlayer(float dt, const Controls& c) {
+    lastCtl = c; tel.collided = false; tel.impact = 0;
+    int n = std::max(1, int(std::ceil(dt / 0.005f))); float h = dt / n;
+    for (int i = 0; i < n; i++) { playerSub(h, c); if (ready) collide(h); }
+    updatePose();
+  }
+
+  // ===========================================================================================
+  // traffic and driver model
+  struct Body { V2 p, v; float yaw, hl, hw; int owner; bool ghost; };
+  struct FS { V2 p, t; float d, k; int path; float s; };
+  struct Loc { int path = -1; float s = 0, dist = 1e9f; };
+  struct Drv { int self; V2 p; float yaw, speed; int path; float s; int nextConn; float lat, hl, hw, vScale, T; uint32_t id; };
+  struct DrvOut { float acc = 0; bool yielding = false; float gap = 1e9f, leaderV = 0, dStop = -1, vt = 0; int leader = -99; };
+
+  int pickNext(int path, bool goalMode, float goal, int ringCount) const {
+    const Path& P_ = paths[path];
+    if (P_.nexts.empty()) return -1;
+    int best = -1; float bc = 1e9f;
+    bool forceExit = goalMode && P_.ring && ringCount >= 4; bool anyExit = false;
+    if (forceExit) for (int c : P_.nexts) if (!paths[c].ring) anyExit = true;
+    for (int c : P_.nexts) {
+      const Path& C = paths[c];
+      if (forceExit && anyExit && C.ring) continue;
+      float cost;
+      if (!goalMode) cost = std::fabs(C.turn);
+      else {
+        cost = std::fabs(wrap(yawOf(sampleAt(C, C.len).t) - goal));
+        if (C.ring) cost += 0.3f;
+        const Path& T_ = paths[C.to]; if (T_.nexts.empty() && T_.len < 60) cost += 1.5f;
+      }
+      if (cost < bc) { bc = cost; best = c; }
+    }
+    return best;
+  }
+  int chooseRandom(int path) {
+    const Path& P_ = paths[path];
+    if (P_.nexts.empty()) return -1;
+    float tot = 0, w[16]; int n = std::min<int>(16, int(P_.nexts.size()));
+    for (int i = 0; i < n; i++) { float t = paths[P_.nexts[i]].turn; w[i] = std::fabs(t) < 0.45f ? 6.0f : (t > 0 ? 2.5f : 2.0f); tot += w[i]; }
+    float r = rng.f() * tot;
+    for (int i = 0; i < n; i++) { r -= w[i]; if (r <= 0) return P_.nexts[i]; }
+    return P_.nexts[n - 1];
+  }
+
+  void walk(int path, float s, int nextConn, float lat, float maxD, float step, bool goalMode, float goal, int ringCount,
+            std::vector<FS>& out, float& dStop, int& stopConn) const {
+    out.clear(); dStop = -1; stopConn = -1;
+    float d = 0; int cur = path; float cs = s; int nc = nextConn;
+    if (!paths[cur].conn && nc >= 0) { dStop = paths[cur].len - std::max(paths[nc].inTrim, paths[cur].stopTrim) - cs; stopConn = nc; }
+    for (int guard = 0; guard < 400 && d <= maxD; guard++) {
+      const Path& P_ = paths[cur]; Smp sm = sampleAt(P_, cs);
+      out.push_back({sm.p + perp(sm.t) * lat, sm.t, d, sm.k, cur, cs});
+      cs += step; d += step;
+      for (int g2 = 0; g2 < 4; g2++) {
+        const Path& Q = paths[cur];
+        if (!Q.conn) {
+          if (nc >= 0 && cs >= Q.len - paths[nc].inTrim) { cs -= Q.len - paths[nc].inTrim; cur = nc; nc = -1; continue; }
+          if (nc < 0 && cs >= Q.len) { d = maxD + 1; }
+        } else if (cs >= Q.len) {
+          float left = cs - Q.len; cur = Q.to; cs = Q.outTrim + left; nc = pickNext(cur, goalMode, goal, ringCount); continue;
+        }
+        break;
+      }
+    }
+  }
+
+  // a connector is occupied by cars that are on it (state based) and by the player when physically on it
+  bool occupiedConn(int ci, const std::vector<Body>& B, int selfOwner) const {
+    for (size_t i = 0; i < cars.size(); i++) if (int(i) != selfOwner && cars[i].path == ci) return true;
+    const Path& C = paths[ci];
+    for (const Body& b : B) {
+      if (b.ghost || b.owner >= 0 || b.owner == selfOwner) continue;
+      for (size_t i = 0; i < C.pts.size(); i++) if (len(b.p - C.pts[i]) < 2.6f) return true;
+    }
+    return false;
+  }
+
+  bool mustYield(const Drv& d, int conn, float dStopLane, const std::vector<Body>& B) const {
+    const Path& C = paths[conn];
+    float myEta = std::max(0.1f, dStopLane / std::max(d.speed, 1.5f));
+    for (int c2 : C.conflicts) if (occupiedConn(c2, B, d.self)) return true;
+    // exit lane must have room (no blocking the box)
+    {
+      const Path& T_ = paths[C.to]; V2 e = sampleAt(T_, C.outTrim + 4.0f).p;
+      for (size_t i = 0; i < cars.size(); i++) { const Car& o = cars[i]; if (int(i) != d.self && o.path == C.to && o.s < C.outTrim + 11.0f && o.speed < 2.0f) return true; }
+      for (const Body& b : B) if (!b.ghost && b.owner < 0 && b.owner != d.self && len(b.p - e) < 4.5f) return true;
+    }
+    for (size_t i = 0; i < cars.size(); i++) {
+      const Car& o = cars[i]; if (int(i) == d.self || o.nextConn < 0) continue;
+      const Path& OP = paths[o.path]; if (OP.conn) continue;
+      if (std::find(C.conflicts.begin(), C.conflicts.end(), o.nextConn) == C.conflicts.end()) continue;
+      float dB = OP.len - paths[o.nextConn].inTrim - o.s; if (dB < -0.5f || dB > 45) continue;
+      float eta = std::max(0.1f, dB / std::max(o.speed, 1.5f)); float pB = paths[o.nextConn].prio, pM = C.prio;
+      if (pB < pM - 0.2f) { if (eta < 6.5f) return true; }
+      else if (pB < pM + 0.2f) { if (eta < myEta - 0.3f || (std::fabs(eta - myEta) <= 0.3f && o.id < d.id)) return true; }
+    }
+    return false;
+  }
+
+  DrvOut evalDrv(const Drv& d, const std::vector<Body>& B, bool goalMode, float goal, int ringCount) const {
+    DrvOut o; const Path& cur = paths[d.path];
+    float v0 = std::max(1.5f, cur.speed * d.vScale);
+    std::vector<FS> fs; float dStop; int stopConn;
+    walk(d.path, d.s, d.nextConn, d.lat, 48.0f, 2.0f, goalMode, goal, ringCount, fs, dStop, stopConn);
+    float vt = v0;
+    for (const FS& f : fs) {
+      float vc = f.k > 1e-3f ? std::sqrt(2.4f / f.k) : 99.0f; vc = std::min(vc, v0);
+      vt = std::min(vt, std::sqrt(vc * vc + 2 * 2.2f * f.d));
+    }
+    vt = std::max(vt, 1.0f);
+    // leader
+    float gap = 1e9f, vl = 0;
+    for (const FS& f : fs) {
+      V2 rg = perp(f.t); float fy = yawOf(f.t);
+      for (const Body& b : B) {
+        if (b.owner == d.self) continue;
+        V2 rel = b.p - f.p; if (std::fabs(rel.x) > 9 || std::fabs(rel.z) > 9) continue;
+        float dl = wrap(b.yaw - fy), cs_ = std::fabs(std::cos(dl)), sn = std::fabs(std::sin(dl));
+        float extLat = b.hw * cs_ + b.hl * sn, extLon = b.hw * sn + b.hl * cs_;
+        if (std::fabs(dot(rel, rg)) < d.hw + extLat + 0.25f && std::fabs(dot(rel, f.t)) < d.hl + extLon + 0.1f) {
+          float g = std::max(0.0f, f.d - 1.0f);
+          if (g < gap) { gap = g; o.leader = b.owner; vl = (!b.ghost && std::fabs(dl) < 1.2f) ? std::max(0.0f, dot(b.v, f.t)) : 0.0f; }
+        }
+      }
+      if (gap < 1e8f) break;
+    }
+    o.gap = gap; o.leaderV = vl; o.vt = vt;
+    const float amax = 2.2f, bdec = 3.0f, s0 = 2.0f;
+    float u = std::max(d.speed, 0.0f);
+    auto idm = [&](float g, float v_l) {
+      float dv = u - v_l, sStar = s0 + std::max(0.0f, u * d.T + u * dv / (2 * std::sqrt(amax * bdec)));
+      return amax * (1 - std::pow(u / vt, 4.0f) - sq(sStar / std::max(g, 0.05f)));
+    };
+    float acc = amax * (1 - std::pow(u / vt, 4.0f));
+    if (gap < 1e8f) acc = std::min(acc, idm(gap, vl));
+    // junction yield
+    if (stopConn >= 0 && dStop >= -0.5f && dStop < 50.0f) {
+      bool committed = (dStop - d.hl) < u * u / (2 * 5.5f) && u > 2.0f;
+      if (!committed && mustYield(d, stopConn, std::max(0.0f, dStop), B)) {
+        o.yielding = true; o.dStop = dStop;
+        acc = std::min(acc, idm((std::max(0.0f, dStop) - d.hl) + 1.2f, 0));
+      }
+    }
+    if (d.nextConn < 0 && !cur.conn) {  // dead end
+      float dE = cur.len - d.s - 1.0f;
+      acc = std::min(acc, idm((dE - d.hl) + 1.2f, 0));
+    }
+    o.acc = clampf(acc, -9.5f, amax);
+    return o;
+  }
+
+  void buildBodies(std::vector<Body>& B) const {
+    B.clear();
+    for (size_t i = 0; i < cars.size(); i++) { const Car& c = cars[i]; B.push_back({c.p, fwd2(c.yaw) * c.speed, c.yaw, c.hl, c.hw, int(i), false}); }
+    size_t nc = cars.size();
+    for (size_t i = 0; i < nc; i++) { const Car& c = cars[i]; if (c.speed > 2.0f) B.push_back({c.p + fwd2(c.yaw) * (c.speed * 0.6f), fwd2(c.yaw) * c.speed, c.yaw, c.hl, c.hw, int(i), true}); }
+    V2 v = fwd2(P.yaw) * P.u + rgt2(P.yaw) * P.v;
+    B.push_back({P.p, v, P.yaw, HL, HW, -1, false});
+    if (len(v) > 1.0f) for (float t : {0.7f, 1.4f}) B.push_back({P.p + v * t, v, P.yaw, HL, HW, -1, true});
+  }
+
+  Loc locate(V2 p, float yaw, bool lanesOnly, float radius, float maxAng, float angW) {
+    pathGrid.query(p, radius, qbuf);
+    Loc best; float bc = 1e9f;
+    for (int id : qbuf) {
+      const SegRef& r = segRefs[id]; const Path& P_ = paths[r.path];
+      if (lanesOnly && P_.conn) continue;
+      V2 a = P_.pts[r.i], b = P_.pts[r.i + 1]; float t; float d = segDist(p, a, b, &t);
+      if (d > radius) continue;
+      float ang = std::fabs(wrap(yawOf(b - a) - yaw)); if (ang > maxAng) continue;
+      float c = d + angW * ang;
+      if (c < bc) { bc = c; best.path = r.path; best.s = P_.cum[r.i] + t * (P_.cum[r.i + 1] - P_.cum[r.i]); best.dist = d; }
+    }
+    return best;
+  }
+
+  // ---- spawning ----
+  void refreshNear(float rIn, float rOut) {
+    nearSegs.clear(); nearLen = 0;
+    pathGrid.query(P.p, rOut, qbuf);
+    std::vector<int> ids = qbuf;
+    for (int id : ids) {
+      const SegRef& r = segRefs[id]; const Path& P_ = paths[r.path]; if (P_.conn) continue;
+      V2 a = P_.pts[r.i], b = P_.pts[r.i + 1]; float d = len((a + b) * 0.5f - P.p);
+      if (d <= rOut) nearLen += len(b - a);
+      if (d >= rIn && d <= rOut) nearSegs.push_back(id);
+    }
+  }
+  bool trySpawn(float rIn, float rOut) {
+    if (nearSegs.empty()) return false;
+    for (int tries = 0; tries < 10; tries++) {
+      const SegRef& r = segRefs[nearSegs[rng.u() % nearSegs.size()]]; const Path& P_ = paths[r.path];
+      float s = P_.cum[r.i] + rng.f() * (P_.cum[r.i + 1] - P_.cum[r.i]);
+      if (s < 3 || s > P_.len - std::min(30.0f, 0.6f * P_.len)) continue;
+      Smp sm = sampleAt(P_, s); float dp = len(sm.p - P.p);
+      if (dp < rIn || dp > rOut) continue;
+      bool free = true;
+      for (const Car& c : cars) if (len(c.p - sm.p) < 16.0f) { free = false; break; }
+      if (!free) continue;
+      Car c; c.id = nextId++; c.style = rng.u() % kCarStyles; CarDims cd = kDims[c.style]; c.hl = cd.length * 0.5f; c.hw = cd.width * 0.5f;
+      c.path = r.path; c.s = s; c.vScale = 0.82f + 0.24f * rng.f(); c.T = 1.1f + 0.7f * rng.f();
+      c.nextConn = chooseRandom(c.path); c.speed = P_.speed * c.vScale * 0.8f;
+      c.p = sm.p; c.yaw = yawOf(sm.t); c.h = sm.h;
+      cars.push_back(c); return true;
+    }
+    return false;
+  }
+  void populate(bool initial) {
+    if (!ready || lanePaths.empty()) return;
+    refreshNear(initial ? 25.0f : 100.0f, 230.0f);
+    int target = std::min(60, int(nearLen / 110.0f * density));
+    int guard = 0;
+    while (int(cars.size()) < target && guard++ < 200) { if (!trySpawn(initial ? 25.0f : 100.0f, 230.0f)) { if (!initial) break; } }
+  }
+
+  void bypassCheck(Car& c, const DrvOut& o, const std::vector<Body>& B, float dt) {
+    const Path& P_ = paths[c.path];
+    bool lid = o.leader == -1 || (o.leader >= 0 && o.leader < int(cars.size()) && cars[o.leader].idle > 20.0f);
+    bool blocked = o.gap < 9.0f && o.leaderV < 0.4f && c.speed < 0.6f && !o.yielding && lid;
+    c.stuck = blocked ? c.stuck + dt : 0.0f;
+    if (!c.bypass && c.stuck > 4.0f && !P_.conn && c.s < P_.len - 60.0f) {
+      Drv d{int(&c - cars.data()), c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, -(c.hw * 2 + 0.9f), c.hl, c.hw, c.vScale, c.T, c.id};
+      DrvOut t = evalDrv(d, B, false, 0, 0);
+      if (t.gap > 25.0f) { c.bypass = true; c.latTarget = d.lat; c.stuck = 0; }
+    } else if (c.bypass) {
+      Drv d{int(&c - cars.data()), c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, 0.0f, c.hl, c.hw, c.vScale, c.T, c.id};
+      DrvOut t = evalDrv(d, B, false, 0, 0);
+      V2 l0 = sampleAt(P_, c.s).p; bool clear = t.gap > 14.0f;
+      for (const Body& b : B) if (!b.ghost && b.owner != d.self && len(b.p - l0) < 7.5f) clear = false;
+      if ((clear && std::fabs(c.lat - c.latTarget) < 0.3f) || P_.conn) { c.bypass = false; c.latTarget = 0; }
+      else if (!clear && c.s > P_.len - 12.0f) { c.acc = -8.0f; c.braking = true; }
+    }
+  }
+
+  void advance(Car& c, float ds) {
+    c.s += ds;
+    for (int g = 0; g < 4; g++) {
+      const Path& P_ = paths[c.path];
+      if (!P_.conn) {
+        if (c.nextConn >= 0 && c.s >= P_.len - paths[c.nextConn].inTrim) { c.s -= P_.len - paths[c.nextConn].inTrim; c.path = c.nextConn; c.nextConn = -1; continue; }
+        if (c.nextConn < 0 && c.s > P_.len - 0.5f) c.s = P_.len - 0.5f;
+      } else if (c.s >= P_.len) {
+        float left = c.s - P_.len; c.path = P_.to; c.s = P_.outTrim + left; c.nextConn = chooseRandom(c.path); continue;
+      }
+      break;
+    }
+  }
+
+  void stepTraffic(float dt) {
+    if (!ready || lanePaths.empty()) { cars.clear(); publish(); return; }
+    simTime += dt;
+    std::vector<Body> B; buildBodies(B);
+    for (size_t i = 0; i < cars.size(); i++) {
+      Car& c = cars[i];
+      c.decT -= dt;
+      if (c.decT <= 0) {
+        c.decT = 0.05f + 0.01f * float(i % 5);
+        Drv d{int(i), c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, c.lat, c.hl, c.hw, c.vScale, c.T, c.id};
+        DrvOut o = evalDrv(d, B, false, 0, 0);
+        c.yielding = o.yielding; c.gapDbg = o.gap; c.leaderDbg = o.leader; c.acc = o.acc; c.braking = o.acc < -0.7f || (o.yielding && c.speed < 1.0f);
+        bypassCheck(c, o, B, 0.05f);
+        if (c.speed < 0.2f && (o.yielding || o.gap < 4.0f || (c.nextConn < 0))) c.idle += 0.05f; else c.idle = 0;
+      }
+      if (c.stun > 0) { c.stun -= dt; c.acc = -8.0f; c.braking = true; }
+      float v0 = c.speed;
+      c.speed = std::max(0.0f, c.speed + c.acc * dt);
+      if (std::fabs(c.lat - c.latTarget) > 0.5f && c.bypass) c.speed = std::min(c.speed, 0.8f);
+      float ds = 0.5f * (v0 + c.speed) * dt;
+      advance(c, ds);
+      c.lat += clampf(c.latTarget - c.lat, -1.8f * dt, 1.8f * dt);
+      const Path& P_ = paths[c.path]; Smp sm = sampleAt(P_, c.s);
+      c.p = sm.p + perp(sm.t) * c.lat; c.h = sm.h;
+      float yt = yawOf(sm.t) + clampf(c.lat - c.latTarget, -1, 1) * 0.0f;
+      float yOld = c.yaw; c.yaw = wrap(c.yaw + wrap(yt - c.yaw) * (1 - std::exp(-dt / 0.10f)));
+      float dy = wrap(c.yaw - yOld);
+      if (ds > 1e-4f) c.kapF += (dy / ds - c.kapF) * std::min(1.0f, 8 * dt);
+      c.steer = std::atan(WB * c.kapF); c.spin = std::fmod(c.spin + ds / RW, 2 * PI);
+      c.pitch += (c.acc * 0.0045f - c.pitch) * std::min(1.0f, 6 * dt);
+      c.roll += (-(c.speed * c.speed * c.kapF) * 0.0075f - c.roll) * std::min(1.0f, 6 * dt);
+    }
+    // despawn
+    for (size_t i = 0; i < cars.size();) {
+      Car& c = cars[i]; float dp = len(c.p - P.p);
+      bool kill = dp > 300.0f || (c.idle > 6.0f && c.nextConn < 0 && dp > 40.0f) || (c.idle > 60.0f && dp > 120.0f);
+      if (kill) { cars[i] = cars.back(); cars.pop_back(); } else i++;
+    }
+    spawnT -= dt;
+    if (spawnT <= 0) { spawnT = 0.4f; refreshNear(100.0f, 230.0f); int target = std::min(60, int(nearLen / 110.0f * density)); if (int(cars.size()) < target) trySpawn(100.0f, 230.0f); }
+    publish();
+  }
+  void publish() {
+    pub.resize(cars.size()); pubIds.resize(cars.size());
+    for (size_t i = 0; i < cars.size(); i++) {
+      const Car& c = cars[i]; TrafficCar& t = pub[i];
+      t.pose.p = {c.p.x, c.h, c.p.z}; t.pose.yaw = c.yaw; t.pose.pitch = c.pitch; t.pose.roll = c.roll; t.pose.speed = c.speed;
+      t.pose.steer = clampf(c.steer, -0.6f, 0.6f); t.pose.spin = c.spin; t.style = c.style; t.braking = c.braking; pubIds[i] = c.id;
+    }
+  }
+
+  // ---- autopilot ----
+  Controls autopilot() {
+    Controls c;
+    Loc loc = ready ? locate(P.p, P.yaw, false, 10.0f, std::fabs(P.u) < 0.5f ? 1.75f : 1.2f, 2.5f) : Loc{};
+    if (loc.path < 0) { c.brake = 0.4f; return c; }
+    if (loc.path != ap.lastPath) {
+      const Path& lp = paths[loc.path];
+      if (lp.conn) {
+        V2 et = sampleAt(lp, lp.len).t;
+        if (!lp.ring && std::fabs(lp.turn) > 0.5f) ap.goal = yawOf(et);
+        if (paths[lp.from].ring && !paths[lp.to].ring) { ap.goal = yawOf(et); ap.ringCount = 0; }
+        if (!paths[lp.from].ring && paths[lp.to].ring) { ap.ringCount = 0; ap.ringEdge = -1; }
+      } else if (lp.ring) { if (lp.edge != ap.ringEdge) { ap.ringCount++; ap.ringEdge = lp.edge; } }
+      else ap.ringCount = 0;
+      ap.lastPath = loc.path;
+    }
+    int nc = paths[loc.path].conn ? -1 : pickNext(loc.path, true, ap.goal, ap.ringCount);
+    std::vector<FS> fs; float dStop; int stopConn;
+    walk(loc.path, loc.s, nc, 0.0f, 70.0f, 1.5f, true, ap.goal, ap.ringCount, fs, dStop, stopConn);
+    float sp = std::max(P.u, 0.0f), ld = clampf(3.5f + 0.7f * sp, 4.5f, 20.0f);
+    V2 rear = P.p - fwd2(P.yaw) * LB, tgt = fs.empty() ? P.p + fwd2(P.yaw) * ld : fs.back().p;
+    for (const FS& f : fs) if (len(f.p - rear) >= ld) { tgt = f.p; break; }
+    float alpha = wrap(yawOf(tgt - rear) - P.yaw), dl = std::max(len(tgt - rear), 1.0f);
+    float delta = std::atan2(2 * WB * std::sin(alpha), dl);
+    c.turn = clampf(delta / steerMax(P.u), -1, 1);
+    std::vector<Body> B; buildBodies(B);
+    Drv d{int(cars.size()), P.p, P.yaw, P.u, loc.path, loc.s, nc, 0.0f, HL, HW, 0.95f, 1.2f, 0xFFFFFFFFu};
+    for (Body& b : B) if (b.owner == -1) b.owner = int(cars.size());
+    DrvOut o = evalDrv(d, B, true, ap.goal, ap.ringCount);
+    // stationary-lane speed floor: never plan faster than the lane allows
+    float a = o.acc;
+    if (a >= -0.4f) {
+      float ff = (317.0f + 0.745f * sp * sp) / 9000.0f;
+      c.throttle = clampf(ff + 0.28f * a + (sp < 1.0f ? 0.08f : 0.0f), 0, 1);
+      if (sp > o.vt + 1.5f) { c.throttle = 0; c.brake = 0.25f; }
+    } else c.brake = clampf(-a / 9.0f, 0, 1);
+    if (sp < 0.3f && a < 0.1f) c.brake = std::max(c.brake, 0.4f);
+    return c;
+  }
+
+  Pose spawnNear(Vec3 a, float bearing) {
+    Pose out; out.p = a; out.yaw = bearing;
+    if (!ready) return out;
+    Loc l = locate(xz(a), bearing, true, 60.0f, 3.2f, 12.0f);
+    if (l.path < 0) l = locate(xz(a), bearing, true, 220.0f, 3.2f, 12.0f);
+    if (l.path < 0) return out;
+    const Path& P_ = paths[l.path]; Smp sm = sampleAt(P_, l.s);
+    out.p = {sm.p.x, sm.h, sm.p.z}; out.yaw = yawOf(sm.t);
+    Smp s1 = sampleAt(P_, l.s + 2), s0 = sampleAt(P_, l.s - 2); out.pitch = std::atan2(s1.h - s0.h, std::max(0.5f, len(s1.p - s0.p)));
+    return out;
+  }
+};
+
+// ---------------------------------------------------------------------------------------------
+std::string Motion::debugState() const {
+  std::string out; char b[256];
+  for (size_t ci = 0; ci < m->cars.size(); ci++) {
+    const auto& c = m->cars[ci];
+    const auto& P_ = m->paths[c.path];
+    if (c.speed > 0.3f && !P_.conn) continue;
+    std::snprintf(b, sizeof b, "car[%zu] id %u v=%.1f at (%.1f,%.1f) path %d %s s=%.1f/%.1f next=%d yield=%d gap=%.1f leader=%d idle=%.1f\n", ci, c.id, c.speed, c.p.x, c.p.z, c.path, P_.conn ? "conn" : "lane", c.s, P_.len, c.nextConn, int(c.yielding), c.gapDbg, c.leaderDbg, c.idle);
+    out += b;
+  }
+  return out;
+}
+Motion::Motion() : m(new Impl) { m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; }
+Motion::~Motion() = default;
+Motion::Motion(Motion&&) noexcept = default;
+Motion& Motion::operator=(Motion&&) noexcept = default;
+void Motion::init(const MapData& map) { m->init(map); }
+void Motion::reset(Vec3 position, float yaw) {
+  m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->spawnT = 0;
+  m->ap = Impl::Ap(); m->ap.goal = yaw; m->resetPlayer({position.x, position.z}, yaw, position.y);
+  m->populate(true); m->publish();
+}
+void Motion::step(float dt, const Controls& c) {
+  dt = std::clamp(dt, 0.0f, 0.1f); if (dt <= 0) return;
+  m->stepTraffic(dt); m->stepPlayer(dt, c);
+}
+Pose Motion::player() const { return m->pose; }
+const std::vector<TrafficCar>& Motion::traffic() const { return m->pub; }
+Pose Motion::spawnNear(Vec3 a, float b) const { return m->spawnNear(a, b); }
+bool Motion::onRoad(Vec3 p) const { return m->onRoadXZ({p.x, p.z}); }
+Controls Motion::autopilot() const { return m->autopilot(); }
+const std::vector<TrafficCar>& Motion::parked() const { return m->parkedPub; }
+float Motion::groundHeight(Vec3 p, float hint) const { return m->groundH({p.x, p.z}, hint); }
+const Motion::Telemetry& Motion::telemetry() const { return m->tel; }
+void Motion::setTrafficDensity(float d) { m->density = std::clamp(d, 0.0f, 2.0f); }
+void Motion::setSeed(uint32_t s) { m->seed = s; m->rng = Rng(); m->rng.s ^= uint64_t(s) * 0x2545F4914F6CDD1Dull; }
+size_t Motion::roadSegmentCount() const { return m->rsegs.size(); }
+const std::vector<uint32_t>& Motion::trafficIds() const { return m->pubIds; }
+}  // namespace pearl
