@@ -16,3 +16,31 @@ GMT	task	driver	summary
 15:24	integrate6/marsa	claude-5	Safe roundabout exit
 15:31	integrate7/drivegrade	claude-5	Steer through measured bridge and test queues
 15:32	integrate8/gewan	claude-4	Gewan road deck and ramps
+15:42	integrate9/gate	claude-5	Physical entrance clearance
+15:42	wave3/landmarks	codex2	Matched towers and hotel profiles
+15:42	wave3/signs	claude-1	Road signs and local wayfinding
+15:42	wave3/streetlife	claude-3	People, boats and street activities
+15:42	wave3/terrain	claude-4	Shore, sand, canals and ground
+15:52	integrate10/boxblock	claude-5	Resolve blocked junctions
+16:04	wave4a/bodywork	claude-3	Dressed bodywork and vehicle lights
+16:04	wave4a/cockpit	claude-1	LC300 first-person cabin
+16:06	integrate11/corso	claude-5	Mapped barrier at Corso Venezia
+16:12	wave4b/gardens	claude-4	Detailed street planting and parks
+16:14	integrate12/queue	claude-5	Resolve residual traffic queues
+16:22	wave4c/kerbs	claude-3	Sidewalks, drains and crossing treatments
+16:22	wave4c/palazzi	codex2	Measured Qanat façades
+16:29	integrate13/box	claude-5	Keep junctions clear
+16:29	wave5a/tour	claude-1	Sixty-second canal drive
+16:29	wave5a/vision	codex	Camera solve and image classification
+16:39	wave5b/fixtures	claude-4	Fixed-object collision layer
+16:42	integrate14/crest	claude-3	Canal coping and footways
+16:43	wave5c/cruiser	claude-1	LC300 silhouette and dashboard
+16:50	phase5/temporal	native_app	Temporal sampling and cut history
+16:53	wave6a/abraj	codex2	Measured bridge grade and lane continuity
+16:53	wave6a/sound	claude-3	V6 and environmental sound
+16:57	wave6b/canopy	claude-4	Mature Qanat canopy
+17:11	wave6c/driverinput	codex	Real keyboard handover, focus and moving-drive tests
+17:15	wave6d/quays	claude-1	Canal details and waterfront furniture
+17:17	integrate15/rearview	native_app	Three real-time mirrors
+17:19	wave6e/bays	claude-4	Parking clearances and tyre contact
+17:27	wave7a/eastgarden	codex	Qanat compound and garden edges

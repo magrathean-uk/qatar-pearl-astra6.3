@@ -631,9 +631,9 @@ float3 sceneSky(texture2d<float> sky, float3 ray, float3 sun, uint flags, float 
     // Dusty Gulf horizon lifts the sky and gives the short path overhead more blue.
     float alt=max(0.f,ray.y);
     float cosS=clamp(dot(ray,sun),-1.f,1.f);
-    float3 horizonL=float3(2.64f,2.443f,2.243f);
-    float3 zenith=image*1.35f+float3(.042f,.148f,.386f);
-    float3 skyL=mix(zenith,horizonL,exp(-alt*5.77f));
+    float3 horizonL=float3(1.86f,2.04f,2.235f);
+    float3 zenith=image*float3(.45f,.74f,1.02f)+float3(.006f,.121f,.335f);
+    float3 skyL=mix(zenith,horizonL,exp(-alt*11.8f));
     // A distant horizontal layer of fine ice crystals. Broad prevailing wind
     // with smaller sheared streaks. Fade their contrast into the dust.
     if(alt>.035f && rough<.35f) {
@@ -645,8 +645,8 @@ float3 sceneSky(texture2d<float> sky, float3 ray, float3 sun, uint flags, float 
         float scud=noiseField(st*.24f,8)*.31f+noiseField(st*.23f,16)*.19f+
                    noiseField(st*.21f,32)*.11f+noiseField(st*.205f,64)*.08f+
                    noiseField(st*.106f,4)*.31f;
-        float veil=smoothstep(.37f,.689f,scud)*smoothstep(.035f,.26f,alt);
-        skyL=mix(skyL,horizonL*1.16f,.115f*veil);
+        float veil=smoothstep(.42f,.76f,scud)*smoothstep(.035f,.26f,alt);
+        skyL=mix(skyL,horizonL*1.16f,.285f*veil);
     }
     float scattering=.053f/(1.016f-cosS);
     float disc=smoothstep(.999980f,.999995f,cosS);
