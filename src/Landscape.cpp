@@ -9,6 +9,7 @@
 #include "IsolaGarden.hpp"
 #include "VergeTrees.hpp"
 #include "ParkGrade.hpp"
+#include "VeneziaPosts.hpp"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -194,7 +195,8 @@ struct Ctx {
     (void)dir; return h;
   }
   struct Frame1 { std::vector<V2> pts; std::vector<float> arc; float sCam = 0; bool ok = false; } k1;
-  explicit Ctx(const MapData& m) : w(m) {}
+  const bool lions;
+  explicit Ctx(const MapData& m) : w(m), lions(venezia::present(m)) {}
   void loadAvoid() { for (Vec3 v : g_avoid) take(xz(v), 0.f, 5); }
   bool carNear(V2 p) const { bool hit = false; takenGrid.query(p, 3.f, [&](int i) { const Taken& t = taken[size_t(i)]; if (t.kind == 5 && len2(p - t.p) < 2.2f) hit = true; }); return hit; }
 
@@ -246,6 +248,11 @@ struct Ctx {
 
   void add(Kind k, uint8_t var, V2 p, float y, float yaw, Vec3 sc, Color tint) { out.push_back({k, var, {p.x, y + crestLift(p), p.z}, yaw, sc, tint}); }
   bool zoneBlocked(V2 p) const { bool wall = false; crestLift(p, &wall); return wall || gateReserve(p) || nearHydrant(p) || abrajZone(p); }
+  // Q_0935..0945: keep the near leaf and the open apron in front free
+  // of trunks, their fallback palms and the orange roadside shrub.
+  bool nearVeneziaLeaf(V2 p) const {
+    return lions && distSeg(p, xz(venezia::posts[0]), xz(venezia::lowPiers[0])) < 5.f;
+  }
 
   // ---- trees and palms ----
   // Street 100 past the towers (Q_12856..Q_12864): the forecourt lawns either side carry date palms, not round shade trees
@@ -315,7 +322,7 @@ struct Ctx {
     st.benches++; return true;
   }
   bool tryShrub(V2 p, float y, int var, uint64_t id, float scale, int exclWay) {
-    if (!groundOk(p, 1.2f, exclWay, 0.5f, 0.6f, true)) return false;
+    if (nearVeneziaLeaf(p) || !groundOk(p, 1.2f, exclWay, 0.5f, 0.6f, true)) return false;
     if (w.crossDist(p) < 5.5f || zoneBlocked(p) || (gateway(p) && var != 4 && var != 5)) return false;   // gateway: sparse clipped cones only
     if (!spacingOk(p, 0.8f * scale, 4)) return false;
     add(KShrub, uint8_t(var), p, y, 2 * PI * hf(id, 1), {scale, scale * (0.9f + 0.2f * hf(id, 2)), scale}, {0.93f + 0.12f * hf(id, 5), 0.95f + 0.08f * hf(id, 6), 0.93f + 0.1f * hf(id, 7)});
@@ -328,6 +335,7 @@ struct Ctx {
     add(KBed, uint8_t(col & 3), p, y, yaw, {1, 1, 1}, {1, 1, 1}); take(p, 1.0f, 4); st.beds++; (void)id; return true;
   }
   void tryTuft(V2 p, float y, int kind, uint64_t id, int exclWay) {
+    if (lions && len2(p - V2{-293.3f, -960.1f}) < 1.5f) return;   // paved splitter beside the arrow
     if (!groundOk(p, 0.8f, exclWay, 0.3f, 0.4f)) return;
     if (w.crossDist(p) < 4.5f || gateway(p) || zoneBlocked(p)) return;
     uint8_t v = uint8_t((kind == 1 ? 3 : 0) + int(hf(id, 9) * 2));
@@ -546,6 +554,44 @@ int pickTreeFamily(float r) {
 }
 const std::unordered_set<int64_t> kCorso = {256498978, 475918706, 256498994, 1029062026};   // Corso Venezia (video 02, 1041..1097)
 
+// Q_0935 and Q_0939: short dark beds behind the folded leaves, a black
+// single lantern beside each lower pier. All distances in the surveyed frame.
+// Return whether the driveway lawns replace the clipped runs north of the crossing.
+bool placeVenezia(Ctx& c, const Way* driveA, const Way* driveB, const Way* garden, const Way* zebra) {
+  V2 axis = norm2(xz(venezia::posts[1] - venezia::posts[0])), face = rightOf(axis);
+  auto bed = [&](V2 mid, V2 dir, float half, float grade, float height, float width, const Way* lawn = nullptr) {
+    // Check both halves together. The box hedge extends 5% past each
+    // nominal end at both detail levels. The base sinks into the grade.
+    for (float x : {-1.05f, 0.f, 1.05f}) for (float z : {-.55f, .55f}) {
+      V2 p = mid + dir * (x * half) + rightOf(dir) * (z * width);
+      if (lawn && !pointInRing(lawn->pts, p.x, p.z)) return;
+      if (!c.groundOk(p, 1.f, -1, .2f, .2f) || c.carNear(p) || c.w.crossDist(p) < 6.5f) return;
+    }
+    for (int j : {0, 1}) {
+      V2 p = mid + dir * (half * (j - .5f));
+      c.add(KAbraj, uint8_t(j), p, grade, std::atan2(dir.z, dir.x),
+            {half * .5f, height, width / abrajscape::hedgeW}, {.70f, .77f, .85f});
+      c.st.hedgeRuns++;
+    }
+  };
+  for (int k : {0, 1}) {
+    V2 out = axis * (k ? 1.f : -1.f), post = xz(venezia::posts[k]);
+    float grade = venezia::posts[k].y;
+    bed(post + out * 2.7f - face * 1.85f, out, 2.f, grade, 1.05f, 1.f);
+    c.tryLamp(xz(venezia::lowPiers[k]) - out * .90f + face * 1.f, grade, 1, yawOf(face), 0, -1);
+  }
+  if (!driveA || !driveB || !garden || !zebra || zebra->pts.size() != 1 ||
+      driveA->pts.size() < 2 || driveB->pts.size() < 2 || !garden->closed || garden->get("leisure") != "garden" ||
+      len2(xz(driveA->pts.front()) - V2{-303.33f, -938.84f}) > .5f ||
+      len2(xz(driveB->pts.front()) - V2{-295.71f, -948.48f}) > .5f) return false;
+  V2 origin = xz(driveA->pts.front()), along = norm2(xz(driveB->pts.front()) - origin);
+  // Leave a low continuous shoulder between each drive mouth and the walk.
+  // Beyond the second drive the available lawn narrows into the lodge reserve.
+  bed(origin - along * 8.4f + rightOf(along) * 7.65f, along, 2.5f, -.055f, .64f, 1.05f, garden);
+  bed(origin + along * 6.85f + rightOf(along) * 7.50f, along, 1.55f, -.055f, .64f, 1.05f, garden);
+  return true;
+}
+
 // ---------------------------------------------------------------- Street 201 beyond the bridge to private gate 9476461845
 // q310..q330 and the reverse view: dense trees framing the gate, tall clipped hedges interrupting the run before it, trees on
 // the right of the hidden service lanes and along the private continuation; guardhouse side of the gate kept free.
@@ -569,13 +615,20 @@ void placeGate(Ctx& c) {
         uint64_t q = id++; float r = hf(q, 1);
         int fam = r < 0.3f ? int(hash32(q, 2) % 4) : r < 0.55f ? 4 + int(hash32(q, 3) % 3) : r < 0.85f ? 11 + int(hash32(q, 4) % 2) : 9;
         V2 tp = p + n * (lat + 1.5f * hf(q, 5)) + d * (2.f * hf(q, 6) - 1.f);
+        // A second gate tree (or a fallback palm) would otherwise take the
+        // vacated spot on the iron leaf during the next spacing trial.
+        if (side < 0 && c.nearVeneziaLeaf(tp)) continue;
         if (hf(q, 7) < 0.82f && !c.tryTree(tp, -0.04f, fam, 0.85f + 0.3f * hf(q, 8), q, false, -1) && hf(q, 9) < 0.4f) c.tryPalm(tp, -0.04f, int(hash32(q) % 6), 0.9f + 0.2f * hf(q, 10), q, false, -1);
       }
     }
   }
+  const Way* zebra = wayById(7213686202);
+  bool lawns = c.lions && placeVenezia(c, wayById(772666893), wayById(772666894), wayById(1035999942), zebra);
   // tall clipped hedge runs on the right before the gate, broken every 10 m (wall rhythm of q326)
   for (float s = 40.f; s < L - 20.f; s += 13.f) {
     std::vector<V2> hl; for (float t = 0; t <= 10.01f; t += 2) { V2 p, d; at(s + t, p, d); hl.push_back(p + rightOf(d) * (hw + 3.0f)); }
+    // The two driveways clip the old 10 m runs into isolated tall slices.
+    if (lawns && dot2(hl.back() - xz(zebra->pts.front()), hl.back() - hl.front()) > 0) break;
     c.hedgeLine(hl, 4, 0.8f, 9476100 + uint64_t(s), -1, 1.3f);
   }
   // right of the hidden service lanes and the private continuation beyond the arm
@@ -907,7 +960,10 @@ void placeRoadside(Ctx& c) {
         float ly = 0.10f + (graded ? wayHeight(way, s, wk.L) : 0.f);
         // swan-neck arm reaches over the carriageway: local -x faces the road on the right verge
         int k = (lk == 1 && Ctx::gateway(p)) ? 3 : lk;
-        if (!median && !inKey1Window(c, p)) c.tryLamp(p + n * (hw + (k == 3 ? 0.7f : corso ? 1.1f : 0.95f)), ly, k, yawOf(d) + (k == 3 && side < 0 ? PI : 0.f), id, wi);
+        // Relocate the last west-verge lamp to the near pedestrian pier.
+        // On this bay it crosses the near lion between lc0 and lc1.
+        bool atLeaf = c.lions && way.id == 256499042 && side > 0 && s < 16.f;
+        if (!atLeaf && !median && !inKey1Window(c, p)) c.tryLamp(p + n * (hw + (k == 3 ? 0.7f : corso ? 1.1f : 0.95f)), ly, k, yawOf(d) + (k == 3 && side < 0 ? PI : 0.f), id, wi);
         s += lampStep * (0.92f + 0.16f * hf(id, 1));
       }
       if (graded) continue;
