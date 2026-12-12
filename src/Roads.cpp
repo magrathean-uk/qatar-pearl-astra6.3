@@ -5,6 +5,8 @@
 #include "Geo.hpp"
 #include "MotionRoad.hpp"
 #include "RoadsUnderpass.hpp"
+#include "TurningCircle.hpp"
+#include <cstdio>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -966,6 +968,170 @@ struct Builder {
     }
   }
 
+
+  // ---------- Ras Saihan turning circle (way 151514601, node 1643270449; TurningCircle.hpp, docs/TurningCircle.md) ----------
+  // The plain carriageway is trimmed at the flare tangent cross-section; from there one asphalt pad (round head plus two
+  // tangent flares), one kerb and footway ring continuing the approach profile, a dark planted verge clipped inside the
+  // mapped land edge (rock armour starts there), and a cheap far version. Gated by turning::matches(map).
+  struct Head { bool on = false; int chain = -1, road = -1; bool atStart = false; float y = 0, trim = 0; turning::Axis ax{};
+                std::vector<std::vector<Vec3>> land; };
+  Head tc;
+  struct HS { float a, l, na, nl, s, w; };  // kerb-face sample: local position, outward normal, arc length, blend 0 approach..1 round
+  Vec3 hp(float a, float l, float y) const { const auto& A = tc.ax; return {A.cx + A.tx * a + A.rx * l, y, A.cz + A.tz * a + A.rz * l}; }
+  Vec3 hd(float a, float l) const { const auto& A = tc.ax; return {A.tx * a + A.rx * l, 0, A.tz * a + A.rz * l}; }
+  // Kerb face from the left tangent point round the far side to the right tangent point (left/right of travel to the end).
+  static std::vector<HS> headEdge(float step) {
+    using namespace turning;
+    const float aT = aTangent(), Fl = kHalf + kFillet;
+    std::vector<HS> out; float s = 0;
+    auto push = [&](float a, float l, float na, float nl, float w) {
+      if (!out.empty()) { float d = std::hypot(a - out.back().a, l - out.back().l); if (d < 1e-3f) return; s += d; }
+      out.push_back({a, l, na, nl, s, w}); };
+    auto fillet = [&](float sg, bool fromSeam) {
+      const float fa = aT, fl = sg * Fl;
+      float p0 = std::atan2(-sg, 0.f), p1 = std::atan2(-fl, -fa), d = p1 - p0;
+      if (d > kPi) d -= 2 * kPi;
+      if (d < -kPi) d += 2 * kPi;
+      int n = std::max(4, int(std::ceil(std::fabs(d) * kFillet / step)));
+      for (int i = 0; i <= n; i++) {
+        float f = float(fromSeam ? i : n - i) / float(n), ph = p0 + d * f, ca = std::cos(ph), sl = std::sin(ph);
+        push(fa + kFillet * ca, fl + kFillet * sl, -ca, -sl, f * f * (3 - 2 * f));
+      }
+    };
+    fillet(-1.f, true);
+    const float th = std::atan2(Fl, aT);  // flare meets the circle at +-th from the far axis
+    int n = int(std::ceil(2 * th * kR / step));
+    for (int i = 1; i < n; i++) { float t = -th + 2 * th * float(i) / float(n); push(kR * std::cos(t), kR * std::sin(t), std::cos(t), std::sin(t), 1.f); }
+    fillet(1.f, false);
+    return out;
+  }
+  float landReach(Vec3 p, Vec3 n) const {  // distance along n from p to the mapped land edge round the head
+    float best = 1e9f;
+    for (const auto& r : tc.land) for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++) {
+      float ex = r[i].x - r[j].x, ez = r[i].z - r[j].z, ax = r[j].x - p.x, az = r[j].z - p.z, den = n.x * ez - n.z * ex;
+      if (std::fabs(den) < 1e-9f) continue;
+      float t = (ax * ez - az * ex) / den, u = (ax * n.z - az * n.x) / den;
+      if (t > 0 && u >= 0 && u <= 1) best = std::min(best, t);
+    }
+    return best;
+  }
+  void headPrepare() {
+    using namespace turning;
+    if (!matches(map)) return;
+    int ri = -1; for (int i = 0; i < int(roads.size()); i++) if (roads[i].w->id == kWay) ri = i;
+    if (ri < 0) return;
+    const Road& rd = roads[ri];
+    auto skip = [&](const char* why) { st.notes.push_back(std::string("turning circle 151514601 not built: ") + why); };
+    if (std::fabs(rd.hw - kHalf) > 0.01f || rd.bridge || rd.tunnel || rd.paveL != rd.paveR) return skip("approach profile changed");
+    const Vec3 endP{kNodeX, 0, kNodeZ};
+    for (int ci = 0; ci < int(chains.size()) && tc.chain < 0; ci++) {
+      const Chain& c = chains[ci]; if (c.closed || c.v.size() < 2) continue;
+      for (int e = 0; e < 2; e++) {
+        const CV& v = e ? c.v.back() : c.v.front();
+        if (v.r != ri || dist2d(v.p, endP) > 0.01f || (e ? c.trimB : c.trimA) > 0) continue;
+        if (nodeBranches[node(v.p)] != 1) continue;
+        tc.chain = ci; tc.atStart = e == 0; break;
+      }
+    }
+    if (tc.chain < 0) return skip("no dead-end chain at the node");
+    tc.ax = axis(); tc.trim = aNode() - aTangent();
+    Chain& c = chains[tc.chain];
+    for (const CV& v : c.v) {  // chain vertices inside the flare length must lie on the straight approach line
+      float a, l; local(v.p.x, v.p.z, a, l);
+      if (a > aTangent() - 2 && std::fabs(l) > 0.02f) return skip("approach bends inside the flare");
+    }
+    tc.y = frameAt(c, roads, tc.atStart ? tc.trim : c.len - tc.trim).p.y;
+    if (std::fabs(tc.y) > 0.05f || std::fabs((tc.atStart ? c.v.front() : c.v.back()).p.y - tc.y) > 0.05f) return skip("deck not level");
+    const Vec3 C = hp(0, 0, 0);
+    for (int ci = 0; ci < int(chains.size()); ci++) if (ci != tc.chain)
+      for (const CV& v : chains[ci].v) if (dist2d(v.p, C) < kR + kPlant + 6) return skip("another carriageway reaches the head");
+    for (const Way& w : map.ways) if (w.closed && w.get("pearl") == "land" && w.pts.size() > 2 && Cover::inRing(w.pts, C.x, C.z)) tc.land.push_back(w.pts);
+    (tc.atStart ? c.trimA : c.trimB) = tc.trim;
+    tc.road = ri; tc.on = true;
+    // carriageway cover for the pad: from 2 cm past the seam (the chain covers the rest) so approach kerb probes stay closed
+    const float aT = aTangent(); std::vector<Vec3> ring{hp(aT + 0.02f, -kHalf, tc.y)};
+    for (const HS& q : headEdge(0.5f)) if (q.a > aT + 0.02f) ring.push_back(hp(q.a, q.l, tc.y));
+    ring.push_back(hp(aT + 0.02f, kHalf, tc.y));
+    cover.addPoly(ring, tc.y);
+  }
+  void headEmit() {
+    if (!tc.on) return;
+    using namespace turning;
+    const Road& rd = roads[tc.road];
+    const float y = tc.y, aT = aTangent();
+    // the approach edge row clips its pavement in 0.5 m probe steps (emitChain), so an open causeway keeps 2.0 of 2.4 m
+    float pave = rd.paveL ? std::floor((rd.pave + 1e-3f) / 0.5f) * 0.5f : 0.f; if (pave < 0.9f) pave = 0.f;
+    const float ut = rd.rank == 5 && !rd.service && pave > 0.8f ? 0.3f : 0.f;  // utility strip behind the approach kerb
+    const Vec3 C = hp(0, 0, y);
+    // offsets from the kerb face: inner pale band, pavers, outer pale band (path edge), planted verge
+    struct Prof { float d1, d2, d3, d4, clear; };
+    float minClear = 1e9f;
+    auto prof = [&](const HS& q) {
+      auto mix = [&](float a, float b) { return a + (b - a) * q.w; };
+      Prof p{mix(kKerbW + ut, kInner), mix(kKerbW + pave, kPavers), mix(kKerbW + pave, kPath), 0, 0};
+      p.clear = landReach(hp(q.a, q.l, y), hd(q.na, q.nl));
+      p.d4 = std::clamp(std::min(mix(p.d3, kPlant), p.clear - 0.4f), p.d3, kPlant);
+      return p;
+    };
+    const Color stone{0.80f, 0.78f, 0.73f}, util{0.78f, 0.77f, 0.73f}, pale{0.86f, 0.84f, 0.78f}, pavRes{0.80f, 0.62f, 0.52f}, pavRing{0.73f, 0.67f, 0.60f},
+                plant{0.37f, 0.38f, 0.28f}, gc{0.47f, 0.465f, 0.45f};
+    auto lerpC = [](Color a, Color b, float t) { return a + (b - a) * t; };
+    const std::vector<HS> E = headEdge(0.8f);
+    // kerb, footway and verge ring; the seam row equals the approach edge row (edgeStrip, kind 0) vertex for vertex
+    std::vector<std::vector<Vertex>> rows, gut;
+    for (const HS& q : E) {
+      Prof p = prof(q); minClear = std::min(minClear, p.clear - p.d3);
+      Vec3 P = hp(q.a, q.l, y), N = hd(q.na, q.nl), out = -N;
+      auto Y = [&](float d) { return y + kKerbH + 0.004f + 0.015f * (d - kKerbW); };
+      auto at = [&](float d, float yy) { Vec3 r = P + N * d; r.y = yy; return r; };
+      float wear = 0.94f + 0.09f * vnoise(q.s / 3.1f, 7.f), s = q.s;
+      Color sc = stone * wear, band = lerpC(util, pale, q.w), pv = lerpC(pavRes, pavRing, q.w);
+      Vec3 k1 = P + N * 0.015f + kUp * kKerbH, k2 = at(kKerbW, Y(kKerbW)), q1 = at(p.d1, Y(p.d1)), q2 = at(p.d2, Y(p.d2)), q3 = at(p.d3, Y(p.d3));
+      rows.push_back({VX(P, out, s, 0, sc, Stone), VX(k1, out, s, kKerbH, sc, Stone), VX(k1, kUp, s, 0, sc, Stone), VX(k2, kUp, s, kKerbW, sc, Stone),
+                      VX(k2, kUp, s * 0.5f, 0, band, Concrete), VX(q1, kUp, s * 0.5f, p.d1 * 0.5f, band, Concrete),
+                      VX(q1, kUp, s * 0.5f, p.d1 * 0.5f, pv, Pavers), VX(q2, kUp, s * 0.5f, p.d2 * 0.5f, pv, Pavers),
+                      VX(q2, kUp, s * 0.5f, p.d2 * 0.5f, pale, Concrete), VX(q3, kUp, s * 0.5f, p.d3 * 0.5f, pale, Concrete),
+                      VX(q3, N, s * 0.5f, 0, pv, Pavers), VX(at(p.d3, std::min(y, 0.f) - 0.25f), N, s * 0.5f, 0.3f, pv, Pavers),
+                      VX(at(p.d3, y - 0.05f), kUp, s * 0.25f, p.d3 * 0.25f, plant, Grass), VX(at(p.d4, y - 0.05f), kUp, s * 0.25f, p.d4 * 0.25f, plant, Grass),
+                      VX(at(p.d4, y - 0.05f), N, s * 0.25f, 0, plant * 0.8f, Grass), VX(at(p.d4, y - 0.2f), N, s * 0.25f, 0.15f, plant * 0.8f, Grass)});
+      gut.push_back({VX(P - N * 0.3f + kUp * kDecalY, kUp, s, 0, gc, Concrete), VX(P + kUp * kDecalY, kUp, s, 0.3f, gc, Concrete)});
+    }
+    strip(detail, rows, {1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1});
+    if (rd.rank == 4 || rd.rank == 5) strip(decals, gut, {1});
+    // asphalt pad: star-shaped about the centre, so scaled rings never fold; the seam takes the chain's seven columns
+    auto pad = [&](Mesh& m, const std::vector<HS>& edge, const std::vector<float>& seamL, const std::vector<float>& seamK,
+                   const std::vector<float>& ringF, const std::vector<float>& ringK, float lift) {
+      std::vector<std::array<float, 3>> loop;  // a, l, edge tint
+      for (const HS& q : edge) loop.push_back({q.a, q.l, ringK[0]});
+      for (size_t k = 0; k < seamL.size(); k++) loop.push_back({aT, seamL[k], seamK[k]});
+      const uint32_t L = uint32_t(loop.size());
+      std::vector<uint32_t> base;
+      for (size_t r = 0; r < ringF.size(); r++) {
+        base.push_back(uint32_t(m.v.size()));
+        for (auto& q : loop) { Vec3 p = hp(q[0] * ringF[r], q[1] * ringF[r], y + lift); V(m, p, kUp, p.x * 0.25f, p.z * 0.25f, asphaltTint(p.x, p.z, r ? ringK[r] : q[2]), Asphalt); }
+      }
+      uint32_t c0 = V(m, C + kUp * lift, kUp, C.x * 0.25f, C.z * 0.25f, asphaltTint(C.x, C.z, 1.f), Asphalt);
+      for (size_t r = 0; r + 1 < ringF.size(); r++) for (uint32_t k = 0; k < L; k++) { uint32_t k2 = (k + 1) % L; Q(m, base[r] + k, base[r] + k2, base[r + 1] + k2, base[r + 1] + k); }
+      for (uint32_t k = 0; k < L; k++) T(m, base.back() + k, base.back() + (k + 1) % L, c0);
+    };
+    const float hw = kHalf;
+    pad(detail.at(C), E, {hw - 0.35f, 0.55f * hw, 0, -0.55f * hw, -(hw - 0.35f)}, {1.02f, 0.93f, 1.f, 0.93f, 1.02f}, {1.f, 0.98f, 0.7f, 0.4f}, {1.07f, 1.02f, 0.97f, 1.f}, 0);
+    // far version: pad matching the chain's three far columns, a flat pale footway and the verge; 3 cm under the detail
+    const std::vector<HS> F = headEdge(1.5f);
+    pad(far.at(C), F, {0}, {1.f}, {1.f, 0.5f}, {1.f, 1.f}, 0);
+    std::vector<std::vector<Vertex>> fr;
+    for (const HS& q : F) {
+      Prof p = prof(q); Vec3 P = hp(q.a, q.l, y), N = hd(q.na, q.nl);
+      Vec3 a = P + kUp * (kKerbH - 0.03f), b = P + N * p.d3 + kUp * (kKerbH - 0.03f + 0.015f * p.d3), c = P + N * p.d3, d = P + N * p.d4; c.y = d.y = y - 0.06f;
+      Color pv = lerpC(pavRes, pavRing, q.w);
+      fr.push_back({VX(a, kUp, q.s, 0, pv, Pavers), VX(b, kUp, q.s, p.d3, pv, Pavers), VX(c, kUp, q.s, 0, plant, Grass), VX(d, kUp, q.s, p.d4, plant, Grass)});
+    }
+    strip(far, fr, {1, 0, 1});
+    char buf[200];
+    std::snprintf(buf, sizeof buf, "turning circle 151514601: pad r %.1f m, flares %.0f m, seam %.2f m before node, verge clear of land edge %.2f m min",
+                  kR, kFillet, tc.trim, minClear);
+    st.notes.push_back(buf);
+  }
 
   // ---------- Ras Saihan bridge (251205915) ----------
   // Low 118 m causeway bridge cresting at 2.95 m, under the 3.2 m generic pier cutoff. Survey (udc12 causeway-deck, view0):
@@ -2129,9 +2295,11 @@ struct Builder {
     groupRoundabouts();
     buildCover();
     buildJunctions();
+    headPrepare();
     findCrossings();
     for (int ci = 0; ci < int(chains.size()); ci++) emitChain(ci);
     rasSaihan();
+    headEmit();
     emitJunctions();
     entranceAprons(true);
     entranceEdges();
@@ -2154,7 +2322,7 @@ void buildRoads(Scene& scene, const MapData& map) { (void)buildRoadsStats(scene,
 
 struct RoadFootprint::Impl { roads_detail::Builder b; std::vector<Vec3> trench; explicit Impl(const MapData& m) : b(m) {} };
 RoadFootprint::RoadFootprint(const MapData& map) : m(std::make_unique<Impl>(map)) {
-  auto& b = m->b; b.collectRoads(); b.buildChains(); b.groupRoundabouts(); b.buildCover(); b.buildJunctions();
+  auto& b = m->b; b.collectRoads(); b.buildChains(); b.groupRoundabouts(); b.buildCover(); b.buildJunctions(); b.headPrepare();
   b.entranceAprons(false);
   for (const auto& c : b.chains) for (const auto& v : c.v) if (b.roads[v.r].tunnel && v.p.y < -0.2f) m->trench.push_back(v.p);
 }
@@ -2163,6 +2331,8 @@ bool RoadFootprint::onCarriageway(float x, float z, float y) const { return m->b
 bool RoadFootprint::onPaved(float x, float z, float margin) const {
   const float extra = roads_detail::kKerbW + 3.f + margin;
   if (m->b.cover.covered({x,0,z},0.f,extra)) return true;
+  // Ras Saihan turning circle: explicit kerb and footway ring out to the outer pale band (TurningCircle.hpp)
+  if (m->b.tc.on && turning::within(x, z, turning::kPath + margin)) return true;
   // This query has no height hint. The raised entrance exceeds the 2 m
   // deck tolerance used by covered() to separate overpasses from streets.
   return x > -1900 && x < -1650 && z > -310 && z < -150 &&
