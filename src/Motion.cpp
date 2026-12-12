@@ -1166,7 +1166,7 @@ struct Motion::Impl {
 
   // ===========================================================================================
   // traffic and driver model
-  struct Body { V2 p, v; float yaw, hl, hw; int owner; bool ghost; };
+  struct Body { V2 p, v; float yaw, hl, hw; int owner; bool ghost; float h = 0; };  // h: deck height (grade separation)
   struct FS { V2 p, t; float d, k; int path; float s; };
   struct Loc { int path = -1; float s = 0, dist = 1e9f; };
   struct Drv { int self; V2 p; float yaw, speed; int path; float s; int nextConn; float lat, hl, hw, vScale, T; uint32_t id; };
@@ -1286,7 +1286,24 @@ struct Motion::Impl {
     }
     return false;
   }
-  mutable int whyDbg = 0;  // last yield reason: 2 no room, 3 ring full, 100000+conn occupied, 200000/300000+car gap
+  // A dead end (a lane outside mainNet with no way on: a gated compound, a driveway) keeps every car that enters it
+  // until it is out of view: there is no U-turn. Entering one without standing room for the whole car leaves its tail
+  // across the junction or the car waiting at the give-way for good. Qanat gate lanes 5476/5478 off the junction at
+  // -300,-940.6: cars 22 and 30 filled the 24 m spur, car 35 waited at the line for room, the player queued behind it
+  // kept them all in view, and nobody moved again (docs/JunctionFlow.md). Counts cars on the lane and on the
+  // connectors into it; a car needs its length plus 2.5 m.
+  bool deadEndFull(int self, int conn) const {
+    const Path& C = paths[conn]; int to = C.to; const Path& T_ = paths[to];
+    if (mainNet.empty() || mainNet[to] || !T_.nexts.empty()) return false;
+    float used = 0;
+    for (size_t i = 0; i < cars.size(); i++) {
+      const Car& o = cars[i]; if (int(i) == self) continue;
+      if (o.path == to || (paths[o.path].conn && paths[o.path].to == to)) used += 2 * o.hl + 2.5f;
+    }
+    float need = self >= 0 && self < int(cars.size()) ? 2 * cars[self].hl + 2.5f : 2 * HL + 2.5f;
+    return used + need > T_.len - C.outTrim;
+  }
+  mutable int whyDbg = 0;  // last yield reason: 2 no room, 3 ring full, 4 dead end full, 100000+conn occupied, 200000/300000+car gap
   // Don't block the box. A car queued at the give-way line of a short link whose tail still stands in the junction
   // behind it, across the path of a stopped car bound elsewhere, closes a loop: the five links of the gyratory at
   // -440,-566 (6974, 5964, 6976, 6975, 5965, 1 to 5 m of standing room each) locked when car 113 waited on 5965 for
@@ -1307,6 +1324,7 @@ struct Motion::Impl {
     const Path& C = paths[conn];
     float myEta = std::max(0.1f, dStopLane / std::max(d.speed, 1.5f));
     for (int c2 : C.conflicts) if (occupiedConn(c2, B, d.self)) { whyDbg = 100000 + c2; return true; }
+    if (d.self < int(cars.size()) && deadEndFull(d.self, conn)) { whyDbg = 4; return true; }
     if (d.self != boxSelf && noRoom(d, conn, B)) { whyDbg = 2; return true; }
     if (ringFull(d.self, conn)) { whyDbg = 3; return true; }
     for (size_t i = 0; i < cars.size(); i++) {
@@ -1331,7 +1349,20 @@ struct Motion::Impl {
     float lon = dot(q - p, fwd2(yaw));
     return lon < hl + 1.0f && (passing || lon > -hl - 1.0f) && len(q - p) < 8.0f;
   }
+  static constexpr uint32_t kPlayerPass = 0xFFFFFFFFu;  // passId of a traffic car going past the standing player
+  // A pass ignores the other car as a leader, so it is granted only when the passer's own path, swept with its body
+  // plus 0.15 m, clears the other body where it stands. The bare corridor lock let passes run through cars that
+  // stood across the passer's path (traffic overlaps at -567,-998 and -421,-770 on the Qanat drives).
+  bool sweepClear(int self, V2 q, float qyaw, float qhl, float qhw) const {
+    const Car& c = cars[self];
+    std::vector<FS> fs; float dStop; int stopConn;
+    walk(c.path, c.s, c.nextConn, c.lat, len(q - c.p) + c.hl + qhl + 2.0f, 0.5f, false, 0, 0, fs, dStop, stopConn);
+    Obb other = mkObb(q, qyaw, qhl, qhw); V2 n; float depth;
+    for (const FS& f : fs) if (satObb(mkObb(f.p, yawOf(f.t), c.hl + 0.15f, c.hw + 0.15f), other, n, depth)) return false;
+    return true;
+  }
   bool sideLock(const Drv& d, const Body& b) const {
+    if (b.owner == -1 && !b.ghost && d.self >= 0 && d.self < int(cars.size())) return cars[d.self].passId == kPlayerPass;
     if (b.ghost || b.owner < 0 || b.owner >= int(cars.size()) || d.self < 0 || d.self > int(cars.size())) return false;
     uint32_t pass = d.self < int(cars.size()) ? cars[d.self].passId : ap.passId;  // self == cars.size(): the player
     return pass != 0 && cars[b.owner].id == pass;
@@ -1345,14 +1376,27 @@ struct Motion::Impl {
   }
   void sideLockCheck(Car& c, const DrvOut& o) {
     int self = int(&c - cars.data()), k = o.leader;
+    if (c.passId == kPlayerPass) {  // only while the player stands: once it moves it is a leader again
+      if (std::fabs(P.u) < 0.3f && (sideBy(c.p, c.yaw, c.hl, P.p, true) || headOn(c.p, c.yaw, c.hl, P.p, P.yaw, true))) return;
+      c.passId = 0;
+    }
     if (c.passId) {  // keep the pass until the other car is no longer alongside
       for (const Car& q : cars) if (q.id == c.passId && (sideBy(c.p, c.yaw, c.hl, q.p, true) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, true))) return;
       c.passId = 0;
     }
+    // The same lock with the standing player inside the junction box (Qanat -300,-940.6: car 39 turning on 17819 and
+    // the player at its give-way on 4105 each held the other within its corridor for good). The player cannot back
+    // off, so the traffic car goes when its swept path clears the player.
+    if (k == -1 && ap.passId != c.id && c.speed < 0.5f && c.idle > 1.5f && std::fabs(P.u) < 0.3f &&
+        (sideBy(c.p, c.yaw, c.hl, P.p, false) || headOn(c.p, c.yaw, c.hl, P.p, P.yaw, false)) && sweepClear(self, P.p, P.yaw, HL, HW)) {
+      c.passId = kPlayerPass; return;
+    }
     if (k < 0 || k >= int(cars.size()) || k == self) return;
     const Car& q = cars[k];
-    if (q.leaderDbg == self && c.id < q.id && c.speed < 0.5f && q.speed < 0.5f && c.idle > 1.5f && q.idle > 1.5f &&
-        (sideBy(c.p, c.yaw, c.hl, q.p, false) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, false))) c.passId = q.id;
+    // Lower id first; the other car takes the gap only when the lower id's own sweep is blocked and its own is clear.
+    if (q.leaderDbg == self && q.passId != c.id && c.speed < 0.5f && q.speed < 0.5f && c.idle > 1.5f && q.idle > 1.5f &&
+        (sideBy(c.p, c.yaw, c.hl, q.p, false) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, false)) &&
+        sweepClear(self, q.p, q.yaw, q.hl, q.hw) && (c.id < q.id || !sweepClear(k, c.p, c.yaw, c.hl, c.hw))) c.passId = q.id;
   }
   DrvOut evalDrv(const Drv& d, const std::vector<Body>& B, bool goalMode, float goal, int ringCount) const {
     DrvOut o; const Path& cur = paths[d.path];
@@ -1375,6 +1419,9 @@ struct Motion::Impl {
         float dl = wrap(b.yaw - fy), cs_ = std::fabs(std::cos(dl)), sn = std::fabs(std::sin(dl));
         float extLat = b.hw * cs_ + b.hl * sn, extLon = b.hw * sn + b.hl * cs_;
         if (std::fabs(dot(rel, rg)) < d.hw + extLat + 0.25f && std::fabs(dot(rel, f.t)) < d.hl + extLon + 0.1f) {
+          // A car on another level (a ramp or deck over the road, no shared node) is not in the way. Abraj: lanes
+          // 2231 and 2664 cross at -1278,-205 a deck apart and a queue on each waited on the other for good.
+          if (std::fabs(b.h - sampleAt(paths[f.path], f.s).h) > 2.5f) continue;
           float g = std::max(0.0f, f.d - 1.0f);
           if (g < gap) { gap = g; o.leader = b.owner; vl = (!b.ghost && std::fabs(dl) < 1.2f) ? std::max(0.0f, dot(b.v, f.t)) : 0.0f; }
         }
@@ -1418,12 +1465,12 @@ struct Motion::Impl {
 
   void buildBodies(std::vector<Body>& B) const {
     B.clear();
-    for (size_t i = 0; i < cars.size(); i++) { const Car& c = cars[i]; B.push_back({c.p, fwd2(c.yaw) * c.speed, c.yaw, c.hl, c.hw, int(i), false}); }
+    for (size_t i = 0; i < cars.size(); i++) { const Car& c = cars[i]; B.push_back({c.p, fwd2(c.yaw) * c.speed, c.yaw, c.hl, c.hw, int(i), false, c.h}); }
     size_t nc = cars.size();
-    for (size_t i = 0; i < nc; i++) { const Car& c = cars[i]; if (c.speed > 2.0f) B.push_back({c.p + fwd2(c.yaw) * (c.speed * 0.6f), fwd2(c.yaw) * c.speed, c.yaw, c.hl, c.hw, int(i), true}); }
+    for (size_t i = 0; i < nc; i++) { const Car& c = cars[i]; if (c.speed > 2.0f) B.push_back({c.p + fwd2(c.yaw) * (c.speed * 0.6f), fwd2(c.yaw) * c.speed, c.yaw, c.hl, c.hw, int(i), true, c.h}); }
     V2 v = fwd2(P.yaw) * P.u + rgt2(P.yaw) * P.v;
-    B.push_back({P.p, v, P.yaw, HL, HW, -1, false});
-    if (len(v) > 1.0f) for (float t : {0.7f, 1.4f}) B.push_back({P.p + v * t, v, P.yaw, HL, HW, -1, true});
+    B.push_back({P.p, v, P.yaw, HL, HW, -1, false, pose.p.y});
+    if (len(v) > 1.0f) for (float t : {0.7f, 1.4f}) B.push_back({P.p + v * t, v, P.yaw, HL, HW, -1, true, pose.p.y});
   }
 
   Loc locate(V2 p, float yaw, bool lanesOnly, float radius, float maxAng, float angW) {
@@ -1522,6 +1569,16 @@ struct Motion::Impl {
       c.decT -= dt;
       if (c.decT <= 0) {
         c.decT = 0.05f + 0.01f * float(i % 5);
+        // A full dead end ahead: take the straightest way on instead, while still on the approach lane (a car arriving
+        // at speed on a short link is committed before its line: Qanat 4077, 12.9 m, into gate lane 4079). Fixed
+        // choice, no random draw; the new connector is judged like any other (give-way, room, conflicts). With no way
+        // on, mustYield holds the car at its line.
+        if (!paths[c.path].conn && c.nextConn >= 0 && deadEndFull(int(i), c.nextConn)) {
+          int r = -1;
+          for (int n : paths[c.path].nexts)
+            if (n != c.nextConn && mainNet[paths[n].to] && (r < 0 || std::fabs(paths[n].turn) < std::fabs(paths[r].turn))) r = n;
+          if (r >= 0) c.nextConn = r;
+        }
         Drv d{int(i), c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, c.lat, c.hl, c.hw, c.vScale, c.T, c.id};
         DrvOut o = evalDrv(d, B, false, 0, 0);
         if (o.yielding && blocksBox(int(i))) { boxSelf = int(i); o = evalDrv(d, B, false, 0, 0); boxSelf = -1; }
@@ -1620,7 +1677,7 @@ struct Motion::Impl {
     if (ap.passId) { bool keep = false; for (const Car& q : cars) keep |= q.id == ap.passId && sideBy(P.p, P.yaw, HL, q.p, true); if (!keep) ap.passId = 0; }
     if (!ap.passId && o.leader >= 0 && o.leader < int(cars.size()) && P.u < 0.5f) {
       const Car& q = cars[o.leader];
-      if (q.leaderDbg == -1 && q.speed < 0.5f && q.idle > 1.5f && sideBy(P.p, P.yaw, HL, q.p, false)) { ap.passId = q.id; o = evalDrv(d, B, true, ap.goal, ap.ringCount); }
+      if (q.leaderDbg == -1 && q.passId != kPlayerPass && q.speed < 0.5f && q.idle > 1.5f && sideBy(P.p, P.yaw, HL, q.p, false)) { ap.passId = q.id; o = evalDrv(d, B, true, ap.goal, ap.ringCount); }
     }
     // stationary-lane speed floor: never plan faster than the lane allows
     float a = o.acc;
