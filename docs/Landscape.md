@@ -6,7 +6,7 @@ Owner of every plant, street lamp and bench in the world (docs/CONTRACT.md). One
     #include "Landscape.hpp"          // optional: stats, solids, landscapeAvoid
     buildLandscape(scene, map);       // adds meshes and static Instances only; call after Terrain, Roads, Districts, Landmarks
 
-Files: src/Landscape.cpp (placement, instances), src/LandscapePlants.cpp (trees, palms, far crowns), src/LandscapeSmall.cpp (hedges, shrubs, beds, grass), src/LandscapeFurniture.cpp (lanterns, benches), src/LandscapeKit.hpp (internal helpers), src/Landscape.hpp (public). Checks: tests/check-landscape.sh (lane test, about 10 s), tests/LandscapeTest.cpp. Portable C++20, depends on Pearl.hpp, Geo.hpp, Map.hpp, MotionRoad.hpp only. Build time about 0.2 s, deterministic (identical counts on macOS and the Linux Hostman box).
+Files: src/Landscape.cpp (placement, instances), src/LandscapePlants.cpp (trees, palms, far crowns), src/LandscapeSmall.cpp (hedges, shrubs, beds, grass), src/LandscapeFurniture.cpp (lanterns, benches), src/LandscapeKit.hpp (internal helpers), src/Landscape.hpp (public). Checks: tests/check-landscape.sh (lane test, about 10 s), tests/LandscapeTest.cpp; canopy shape: tests/check-canopy.sh (lane test, about 2 s), tests/CanopyTest.cpp. Portable C++20, depends on Pearl.hpp, Geo.hpp, Map.hpp, MotionRoad.hpp only. Build time about 0.2 s, deterministic (identical counts on macOS and the Linux Hostman box).
 
 ## API
 - `buildLandscape(Scene&, const MapData&)` as above. Meshes are added at the end of `scene.meshes`; instances at the end of `scene.objects`. Nothing is drawn dynamically.
@@ -20,11 +20,11 @@ Files: src/Landscape.cpp (placement, instances), src/LandscapePlants.cpp (trees,
 - Solid leaf (hedge body, crown core lumps, bracts, grass blades, flowers) is `Leaves` with u,v in [0,1] on the whole primitive. tests/LandscapeTest.cpp fails if any Leaves triangle mixes the two or leaves the quadrant inset.
 - Bark on trunks and limbs (UV 1 tile per 0.8-1 m), lantern metal is `Metal` black, panes `Glass`, bulb `Lamp`, bench slats `Wood`. Tints are final colours; instance tints vary +-6 %.
 
-## Templates (unique mesh data 32.4 MB of the 35 MB budget, 453k triangles unique)
+## Templates (unique mesh data 33.6 MB of the 35 MB budget, 470k triangles unique)
 | thing | variants | LOD triangles (near / mid / far) |
 |---|---|---|
-| spreading trees | 14: broad rain-tree style (4), dense ficus (3), silvery sidra (2), tall park trees (2), pruned small park tree with 3 foliage tiers (11), medium irregular two-level sidra (12), slender pavement-pit street tree (13) | about 5.4k / 0.8k / 0.5k, then a 3-card crown merged into 150 m chunks to 6.5 km |
-| date palms | 6 heights 5.2-11.6 m | about 3k / 1k / 0.3k, then 5 radial fronds per chunk |
+| spreading trees | 14: broad rain-tree style (4), dense ficus (3), silvery sidra (2), tall park trees (2), pruned small park tree with 3 foliage tiers (11), medium irregular two-level sidra (12), slender pavement-pit street tree (13) | about 3.3k-5.9k / 0.9k-1.4k / 0.6k-0.9k, then a 3-card crown merged into 150 m chunks to 6.5 km |
+| date and fan palms | 6 heights 5.2-11.6 m: date palms 5.2, 7.4, 8.4, 6.4 m; fan palms (Washingtonia) 9.6 and 11.6 m | date about 2-3k / 1k / 0.3k, fan about 4k / 1k / 0.2k, then 5 radial fronds per chunk |
 | clipped hedge | 6 (0.75, 1.1, 1.5 m high, 2 m long) | about 600 / 250 |
 | shrubs | rounded, topiary ball, topiary egg, bougainvillea (2 seeds each) | 2 LODs |
 | flower beds | pink, white, yellow, red-orange | 2 LODs |
@@ -32,7 +32,16 @@ Files: src/Landscape.cpp (placement, instances), src/LandscapePlants.cpp (trees,
 | lanterns | park (4.45 m), single street (4.95 m), twin retail lantern (6.2 m, two scrolled arms), tall swan-neck (9.2 m, arm to local -x, two banner brackets on +x), double swan-neck (median) | detailed / simple |
 | benches | cast iron and timber, low stone and timber | 1 |
 
-Trees: tapering curved trunk with base flare and bark ridges, 2-4 limbs with sub-branches (near LOD), 340-540 oriented sprays in layers, dark core lumps for natural under-canopy shade, inner sprays darker, lower sprays darker, fresh yellow-green sprays on top. Palms: ringed and staggered scaly trunk, leaf-base boots, heart bud, 34 V-folded drooping fronds of 8 rows, brown spent fronds hanging under the crown, date bunches on some. Lanterns: octagonal plinth, turned pedestal, 14-flute fluted shaft, bead rings and capital, cup, six glass panes in a black cage, bulb, pagoda roof and finial. Hedges: rounded-top body, sprays on all faces and the top, fresh top sprigs.
+Trees: upright trunk with base flare and bark ridges (lean 0.3 x TreeSpec::lean, small S wobble) clear to the fork at trunkH, a thinner leader into the crown, and 8-18 separate foliage masses (see Canopy) each reached by its own bough with two twigs at near LOD; sprays sit on the masses, more on their tops and outsides, with about 12 % small wisps straying beyond them for an airy edge; small dark cores inside each mass; per-mass seasonal tint (about 28 % fresh yellow-green, 17 % deeper), sunlit tips yellower, lower masses in their own shade. Palms: date palms keep the ringed scaly trunk, leaf-base boots, heart bud, 34 V-folded drooping cutout fronds of 8 rows, brown spent fronds and date bunches on some; fan palms have a smooth slender grey trunk (0.78 x baseR), a tight boot and 24 / 15 / 8 petiole-mounted costapalmate blades of 13 / 8 / 5 pointed solid segments (Leaves u,v in [0,1], so the segment silhouette is geometry), brown spent blades hanging below. Lanterns: octagonal plinth, turned pedestal, 14-flute fluted shaft, bead rings and capital, cup, six glass panes in a black cage, bulb, pagoda roof and finial. Hedges: rounded-top body, sprays on all faces and the top, fresh top sprigs.
+
+## Canopy (eye-level trees and palms, src/LandscapePlants.cpp)
+Target: docs/ref/Qanat-driver-mock.png, survey frames Q_0870 onward, holdout v02-1017..1041: broad summer specimens on clear trunks, distinct masses with sky between them, the park and lawn visible under the crowns, varied date and fan palms.
+- Mass layout (drawn with its own generator before any LOD work, so every LOD keeps the same crown): count clamp(4 + 2 crownR + tiers, 8, 18); heights 0.16-0.90 crownH above the fork by a golden-ratio sequence (quantised to the tiers with +-0.12 jitter for pruned trees); radial (0.84 - 0.40 h^2) x 0.62-1.0 crownR, pushed out by the asymmetry; mass radius 0.22-0.31 crownR (x 0.95-1.2 across, 0.66-0.84 deep, at most 0.27 crownH / tiers for tiered trees); masses keep 1.08 x the sum of their radii apart where 12 tries allow.
+- Sprays per mass in proportion to its footprint; LOD1 uses cards/4 at 1.7 x size, LOD2 cards/7 at 2.2 x size, set 0.6 x the size difference deeper so the outline holds (crown width within 20 % across LODs, checked).
+- Dark cores 0.30 / 0.40 / 0.52 of the mass radius by LOD; colour (0.17, 0.26, 0.10) near, (0.20, 0.30, 0.12) mid and far.
+- Street 201 families (Landscape.cpp familySpec): 11 pruned small park tree trunkH 2.4 m, trunkR 0.13, crownR 2.3, crownH 4.0, lean 0.12, asym 0.55, 230 cards of 1.2 m, 2 tiers, tint (0.70, 0.86, 0.50); 12 medium irregular trunkH 2.7 m, trunkR 0.17, crownR 3.0, crownH 4.7, lean 0.16, asym 0.7, 270 Sidra cards of 1.4 m, 2 tiers, tint (0.74, 0.88, 0.56). crownR is unchanged so placement, spacing and the Street 201 counts are identical to before.
+- Fan palm rule (no PalmSpec field): height >= 10.5 m, or height >= 7 m with seed % 3 == 1. With palmSpecOf this makes variants 2 (9.6 m) and 3 (11.6 m) fan palms. Blade scale 1.55 x clamp(height / 11, 0.75, 1.2); petioles 1.0-1.45 x scale, blades 0.95-1.2 x scale, spread +-1.35-1.7 rad.
+- Checks (tests/CanopyTest.cpp, families 11, 12 and 0): no more than 2 % of sprays below 0.85 trunkH, at least 1/8 yellow-green sprays, tint spread (green sd > 0.07), crown width across LODs within 20-25 %, crown at least 1.7 crownR wide; date palms keep cutout fronds, fan palms only solid segments with a crown at least 3.6 m across (3.0 m at far LODs).
 
 ## Placement (all from the real map; see tests for the checks)
 Order of priority: Street 201 key 1, OSM trees, lamps, benches and hedge ways, medians, roundabout islands, roadside planting, parks and gardens, path furniture. Everything is tested against roads (MotionRoad.hpp widths plus kerb), buildings, water, parking areas, paths, pedestrian crossings and land.
@@ -59,6 +68,7 @@ About 62k instances (limit 65k): trees 5.9k and palms 4.1k at 3 LOD instances ea
 - OSM has no park polygon beside Street 201; the lawn and its trees there are hand placed. Terrain still owns the grass surface.
 - OSM tree nodes are trusted (placed even if tightly spaced) but still rejected inside buildings, on the carriageway, in water or in the portal capsule.
 - Cutout sprays need alpha test (discard below 0.5) and two-sided rendering; the shader's Leaves path already does both.
+- Canopy preview (12 Dec 2026): a temporary software raster with a sun shadow map rendered the templates and the real-map Landscape layer at key 1 before and after; images and the tool are kept with the job, not in the repo. The Metal renderer has not been captured for this pass.
 - Preview used while building (software raster of the real map, not committed): lanterns, palms and trees were inspected at car-eye height at all nine spawns. The gardens pass (gateway, Street 201, gate, Corso Venezia) was checked by placement tests only; it has not been captured in the Metal renderer yet.
 - The instance budget is at the thinning cap (61.5k plus chunks); extra planting sheds distant tufts and hedge segments first.
 - Sign positions belong to StreetLife and are not known here; only the gate reserve, Gewan clearance and the tower sightlines are enforced.
