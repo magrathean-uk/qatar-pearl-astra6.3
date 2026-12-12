@@ -113,3 +113,9 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 22:21 GMT · Fit the low arcades in front of the first three Porto Arabia towers to the filmed quayside. Use the 49 distinguishable Piers A and B hulls as a plan and compare the result against the orthophoto before extending that work.
 
 12 Dec 22:30 GMT · Keep the photographic fan crown variant with a deeper droop and wider blades after three paired native captures. Use the derived blade normal for the pleat. The 13 villa rings supply closed gates as well as render geometry. Test every gate under power.
+
+12 Dec 22:46 GMT · Move the Gewan split to the measured site. The longer ramp moves the approaching van off the through road. Extend the key 0 proximity test to 90 seconds and keep testing a close encounter. Hostman reproduced two late queues with no vehicle overlap, so retain them as regression cases.
+
+12 Dec 22:57 GMT · Retain the new canal ripples after six lighting trials. Use an aerial trace for the west basin and keep the central waterway open. Show positions and evidence side by side in the harbour study.
+
+12 Dec 23:02 GMT · Under power 39 of 40 crosswise starts escaped from the four elevated or ramp ways on the 7f307ca map. Ten further starts were on an open causeway road and must stay open. Supply vertical faces from the actual road mesh to Motion, including their own bottom and top at both ends. Preserve the street beneath an elevated deck.

@@ -96,3 +96,8 @@ GMT	task	driver	summary
 22:10	wave15b/splitter	codex2	Gewan ramp bed and fork geometry
 22:16	wave15c/panelvan	codex	Two service vans in the opening parking strip
 22:24	wave15d/berths	claude-1	Calibrated yacht positions on Piers A and B
+22:37	wave16a/forksigns	codex2	Ramp speed board, direction plate and reflectors
+22:38	wave16b/parkgrade	codex	Reconcile the raised kerb with the park walk
+22:40	wave16c/haze	claude-4	Selectable Gulf dust and diffuse light
+22:49	wave16d/routequeue	claude-1	Recover the two long vehicle queues
+22:53	wave16e/loggias	codex2	Survey balconies above the Porto Arabia arcades

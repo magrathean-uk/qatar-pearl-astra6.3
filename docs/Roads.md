@@ -1,6 +1,6 @@
 # Roads layer (src/Roads.cpp, src/Roads.hpp)
 
-Builds every `pearl=road` way in assets/pearl.map (1,866 ways, 159.79 km, service roads included) into drivable surface, kerbs, implicit pavement, markings, bridges and tunnels. Portable C++20; depends on Pearl.hpp, World.hpp, MotionRoad.hpp, Geo.hpp (triangulation) only.
+Builds every `pearl=road` way in assets/pearl.map (1,866 ways, 159.85 km, service roads included) into drivable surface, kerbs, implicit pavement, markings, bridges and tunnels. Portable C++20; depends on Pearl.hpp, World.hpp, MotionRoad.hpp, Geo.hpp (triangulation) only.
 
 ## API
 - `buildRoads(Scene&, const MapData&)` (World.hpp): appends meshes and instances, never edits existing entries. About 140 ms on Apple Silicon -O2.

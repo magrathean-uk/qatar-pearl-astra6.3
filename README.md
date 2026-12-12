@@ -33,7 +33,7 @@ To drive there yourself, choose **8** for Fasht Al Heraif. Head east over the Ra
 
 ## What is reconstructed
 
-The map supplies the road and building layout. The engine constructs bridge decks, canal crossings and the underpass in 3D. The 159.79 km total counts mapped centrelines, including mainland approaches, individual carriageways, private lanes and service roads. The 3D streets, architecture, vehicles, furniture, people and boats are built in C++ from the map and hand-authored models. The graphics code uses Metal. The supplied reference film, real drives and aerial photos informed modelling and comparison. YouTube footage is external reference material and is unnecessary to play.
+The map supplies the road and building layout. The engine constructs bridge decks, canal crossings and the underpass in 3D. The 159.85 km total counts mapped centrelines, including mainland approaches, individual carriageways, private lanes and service roads. The 3D streets, architecture, vehicles, furniture, people and boats are built in C++ from the map and hand-authored models. The graphics code uses Metal. The supplied reference film, real drives and aerial photos informed modelling and comparison. YouTube footage is external reference material and is unnecessary to play.
 
 Street 201 and the main entrance have the closest survey coverage. The farther parts of the island use more repeated building, planting and street kits. Rooflines, unseen elevations, traffic paths, pool depths and details hidden from the road include estimates. The handling and automatic traffic are simulations of ordinary driving. The local car model and ambient audio are original interpretations.
 
