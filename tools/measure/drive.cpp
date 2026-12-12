@@ -39,6 +39,7 @@ int main(int argc, char** argv) {
   {
     Scene scene;
     buildRoads(scene,map);
+    buildLandmarks(scene,map);
     buildLandscape(scene,map);
     std::printf("wall faces %zu\n",m.setRoadBarriers(scene.barriers));
   }

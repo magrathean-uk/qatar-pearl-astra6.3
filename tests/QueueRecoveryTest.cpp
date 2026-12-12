@@ -124,6 +124,7 @@ int main(int argc, char** argv) {
   {
     pearl::Scene scene;
     pearl::buildRoads(scene, map);
+    pearl::buildLandmarks(scene, map);
     pearl::buildLandscape(scene, map);
     m.setRoadBarriers(scene.barriers);
   }

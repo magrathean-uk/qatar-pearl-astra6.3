@@ -261,6 +261,7 @@ int main() {
   {
     Scene scene;
     buildRoads(scene, map);
+    buildLandmarks(scene, map);
     buildLandscape(scene, map);
     m.setRoadBarriers(scene.barriers);
   }

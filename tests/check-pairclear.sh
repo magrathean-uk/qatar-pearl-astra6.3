@@ -10,7 +10,7 @@ trap 'rm -rf "$out"' EXIT
 jobs=${HOSTMAN_JOBS:-4}
 [[ $jobs =~ ^[1-9][0-9]*$ && $jobs -le 32 ]] || exit 2
 export out CXX=${CXX:-c++}
-sources=(tests/QueueRecoveryTest.cpp src/Motion.cpp src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp)
+sources=(tests/QueueRecoveryTest.cpp src/Motion.cpp src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Landmarks.cpp)
 printf '%s\n' "${sources[@]}" | xargs -n 1 -P "$jobs" bash -ec '
   "$CXX" -std=c++20 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$out/${1##*/}.o"
 ' _
