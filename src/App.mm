@@ -4,6 +4,7 @@
 #include "Pearl.hpp"
 #include "RenderScene.hpp"
 #include "Renderer.hpp"
+#include "Tour.hpp"
 #include "Vehicles.hpp"
 #include "World.hpp"
 #import <AVFoundation/AVFoundation.h>
@@ -62,9 +63,11 @@ struct Engine {
   std::vector<Spawn> locations;
   Options opt;
   float time = 0, lookYaw = 0, lookPitch = 0;
+  // Interactive chase orbit (mouse drag) and controller right-stick look; both centre on reset.
+  float orbitYaw = 0, orbitPitch = 0, stickYaw = 0, stickPitch = 0;
   int camera = 0;
   bool keys[256]{}, interactive = false;
-  float tourGlance = 0;
+  tour::Director director;
   size_t meshCount = 0, instanceCount = 0, vertexCount = 0, indexCount = 0;
   Controls controls{};
   SoundParameters sound;
@@ -160,6 +163,8 @@ struct Engine {
     camera = o.camera;
     lookYaw = o.lookYaw;
     lookPitch = o.lookPitch;
+    if (o.tour)
+      director.start();
     motion.init(map);
     buildParked(scene, fleet, motion.parked());
     locations = spawns(res + "/spawns.txt");
@@ -185,6 +190,33 @@ struct Engine {
     renderer.upload(scene);
     return true;
   }
+  void centreView() {
+    lookYaw = lookPitch = orbitYaw = orbitPitch = stickYaw = stickPitch = 0;
+    director.centre();
+  }
+  // Delete: back to the start, view centred; a running tour script ends, hands-free stays as set.
+  void resetInteractive() {
+    director.cancel();
+    opt.tour = false;
+    reset();
+    centreView();
+  }
+  // T: the full tour from spawn 1, hands-free, camera centred, seamless (no HUD).
+  void startTour() {
+    if (!locations.empty())
+      motion.reset(locations[0].p, locations[0].yaw);
+    else
+      motion.reset({tour::startX, 0, tour::startZ}, tour::startYawDeg * pearlPi / 180);
+    centreView();
+    opt.demo = opt.tour = true;
+    director.start();
+  }
+  // P: simple hands-free drive on/off; ends any tour script.
+  void toggleDemo() {
+    director.cancel();
+    opt.tour = false;
+    opt.demo = !opt.demo;
+  }
   void reset() {
     if (opt.pose)
       motion.reset(opt.start.p, opt.start.yaw);
@@ -201,15 +233,22 @@ struct Engine {
     lookYaw = o.lookYaw;
     lookPitch = o.lookPitch;
     time = 0;
-    tourGlance = 0;
+    orbitYaw = orbitPitch = stickYaw = stickPitch = 0;
+    director = {};
+    if (o.tour)
+      director.start();
     soundUpdate = 0;
     controls = {};
     std::fill(std::begin(keys), std::end(keys), false);
     reset();
   }
   void jump(int n) {
-    if (n >= 0 && n < (int)locations.size())
+    if (n >= 0 && n < (int)locations.size()) {
+      director.cancel();
+      opt.tour = false;
       motion.reset(locations[n].p, locations[n].yaw);
+      centreView();
+    }
   }
   void step() {
     Controls manual{};
@@ -218,25 +257,39 @@ struct Engine {
     manual.turn = float(keys[2] || keys[124]) - float(keys[0] || keys[123]);
     manual.handbrake = keys[49];
     manual.reverse = keys[15];
+    float lookX = 0, lookY = 0;
     if (interactive) {
       GCExtendedGamepad *g =
           GCController.controllers.firstObject.extendedGamepad;
       if (g) {
-        manual.turn =
-            std::clamp(manual.turn + g.leftThumbstick.xAxis.value, -1.f, 1.f);
-        manual.throttle = std::max(manual.throttle, g.rightTrigger.value);
-        manual.brake = std::max(manual.brake, g.leftTrigger.value);
+        // Dead zones remove resting stick and trigger drift, so an idle pad
+        // neither steers nor cancels hands-free driving.
+        manual.turn = std::clamp(
+            manual.turn + tour::deadZone(g.leftThumbstick.xAxis.value, .12f),
+            -1.f, 1.f);
+        manual.throttle = std::max(manual.throttle,
+                                   tour::deadZone(g.rightTrigger.value, .06f));
+        manual.brake =
+            std::max(manual.brake, tour::deadZone(g.leftTrigger.value, .06f));
         manual.handbrake |= g.buttonA.pressed;
         manual.reverse |= g.buttonB.pressed;
+        lookX = g.rightThumbstick.xAxis.value;
+        lookY = g.rightThumbstick.yAxis.value;
+        tour::deadZone(lookX, lookY, .18f);
+      }
+      if (director.active() && tour::takeover(manual)) {
+        director.cancel();
+        opt.tour = opt.demo = false;
       }
       if (opt.demo && capture::manualOverride(manual))
         opt.demo = false;
     }
-    Controls c = opt.demo ? motion.autopilot() : manual;
-    float glance = (opt.tour && opt.demo)
-                       ? capture::tourTarget(motion.player(), c.turn)
-                       : 0.f;
-    tourGlance = capture::advanceGlance(tourGlance, glance, dt);
+    // Right stick: a held look that springs back to centre on release.
+    stickYaw = tour::spring(stickYaw, lookX * std::abs(lookX) * 1.75f, 9.f, dt);
+    stickPitch =
+        tour::spring(stickPitch, lookY * std::abs(lookY) * .55f, 9.f, dt);
+    Controls pilot = opt.demo ? motion.autopilot() : manual;
+    Controls c = director.step(motion.player(), pilot, dt);
     controls = c;
     motion.step(dt, c);
     time += dt;
@@ -253,9 +306,22 @@ struct Engine {
     Vec3 offset = camera == 0   ? Vec3{-.365f, 1.635f, .08f}
                   : camera == 1 ? Vec3{0, 3.4f, 8.f}
                                 : Vec3{0, 1.55f, -2.5f};
+    float headYaw = stickYaw + director.yaw(),
+          headPitch = stickPitch + director.pitch();
+    if (camera == 1) {
+      // Chase: mouse drag and right stick orbit the car at a fixed distance.
+      float spin = orbitYaw + stickYaw, base = std::atan2(3.4f, 8.f),
+            reach = std::hypot(3.4f, 8.f);
+      float lift = std::clamp(base + orbitPitch - stickPitch, .05f, 1.3f);
+      basis = render::rotation(p.yaw + spin, p.pitch, p.roll);
+      offset = {0, reach * std::sin(lift), reach * std::cos(lift)};
+      headYaw = spin;
+      headPitch = base - lift;
+    }
     f.camera.p = p.p + basis * offset;
-    f.camera.yaw = p.yaw + lookYaw + tourGlance;
-    f.camera.pitch = p.pitch + lookPitch + (camera == 1 ? -.12f : 0);
+    f.camera.yaw = p.yaw + lookYaw + headYaw;
+    f.camera.pitch =
+        p.pitch + lookPitch + headPitch + (camera == 1 ? -.12f : 0);
     f.camera.roll = p.roll;
     f.camera.fov = opt.vfov * pearlPi / 180.f;
     if (opt.eye) {
@@ -265,7 +331,10 @@ struct Engine {
       f.camera.fov = opt.vfov * pearlPi / 180.f;
     }
     vehicles::setPlayerBraking(controls.brake > .05f || controls.handbrake);
-    if (opt.eye) {
+    if (opt.eye && opt.showCar)
+      // Frame the real player at its pose from the independent eye.
+      drawVehicles(f, fleet, p, motion.traffic(), false);
+    else if (opt.eye) {
       // Request the fleet with an out-of-sight player while retaining traffic.
       Pose hidden = p;
       hidden.p = {1e8f, 1e8f, 1e8f};
@@ -417,13 +486,15 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
   if (k == 8)
     engine->camera = (engine->camera + 1) % 3;
   if (k == 35)
-    engine->opt.demo = !engine->opt.demo;
+    engine->toggleDemo();
+  if (k == 17)
+    engine->startTour();
   if (k == 46) {
     sound->muted = !sound->muted;
     [sound setActive:active];
   }
   if (k == 51)
-    engine->reset();
+    engine->resetInteractive();
   const unsigned jumps[] = {18, 19, 20, 21, 23, 22, 26, 28, 25};
   for (int i = 0; i < 9; ++i)
     if (k == jumps[i])
@@ -434,13 +505,21 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     engine->keys[e.keyCode] = false;
 }
 - (void)mouseDragged:(NSEvent *)e {
+  if (engine->camera == 1) {
+    engine->orbitYaw =
+        std::remainder(engine->orbitYaw + float(e.deltaX) * .006f, 2 * pearlPi);
+    engine->orbitPitch =
+        std::clamp(engine->orbitPitch + float(e.deltaY) * .004f, -.35f, .9f);
+    return;
+  }
   engine->lookYaw += e.deltaX * .004f;
   engine->lookPitch =
       std::clamp(engine->lookPitch - float(e.deltaY) * .004f, -1.3f, 1.3f);
 }
 - (void)rightMouseDown:(NSEvent *)e {
   (void)e;
-  engine->lookYaw = engine->lookPitch = 0;
+  engine->lookYaw = engine->lookPitch = engine->orbitYaw =
+      engine->orbitPitch = 0;
 }
 - (void)mtkView:(MTKView *)view drawableSizeWillChange:(CGSize)size {
   (void)view;
@@ -786,8 +865,8 @@ int main(int argc, const char **argv) {
       fprintf(stderr,
               "Usage: Pearl [--pose x z yaw-degrees] [--size W H] "
               "[--shot file.png | --shots manifest] [--benchmark frames] "
-              "[--demo | --tour] [--vfov degrees] [--video file.mp4 --seconds "
-              "N --fps N]\n");
+              "[--demo | --tour] [--vfov degrees] [--eye x y z yaw pitch "
+              "[--show-car]] [--video file.mp4 --seconds N --fps N]\n");
       return 2;
     }
     std::vector<Options> shots;
