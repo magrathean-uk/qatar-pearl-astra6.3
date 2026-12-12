@@ -15,3 +15,7 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 15:55 GMT · Compared seven sun positions at twelve street-level views. Keep the lower western sun (-.812, .399, .428). Use softened diffuse skylight, a fine high cloud layer, warm grazing sunlight, restrained airlight and the corrected Isambard field. Maintain unobstructed foreground visibility in both directions.
 
 12 Dec 16:04 GMT · Video 02 from 16:57 onwards independently confirms the crossing, second bridge and public turn onto Street 213. Use the later 17:21 to 18:25 stretch for the side street. The temporary construction barriers in 01 are not permanent. StreetLife builds the signs exactly once in game and during offline lighting.
+
+12 Dec 16:37 GMT · The launch into Abraj now starts in the middle inbound lane at x -2316.39, z -381.94 on 563391868. I compared 14 starts on the service lane and main road. This one places the Pearl gantry before the twin towers, with a choice of lanes before the bridge. The video 03 checks remain on the adjacent service route. Darken tower stone, separate polished glass and improve contact in the shade.
+
+12 Dec 16:37 GMT · AIRR calculated 2,373 reflection panoramas with the complete static geometry of the first assembly. Use the checked public Hugging Face weights for measurements only. No hosted inference credit or paid service required. Keep all driving offline.

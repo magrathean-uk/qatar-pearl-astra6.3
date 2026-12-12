@@ -1,6 +1,6 @@
 # World X, Z, clockwise heading in degrees, name
 -383.82 -765.00 13.13 Qanat Quartier
--2050.00 -309.00 106.43 Abraj Quartier
+-2316.39 -381.94 94.57 Abraj Quartier
 -1010.15 -323.66 229.10 Porto Arabia
 108.12 130.61 207.00 Medina Centrale
 755.87 -103.55 76.89 Viva Bahriya

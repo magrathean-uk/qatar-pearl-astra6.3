@@ -8,7 +8,7 @@
 #include <unordered_map>
 #include <unordered_set>
 namespace pearl::signs {
-const SpawnPose kSpawns[9] = {{-383.82f, -765.00f, 13.13f}, {-2050.00f, -309.00f, 106.43f}, {-1010.15f, -323.66f, 229.10f}, {108.12f, 130.61f, 207.00f},
+const SpawnPose kSpawns[9] = {{-383.82f, -765.00f, 13.13f}, {-2316.39f, -381.94f, 94.57f}, {-1010.15f, -323.66f, 229.10f}, {108.12f, 130.61f, 207.00f},
   {755.87f, -103.55f, 76.89f}, {-658.12f, -804.43f, 334.21f}, {-284.11f, -631.53f, 77.48f}, {1645.92f, 1004.67f, 137.87f}, {-545.84f, -516.93f, 94.89f}};
 namespace {
 struct RoadRef { const Way* w = nullptr; float L = 0, hw = 0; std::vector<float> cum; int rank = 7; bool oneway = false, service = false, round = false; };
