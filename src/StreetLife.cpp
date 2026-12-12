@@ -6,6 +6,7 @@
 #include "MotionRoad.hpp"
 #include "Roads.hpp"
 #include "Quays.hpp"
+#include "MedinaLife.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -571,8 +572,18 @@ Stats buildStats(Scene& sc, const MapData& map) {
   w.people.insert(w.people.end(), genPeople.begin(), genPeople.end());
   // canal-front cafe terraces in Qanat (src/Quays.hpp), placed before the sweep so walkers keep clear of the tables
   { quays::Stats qs = quays::build(sc, map, fp); for (auto& n : qs.notes) st.notes.push_back("quays: " + n); }
+  {  // Medina Centrale restaurant walk terraces and its walkers (src/MedinaLife.hpp), also before the sweep
+    medina::Stats ms = medina::build(sc, map, fp); for (auto& n : ms.notes) st.notes.push_back("medina: " + n);
+    std::vector<int> routeOf;
+    for (const auto& mp : medina::paths()) { Route r; r.p = mp.pts; finishRoute(r); routeOf.push_back(int(w.routes.size())); w.routes.push_back(r); }
+    for (const auto& mw : medina::walkers()) {
+      Person p; p.route = routeOf[size_t(mw.path)]; p.v = mw.v; p.t0 = mw.t0; p.pa = mw.pa; p.pb = mw.pb; p.lat = mw.lat; p.scale = mw.scale; p.outfit = mw.outfit; p.mirror = mw.mirror;
+      w.people.push_back(p);
+    }
+    for (const auto& ms2 : medina::standers()) { Person p; p.sp = ms2.p; p.syaw = ms2.yaw; p.outfit = ms2.outfit; p.talk = ms2.talk; p.scale = ms2.scale; w.people.push_back(p); }
+  }
   {  // sweep every schedule over a full cycle; drop anyone who would leave walkable ground (corners between samples)
-    auto walkable = [&](Vec3 q) { return !fp.onCarriageway(q.x, q.z, q.y + 0.5f) && !w.buildings.contains(q.x, q.z) && !water(q.x, q.z) && !quays::blocked(q.x, q.z); };
+    auto walkable = [&](Vec3 q) { return !fp.onCarriageway(q.x, q.z, q.y + 0.5f) && !w.buildings.contains(q.x, q.z) && !water(q.x, q.z) && !quays::blocked(q.x, q.z) && !medina::blocked(q.x, q.z); };
     std::vector<Person> keep;
     size_t dropped = 0;
     for (const Person& p : w.people) {
