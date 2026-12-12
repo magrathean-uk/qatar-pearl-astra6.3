@@ -1,5 +1,7 @@
 #include "Renderer.hpp"
 #include "RenderScene.hpp"
+#include "Sky.hpp"
+#include "Streets.hpp"
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
 #include <cstring>
@@ -94,7 +96,12 @@ bool readTile(NSString* path, bool normal, std::vector<uint8_t>& pixels, size_t 
 
 // Compact slices by material bit rank. With no optional art both tables
 // occupy a single dummy texel, and the shader takes no texture samples.
-id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t& mask) {
+float srgbToLinear(float v) { return v<=.04045f ? v/12.92f : std::pow((v+.055f)/1.055f,2.4f); }
+float linearToSrgb(float v) { return v<=.0031308f ? 12.92f*v : 1.055f*std::pow(v,1.f/2.4f)-.055f; }
+
+struct TileData { RenderRow means[Count]{}, modulation[Count]{}; };
+id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t& mask,
+                     TileData& stats) {
     NSString* paths[Count] = {};
     NSUInteger count = 0;
     for (uint32_t m=0;m<Count;++m) {
@@ -124,6 +131,37 @@ id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t&
         if (!readTile(paths[m],normal,pixels,side)) {
             NSLog(@"Pearl could not decode %@, using procedural material",paths[m]);
             continue;
+        }
+        if (!normal) {
+            double sum[3] = {};
+            for (size_t j=0;j<side*side;++j) {
+                float a = pixels[j*4+3]/255.f;
+                for (int c=0;c<3;++c) {
+                    float encoded = pixels[j*4+c]/255.f;
+                    // CoreGraphics delivers encoded premultiplied pixels. Re-encode
+                    // linear-premultiplied leaf RGB so filtering and mipmaps remain
+                    // correct; the fragment shader unpremultiplies after sampling.
+                    float straight = a>0 ? std::min(encoded/a,1.f) : 0.f;
+                    sum[c] += srgbToLinear(straight);
+                    if (m==Leaves) {
+                        float premul = srgbToLinear(straight)*a;
+                        pixels[j*4+c] = uint8_t(std::round(std::clamp(linearToSrgb(premul),0.f,1.f)*255));
+                    }
+                }
+            }
+            float mean[3] = {float(sum[0]/(side*side)),float(sum[1]/(side*side)),float(sum[2]/(side*side))};
+            stats.means[m] = {mean[0],mean[1],mean[2],0};
+            if (m==Stucco || m==Asphalt || m==Pavers || m==Concrete || m==Stone ||
+                m==Sand || m==Grass || m==Wood || m==Tile || m==Bark) {
+                double modulation[3] = {};
+                for (size_t j=0;j<side*side;++j) for (int c=0;c<3;++c) {
+                    float sample=srgbToLinear(pixels[j*4+c]/255.f);
+                    float ratio=std::clamp(sample/std::max(mean[c],.001f),.35f,2.f);
+                    modulation[c] += .52f+.48f*ratio;
+                }
+                stats.modulation[m] = {float(modulation[0]/(side*side)),float(modulation[1]/(side*side)),
+                                       float(modulation[2]/(side*side)),0};
+            }
         }
         [result replaceRegion:MTLRegionMake2D(0,0,side,side) mipmapLevel:0 slice:index++
                     withBytes:pixels.data() bytesPerRow:side*4 bytesPerImage:side*side*4];
@@ -210,6 +248,10 @@ struct Renderer::Impl {
     id<MTLDepthStencilState> less, greater;
     id<MTLTexture> maps, overhead, localColour, grain, albedos, normals;
     uint32_t albedoMask = 0, normalMask = 0;
+    TileData tileData{};
+    SkyTextures sky;
+    id<MTLTexture> streets;
+    bool hasSky = false, hasStreets = false;
     Targets targets;
     id<MTLBuffer> vertices, indices;
     std::vector<Range> ranges;
@@ -232,7 +274,7 @@ struct Renderer::Impl {
             NSLog(@"Pearl shader library failed: %@",error);
             return false;
         }
-        shadow = pipeline(device,lib,@"sunVertex",nil,MTLPixelFormatInvalid,depthFormat);
+        shadow = pipeline(device,lib,@"sunVertex",@"sunCutout",MTLPixelFormatInvalid,depthFormat);
         top = pipeline(device,lib,@"topVertex",@"topColour",albedoFormat,depthFormat);
         mirror = pipeline(device,lib,@"mirrorVertex",@"waterfront",reflectionFormat,depthFormat);
         geometry = pipeline(device,lib,@"sceneVertex",@"material",albedoFormat,depthFormat,surfaceFormat);
@@ -249,8 +291,18 @@ struct Renderer::Impl {
         overhead = texture(device,@"Local overhangs",depthFormat,OverheadPixels,OverheadPixels);
         localColour = texture(device,@"Local reflected colour",albedoFormat,OverheadPixels,OverheadPixels);
         NSString* tilesDir = [dir stringByAppendingPathComponent:@"textures"];
-        albedos = tiles(device,tilesDir,false,albedoMask);
-        normals = tiles(device,tilesDir,true,normalMask);
+        albedos = tiles(device,tilesDir,false,albedoMask,tileData);
+        normals = tiles(device,tilesDir,true,normalMask,tileData);
+        const std::string resourceDir = dir.UTF8String;
+        hasSky = loadSky(device,resourceDir,sky);
+        hasStreets = loadStreetLighting(device,resourceDir,streets);
+        // A real texture is always bound, including on missing-asset paths.
+        auto fallback = [device newTextureWithDescriptor:[MTLTextureDescriptor
+            texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:1 height:1 mipmapped:NO]];
+        if (!fallback) return false;
+        if (!sky.specular) sky.specular = fallback;
+        if (!sky.diffuse) sky.diffuse = fallback;
+        if (!streets) streets = fallback;
         auto d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                   width:512 height:512 mipmapped:YES];
         d.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
@@ -355,14 +407,20 @@ struct Renderer::Impl {
         [e setFrontFacingWinding:MTLWindingCounterClockwise];
         if (caster) {
             [e setVertexBytes:&passIndex length:sizeof(passIndex) atIndex:3];
+            [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
+            [e setFragmentTexture:albedos atIndex:1];
         } else if (reflected) {
             [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
             [e setFragmentTexture:maps atIndex:0];
+            [e setFragmentTexture:albedos atIndex:1];
+            [e setFragmentTexture:sky.specular atIndex:2];
+            [e setFragmentTexture:sky.diffuse atIndex:3];
         } else {
             [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
             [e setFragmentTexture:grain atIndex:0];
             [e setFragmentTexture:albedos atIndex:1];
             [e setFragmentTexture:normals atIndex:2];
+            [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
         }
         if (!list.batches.empty() && vertices && indices) {
             [e setVertexBuffer:vertices offset:0 atIndex:0];
@@ -414,6 +472,7 @@ struct Renderer::Impl {
         View view(frame,uint32_t(w),uint32_t(h));
         view.data.albedos = albedoMask;
         view.data.normals = normalMask;
+        view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u);
         visible.collect(view,fixed,frame.dynamic,models);
         Slot& slot = slots[cursor%inFlight];
         [slot.pending waitUntilCompleted];
@@ -424,8 +483,8 @@ struct Renderer::Impl {
         for (uint32_t j=0; j<=opaquePass; ++j) raster(cmd,slot,view.data,j);
         auto& t = targets;
         screen(cmd,view.data,occlusion,t.ambient,{t.depth,t.surface,overhead});
-        screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps});
-        screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour});
+        screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps,sky.specular,sky.diffuse,streets});
+        screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour,sky.specular});
         screen(cmd,view.data,antialias,target,{t.film});
         if (drawable) [cmd presentDrawable:drawable];
         slot.pending = cmd;

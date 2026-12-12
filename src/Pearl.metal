@@ -1,5 +1,7 @@
 #include <metal_stdlib>
 #include "RenderTypes.h"
+#include "Sky.metal.h"
+#include "Streets.metal.h"
 using namespace metal;
 
 enum Material : uint {
@@ -17,6 +19,8 @@ struct Vertex {
 static_assert(sizeof(Vertex)==48 && sizeof(ViewData)==368, "host/shader ABI");
 
 constexpr sampler tiled(coord::normalized, address::repeat, filter::linear,
+                        mip_filter::linear, max_anisotropy(4));
+constexpr sampler atlas(coord::normalized, address::clamp_to_edge, filter::linear,
                         mip_filter::linear, max_anisotropy(4));
 constexpr sampler bilinear(coord::normalized, address::clamp_to_edge, filter::linear);
 constexpr sampler nearest(coord::normalized, address::clamp_to_edge, filter::nearest);
@@ -92,17 +96,39 @@ float3 inLight(float3 p, constant SunMap& map) {
     float4 x = float4(p,1);
     return float3(dot(map.u,x),dot(map.v,x),dot(map.z,x));
 }
-vertex float4 sunVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+struct CutoutPixel {
+    float4 position [[position]];
+    float2 uv;
+    uint mat [[flat]];
+};
+float4 atlasSample(texture2d_array<float> albedos, uint mask, uint mat, float2 uv) {
+    uint bit = 1u<<mat;
+    return albedos.sample(atlas,clamp(uv,float2(.00001f),float2(.99999f)),popcount(mask&(bit-1)));
+}
+bool branchAtlas(uint mat, float2 uv, uint mask) {
+    return mat==Leaves && uv.x>=2.f && uv.x<=3.f && (mask&(1u<<Leaves));
+}
+void clipBranch(uint mat, float2 uv, uint mask, texture2d_array<float> albedos) {
+    if (branchAtlas(mat,uv,mask) && atlasSample(albedos,mask,Leaves,uv-float2(2,0)).a<.28f)
+        discard_fragment();
+}
+vertex CutoutPixel sunVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                         device const Vertex* vertices [[buffer(0)]],
                         device const ObjectData* objects [[buffer(1)]],
                         constant ViewData& view [[buffer(2)]], constant uint& layer [[buffer(3)]]) {
-    float3 p = positionOf(vertices[index].p,objects[instance]);
-    return float4(inLight(p,view.cascades[layer]),1);
+    Vertex a = vertices[index];
+    float3 p = positionOf(a.p,objects[instance]);
+    return {float4(inLight(p,view.cascades[layer]),1),float2(a.u,a.v),a.mat};
+}
+fragment void sunCutout(CutoutPixel i [[stage_in]], constant ViewData& view [[buffer(0)]],
+                        texture2d_array<float> albedos [[texture(1)]]) {
+    clipBranch(i.mat,i.uv,view.albedos,albedos);
 }
 
 struct TopPixel {
     float4 position [[position]];
     half3 colour;
+    float2 uv;
     uint mat [[flat]];
 };
 vertex TopPixel topVertex(uint index [[vertex_id]], uint instance [[instance_id]],
@@ -113,10 +139,17 @@ vertex TopPixel topVertex(uint index [[vertex_id]], uint instance [[instance_id]
     Vertex a = vertices[index];
     float3 p = positionOf(a.p,m);
     return {float4(inLight(p,view.cascades[Overhead]),1),
-            half3(linearise(saturate(float3(a.c)*m.tint.rgb))),a.mat};
+            half3(linearise(saturate(float3(a.c)*m.tint.rgb))),float2(a.u,a.v),a.mat};
 }
-fragment half4 topColour(TopPixel i [[stage_in]]) {
-    return half4(i.colour,half(i.mat)/255.h);
+fragment half4 topColour(TopPixel i [[stage_in]], constant ViewData& view [[buffer(0)]],
+                         texture2d_array<float> albedos [[texture(1)]]) {
+    clipBranch(i.mat,i.uv,view.albedos,albedos);
+    float3 c=float3(i.colour);
+    if (branchAtlas(i.mat,i.uv,view.albedos)) {
+        float4 leaf=atlasSample(albedos,view.albedos,Leaves,i.uv-float2(2,0));
+        c*=leaf.rgb/max(leaf.a,.001f);
+    }
+    return half4(half3(c),half(i.mat)/255.h);
 }
 
 struct Pixel {
@@ -184,11 +217,14 @@ float3 waterNormal(float2 p, float t, texture2d<float> noise) {
     return normalize(float3(tilt.x,1,tilt.y));
 }
 
+struct TileData { float4 means[Count], modulation[Count]; };
 fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer(0)]],
                           texture2d<float> noise [[texture(0)]],
                           texture2d_array<float> albedos [[texture(1)]],
-                          texture2d_array<float> normals [[texture(2)]]) {
+                          texture2d_array<float> normals [[texture(2)]],
+                          constant TileData& stats [[buffer(1)]]) {
     uint m = i.mat;
+    clipBranch(m,i.uv,view.albedos,albedos);
     float3 p = i.p+view.eyeTime.xyz;
     float3 n = safeUnit(i.n);
     if (dot(n,n)<.5f) n = safeUnit(cross(dfdy(i.p),dfdx(i.p)));
@@ -304,11 +340,30 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             break;
         default: break;
     }
+    if (view.normals & (1u<<m)) bump *= .25f;
     n = tangentBump(n,bump);
     uint bit = 1u<<m;
-    if (view.albedos & bit) {
+    bool atlasLeaf = branchAtlas(m,i.uv,view.albedos);
+    bool atlasSign = m==Sign && i.uv.x>=2.f && i.uv.x<=3.f && (view.albedos&bit);
+    bool interiorPane = m==Facade && i.uv.x>=0.f && i.uv.x<=1.f &&
+                        i.uv.y>=0.f && i.uv.y<=1.f && (view.albedos&bit);
+    if (atlasLeaf) {
+        float4 leaf=atlasSample(albedos,view.albedos,m,i.uv-float2(2,0));
+        base=float3(i.colour)*leaf.rgb/max(leaf.a,.001f);
+        cavity=1;
+        n=safeUnit(i.n); if (dot(n,i.p)>0) n=-n;
+    } else if (atlasSign || interiorPane) {
+        float2 uv=atlasSign ? i.uv-float2(2,0) : i.uv;
+        base=float3(i.colour)*atlasSample(albedos,view.albedos,m,uv).rgb;
+        cavity=1;
+    } else if ((view.albedos & bit) && (m==Stucco || m==Asphalt || m==Pavers ||
+               m==Concrete || m==Stone || m==Sand || m==Grass || m==Wood || m==Tile || m==Bark)) {
         uint layer = popcount(view.albedos&(bit-1));
-        base *= albedos.sample(tiled,i.uv,layer).rgb;
+        float3 ratio = albedos.sample(tiled,i.uv,layer).rgb/max(stats.means[m].rgb,float3(.001f));
+        // Centred variation preserves the artist's tint under linear lighting.
+        base = float3(i.colour)*mix(float3(1),clamp(ratio,float3(.35f),float3(2.f)),.48f)
+             /max(stats.modulation[m].rgb,float3(.01f));
+        cavity=1;
     }
     if (view.normals & bit) {
         float2 a = dfdx(i.uv), b = dfdy(i.uv);
@@ -318,6 +373,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         float3 bitangent = (gy*a.x-gx*b.x)*sign(det);
         uint layer = popcount(view.normals&(bit-1));
         float3 ts = normals.sample(tiled,i.uv,layer).xyz*2-1;
+        ts.xy *= .32f;
         if (abs(det)>1.e-14f) {
             float3 t = safeUnit(tangent-n*dot(tangent,n));
             float3 bdir = cross(n,t)*sign(dot(cross(n,t),bitangent));
@@ -497,6 +553,46 @@ float3 skyColour(float3 ray, float3 sun) {
     sky += float3(1,.807f,.53f)*(glow+disc*75)*smoothstep(-.075f,.045f,sun.y);
     return sky;
 }
+// The panorama includes its own solar disc and lens flare. Bound its peaks
+// before scene exposure; the separate shadowed directional sun carries that
+// energy. Never project the photographed lower hemisphere onto the scene.
+float3 imageSky(texture2d<float> sky, float3 ray, float3 sun, float rough) {
+    float3 above=safeUnit(float3(ray.x,max(ray.y,.012f),ray.z));
+    float3 hdr=pearlSkySpecular(sky,above,sun,rough);
+    float cosSun=clamp(dot(above,sun),-1.f,1.f);
+    float nearSun=1-smoothstep(.20f,.36f,acos(cosSun));
+    if (nearSun>0) {
+        float3 axis=abs(sun.y)<.9f ? float3(0,1,0) : float3(1,0,0);
+        float3 x=safeUnit(cross(sun,axis));
+        float3 y=cross(sun,x);
+        float3 a=safeUnit(x*.92388f+y*.38268f);
+        float3 b=cross(sun,a);
+        float3 p=pearlSkySpecular(sky,safeUnit(sun*.92106f+a*.38942f),sun,rough);
+        float3 q=pearlSkySpecular(sky,safeUnit(sun*.92106f-a*.38942f),sun,rough);
+        float3 r=pearlSkySpecular(sky,safeUnit(sun*.92106f+b*.38942f),sun,rough);
+        float3 t=pearlSkySpecular(sky,safeUnit(sun*.92106f-b*.38942f),sun,rough);
+        float2 offset=clamp(float2(dot(above,a),dot(above,b))/.38942f,-1.f,1.f);
+        float3 reference=(p+q+r+t)*.25f+(p-q)*(.5f*offset.x)+(r-t)*(.5f*offset.y);
+        hdr=mix(hdr,max(reference,float3(0)),nearSun);
+    }
+    return min(hdr,float3(.18f))*5.f;
+}
+// The diffuse convolution contains the source sun. Estimate its cosine
+// lobe in source coordinates and remove it before adding the shadowed sun.
+float3 diffuseSkyWithoutSun(texture2d<float> sky, float3 normal, float3 sun) {
+    float2 uv=pearlSkyUV(normal,sun);
+    float longitude=(uv.x-.5f)*(2.f*M_PI_F), latitude=uv.y*M_PI_F;
+    float3 sourceDirection=float3(sin(latitude)*cos(longitude),cos(latitude),sin(latitude)*sin(longitude));
+    float solar=saturate(dot(sourceDirection,pearlSkySourceSun));
+    float3 irradiance=pearlSkyDiffuse(sky,normal,sun)-float3(.56f,.55f,.54f)*solar;
+    return max(irradiance,float3(.012f,.018f,.028f));
+}
+float3 sceneSky(texture2d<float> sky, float3 ray, float3 sun, uint flags, float rough) {
+    if (!(flags&1u)) return skyColour(ray,sun);
+    float3 image=imageSky(sky,ray,sun,rough);
+    float3 haze=horizon(dot(ray,sun))*.66f;
+    return mix(haze,image,smoothstep(-.04f,.13f,ray.y));
+}
 float3 atmospheric(float3 colour, float3 ray, float dist, float3 sun) {
     float density = .00068f+.00054f*exp(-abs(ray.y)*8.f);
     float transmission = exp(-density*max(dist-7.f,0.f));
@@ -512,6 +608,8 @@ struct MirrorPixel {
     float3 p;
     half3 n;
     half3 base;
+    float2 uv;
+    uint mat [[flat]];
 };
 vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                                 device const Vertex* vertices [[buffer(0)]],
@@ -530,6 +628,8 @@ vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instan
                                           dot(m.z.xyz,m.z.xyz)),float3(1.e-12f));
     o.n = half3(safeUnit(m.x.xyz*inv.x+m.y.xyz*inv.y+m.z.xyz*inv.z));
     o.base = half3(linearise(saturate(float3(a.c)*m.tint.rgb)));
+    o.uv = float2(a.u,a.v);
+    o.mat = a.mat;
     return o;
 }
 struct MirrorFragment {
@@ -537,9 +637,15 @@ struct MirrorFragment {
     float3 p;
     half3 n;
     half3 base;
+    float2 uv;
+    uint mat [[flat]];
 };
 fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [[buffer(0)]],
-                           depth2d_array<float> maps [[texture(0)]]) {
+                           depth2d_array<float> maps [[texture(0)]],
+                           texture2d_array<float> albedos [[texture(1)]],
+                           texture2d<float> skySpec [[texture(2)]],
+                           texture2d<float> skyDiffuse [[texture(3)]]) {
+    clipBranch(i.mat,i.uv,v.albedos,albedos);
     float3 n = safeUnit(float3(i.n));
     float3 q = i.p;
     q.y -= 2*v.sun.w;
@@ -551,10 +657,18 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
     float shadow = 1;
     if (all(abs(l.xy)<1) && l.z>0 && l.z<1)
         shadow = maps.sample_compare(pcf,l.xy*float2(.5f,-.5f)+.5f,layer,l.z);
-    float3 indirect = float3(.45f,.51f,.61f)*(.88f+.28f*n.y);
+    float3 indirect = (v.pad0&1u) ? min(diffuseSkyWithoutSun(skyDiffuse,n,v.sun.xyz),float3(.16f))*5.f
+                                  : float3(.45f,.51f,.61f)*(.88f+.28f*n.y);
     float3 direct = float3(1.73f,1.44f,1.088f)*saturate(dot(n,v.sun.xyz))*shadow;
-    float3 c = float3(i.base)*(indirect+direct);
-    return float4(atmospheric(c,safeUnit(q),length(q),v.sun.xyz),z);
+    float3 base=float3(i.base);
+    if (branchAtlas(i.mat,i.uv,v.albedos)) {
+        float4 leaf=atlasSample(albedos,v.albedos,Leaves,i.uv-float2(2,0));
+        base*=leaf.rgb/max(leaf.a,.001f);
+    }
+    float3 c = base*(indirect+direct);
+    float3 haze=sceneSky(skySpec,safeUnit(float3(q.x,.06f,q.z)),v.sun.xyz,v.pad0,.6f);
+    float transmission=exp(-.0009f*max(length(q)-7.f,0.f));
+    return float4(mix(haze,c,transmission),z);
 }
 
 float3 reflectance(uint m, float3 c) {
@@ -591,13 +705,16 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
                          texture2d<float> surface [[texture(1)]],
                          texture2d<float> colour [[texture(2)]],
                          texture2d<float> ambient [[texture(3)]],
-                         depth2d_array<float> maps [[texture(4)]]) {
+                         depth2d_array<float> maps [[texture(4)]],
+                         texture2d<float> skySpec [[texture(5)]],
+                         texture2d<float> skyDiffuse [[texture(6)]],
+                         texture2d<float> streets [[texture(7)]]) {
     uint2 px = uint2(frag.xy);
     float3 unscaled = rayAt(frag.xy*v.viewport.zw,v);
     float3 ray = normalize(unscaled);
     float3 sun = v.sun.xyz;
     float raw = depth.read(px);
-    if (raw<=0) return float4(skyColour(ray,sun),1);
+    if (raw<=0) return float4(sceneSky(skySpec,ray,sun,v.pad0,0),1);
     float z = eyeDepth(raw,v);
     float3 p = unscaled*z;
     float4 s = surface.read(px);
@@ -614,15 +731,23 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float shadow = sunlight(p,leaf && signedNL<0 ? -n : n,leaf ? abs(signedNL) : nl,z,v,maps);
     shadow = min(shadow,visibility.y)*smoothstep(-.025f,.08f,sun.y);
     float3 solar = float3(1.73f,1.44f,1.088f)*shadow;
-    float3 sky = float3(.57f,.696f,.872f)*(.58f+.42f*n.y)*visibility.z;
+    float3 sky = (v.pad0&1u) ? min(diffuseSkyWithoutSun(skyDiffuse,n,sun),float3(.16f))*5.f
+                            : float3(.57f,.696f,.872f)*(.58f+.42f*n.y);
+    float3 streetFactor=float3(1);
+    // Terrain currently has a flat shared datum; raised grades need a future
+    // explicit ground-height input before the bake can model them accurately.
+    if ((v.pad0&2u) && m!=Interior && m!=Facade && m!=Lamp && m!=Water) {
+        PearlStreetLighting field=pearlStreetLighting(streets,p+v.eyeTime.xyz,n,0.f);
+        streetFactor=field.visibility+field.bounce;
+    }
     float3 bounce = float3(.285f,.225f,.171f)*(.69f-.49f*n.y);
-    float3 indirect = (sky+bounce)*visibility.x;
+    float3 indirect = (sky*streetFactor*visibility.z+bounce)*visibility.x;
     float3 albedo = base;
     if (m==Paint) albedo *= 1-coatReflection(nv);
     if (m==Metal) albedo *= .29f;
     if (m==Chrome) albedo *= .063f;
     if (m==Water) albedo *= .57f;
-    if (m==Glass || m==Facade) albedo *= m==Glass ? .41f : .74f;
+    if (m==Glass || m==Facade) albedo *= m==Glass ? .41f : .92f;
     if (m==Interior) {
         solar *= .27f;
         indirect *= .57f;
@@ -638,14 +763,20 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         light += direct*min(spec,float3(90));
     }
     if (m==Lamp) light += base*1.37f;
+    if (m==Facade && (v.albedos&(1u<<Facade))) light += base*.12f;
     // Broad sky reflection for rough dielectrics, with reduced energy in
     // sheltered recesses. Glossy surfaces get traced reflections below.
     float3 reflected = reflect(ray,n);
-    float3 softSky = mix(float3(.136f,.11f,.097f),float3(.43f,.54f,.69f),
-                         saturate(.5f+.5f*reflected.y));
+    float3 softSky = (v.pad0&1u) ? imageSky(skySpec,reflected,sun,s.z)
+        : mix(float3(.136f,.11f,.097f),float3(.43f,.54f,.69f),saturate(.5f+.5f*reflected.y));
+    softSky=mix(float3(.136f,.11f,.097f),softSky,smoothstep(-.14f,.1f,reflected.y));
     float3 diffuseF = mix(f0,max(f0,float3(1-s.z)),pow5(1-nv));
     light += softSky*diffuseF*visibility.x*(.16f+.36f*s.z)*(1-.77f*s.z);
-    return float4(atmospheric(light,ray,length(p),sun),1);
+    float distance=length(p);
+    float density=.00068f+.00054f*exp(-abs(ray.y)*8.f);
+    float transmission=exp(-density*max(distance-7.f,0.f));
+    float3 haze=sceneSky(skySpec,safeUnit(float3(ray.x,.06f,ray.z)),sun,v.pad0,.6f);
+    return float4(mix(haze,light,transmission),1);
 }
 
 // Trace reflected rays against this frame's camera depth. A crossing is
@@ -690,9 +821,19 @@ float4 traceReflection(float3 p, float3 n, float3 r, float z, float rough,
                        smoothstep(.025f,.24f,-dot(r,hitNormal))*
                        smoothstep(.02f,.14f,t);
     float2 blur = v.viewport.zw*min(3.f,rough*rough*t*6.f);
-    float3 hit = light.sample(bilinear,q.xy).rgb*.5f;
-    hit += (light.sample(bilinear,q.xy+blur).rgb+light.sample(bilinear,q.xy-blur).rgb)*.25f;
-    return float4(hit,confidence);
+    float3 hit = light.sample(nearest,q.xy).rgb*.5f;
+    float weight=.5f;
+    float hitDepth=eyeDepth(depth.sample(nearest,q.xy),v);
+    // Never blur sky or a distant silhouette into a confirmed surface hit.
+    for (int side=-1;side<=1;side+=2) {
+        float2 tap=clamp(q.xy+float(side)*blur,float2(0),float2(1));
+        float raw=depth.sample(nearest,tap);
+        if (raw>0 && abs(eyeDepth(raw,v)-hitDepth)<max(.12f,.015f*hitDepth)) {
+            hit+=light.sample(nearest,tap).rgb*.25f;
+            weight+=.25f;
+        }
+    }
+    return float4(hit/weight,confidence);
 }
 
 // In the blind spots of the screen-space trace, the local overhead pass
@@ -729,11 +870,11 @@ float3 localEnvironment(float3 fallback, float3 p, float3 n, float3 r, constant 
 float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m, float3 base,
                     constant ViewData& v, depth2d<float> depth, texture2d<float> light,
                     texture2d<float> surface, texture2d<float> mirror,
-                    depth2d<float> overhead, texture2d<float> localColour) {
+                    depth2d<float> overhead, texture2d<float> localColour, texture2d<float> skySpec) {
     float nv = saturate(dot(-ray,n));
     float3 r = reflect(ray,n);
     float3 ground = float3(.112f,.101f,.087f)*(.68f+.32f*saturate(r.y+1));
-    float3 sky = min(skyColour(r,v.sun.xyz),float3(2.2f));
+    float3 sky = sceneSky(skySpec,r,v.sun.xyz,v.pad0,rough);
     float3 environment = mix(ground,sky,smoothstep(-.16f,.21f,r.y));
     float4 hit = 0;
     if (m==Water) {
@@ -777,7 +918,8 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
                         texture2d<float> light [[texture(3)]],
                         texture2d<float> mirror [[texture(4)]],
                         depth2d<float> overhead [[texture(5)]],
-                        texture2d<float> localColour [[texture(6)]]) {
+                        texture2d<float> localColour [[texture(6)]],
+                        texture2d<float> skySpec [[texture(7)]]) {
     uint2 px = uint2(frag.xy);
     float2 uv = frag.xy*v.viewport.zw;
     float3 scene = light.read(px).rgb;
@@ -791,7 +933,7 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
             float z = eyeDepth(raw,v);
             float3 p = rayAt(uv,v)*z;
             scene += reflectionAt(normalize(p),z,p,n,s.z,m,paint.rgb,v,depth,light,
-                                  surface,mirror,overhead,localColour);
+                                  surface,mirror,overhead,localColour,skySpec);
         }
     }
     float2 sensor = uv-.5f;

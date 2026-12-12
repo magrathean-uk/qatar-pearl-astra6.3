@@ -1,0 +1,24 @@
+# Illumination and materials
+
+The renderer loads optional resources from `textures/` and `sky/` beneath its resource directory. `Sky.hpp` supplies the linear HDR environment and `Streets.hpp` supplies the baked linear street field. Missing or invalid resources select the existing procedural sky and neutral street field; missing material files fall back separately. The public renderer interface is unchanged.
+
+The ten physical albedos are decoded to sRGB and their per-channel linear means are measured at the uploaded resolution. Shading divides each sample by its mean, bounds its variation and corrects the resulting per-channel average. The result modulates the authored tint rather than multiplying it by the raw photograph. The normal maps use linear samples and restrained tangent-space strength. Final output is converted to sRGB by the render target.
+
+`Leaves` U 2–3 selects the foliage atlas and uses its alpha in the colour, sun depth, overhead and waterfront passes. RGB is converted to linear-premultiplied form on upload, filtered with its alpha, then unpremultiplied in the shader. Ordinary leaves remain solid. Alpha testing uses filtered mips and a conservative threshold, so fine foliage may still thin at long distances. `Sign` U 2–3 uses the sign atlas and preserves top-left orientation; absent artwork remains a solid tint. `Facade` U/V 0–1 selects the interior artwork behind reflective glazing. Atlas coordinates and intended geometry are specified in `CONTRACT.md`.
+
+The sky's source-sun direction is rotated and altitude-warped by the supplied sky helper. The photographed lower hemisphere is not projected into the sky. The solar flare and source disc are suppressed, HDR peaks bounded and an estimated source-sun cosine lobe removed from diffuse irradiance before the separate shadowed directional sun is applied. This is a visual approximation, not a physically separated sun and atmosphere. The diffuse environment is combined with the field's sky visibility and warm bounce once, in addition to runtime ambient occlusion. Reflection uses roughness-filtered environment maps, existing screen-space and planar water reflections. Screen-space blur excludes sky and depth-discontinuous neighbours.
+
+The street field was baked to a flat datum. The current frame contract has no local terrain-grade value, so the renderer passes y=0; elevated roads and bridges can receive an inaccurate field fade. The field is not used on water, facade artwork, emissive lamps or the Interior material. The contract has no enclosure flag, so enclosed surfaces using other materials cannot be distinguished reliably. The sky helper also warps a prefiltered panorama instead of recomputing lighting for every sun elevation.
+
+## Small native probes
+
+Build a test resource directory containing `Pearl.metallib`, `textures/`, and optionally `sky/`, then compile `tests/check-metal-native.mm` with `src/Renderer.mm` and the frameworks listed in `Renderer.hpp`. Under the Mac Xcode gate, run the resulting binary with a resource path followed by:
+
+- `--illumination output.png`: real-material canopy, cast-shadow, interior pane, glass, asphalt and grass; compares cutout, solid and absent foliage.
+- `--mirror-test output.png`: cutout and solid canopy reflection comparison.
+- `--sky output.png`: looks towards the current sun.
+- `--fallback output.png`: renders the fixture without optional assets.
+- `--field-test resource-dir-without-streets output.png`: compares the actual field with its missing-file fallback.
+- `--sign-test output.png`: expects a test `Sign.png` with red above blue and verifies orientation and colour. It is not a test of the eventual production artwork.
+
+The fixture tests are focused images and pixel-difference checks, not a full-scene art review, a proof of reflection quality at all distances, or a GPU performance benchmark. A 960×540 Mac probe of the supplied textures measured 9,267 changed canopy pixels for cutout and 18,559 for solid, with 17,824 and 43,268 changed ground pixels respectively. The 320×180 field on/off probe measured 24,253 changed pixels and a mean absolute RGB delta of 0.841/255. The synthetic sign read RGB 230/26/23 above and 27/26/222 below. Real-world visual review remains necessary.
