@@ -716,7 +716,98 @@ struct Motion::Impl {
     }
     return best;
   }
-  bool addParked(V2 c, float yaw, uint32_t style, bool lot = false) {
+  // Bays (docs/Bays.md). The surfaces the Roads and Terrain layers draw, mirrored here without linking them: Roads lays a
+  // 0.24 m kerb and a pavement band (paveFor) beside each carriageway, aisles and driveways excepted; Terrain lays mapped
+  // car parks as pavers at -0.035 m and bare land at -0.105 m. A bay car stands wholly on one of them, clear of the kerb
+  // and pavement, lawns, beds and mapped footpaths, inside its bay outline, 0.2 m from its neighbours.
+  static constexpr float kKerbW = 0.24f, kBayY = -0.035f, kLandY = -0.105f, kBodyGap = 0.2f, kBayOverhang = 0.3f;
+  std::vector<float> edgeBand;                        // kerb + pavement width beside each edge
+  std::vector<std::vector<V2>> greenPolys, lotPolys; Grid greenGrid{32}, lotGrid{32};
+  std::vector<std::pair<V2, V2>> footSegs; Grid footGrid{16};
+  struct BayStats { int tried = 0, band = 0, green = 0, path = 0, mixed = 0, outline = 0, gap = 0; } bayStats;
+  static float paveFor(const Way& w) {  // Roads::paveFor and its sidewalk tags
+    std::string h = w.get("highway"), sw = w.get("sidewalk");
+    if (sw == "no" || sw == "none" || sw == "separate") return 0.f;
+    if (h == "motorway" || h == "motorway_link" || h == "trunk" || h == "trunk_link") return 0.f;
+    if (h == "service") { std::string sv = w.get("service"); return (sv == "parking_aisle" || sv == "drive-through" || sv == "driveway") ? 0.f : 1.5f; }
+    return roadRank(w) <= 3 ? 1.6f : 2.4f;
+  }
+  static void addBox(Grid& g, int id, const std::vector<V2>& p) {
+    float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+    for (V2 q : p) { x0 = std::min(x0, q.x); x1 = std::max(x1, q.x); z0 = std::min(z0, q.z); z1 = std::max(z1, q.z); }
+    for (int x = g.cell(x0); x <= g.cell(x1); x++) for (int z = g.cell(z0); z <= g.cell(z1); z++) { auto& v = g.m[Grid::key(x, z)]; if (v.empty() || v.back() != id) v.push_back(id); }
+  }
+  static bool inAny(const std::vector<std::vector<V2>>& ps, const Grid& g, V2 q) {
+    auto it = g.m.find(Grid::key(g.cell(q.x), g.cell(q.z)));
+    if (it != g.m.end()) for (int i : it->second) if (pointInPoly(q, ps[i])) return true;
+    return false;
+  }
+  void buildBayLayers(const MapData& map) {
+    edgeBand.assign(edges.size(), 0.f);
+    for (size_t i = 0; i < edges.size(); i++) edgeBand[i] = edges[i].way >= 0 ? kKerbW + paveFor(map.ways[edges[i].way]) : kKerbW;
+    greenPolys.clear(); lotPolys.clear(); greenGrid.clear(); lotGrid.clear(); footSegs.clear(); footGrid.clear(); bayStats = {};
+    for (const Way& w : map.ways) {
+      std::string hw = w.get("highway");
+      if (!w.closed && (hw == "footway" || hw == "path" || hw == "pedestrian" || hw == "cycleway" || hw == "steps"))
+        for (size_t i = 1; i < w.pts.size(); i++) { footGrid.addSeg(int(footSegs.size()), xz(w.pts[i - 1]), xz(w.pts[i])); footSegs.push_back({xz(w.pts[i - 1]), xz(w.pts[i])}); }
+      if (!w.closed || w.pts.size() < 3) continue;
+      std::vector<V2> poly; for (Vec3 p : w.pts) poly.push_back(xz(p));
+      std::string lu = w.get("landuse"), le = w.get("leisure"), na = w.get("natural"), am = w.get("amenity");
+      if (am == "parking") { addBox(lotGrid, int(lotPolys.size()), poly); lotPolys.push_back(std::move(poly)); continue; }
+      if (w.get("man_made") == "bridge" || le == "marina" || na == "reef" || !w.get("place").empty() || na == "water" || am == "parking_space") continue;
+      bool green = le == "pitch" || le == "park" || le == "garden" || le == "golf_course" || le == "recreation_ground" || lu == "grass" ||
+                   lu == "recreation_ground" || lu == "village_green" || lu == "meadow" || lu == "flowerbed" || na == "wood" || na == "scrub" ||
+                   na == "grassland" || !w.get("golf").empty() || w.get("surface") == "grass";  // Terrain areaKind 1, 5, 6
+      if (green) { addBox(greenGrid, int(greenPolys.size()), poly); greenPolys.push_back(std::move(poly)); }
+    }
+  }
+  // What the renderer shows at q: 0 a carriageway (height in *h; aisle set when every road there is an aisle or driveway),
+  // 1 a kerb and pavement band (pedestrian space), 2 bay ground (car-park pavers or land, *h), 3 the bare kerb of an
+  // aisle or driveway (a bumper may hang over it, a tyre may not stand on it).
+  int surfaceAt(V2 q, float* h, bool* aisle) const {
+    std::vector<int> r; roadGrid.query(q, 8, r); int cls = 2; float deep = 1e9f; *aisle = true;  // 8 m: wide boulevards
+    for (int i : r) {
+      if (sunk(i, q)) continue;
+      float t; float d = segDist(q, rsegs[i].a, rsegs[i].b, &t) - rsegs[i].half;
+      const Edge& e = edges[rsegs[i].edge];
+      if (d < 0) { cls = 0; if (!(e.aisle || e.minor == 2)) *aisle = false; if (d < deep) { deep = d; *h = rsegs[i].ha + (rsegs[i].hb - rsegs[i].ha) * t; } }
+      else if (cls != 0 && d < edgeBand[rsegs[i].edge]) cls = (cls == 1 || edgeBand[rsegs[i].edge] > kKerbW + 1e-3f) ? 1 : 3;
+    }
+    if (cls == 2) *h = inAny(lotPolys, lotGrid, q) ? kBayY : kLandY;
+    return cls;
+  }
+  bool nearFootpath(V2 q, float r) const {
+    std::vector<int> s; footGrid.query(q, r, s);
+    for (int i : s) if (segDist(q, footSegs[i].first, footSegs[i].second) < r) return true;
+    return false;
+  }
+  // A bay car's footing: every body sample off the kerb and pavement band, lawns and paths; all four tyres on one surface
+  // (bay ground, or an aisle's asphalt). Sets y, pitch and roll from the tyre heights. False when the bay does not work.
+  bool bayFooting(Obb o, const std::vector<V2>* bay, Pose& p) {
+    bayStats.tried++;
+    for (float a : {-1.f, 0.f, 1.f}) for (float l : {-1.f, 0.f, 1.f}) {
+      V2 q = o.c + o.f * (a * o.hl) + o.r * (l * o.hw); float h; bool ai;
+      if (surfaceAt(q, &h, &ai) == 1) { bayStats.band++; return false; }
+      bool inBay = (bay && pointInPoly(q, *bay)) || inAny(lotPolys, lotGrid, q);
+      if (!inBay && inAny(greenPolys, greenGrid, q)) { bayStats.green++; return false; }
+      if (nearFootpath(q, 0.9f)) { bayStats.path++; return false; }
+    }
+    float wa = std::max(0.5f, o.hl - 0.8f), wl = std::max(0.3f, o.hw - 0.2f), y[4]; int c0 = -1, k = 0;
+    for (float a : {1.f, -1.f}) for (float l : {-1.f, 1.f}) {
+      float h; bool ai; int c = surfaceAt(o.c + o.f * (a * wa) + o.r * (l * wl), &h, &ai);
+      if ((c == 0 && !ai) || c == 1 || c == 3) { bayStats.band++; return false; }
+      if (c0 >= 0 && c != c0) { bayStats.mixed++; return false; }
+      c0 = c; y[k++] = h;
+    }
+    // y[0] front-left, y[1] front-right, y[2] rear-left, y[3] rear-right
+    // one level under all four tyres (a deck may slope; a lot edge's 7 cm step to bare land may not be straddled)
+    if (std::max({y[0], y[1], y[2], y[3]}) - std::min({y[0], y[1], y[2], y[3]}) > (c0 == 0 ? 0.25f : 0.03f)) { bayStats.mixed++; return false; }
+    p.p.y = 0.25f * (y[0] + y[1] + y[2] + y[3]);
+    p.pitch = std::atan2(0.5f * (y[0] + y[1] - y[2] - y[3]), 2 * wa);
+    p.roll = std::atan2(0.5f * (y[0] + y[2] - y[1] - y[3]), 2 * wl);
+    return true;
+  }
+  bool addParked(V2 c, float yaw, uint32_t style, bool lot = false, const std::vector<V2>* bay = nullptr, bool isBay = false) {
     CarDims d = kDims[style % kCarStyles];
     Obb o = mkObb(c, yaw, d.length * 0.5f, d.width * 0.5f);
     V2 cs[4]; corners(o, cs);
@@ -725,15 +816,18 @@ struct Motion::Impl {
     for (float f : {-0.5f, 0.0f, 0.5f}) if (roadClear(c + o.f * (f * o.hl), lot) < -0.1f) return false;
     std::vector<int> qb; solidGrid.query(c, 4, qb);
     for (int i : qb) { V2 n; float dp; if (satSeg(o, solids[i], n, dp)) return false; }
+    Obb og = mkObb(c, yaw, o.hl + kBodyGap, o.hw + kBodyGap);  // kBodyGap of air to every neighbour
     std::vector<int> qp; parkGrid.query(c, 7, qp);
-    for (int i : qp) { V2 n; float dp; if (satObb(o, parkedObb[i], n, dp)) return false; }
-    int id = int(parkedPub.size());
+    for (int i : qp) { V2 n; float dp; if (satObb(isBay ? og : o, parkedObb[i], n, dp)) { if (isBay) bayStats.gap++; return false; } }
     TrafficCar t; t.pose.p = {c.x, 0, c.z}; t.pose.yaw = yaw; t.style = style;
+    if (isBay && !bayFooting(o, bay, t.pose)) return false;
+    int id = int(parkedPub.size());
     parkedPub.push_back(t); parkedObb.push_back(o); parkGrid.add(id, c);
     parkGrid.add(id, c + o.f * o.hl); parkGrid.add(id, c - o.f * o.hl);
     return true;
   }
   void buildParked(const MapData& map) {
+    buildBayLayers(map);
     for (int wi = 0; wi < int(map.ways.size()); wi++) {
       const Way& w = map.ways[wi];
       if (isDrivable(w) && !isBridge(w) && !isTunnel(w)) {
@@ -768,7 +862,7 @@ struct Motion::Impl {
         for (size_t i = 0; i < poly.size(); i++) { V2 d = poly[(i + 1) % poly.size()] - poly[i]; if (len(d) > bl) { bl = len(d); best = norm(d); } }
         uint32_t h = hash32(uint64_t(w.id), 77);
         if ((h & 1023) / 1024.0f > 0.6f) continue;
-        addParked(c, yawOf(best), (h >> 12) % kCarStyles);
+        addParked(c, yawOf(best) + ((h >> 20) % 10 < 3 ? PI : 0.f), (h >> 12) % kCarStyles, false, &poly, true);
       } else if (w.get("amenity") == "parking" && w.closed && w.pts.size() >= 3) {
         std::vector<V2> poly; for (Vec3 p : w.pts) poly.push_back(xz(p));
         if (std::fabs(polyArea(poly)) > 60000) continue;
@@ -776,31 +870,49 @@ struct Motion::Impl {
         for (size_t i = 0; i < poly.size(); i++) { V2 d = poly[(i + 1) % poly.size()] - poly[i]; if (len(d) > bl) { bl = len(d); best = norm(d); } }
         V2 pr = perp(best); float minA = 1e9f, maxA = -1e9f, minB = 1e9f, maxB = -1e9f;
         for (V2 q : poly) { minA = std::min(minA, dot(q, best)); maxA = std::max(maxA, dot(q, best)); minB = std::min(minB, dot(q, pr)); maxB = std::max(maxB, dot(q, pr)); }
-        float yaw = yawOf(pr);
-        for (float a = minA + 1.3f; a < maxA; a += 2.6f) for (float b = minB + 2.6f; b < maxB; b += 5.2f) {
+        const float yaw = yawOf(pr);
+        // A body may reach kBayOverhang past a mapped outline (outlines sit up to a metre off the survey), never further:
+        // the old 1 m let cars nose into the hedge and planter strip along Street 201 (first4k/k1) and onto lawns.
+        auto nearPoly = [&](V2 q) {
+          if (pointInPoly(q, poly)) return true;
+          for (size_t i = 0; i < poly.size(); i++) if (segDist(q, poly[i], poly[(i + 1) % poly.size()]) < kBayOverhang) return true;
+          return false;
+        };
+        // Bays 2.6 m wide in rows 5.6 m deep (2.5 x 5.5 m painted bay plus tolerance), so the longest style (5.3 m) keeps
+        // 0.3 m off the car behind; the old 5.2 m rows put 5.3 m cars nose to tail.
+        for (float a = minA + 1.3f; a < maxA; a += 2.6f) for (float b = minB + 2.8f; b < maxB; b += 5.6f) {
           V2 c = best * a + pr * b;
           if (!pointInPoly(c, poly)) continue;
           uint32_t h = hash32(uint64_t(w.id), uint64_t(std::llround(a * 10)) * 7919 + uint64_t(std::llround(b * 10)));
           if ((h & 1023) / 1024.0f > 0.55f) continue;
-          // Pull the car into the bay, away from the nearest carriageway. Mapped bay outlines are often offset from the
-          // road centreline by up to a metre, so a car may overhang the far (kerb) edge of the bay by up to 1 m;
-          // buildings, walls and trees there still reject it in addParked.
-          auto nearPoly = [&](V2 q) {
-            if (pointInPoly(q, poly)) return true;
-            for (size_t i = 0; i < poly.size(); i++) if (segDist(q, poly[i], poly[(i + 1) % poly.size()]) < 1.0f) return true;
-            return false;
-          };
-          V2 bestC{}; float bestClr = -1e9f;
-          // Smallest shift first; clearance beyond 0.5 m earns nothing, so a roadless lot keeps its grid (no blanket -1.2 m).
-          for (int j = 0; j <= 16; j++) {
-            float sh = 0.15f * float((j + 1) / 2) * (j % 2 ? 1.0f : -1.0f);
-            V2 cc = c + pr * sh; if (!pointInPoly(cc, poly)) continue;
-            Obb o = mkObb(cc, yaw, 2.4f, 1.0f); V2 cs[4]; corners(o, cs);
-            bool ok = true; float clr = std::min(0.5f, roadClear(cc, true));
-            for (V2 q : cs) { if (!nearPoly(q)) ok = false; clr = std::min(clr, roadClear(q, true)); }
-            if (ok && clr > bestClr + 1e-3f) { bestClr = clr; bestC = cc; }
+          // most drive in nose first; about one in four reversed in; a few centimetres and under a degree of slack
+          float cyaw = yaw + (((h >> 20) & 3) == 0 ? PI : 0.f) + 0.018f * (float((h >> 22) & 255) / 127.5f - 1.f);
+          float slack = 0.12f * (float((h >> 30) & 3) / 1.5f - 1.f);
+          // The drawn style first; a bay too shallow for it takes the next shorter styles (a hatchback in the short end).
+          uint32_t first = (h >> 12) % kCarStyles; uint32_t order[kCarStyles]; int no = 0; order[no++] = first;
+          for (int t = 0; t < 2; t++) {
+            int pick = -1;
+            for (uint32_t s = 0; s < kCarStyles; s++) {
+              bool used = false; for (int u = 0; u < no; u++) used |= order[u] == s;
+              if (!used && kDims[s].length < kDims[order[no - 1]].length - 0.05f && (pick < 0 || kDims[s].length > kDims[pick].length)) pick = int(s);
+            }
+            if (pick >= 0) order[no++] = uint32_t(pick);
           }
-          if (bestClr > -1e8f) addParked(bestC, yaw, (h >> 12) % kCarStyles, true);
+          bool placed = false;
+          for (int u = 0; u < no && !placed; u++) {
+            uint32_t style = order[u]; CarDims cd = kDims[style];
+            V2 bestC{}; float bestClr = -1e9f;
+            // Smallest shift first; clearance beyond 0.5 m earns nothing, so a roadless lot keeps its grid (no blanket -1.2 m).
+            for (int j = 0; j <= 16; j++) {
+              float sh = slack + 0.15f * float((j + 1) / 2) * (j % 2 ? 1.0f : -1.0f);
+              V2 cc = c + pr * sh; if (!pointInPoly(cc, poly)) continue;
+              Obb o = mkObb(cc, cyaw, 0.5f * cd.length, 0.5f * cd.width); V2 cs[4]; corners(o, cs);
+              bool ok = true; float clr = std::min(0.5f, roadClear(cc, true));
+              for (V2 q : cs) { if (!nearPoly(q)) ok = false; clr = std::min(clr, roadClear(q, true)); }
+              if (ok && clr > bestClr + 1e-3f) { bestClr = clr; bestC = cc; }
+            }
+            if (bestClr > -1e8f) placed = addParked(bestC, cyaw, style, true, &poly, true); else bayStats.outline++;
+          }
         }
       }
     }
