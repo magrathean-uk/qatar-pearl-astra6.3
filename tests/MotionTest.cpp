@@ -461,6 +461,18 @@ int main() {
     std::printf("tunnel under building: z %.2f y %.2f hits %d\n", mo.player().p.z, mo.player().p.y, mo.telemetry().hits);
     CHECK(mo.telemetry().hits > 0 && mo.player().p.z > 2.0f, "drove into building over tunnel z=%.2f", mo.player().p.z);
   }
+  {  // 12. the closed Marina Drive lift gate (node 9476461845): no lane leads through it and its boom stops a driven car
+    MapData m; m.ways.push_back(mk({P(0, 0), P(0, -60), P(0, -120)}, {{"highway", "residential"}}));
+    m.ways.push_back(mk({P(0, -60)}, {{"barrier", "lift_gate"}})); m.ways.back().id = 9476461845LL;
+    for (int ap = 0; ap < 2; ap++) {
+      Motion mo; mo.init(m); mo.setTrafficDensity(0.0f); Pose s = mo.spawnNear(P(0, -5), 0.0f); mo.reset(s.p, s.yaw);
+      float minZ = 1e9f;
+      for (int i = 0; i < 12 * 60; i++) { Controls c; if (ap) c = mo.autopilot(); else c.throttle = 0.6f; mo.step(1.0f / 60, c); minZ = std::min(minZ, mo.player().p.z); }
+      std::printf("lift gate %s: min z %.2f hits %d\n", ap ? "autopilot" : "manual", minZ, mo.telemetry().hits);
+      CHECK(minZ > -60.0f + 2.0f, "%s car passed the closed gate (z %.2f)", ap ? "autopilot" : "manual", minZ);
+      CHECK(ap ? mo.telemetry().hits == 0 : mo.telemetry().hits > 0, "gate hits %d", mo.telemetry().hits);
+    }
+  }
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }
