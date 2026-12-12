@@ -566,6 +566,71 @@ int main(int argc, char** argv) {
     topDown(scene, {-1680, 0, -201}, 40, 960, (d + "/forecourt-top.ppm").c_str());
     topDown(scene, {-472, 0, -1020}, 30, 1200, (d + "/corso-top.ppm").c_str());
   }
+  // First Qanat corner (preview6 k1, drainR, drainWide): footway, kerb and corner paving meet with no wedge between an
+  // arm's last kerb row and the rounded kerb, and every service cover rests on paving instead of hanging past it
+  {
+    const float cx = -380.f, cz = -775.f, half = 30.f, cell = 0.1f; const int W = int(2 * half / cell);
+    std::vector<signed char> mask(W * W, 0);  // 1 asphalt, 2 kerb or footway top
+    std::vector<float> paveY(W * W, -1e9f);
+    for (const Instance& in : scene.objects) {
+      if (in.nearD > 0 || std::hypot(in.p.x - cx, in.p.z - cz) > 500) continue;
+      const Mesh& m = scene.meshes[in.mesh];
+      for (size_t k = 0; k + 2 < m.i.size(); k += 3) {
+        const Vertex* v[3] = {&m.v[m.i[k]], &m.v[m.i[k + 1]], &m.v[m.i[k + 2]]};
+        if (v[0]->n.y < 0.7f || v[1]->n.y < 0.7f || v[2]->n.y < 0.7f) continue;
+        uint32_t mat = v[0]->mat; int cls = mat == Asphalt ? 1 : (mat == Pavers || mat == Stone || mat == Concrete) ? 2 : 0;
+        if (!cls) continue;
+        float X[3], Y[3], Z[3];
+        for (int q = 0; q < 3; q++) { Vec3 w = v[q]->p + in.p; X[q] = (w.x - cx + half) / cell; Y[q] = (w.z - cz + half) / cell; Z[q] = w.y; }
+        float d = (Y[1] - Y[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Y[0] - Y[2]); if (std::fabs(d) < 1e-9f) continue;
+        int x0 = std::max(0, int(std::floor(std::fmin(X[0], std::fmin(X[1], X[2]))))), x1 = std::min(W - 1, int(std::ceil(std::fmax(X[0], std::fmax(X[1], X[2])))));
+        int y0 = std::max(0, int(std::floor(std::fmin(Y[0], std::fmin(Y[1], Y[2]))))), y1 = std::min(W - 1, int(std::ceil(std::fmax(Y[0], std::fmax(Y[1], Y[2])))));
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
+          float px = x + 0.5f, py = y + 0.5f;
+          float l1 = ((Y[1] - Y[2]) * (px - X[2]) + (X[2] - X[1]) * (py - Y[2])) / d, l2 = ((Y[2] - Y[0]) * (px - X[2]) + (X[0] - X[2]) * (py - Y[2])) / d, l3 = 1 - l1 - l2;
+          if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+          int c = y * W + x; mask[c] = std::max(mask[c], static_cast<signed char>(cls));
+          if (mat == Pavers) paveY[c] = std::max(paveY[c], l1 * Z[0] + l2 * Z[1] + l3 * Z[2]);
+        }
+      }
+    }
+    // an uncovered cell with kerb or footway on both opposite sides within 0.6 m is a seam wedge, not open ground
+    int wedge = 0; const int D[4][2] = {{1, 0}, {0, 1}, {1, 1}, {1, -1}};
+    for (int y = 6; y < W - 6; y++) for (int x = 6; x < W - 6; x++) {
+      if (mask[y * W + x]) continue;
+      bool face = false;  // the near-vertical kerb face leaves a sub-cell sliver at the asphalt edge; that is not a gap
+      for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) face |= mask[(y + dy) * W + x + dx] == 1;
+      if (face) continue;
+      // one-cell pinholes are raster sampling on shared edges; a taper meeting a kerb at a shallow angle is open ground
+      // closed on one axis only. A seam wedge is closed on two axes.
+      if (mask[y * W + x - 1] && mask[y * W + x + 1] && mask[(y - 1) * W + x] && mask[(y + 1) * W + x]) continue;
+      int closed = 0;
+      for (auto& dd : D) {
+        bool a = false, b = false;
+        for (int s = 1; s <= 6; s++) { a |= mask[(y + s * dd[1]) * W + x + s * dd[0]] == 2; b |= mask[(y - s * dd[1]) * W + x - s * dd[0]] == 2; }
+        if (a && b && ++closed == 2) { if (wedge < 4000 && std::getenv("ROADS_WEDGE")) std::printf("wedge %.1f %.1f\n", cx - half + x * cell, cz - half + y * cell); mask[y * W + x] = 3; wedge++; break; }
+      }
+    }
+    if (const char* wp = std::getenv("ROADS_WEDGE_PPM")) {  // debug: mask with wedge cells in red
+      std::ofstream f(wp, std::ios::binary); f << "P6\n" << W << " " << W << "\n255\n";
+      for (int c = 0; c < W * W; c++) { unsigned char px[3] = {20, 60, 20}; if (mask[c] == 1) px[0] = px[1] = px[2] = 80; if (mask[c] == 2) { px[0] = 200; px[1] = 160; px[2] = 130; } if (mask[c] == 3) { px[0] = 255; px[1] = px[2] = 0; } f.write((const char*)px, 3); }
+    }
+    int covers = 0, hanging = 0;
+    for (const Instance& in : scene.objects) {
+      if (std::hypot(in.p.x - cx, in.p.z - cz) > 500) continue;
+      for (const Vertex& v : scene.meshes[in.mesh].v) {
+        if (v.mat != Metal || std::fabs(v.c.x - 0.52f) > 0.02f || std::fabs(v.c.z - 0.5f) > 0.02f) continue;
+        Vec3 w = v.p + in.p; int x = int((w.x - cx + half) / cell), y = int((w.z - cz + half) / cell);
+        if (x < 0 || y < 0 || x >= W || y >= W) continue;
+        covers++; float py = paveY[y * W + x]; if (py < -1e8f || std::fabs(w.y - py) > 0.04f) hanging++;
+      }
+    }
+    std::printf("qanat corner: %d wedge cells, %d of %d cover corners off the paving\n", wedge, hanging, covers);
+    // HEAD before the fix: 118 cells (square footway ends, skewed corner rows); now only sub-decimetre tips where a splay
+    // meets a footway-less arm's kerb remain (40)
+    CHECK(wedge <= 60, "first Qanat corner: %d uncovered wedge cells between footway, kerb and corner paving", wedge);
+    CHECK(hanging == 0, "first Qanat corner: %d of %d service cover corners not resting on paving", hanging, covers);
+  }
   RoadFootprint fp(map);
   CHECK(fp.onCarriageway(-382.65f, -770.f), "footprint at Street 201");
   CHECK(!fp.onCarriageway(-420.f, -800.f), "footprint inside Qanat building");
