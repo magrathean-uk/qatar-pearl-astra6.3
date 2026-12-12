@@ -1023,16 +1023,29 @@ struct Motion::Impl {
     return false;
   }
 
+  // exit lane must have room (no blocking the box)
+  bool noRoom(const Drv& d, int conn, const std::vector<Body>& B) const {
+    const Path& C = paths[conn];
+    const Path& T_ = paths[C.to]; Smp es = sampleAt(T_, C.outTrim + 4.0f); V2 e = es.p;
+    for (size_t i = 0; i < cars.size(); i++) { const Car& o = cars[i]; if (int(i) != d.self && o.path == C.to && o.s < C.outTrim + 11.0f && o.speed < 2.0f) return true; }
+    // A slow car standing in the exit lane's place counts whatever path it is on: one finishing a sibling connector
+    // into the same short ring segment, or one on the coincident twin ring lane (Marsa Malaz 1294/5380 at -379,-625:
+    // ring car 47 entered from 1292 behind car 11, still on entry connector 13882, and then sat across 13882 for
+    // good). Only bodies lined up with the exit lane: a car parked on a crossing stub beside it is not in the way.
+    for (const Body& b : B) {
+      if (b.ghost || b.owner == d.self) continue;
+      V2 r = b.p - e;
+      if (b.owner < 0) { if (len(r) < 4.5f) return true; continue; }
+      if (C.ring && b.owner < int(cars.size()) && paths[cars[b.owner].path].ring) continue;  // circulating: car-following
+      if (len(b.v) < 2.0f && len(r) < 4.5f && std::fabs(dot(r, perp(es.t))) < 2.0f && dot(fwd2(b.yaw), es.t) > 0.7f) return true;
+    }
+    return false;
+  }
   bool mustYield(const Drv& d, int conn, float dStopLane, const std::vector<Body>& B) const {
     const Path& C = paths[conn];
     float myEta = std::max(0.1f, dStopLane / std::max(d.speed, 1.5f));
     for (int c2 : C.conflicts) if (occupiedConn(c2, B, d.self)) return true;
-    // exit lane must have room (no blocking the box)
-    {
-      const Path& T_ = paths[C.to]; V2 e = sampleAt(T_, C.outTrim + 4.0f).p;
-      for (size_t i = 0; i < cars.size(); i++) { const Car& o = cars[i]; if (int(i) != d.self && o.path == C.to && o.s < C.outTrim + 11.0f && o.speed < 2.0f) return true; }
-      for (const Body& b : B) if (!b.ghost && b.owner < 0 && b.owner != d.self && len(b.p - e) < 4.5f) return true;
-    }
+    if (noRoom(d, conn, B)) return true;
     for (size_t i = 0; i < cars.size(); i++) {
       const Car& o = cars[i]; if (int(i) == d.self || o.nextConn < 0) continue;
       const Path& OP = paths[o.path]; if (OP.conn) continue;
@@ -1059,15 +1072,23 @@ struct Motion::Impl {
     uint32_t pass = d.self < int(cars.size()) ? cars[d.self].passId : ap.passId;  // self == cars.size(): the player
     return pass != 0 && cars[b.owner].id == pass;
   }
+  // The same lock head-on where a dual carriageway's two directions meet at one node (Marsa Malaz 4068/4055 at
+  // -350,-617: car 46 bound for 17706 and car 49 just off 17705 each held the other within its corridor for good).
+  // Kept until the other car is behind or 10 m away.
+  static bool headOn(V2 p, float yaw, float hl, V2 q, float qyaw, bool passing) {
+    float lon = dot(q - p, fwd2(yaw));
+    return dot(fwd2(yaw), fwd2(qyaw)) < -0.5f && len(q - p) < 10.0f && lon > (passing ? -hl - 1.0f : 0.0f);
+  }
   void sideLockCheck(Car& c, const DrvOut& o) {
     int self = int(&c - cars.data()), k = o.leader;
     if (c.passId) {  // keep the pass until the other car is no longer alongside
-      for (const Car& q : cars) if (q.id == c.passId && sideBy(c.p, c.yaw, c.hl, q.p, true)) return;
+      for (const Car& q : cars) if (q.id == c.passId && (sideBy(c.p, c.yaw, c.hl, q.p, true) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, true))) return;
       c.passId = 0;
     }
     if (k < 0 || k >= int(cars.size()) || k == self) return;
     const Car& q = cars[k];
-    if (q.leaderDbg == self && c.id < q.id && c.speed < 0.5f && q.speed < 0.5f && c.idle > 1.5f && q.idle > 1.5f && sideBy(c.p, c.yaw, c.hl, q.p, false)) c.passId = q.id;
+    if (q.leaderDbg == self && c.id < q.id && c.speed < 0.5f && q.speed < 0.5f && c.idle > 1.5f && q.idle > 1.5f &&
+        (sideBy(c.p, c.yaw, c.hl, q.p, false) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, false))) c.passId = q.id;
   }
   DrvOut evalDrv(const Drv& d, const std::vector<Body>& B, bool goalMode, float goal, int ringCount) const {
     DrvOut o; const Path& cur = paths[d.path];
@@ -1239,6 +1260,15 @@ struct Motion::Impl {
         c.decT = 0.05f + 0.01f * float(i % 5);
         Drv d{int(i), c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, c.lat, c.hl, c.hw, c.vScale, c.T, c.id};
         DrvOut o = evalDrv(d, B, false, 0, 0);
+        // A ring exit with no room ahead: go round again rather than stop on the ring (Marsa Malaz, exit 13889 to 4062
+        // at -380,-626: ring car 11 stood on 5380 for its queued exit and the ring, whose 4058/4059 loop feeds that same
+        // exit queue, locked behind it). The ring continuation is fixed, so no random draw.
+        if (o.yielding && paths[c.path].ring && !paths[c.path].conn && c.nextConn >= 0 && !paths[c.nextConn].ring &&
+            noRoom(d, c.nextConn, B)) {
+          int r = -1;
+          for (int n : paths[c.path].nexts) if (paths[n].ring && (r < 0 || std::fabs(paths[n].turn) < std::fabs(paths[r].turn))) r = n;
+          if (r >= 0) { c.nextConn = d.nextConn = r; o = evalDrv(d, B, false, 0, 0); }
+        }
         c.yielding = o.yielding; c.gapDbg = o.gap; c.leaderDbg = o.leader; c.acc = o.acc; c.braking = o.acc < -0.7f || (o.yielding && c.speed < 1.0f);
         bypassCheck(c, o, B, 0.05f);
         sideLockCheck(c, o);
