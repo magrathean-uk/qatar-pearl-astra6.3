@@ -14,11 +14,12 @@
 namespace pearl::quays {
 
 enum class Kind : int { Table, Parasol, Closed, Umbrella, Planter, Host, Stanchion, Lantern };
-struct Item { Kind kind; Vec3 p; float yaw = 0, r = 0; int venue = -1; };   // r: footprint radius in plan
+struct Item { Kind kind; Vec3 p; float yaw = 0, r = 0; int venue = -1; int set = -1; };   // r: footprint radius in plan; set: table set variant
 struct Venue { Vec3 a, b, n; float depth = 0; int style = 0, layout = 0; bool poi = false; };
 struct Stats {
   size_t meshes = 0, instances = 0, vertices = 0, triangles = 0, bytes = 0;
   size_t venues = 0, poiVenues = 0, tables = 0, parasols = 0, umbrellas = 0, planters = 0, hosts = 0, stanchions = 0, lanterns = 0;
+  size_t guests = 0, seatedTables = 0;   // seated morning guests (src/QuayGuests.hpp)
   float frontageM = 0;
   std::vector<std::string> notes;
 };
@@ -286,6 +287,8 @@ inline bool blocked(float x, float z, float margin = 0.25f) {
   return false;
 }
 
+namespace guests { inline std::pair<size_t, size_t> seat(Scene&, const std::vector<Item>&, const std::vector<Venue>&); }   // src/QuayGuests.hpp
+
 inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
   using namespace detail;
   Stats st;
@@ -465,7 +468,7 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
           if (!clearAt(p, 0.95f, d, 0.2f)) return false;
           Vec3 g{p.x, kGroundY, p.z};
           put(mSet[v][0], g, yawQ + yawJ, 0, kNear); put(mSet[v][1], g, yawQ + yawJ, kNear, kSetFar);
-          addItem(Kind::Table, g, yawQ + yawJ, 0.95f, venueId); tables++; return true;
+          addItem(Kind::Table, g, yawQ + yawJ, 0.95f, venueId); items.back().set = v; tables++; return true;
         };
         // open parasol with its pole through a table (canvas 1.5 m half width at 2.3..2.8 m): 3.3 m off facades so it
         // clears the shop awnings, 1.9 m off tall trunks and lamp posts. Overhead only, so not a ground item.
@@ -566,6 +569,7 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
       i = j + size_t(4 + 9 * hf(h + 12));
     }
   }
+  { auto [ng, nt] = guests::seat(sc, items, venues); st.guests = ng; st.seatedTables = nt; }   // guests on the chairs just placed
   for (const Item& it : items) switch (it.kind) {
     case Kind::Table: st.tables++; break; case Kind::Parasol: case Kind::Closed: st.parasols++; break; case Kind::Umbrella: st.umbrellas++; break;
     case Kind::Planter: st.planters++; break; case Kind::Host: st.hosts++; break; case Kind::Stanchion: st.stanchions++; break; case Kind::Lantern: st.lanterns++; break; }
@@ -579,3 +583,5 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
   return st;
 }
 }  // namespace pearl::quays
+
+#include "QuayGuests.hpp"   // seated guests: seat() is called from build above, animate() from animateStreetLife
