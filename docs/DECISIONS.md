@@ -51,3 +51,7 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 19:10 GMT · Added an all-fixture endurance trial beyond the 75 second checks. A tower strike on the island route and a blocked exit towards the mainland both need further work. Keep the human-facing claim about long tours limited until verified.
 
 12 Dec 19:19 GMT · AIRR jobs 9313574 and 9313575 both transferred and verified on scene 055a441, including the palm canopy, mosque, Porto tower crowns, yachts and Marsa Malaz. Recheck against a 24-thread Hostman calculation. In addition to the uninterrupted drive, frame a one minute location film with ten independent real-time camera positions and original location sound.
+
+12 Dec 19:28 GMT · Keep the daylight from lighting trial F. Fifteen views included the driver's seat, reverse approach, parked cars, exposed concrete, tree cover, the west canal and the entrance. Light now filters through the back of foliage, white panels hold detail in direct light and the indirect light is warmer. Keep fixed exposure so the sky cannot pump when driving into shade.
+
+12 Dec 19:28 GMT · Match the reference film's 24 frames per second over sixty seconds for the island visits. Use 30 frames per second on the continuous driver route. Film visits use ten integer-length shots so every one can be reproduced through the existing camera command without a fractional-frame splice.

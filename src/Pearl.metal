@@ -900,7 +900,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float shadow = sunlight(p,leaf && signedNL<0 ? -n : n,leaf ? abs(signedNL) : nl,z,v,maps);
     shadow = min(shadow,visibility.y)*smoothstep(-.025f,.08f,sun.y);
     float lowSun=1.f-smoothstep(.04f,.33f,sun.y);
-    float3 solar = mix(float3(1.58f,1.342f,.968f),float3(1.761f,.932f,.425f),lowSun)*mix(.024f,1.f,shadow)*1.86f;
+    float3 solar = mix(float3(1.64f,1.416f,1.04f),float3(1.761f,.932f,.425f),lowSun)*mix(.024f,1.f,shadow)*1.86f;
     float3 sky = (v.pad0&1u) ? min(diffuseSkyWithoutSun(skyDiffuse,n,sun),float3(.16f))*5.f
                             : float3(.57f,.696f,.872f)*(.58f+.42f*n.y);
     float3 streetFactor=float3(1);
@@ -910,25 +910,25 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         PearlStreetLighting field=pearlStreetLighting(streets,p+v.eyeTime.xyz,n,0.f);
         streetFactor=field.visibility+field.bounce;
     }
-    sky=mix(sky,float3(.624f,.713f,.758f)*(.72f+.28f*n.y),.52f);
-    float3 bounce = float3(.273f,.206f,.136f)*(.64f-.46f*n.y);
+    sky=mix(sky,float3(.661f,.772f,.817f)*(.72f+.28f*n.y),.52f);
+    float3 bounce = float3(.345f,.285f,.211f)*(.64f-.46f*n.y);
     float3 indirect = (sky*streetFactor*visibility.z+bounce)*visibility.x;
     float3 albedo = base;
     if (m==Pavers) albedo *= float3(.87f,.886f,.872f);
     // Keep reflectance independent of the sun. Otherwise dappled shade and lit asphalt converge.
-    if(m==Asphalt) albedo*=float3(.842f,.896f,.925f);
+    if(m==Asphalt) albedo*=float3(.786f,.89f,.905f);
     if(m==Asphalt && n.y>.6f) {
         // Broad sky dome reflected from the aggregate at grazing angles.
         float grazing=pow5(1-nv);
         indirect+=(.054f+float3(.481f,.597f,.707f)*grazing)*visibility.x;
     }
     if(m==Grass){
-        albedo*=float3(.724f,.603f,.461f);
+        albedo*=float3(.88f,.815f,.596f);
     }
     if(m==Leaves) {
         float lum=dot(albedo,float3(.3f,.57f,.13f));
         albedo=mix(albedo,float3(lum),.125f);
-        indirect+=float3(.397f,.317f,.157f);
+        indirect+=float3(.504f,.425f,.205f);
     }
     // The field covers outdoor receivers. Keep it off glass, the car
     // and people even if they pass very close to the recorded ground.
@@ -937,7 +937,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         indirect *= pearlGroundIndirectFactor(groundField, contactField,
                                               p+v.eyeTime.xyz, n, .79f);
     }
-    if (m==Paint) albedo *= 1-coatReflection(nv);
+    if (m==Paint) albedo *= .656f*(1-coatReflection(nv));
     if (m==Metal) albedo *= .29f;
     if (m==Chrome) albedo *= .063f;
     if (m==Water) albedo *= mix(.48f,0.754f,smoothstep(.05f,.14f,s.z));
@@ -951,14 +951,14 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 direct = solar*nl;
     // Preserve detail in pale plaster and paving on both sides of the street.
     if(m==Stucco || m==Concrete || m==Stone || m==Pavers) {
-        direct*=0.568f;
+        direct*=0.476f;
         indirect=indirect*.892f+float3(.042f,.04f,.037f)*visibility.x;
     }
     float3 light = albedo*(indirect+direct*(1-f0));
     if(m==Water) light *= 1.06f;
     if (leaf) {
         float scatter = saturate(-signedNL)*(.34f+.66f*pow(saturate(dot(ray,sun)),3.f));
-        light += solar*base*float3(1.175f,1.145f,.36f)*scatter;
+        light += solar*base*float3(1.4f,1.5f,.45f)*scatter + albedo*float3(.30f,.296f,.15f)*saturate(.65f-.35f*signedNL);
     }
     if (nl>0 && shadow>0) {
         float3 spec = specular(n,-ray,sun,nl,nv,s.z,f0);
@@ -1139,9 +1139,9 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
 // then store perceptual brightness for the edge filter.
 float3 filmCurve(float3 c) {
     float3 x = max(c,float3(0))*1.030f*float3(1.047f,1.030f,0.998f);
-    float3 y = (x*(1.975f*x+.186f))/(x*(1.88f*x+.78f)+.37f);
+    float3 y = (x*(1.975f*x+.193f))/(x*(1.928f*x+.827f)+.356f);
     float luma = dot(y,float3(.2126f,.7152f,.0722f));
-    return saturate(mix(float3(luma),y,0.950f)+float3(.0022f,.0026f,.0039f));
+    return saturate(mix(float3(luma),y,0.927f)+float3(.0027f,.0037f,.0047f));
 }
 
 fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
