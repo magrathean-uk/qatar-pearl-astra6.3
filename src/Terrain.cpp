@@ -1,6 +1,7 @@
 // Terrain layer: land, sea, canal cuts, shore, beaches, breakwaters, landuse ground, footpaths, footbridges, railings.
 // Portable C++20. Depends on Pearl.hpp, World.hpp, Map.hpp, MotionRoad.hpp, Roads.hpp (RoadFootprint) and Geo.hpp.
 #include "Terrain.hpp"
+#include "FarCoast.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
 #include "MotionRoad.hpp"
@@ -519,17 +520,6 @@ struct Builder {
       bool mainland = W.land.tag[i];
       Paint p = mainland ? Paint{{0.80f, 0.71f, 0.56f}, Sand, 0.25f, 0.12f, 11, 0.02f} : Paint{{0.80f, 0.74f, 0.65f}, Pavers, 0.5f, 0.05f, 12, 0.03f};
       groundRing(W.land.rings[i], kLand, p);
-      // mainland beyond the detail box: extend frame edges outward as far ground
-      const auto& r = W.land.rings[i];
-      for (size_t k = 0; k < r.size(); k++) {
-        Vec3 a = r[k], b = r[(k + 1) % r.size()]; Vec3 o{0, 0, 0};
-        if (std::fabs(a.x - kBoxX0) < 1 && std::fabs(b.x - kBoxX0) < 1) o = {-6000, 0, 0};
-        else if (std::fabs(a.x - kBoxX1) < 1 && std::fabs(b.x - kBoxX1) < 1) o = {6000, 0, 0};
-        else if (std::fabs(a.z - kBoxZ0) < 1 && std::fabs(b.z - kBoxZ0) < 1) o = {0, 0, -6000};
-        else if (std::fabs(a.z - kBoxZ1) < 1 && std::fabs(b.z - kBoxZ1) < 1) o = {0, 0, 6000};
-        else continue;
-        emitChunked(farG, {a, b, b + o, a + o}, kLand - kFarDrop, Paint{{0.78f, 0.69f, 0.54f}, Sand, 0.05f});
-      }
     }
     for (const Way& w : W.map.ways) {
       std::string k = w.get("pearl");
@@ -1063,6 +1053,7 @@ struct Builder {
   }
   void finish(size_t meshStart) {
     flush(near, &st.groundChunks); flush(farG, &st.farChunks);
+    st.farChunks += farcoast::append(scene, W.land.rings, kLand, kFarDrop, kSea);
     size_t waterStart = scene.meshes.size(); flush(water, nullptr); st.waterMeshes = scene.meshes.size() - waterStart;
     for (size_t i = waterStart; i < scene.meshes.size(); i++) st.waterBytes += scene.meshes[i].v.size() * sizeof(Vertex) + scene.meshes[i].i.size() * 4;
     uint32_t railN = scene.add(terrain::makeRailPanel(0)), railF = scene.add(terrain::makeRailPanel(1)), pier = scene.add(terrain::makeQuayPier()),
