@@ -29,11 +29,14 @@ static uint32_t surface(const Scene& s, float x, float z) {
     for (size_t i = 0; i < m.i.size(); i += 3) {
       const Vertex& v = m.v[m.i[i]];
       Vec3 a = v.p, b = m.v[m.i[i + 1]].p, c = m.v[m.i[i + 2]].p;
-      if (a.y <= y || a.y != b.y || a.y != c.y) continue;
+      if (std::max({a.y,b.y,c.y}) <= y) continue;
       Vec3 p{x, a.y, z};
       if (cross(b - a, c - a).y > 0 && cross(b - a, p - a).y >= 0 &&
           cross(c - b, p - b).y >= 0 && cross(a - c, p - c).y >= 0) {
-        y = a.y; mat = v.mat;
+        // The garden walk now climbs to the drive. Test the top face at
+        // this point, including sloping faces rather than just flat ones.
+        float h = a.y + ((b.y-a.y)*cross(p-a,c-a).y + (c.y-a.y)*cross(b-a,p-a).y)/cross(b-a,c-a).y;
+        if (h>y) { y=h; mat=v.mat; }
       }
     }
   }
@@ -148,7 +151,10 @@ int main() {
     const Mesh& m = all.meshes[o.mesh];
     for (size_t i = 0; i < m.i.size(); i += 3) {
       Vec3 a = m.v[m.i[i]].p, b = m.v[m.i[i+1]].p, c = m.v[m.i[i+2]].p;
-      if (a.y < -.019f || a.y > -.011f || a.y != b.y || a.y != c.y) continue;
+      const Vertex& v=m.v[m.i[i]];
+      bool level=a.y>=-.019f && a.y<=-.011f && a.y==b.y && a.y==c.y;
+      bool graded=(v.mat==Pavers || v.mat==Sand) && v.c.x>.70f && v.c.y>.65f && a.y>-.055f;
+      if (!level && !graded) continue;
       if (std::max({a.x,b.x,c.x}) < -400 || std::min({a.x,b.x,c.x}) > -340 ||
           std::max({a.z,b.z,c.z}) < -840 || std::min({a.z,b.z,c.z}) > -730) continue;
       if (cross(b-a,c-a).y <= 0) continue;

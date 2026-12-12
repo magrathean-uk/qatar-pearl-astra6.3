@@ -7,6 +7,7 @@
 #include "AbrajLandscape.hpp"
 #include "IsolaGarden.hpp"
 #include "VergeTrees.hpp"
+#include "ParkGrade.hpp"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -122,7 +123,7 @@ std::vector<Vec3> g_avoid;   // parked car centres supplied by landscapeAvoid
 struct Taken { V2 p; float r; uint8_t kind; };   // 0 tree 1 palm 2 lamp 3 bench 4 shrub-ish (low)
 
 enum Kind : uint8_t { KTree, KPalm, KHedge, KShrub, KBed, KTuft, KLamp, KBench, KAbraj };
-struct Plc { Kind kind; uint8_t variant; Vec3 p; float yaw; Vec3 scale; Color tint; };
+struct Plc { Kind kind; uint8_t variant; Vec3 p; float yaw; Vec3 scale; Color tint; float roll = 0; };
 
 struct Kit {
   static constexpr int kTreeV = 14, kPalmV = 7, kHedgeV = 6, kShrubV = 8, kBedV = 4, kTuftV = 5, kLampV = 5;
@@ -985,11 +986,40 @@ void thin(Ctx& c) {
   }
 }
 
+// Seat the existing placements on the graded triangles. Keep the surveyed
+// palms and street lights on their original verge datum. The solids receive
+// the same change of base before their normal crest lift.
+void seatGarden(Ctx& c, const Scene& sc, const verge201::Grade& g) {
+  if (!g.ok) return;
+  for (Plc& p : c.out) {
+    if (p.kind==KPalm || !g.garden(p.p)) continue;
+    float y=g.surface(p.p);
+    if (p.kind==KHedge) {
+      Vec3 d=right(p.yaw);
+      float a=g.surface(p.p-d), b=g.surface(p.p+d);
+      p.roll=std::atan2(a-b,2.f);
+      // Bury the bottom edge across the full thickness on sloping turf.
+      for (float u : {-1.f,0.f,1.f}) for (float v : {-.34f,.34f})
+        y=std::min(y,g.surface(p.p+d*u+forward(p.yaw)*v)+u*std::sin(p.roll));
+      y+=.1f*p.scale.y-.015f;
+    } else if (p.kind==KShrub || p.kind==KTuft) {
+      Vec3 lo,hi;
+      Geo::bounds(sc.meshes[p.kind==KShrub ? c.kit.shrub[p.variant][0] : c.kit.tuft[p.variant]],lo,hi);
+      y-=lo.y*p.scale.y+.035f;
+    } else if (p.kind==KLamp) y+=.015f;
+    else if (p.kind==KBench) y-=.008f;
+    else if (p.kind!=KTree) continue;
+    p.p.y=y;
+    if (p.kind==KTree || p.kind==KLamp || p.kind==KBench)
+      for (auto& s : c.solids) if (s.p.x==p.p.x && s.p.z==p.p.z) s.p.y=y-c.crestLift(xz(s.p));
+  }
+}
+
 void emit(Ctx& c, Scene& sc) {
   thin(c);
   const Kit& k = c.kit;
   auto inst = [&](uint32_t mesh, const Plc& p, Vec3 scale, float nearD, float farD) {
-    Instance i; i.mesh = mesh; i.p = p.p; i.yaw = p.yaw; i.scale = scale; i.tint = p.tint; i.nearD = nearD; i.farD = farD; sc.objects.push_back(i);
+    Instance i; i.mesh = mesh; i.p = p.p; i.yaw = p.yaw; i.roll = p.roll; i.scale = scale; i.tint = p.tint; i.nearD = nearD; i.farD = farD; sc.objects.push_back(i);
   };
   struct Cell { Mesh m; V2 centre; };
   std::unordered_map<int64_t, Cell> chunks; const float cs = 150.f;
@@ -1054,6 +1084,7 @@ void buildLandscape(Scene& scene, const MapData& map) {
   placeRoundabouts(c);
   placeRoadside(c);
   placeAreas(c);
+  seatGarden(c,scene,verge201::Grade(map));
   emit(c, scene);
   isolagarden::build(scene, map, c.kit, c.solids);   // Isola Dana islets (x > 2300), appended after the older placement
   LandscapeStats st = c.st;

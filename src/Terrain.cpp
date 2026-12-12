@@ -6,7 +6,7 @@
 #include "Map.hpp"
 #include "MotionRoad.hpp"
 #include "QanatGardens.hpp"
-#include "Street201Verge.hpp"
+#include "ParkGrade.hpp"
 #include "Roads.hpp"
 #include <algorithm>
 #include <array>
@@ -289,6 +289,7 @@ enum WaterKind { WSeaLevel = 0, WLagoon = 1, WPool = 2, WFountain = 3 };
 struct World {
   const MapData& map;
   RoadFootprint roads;
+  verge201::Grade park{map};
   PolySet land, beach, grass, paved, beds, bare, buildings, waterA, waterB, waterC;
   std::vector<const Way*> landWays;
   Cutter cut;                 // tunnel corridors and sea-level / lagoon water cut out of the ground
@@ -495,7 +496,8 @@ struct Builder {
     for (const Poly& q : pieces) emitChunked(near, q, y, pt);
     if (far) emitChunked(farG, P, y - kFarDrop, pt);
   }
-  void groundRing(const std::vector<Vec3>& ring, float y, const Paint& pt, bool far = true, float subCell = 0) {
+  void groundRing(const std::vector<Vec3>& ring, float y, const Paint& pt, bool far = true, float subCell = 0,
+                  const Cutter* inset = nullptr) {
     std::vector<uint32_t> t = Geo::triangulate(ring);
     for (size_t i = 0; i + 2 < t.size(); i += 3) {
       Poly tri{ring[t[i]], ring[t[i + 1]], ring[t[i + 2]]};
@@ -507,11 +509,53 @@ struct Builder {
           Poly a = clipAxis(clipAxis(tri, 0, cx * subCell, true), 0, (cx + 1) * subCell, false); if (a.size() < 3) continue;
           for (int cz = int(std::floor(z0 / subCell)); cz <= int(std::floor(z1 / subCell)); cz++) {
             Poly b = clipAxis(clipAxis(a, 1, cz * subCell, true), 1, (cz + 1) * subCell, false);
-            if (b.size() >= 3) ground(b, y, pt, false);
+            if (b.size() < 3) continue;
+            if (!inset) ground(b, y, pt, false);
+            else {
+              std::vector<Poly> pieces;
+              inset->apply(b, pieces);
+              for (const auto& piece : pieces) ground(piece, y, pt, false);
+            }
           }
         }
         if (far) emitChunked(farG, tri, y - kFarDrop, pt);
       } else ground(tri, y, pt, far);
+    }
+  }
+
+  void parkGarden(const Way& w, const Paint& grass) {
+    const auto& g = W.park;
+    // Cut only this garden's detail layer. Far ground and the island below
+    // remain intact. The two transverse ends key into the driveway aprons.
+    Cutter inset;
+    inset.add({g.point(-4.5f,g.start),g.point(g.back,g.start),g.point(g.back,g.end),g.point(-4.5f,g.end)});
+    groundRing(w.pts, kGrass, grass, true, 5.f, &inset);
+    Geo& mesh = near.at(g.centre.x,g.centre.z);
+    for (bool farSide : {false,true}) {
+      auto stations = g.stations(farSide);
+      std::vector<Poly> rows;
+      for (float t : stations) rows.push_back(g.row(t));
+      auto vertex = [&](size_t i, size_t j, const Paint& p) {
+        const auto& r = rows[i];
+        Vec3 d = r[std::min(j+1,r.size()-1)] - r[j ? j-1 : j];
+        Vec3 f = rows[std::min(i+1,rows.size()-1)][j] - rows[i ? i-1 : i][j];
+        Vec3 q = r[j];
+        float edge=std::min({g.back-g.u(q),g.s(q)-g.start,g.end-g.s(q)});
+        Color colour=lerp(paintAt(p,q.x,q.z),g.tint(q,p.mat),g.smooth(edge/2));
+        mesh.vtx(q,unit(cross(d,f)),q.x*p.uv,q.z*p.uv,colour,p.mat);
+      };
+      for (size_t i=1; i<rows.size(); ++i) {
+        float mid = (stations[i-1]+stations[i])*.5f;
+        for (size_t j=0; j+1<rows[i].size(); ++j) {
+          bool crossPath = j<2 && std::abs(mid-g.s(g.beacon)) < verge201::kCrossHalf;
+          Paint p = grass;
+          if (crossPath || (!farSide && j==2))
+            p = {verge201::kDust, crossPath ? Sand : Pavers, .6f, .05f, 54};
+          uint32_t k = uint32_t(mesh.m.v.size());
+          vertex(i-1,j,p); vertex(i-1,j+1,p); vertex(i,j+1,p); vertex(i,j,p);
+          mesh.quad4(k,k+1,k+2,k+3);
+        }
+      }
     }
   }
 
@@ -536,7 +580,9 @@ struct Builder {
           if (qanat::garden(w)) {
             // The irrigated strips end at the compound line. Keep the slight mottling
             // local to the two gardens rather than subdividing every lawn on the island.
-            groundRing(w.pts, kGrass, Paint{{.405f, .565f, .235f}, Grass, .5f, .18f, 61, .092f}, true, 5.f);
+            Paint lawn{verge201::kLawn, Grass, .5f, .18f, 61, .092f};
+            if (W.park.ok && w.id==verge201::kPark) parkGarden(w,lawn);
+            else groundRing(w.pts, kGrass, lawn, true, 5.f);
           } else groundRing(w.pts, kGrass, Paint{{0.50f * v, 0.70f * v, 0.32f}, Grass, 0.5f, 0.14f, 31, 0.05f});
           break;
         case 6: groundRing(w.pts, kGrass + 0.004f, Paint{{0.42f, 0.66f, 0.30f}, Grass, 0.5f, 0.05f, 32}); break;
@@ -878,7 +924,19 @@ struct Builder {
       // Roads lays the cross band over the kerb-top turf, so the ribbon starts where the road footprint ends
       const bool s201 = w.id == verge201::kWalk || w.id == verge201::kWalkSpur || w.id == verge201::kCross;
       if (s201) p = Paint{verge201::kDust, Pavers, 0.6f, 0.05f, 54};
-      if (w.id == verge201::kCross) {
+      if (W.park.ok && (w.id==verge201::kWalk || w.id==verge201::kCross)) {
+        const auto& g = W.park;
+        if (w.id==verge201::kWalk) {
+          // The preceding flat segment ends on the first transverse row.
+          std::vector<Vec3> flatWalk(w.pts.begin(),w.pts.end()-4);
+          flatWalk.push_back(g.point(g.walk(g.start-2),g.start-2));
+          pathRibbon(flatWalk,half,p,false,true);
+          Vec3 side = rightOf(unit(g.beacon-g.before))*half;
+          const auto first = g.row(g.start);
+          ground({flatWalk.back()-side,first[2],first[3],flatWalk.back()+side},kPath,p,false);
+          st.pathKm += (d2(flatWalk.back(),g.beacon)+d2(g.beacon,g.centre)+d2(g.centre,g.bend)+d2(g.bend,g.landing))*.001f;
+        } else st.pathKm += wayLength(w)*.001f;
+      } else if (w.id == verge201::kCross) {
         std::vector<Vec3> q = w.pts; Vec3 a = q.front(), b = q.size() > 1 ? q[1] : q.front(); float L = d2(a, b);
         for (float t = 0; t < L; t += 0.1f) { Vec3 x = lerp(a, b, t / L); if (!W.roads.onPaved(x.x, x.z, 0.3f)) { q.front() = x; break; } }
         p.mat = Sand;  // the same dusty crushed stone as the band Roads lays across the turf
@@ -1096,7 +1154,11 @@ float TerrainField::height(float x, float z) const {
     case Ground::Lagoon: return kLagoon;
     case Ground::Pool: return kPool;
     case Ground::Beach: return kBeach;
-    case Ground::Grass: return kGrass;
+    case Ground::Grass: {
+      const auto& park=m->w.park;
+      if (park.garden({x,0,z})) return park.surface({x,0,z});
+      return kGrass;
+    }
     case Ground::Paved: return kPlaza;
     case Ground::Trench: return -6.1f;
     default: return kLand;
