@@ -110,7 +110,8 @@ struct World {
   std::vector<Route> boatLanes;    // moving boats
   PolyIndex land, inland, buildings;
   uint32_t part[kOutfits][PartCount]{};
-  uint32_t boatNear[fleet::kDesigns]{}, boatMid[fleet::kDesigns]{}, boatFar[fleet::kDesigns]{};
+  uint32_t boatMesh[fleet::kDesigns][fleet::DetailCount]{};
+  Vec3 boatCentre[fleet::kDesigns]{};
   std::vector<uint8_t> boatDesign;  // fleet design per moored boat (parallel to boats)
   std::vector<float> boatScale;     // uniform hull scale per moored boat
   bool built = false;
@@ -118,7 +119,18 @@ struct World {
 };
 World& W() { static World w; return w; }
 constexpr int kMoverDesign = 10;  // the launch that cruises the marina lanes (centre console)
-constexpr float kBoatCell = 96, kBoatDyn = 45, kBoatMid = 130, kPersonFar = 38, kPersonMax = 170;
+constexpr float kBoatCell = 96, kPersonFar = 38, kPersonMax = 170;
+
+// Match the renderer's local-to-world transform for the static mesh centres
+// and the line ends. All four meshes have the same bounds centre.
+Vec3 boatPoint(const Boat& b, Vec3 local, float scale) {
+  return b.p + (right(b.yaw) * scale * local.x + Vec3{0, scale * local.y, 0} - forward(b.yaw) * scale * local.z);
+}
+Color boatTint(size_t id) {
+  // Sun-warmed, cool or slightly weathered paint. Keep the choice through the handover.
+  float t = hashf(uint64_t(id) * 7919 + 13);
+  return t < .33f ? Color{1.f,.985f,.95f} : t < .66f ? Color{.95f,.97f,1.f} : Color{.93f,.93f,.92f};
+}
 
 PoseOut schedule(const World& w, const Person& p, float t) {
   if (p.route < 0) return {p.sp, p.syaw, 0, 0, false, p.talk};
@@ -392,7 +404,12 @@ Stats buildStats(Scene& sc, const MapData& map) {
   }
   RoadFootprint fp(map);
   for (int o = 0; o < kOutfits; o++) for (int p = 0; p < PartCount; p++) w.part[o][p] = sc.add(personPart(o, Part(p)));
-  for (int t = 0; t < fleet::kDesigns; t++) { w.boatNear[t] = sc.add(fleet::yacht(t, 0)); w.boatMid[t] = sc.add(fleet::yacht(t, 1)); w.boatFar[t] = sc.add(fleet::yacht(t, 2)); }
+  for (int t = 0; t < fleet::kDesigns; t++) {
+    for (int lod = 0; lod < fleet::DetailCount; ++lod) w.boatMesh[t][lod] = sc.add(fleet::yacht(t, lod));
+    Vec3 lo, hi;
+    Geo::bounds(sc.meshes[w.boatMesh[t][fleet::Mid]], lo, hi);
+    w.boatCentre[t] = (lo + hi) * .5f;
+  }
   const uint32_t mHyd = sc.add(hydrant()), mGuard = sc.add(guardU()), mBin = sc.add(bin()), mPost = sc.add(chainPost()), mCone = sc.add(cone());
   Chunker furniture, decks, lines;
   auto prop = [&](PropKind k, Vec3 p, float yaw, Color tint = {1, 1, 1}) {
@@ -727,7 +744,6 @@ Stats buildStats(Scene& sc, const MapData& map) {
     g.pipe(line, 0.018f, {0.88f, 0.86f, 0.8f}, Cloth, 3);
   };
   auto deckCleat = [&](Vec3 p, Vec3 along) { lines.at(p).box({p.x, p.y + 0.06f, p.z}, {0.09f, 0.1f, 0.3f}, {0.8f, 0.81f, 0.83f}, Chrome, yawOf(along)); };
-  const float kCleatY[kBoatTypes] = {2.5f, 1.8f, 1.1f, 0.8f};
   const size_t kMaxBoats = 900;
   for (size_t si = 0; si < dsegs.size() && w.boats.size() < kMaxBoats; si++) {
     const DeckSeg& ds = dsegs[si];
@@ -743,6 +759,7 @@ Stats buildStats(Scene& sc, const MapData& map) {
       // long open-water pontoon edges carry Mediterranean stern-to rows of big yachts; fingers and short runs berth alongside
       const bool stern = ds.floating && L > 26 && hashf(h + 991) < 0.6f;
       float u = stern ? 0.8f : 1.0f;
+      uint32_t recent[3]{};
       int slot = 0;
       while (u < L - 4.f) {
         uint64_t hs = h + slot * 11;
@@ -754,7 +771,8 @@ Stats buildStats(Scene& sc, const MapData& map) {
         bool placed = false;
         float used = 0;
         for (int tries = 0; tries < 3 && !placed && cls < kBoatTypes; tries++, cls++) {
-          int di = fleet::pick(cls, hashf(hs + 1 + tries * 3));
+          // Break up adjacent copies before sizing the berth and checking the fairway.
+          int di = fleet::pick(cls, hashf(hs + 1 + tries * 3), recent[0] | recent[1] | recent[2]);
           const fleet::Design& fd = fleet::design(di);
           float k = 0.9f + 0.18f * hashf(hs + 2 + tries * 3);
           float bl = fd.len * k, bb = fd.beam * k, along = stern ? bb : bl;
@@ -782,23 +800,25 @@ Stats buildStats(Scene& sc, const MapData& map) {
           w.boatDesign.push_back(uint8_t(di));
           w.boatScale.push_back(k);
           if (stern) {
+            recent[2] = recent[1];
+            recent[1] = recent[0];
+            recent[0] = 1u << di;
             keepGrid[boatKey(lane.p.x, lane.p.z)].push_back(int(keep.size()));
             keep.push_back(lane);
-          }
-          float cy = kSea + kCleatY[cls] * k;
-          if (stern) {  // crossed stern lines to pontoon cleats, lazy lines from the bow down to the moorings
+            // Crossed stern lines to pontoon cleats, lazy lines from the bow down to the moorings.
             for (int e = -1; e <= 1; e += 2) {
-              Vec3 cl = b.p - f * (bl * 0.46f) + r * (e * bb * 0.36f); cl.y = cy;
-              Vec3 pe = ds.a + d * (u + bb * 0.5f - e * (bb * 0.5f + 0.3f)) + ds.n * (sg * (edge - 0.25f)); pe.y = ds.y + 0.05f;
+              Vec3 cl = boatPoint(b, fleet::tiePoint(di, false, e), k);
+              Vec3 pe = ds.a + d * (u + bb * 0.5f - e * dot(d,r) * (bb * 0.5f + 0.3f)) + ds.n * (sg * (edge - 0.25f)); pe.y = ds.y + 0.05f;
               mooringLine(cl, pe, 0.3f);
               deckCleat(pe, d);
-              Vec3 bw = b.p + f * (bl * 0.44f) + r * (e * bb * 0.2f); bw.y = cy + 0.4f * k;
+              Vec3 bw = boatPoint(b, fleet::tiePoint(di, true, e), k);
               Vec3 wt = b.p + f * (bl * 0.5f + 3.5f) + r * (e * bb * 0.45f); wt.y = kSea - 0.05f;
               mooringLine(bw, wt, 0.15f);
             }
           } else {  // bow and stern lines to the pontoon edge
+            int side = dot(r, ds.n) * sg > 0 ? -1 : 1;
             for (int e = -1; e <= 1; e += 2) {
-              Vec3 cl = b.p + f * (e * bl * 0.42f) + ds.n * (-sg * bb * 0.42f); cl.y = cy;
+              Vec3 cl = boatPoint(b, fleet::tiePoint(di, e * dot(f,d) > 0, side), k);
               Vec3 pe = ds.a + d * (u + bl * 0.5f + e * (bl * 0.5f + 0.8f)) + ds.n * (sg * edge); pe.y = ds.y + 0.05f;
               if (ds.floating) pe = pe - ds.n * (sg * 0.25f);
               mooringLine(cl, pe, 0.25f);
@@ -815,11 +835,10 @@ Stats buildStats(Scene& sc, const MapData& map) {
   for (size_t i = 0; i < w.boats.size(); i++) {
     const Boat& b = w.boats[i];
     int di = w.boatDesign[i]; float k = w.boatScale[i];
-    // low-frequency side tone: sun-warmed, cooler and slightly weathered hulls, never a uniform white row
-    float tv = hashf(uint64_t(i) * 7919 + 13);
-    Color tint = tv < 0.33f ? Color{1.f, 0.985f, 0.95f} : tv < 0.66f ? Color{0.95f, 0.97f, 1.f} : Color{0.93f, 0.93f, 0.92f};
-    sc.objects.push_back(Instance{w.boatMid[di], b.p, b.yaw, {k, k, k}, tint, kBoatDyn, kBoatMid});
-    sc.objects.push_back(Instance{w.boatFar[di], b.p, b.yaw, {k, k, k}, tint, kBoatMid, fleet::design(di).farD});
+    Color tint = boatTint(i);
+    const float cut[] = {fleet::kAnimated, fleet::kMidEnd[b.type] * k, fleet::kFarEnd[b.type] * k, fleet::design(di).farD};
+    for (int lod = fleet::Mid; lod <= fleet::Distant; ++lod)
+      sc.objects.push_back(Instance{w.boatMesh[di][lod], b.p, b.yaw, {k, k, k}, tint, cut[lod - 1], cut[lod]});
   }
   st.boats = w.boats.size();
   // ---------------- light marina life: slow launches on clear water lanes beside long pontoons
@@ -892,28 +911,33 @@ void animateStreetLife(Frame& f, const Camera& cam, float time) {
     }
   }
   quays::guests::animate(f, cam, time);   // seated guests at the Qanat terraces: near upper bodies (src/QuayGuests.hpp)
-  // moored boats near the camera ride the water gently (static copies cover kBoatDyn and beyond)
+  // Moored boats settle onto their static pose over the last ten metres.
   int cx = int(std::floor(c.x / kBoatCell)), cz = int(std::floor(c.z / kBoatCell));
-  int R = int(std::ceil(kBoatDyn / kBoatCell));
+  int R = int(std::ceil(fleet::kAnimated / kBoatCell));
   for (int gx = -R; gx <= R; gx++) for (int gz = -R; gz <= R; gz++) {
     auto it = w.boatGrid.find(PolyIndex::key(cx + gx, cz + gz));
     if (it == w.boatGrid.end()) continue;
     for (int id : it->second) {
       const Boat& b = w.boats[id];
-      if (std::hypot(b.p.x - c.x, b.p.z - c.z) >= kBoatDyn) continue;
+      int di = w.boatDesign[id];
+      float scale = w.boatScale[id];
+      Vec3 delta = boatPoint(b, w.boatCentre[di], scale) - c;
+      if (dot(delta, delta) >= fleet::kAnimated * fleet::kAnimated) continue;
+      float ride = sstep((fleet::kAnimated - length(delta)) * .1f);
       float k = std::clamp(8.f / b.len, 0.3f, 1.f), ph = b.phase;
-      Vec3 p = b.p; p.y += 0.035f * k * std::sin(time * 0.9f + ph) + 0.012f * std::sin(time * 1.7f + 2 * ph);
+      Vec3 p = b.p; p.y += ride * (0.035f * k * std::sin(time * 0.9f + ph) + 0.012f * std::sin(time * 1.7f + 2 * ph));
       float pitch = 0.006f * k * std::sin(time * 0.75f + ph * 1.3f), roll = 0.014f * k * std::sin(time * 0.62f + ph * 0.7f);
-      float tv = hashf(uint64_t(id) * 7919 + 13), k2 = w.boatScale[id];
-      Color tint = tv < 0.33f ? Color{1.f, 0.985f, 0.95f} : tv < 0.66f ? Color{0.95f, 0.97f, 1.f} : Color{0.93f, 0.93f, 0.92f};
-      f.dynamic.push_back(Instance{w.boatNear[w.boatDesign[id]], p, b.yaw, {k2, k2, k2}, tint, 0, kBoatDyn + 20, pitch, roll});
+      f.dynamic.push_back(Instance{w.boatMesh[di][fleet::Near], p, b.yaw, {scale,scale,scale}, boatTint(id),
+                                   0, fleet::kAnimated + 20, pitch * ride, roll * ride});
     }
   }
   for (const Boat& b : movingBoats(time)) {
-    float d = std::hypot(b.p.x - c.x, b.p.z - c.z);
-    if (d > 1500) continue;
+    float d = length(boatPoint(b, w.boatCentre[kMoverDesign], 1) - c);
+    if (d >= fleet::design(kMoverDesign).farD) continue;
+    int lod = d < fleet::kAnimated ? fleet::Near : d < fleet::kMidEnd[b.type] ? fleet::Mid :
+              d < fleet::kFarEnd[b.type] ? fleet::Far : fleet::Distant;
     Vec3 p = b.p; p.y += 0.02f * std::sin(time * 1.3f + b.phase);
-    f.dynamic.push_back(Instance{d < kBoatDyn ? w.boatNear[kMoverDesign] : d < kBoatMid ? w.boatMid[kMoverDesign] : w.boatFar[kMoverDesign], p, b.yaw, {1, 1, 1}, {1, 1, 1}, 0, 6000, -0.025f, 0.004f * std::sin(time)});
+    f.dynamic.push_back(Instance{w.boatMesh[kMoverDesign][lod], p, b.yaw, {1, 1, 1}, {1, 1, 1}, 0, 6000, -0.025f, 0.004f * std::sin(time)});
   }
 }
 }  // namespace pearl
