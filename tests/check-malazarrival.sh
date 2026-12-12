@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-malaz.XXXXXX")
+trap 'rm -rf "$out"' EXIT
+"${CXX:-c++}" -std=c++20 -O1 -Wall -Wextra -Werror -Isrc \
+    tests/MalazArrival.cpp src/Map.cpp src/Terrain.cpp src/Roads.cpp src/Landscape*.cpp src/Landmarks.cpp -o "$out/check"
+"$out/check"
