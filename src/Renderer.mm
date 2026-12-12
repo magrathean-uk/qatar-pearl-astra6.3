@@ -4,6 +4,7 @@
 #include "Streets.hpp"
 #include "ProbesMetal.hpp"
 #include "GroundLightMetal.hpp"
+#include "SignTexture.hpp"
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
 #include <cstring>
@@ -406,6 +407,7 @@ struct Renderer::Impl {
     bool shutterValid=false;
     id<MTLDepthStencilState> less, greater;
     id<MTLTexture> maps, overhead, localColour, grain, albedos, normals;
+    id<MTLTexture> signs; // native-resolution Sign.png, or a 1x1 placeholder
     id<MTLTexture> rearColour, rearDepth;
     bool rearRequested=true, rearAttempted=false;
     uint32_t albedoMask = 0, normalMask = 0;
@@ -520,6 +522,11 @@ struct Renderer::Impl {
         NSString* tilesDir = [dir stringByAppendingPathComponent:@"textures"];
         albedos = tiles(device,tilesDir,false,albedoMask,tileData);
         normals = tiles(device,tilesDir,true,normalMask,tileData);
+        // Only when the array accepted Sign.png, so the shader gate (Sign bit)
+        // and both lookups agree. Failure keeps the 1024 px array slice.
+        if (albedoMask&(1u<<Sign))
+            signs = signtex::load(device,queue,[tilesDir stringByAppendingPathComponent:@"Sign.png"]);
+        if (!signs) signs = signtex::placeholder(device);
         const std::string resourceDir = dir.UTF8String;
         hasSky = loadSky(device,resourceDir,sky);
         hasStreets = loadStreetLighting(device,resourceDir,streets);
@@ -543,7 +550,7 @@ struct Renderer::Impl {
         grain = [device newTextureWithDescriptor:d];
         grain.label = @"Seamless multiscale noise";
         id<MTLFunction> kernel = [lib newFunctionWithName:@"seedNoise"];
-        if (!maps || !overhead || !localColour || !albedos || !normals || !grain || !kernel) return false;
+        if (!maps || !overhead || !localColour || !albedos || !normals || !signs || !grain || !kernel) return false;
         id<MTLComputePipelineState> seed = [device newComputePipelineStateWithFunction:kernel error:&error];
         if (!seed) {
             NSLog(@"Pearl noise pipeline failed: %@",error);
@@ -683,6 +690,7 @@ struct Renderer::Impl {
             [e setFragmentTexture:normals atIndex:2];
             [e setFragmentTexture:streets atIndex:4];
             [e setFragmentTexture:rearColour ?: albedos atIndex:3];
+            [e setFragmentTexture:signs atIndex:5];
             [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
         }
         if (!list.batches.empty() && vertices && indices) {
@@ -732,6 +740,7 @@ struct Renderer::Impl {
         [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
         [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
         [e setFragmentTexture:albedos atIndex:0];[e setFragmentTexture:sky.diffuse atIndex:1];
+        [e setFragmentTexture:signs atIndex:2];
         if(!list.batches.empty() && vertices && indices) {
             [e setVertexBuffer:vertices offset:0 atIndex:0];
             [e setVertexBuffer:slot.instances offset:slot.offsets[rearPass+which] atIndex:1];

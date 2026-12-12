@@ -156,6 +156,7 @@ fragment half4 topColour(TopPixel i [[stage_in]], constant ViewData& view [[buff
 }
 
 #include "Merchants.metal.h"
+#include "SignTexture.metal.h"
 
 struct Pixel {
     float4 position [[position]];
@@ -255,6 +256,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                           texture2d_array<float> normals [[texture(2)]],
                           texture2d_array<float> rearViews [[texture(3)]],
                           texture2d<float> streets [[texture(4)]],
+                          texture2d<float> signs [[texture(5)]],
                           constant TileData& stats [[buffer(1)]]) {
     uint m = i.mat;
     clipBranch(m,i.uv,view.albedos,albedos);
@@ -414,7 +416,8 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         cavity=1;
     } else if (atlasSign || interiorPane) {
         float2 uv=atlasSign ? i.uv-float2(2,0) : i.uv;
-        base=float3(i.colour)*atlasSample(albedos,view.albedos,m,uv).rgb;
+        base=float3(i.colour)*(atlasSign ? signAlbedo(signs,albedos,view.albedos,uv)
+                                         : atlasSample(albedos,view.albedos,m,uv)).rgb;
         // Residential glass on the top two atlas tiles. Locate the centre
         // of the physical pane once per quad, independently of the viewpoint.
         if (interiorPane && uv.y<.5f && p.y>2.7f) {
@@ -723,7 +726,8 @@ fragment float4 rearSky(float4 frag [[position]], constant ViewData& view [[buff
 fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buffer(0)]],
                              constant TileData& stats [[buffer(1)]],
                              texture2d_array<float> albedos [[texture(0)]],
-                             texture2d<float> skyDiffuse [[texture(1)]]) {
+                             texture2d<float> skyDiffuse [[texture(1)]],
+                             texture2d<float> signs [[texture(2)]]) {
     uint m=i.mat;clipBranch(m,i.uv,view.albedos,albedos);
     float3 n=safeUnit(i.n);if(dot(n,i.p)>0)n=-n;
     float3 base=float3(i.colour);uint bit=1u<<m;
@@ -735,7 +739,7 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
     } else if ((m==Sign && i.uv.x>=2 && i.uv.x<=3 && (view.albedos&bit)) ||
                (m==Facade && i.uv.x>=0 && i.uv.x<=1 && i.uv.y>=0 && i.uv.y<=1 && (view.albedos&bit))) {
         float2 uv=m==Sign ? i.uv-float2(2,0) : i.uv;
-        base*=atlasSample(albedos,view.albedos,m,uv).rgb;
+        base*=(m==Sign ? signAlbedo(signs,albedos,view.albedos,uv) : atlasSample(albedos,view.albedos,m,uv)).rgb;
     } else if ((view.albedos&bit) && (m==Stucco || m==Asphalt || m==Pavers || m==Concrete || m==Stone ||
                m==Sand || m==Grass || m==Wood || m==Tile || m==Bark)) {
         uint layer=popcount(view.albedos&(bit-1));
