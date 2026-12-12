@@ -475,8 +475,14 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             // Break up the grass tile in world space where the irrigation varies.
             float verdure=noise.sample(tiled,rotated*.00357f+fine.ga*.0009f).r-.5f;
             float irrigation=smoothstep(.19f,.74f,verdure+.64f*coarse.r+.28f*pores);
-            base*=mix(float3(.68f,.78f,.81f),float3(1.26f,1.01f,.845f),irrigation);
-            base*=(1.f+0.84f*verdure);
+            base*=mix(float3(.724f,.811f,.76f),float3(1.18f,1.04f,.685f),irrigation);
+            base*=(1.f+0.48f*verdure);
+            // Pale tufts and small patches interrupt the irrigated lawn at foot level.
+            float4 tufts=noise.sample(tiled,rotated*.295f+coarse.aa*.043f);
+            float tufty=smoothstep(.35f,.645f,tufts.r+.21f*pores);
+            float colour=smoothstep(.44f,.62f,tufts.a+.106f*stain+.065f*grain);
+            base*=mix(float3(.78f,.864f,.879f),float3(1.324f,1.136f,1.056f),tufty);
+            base*=mix(float3(.924f,.924f,.971f),float3(1.236f,1.059f,1.092f),colour);
         }
         if(m!=Asphalt && m!=Pavers) cavity=1;
         // Segment the pale stone at street level, with contact dirt in the joints.
@@ -993,8 +999,8 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     }
     if(m==Grass){
         float value = dot(albedo, float3(.3f,.57f,.13f));
-        albedo=mix(albedo,float3(value),0.13f);
-        albedo*=float3(.434f,.499f,.426f);
+        albedo=mix(albedo,float3(value),0.11f);
+        albedo*=float3(.224f,.281f,.178f);
         float3 turfPoint=p+v.eyeTime.xyz;
         float mowing=cos(dot(turfPoint.xz,float2(.92f,2.63f)))*.051f*(1.f-smoothstep(46.f,125.f,z));
         float vertical=smoothstep(.05f,.26f,nv);

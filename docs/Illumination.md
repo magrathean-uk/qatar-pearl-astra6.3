@@ -38,3 +38,7 @@ Screen-space occlusion uses screen-position-based jitter and nearest-depth sampl
 The pair of residential panes at the top of the window atlas now receives a second, partly lowered layer of fabric. The glass fragment uses the UV and position derivatives to recover the window centre in world space. This gives each room a consistent shade and blind height from either direction. The weave fades out once the projected spacing approaches a pixel. The lower two tiles remain shopfronts.
 
 The comparison at 04:54 of drive 01 shows both bright and dark windows on a single elevation, including pale curtained windows above the red cornice. Of five lighting trials, the chosen version gives a stronger daylight reflection on architectural glass, a cooler asphalt sheen and less indirect fill on plaster. There is no simulated room behind the distant panes.
+
+### Irrigated ground
+
+Checked four variants from the street, the park path, the marina, the mosque and Isola Dana. The bright clipped green formerly survived almost unchanged at distance. Lower reflectance keeps the road lighter than the open lawns. A second length scale of tufting breaks up the broad irrigation field and the repeated grass texture. This layer stays in world space and uses the same field and texture bindings as the main grass material. The amount of dry grass is an interpretation of the driving footage.
