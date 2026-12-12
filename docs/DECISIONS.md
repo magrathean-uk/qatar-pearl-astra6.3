@@ -63,3 +63,15 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 19:48 GMT · Hold the vehicle on entry until throttle or automatic driving. The first, recovery and ten destination tests found unintended drift over ten seconds. All twelve now stay in place while the world runs. Keep the original behaviour of command line recordings.
 
 12 Dec 19:50 GMT · Mute the sharpest sounds at the tables and under the palms. Keep the original 48 kHz stereo mix at -24 LUFS before adding the engine. Use captured driving sound under the second and fourth shots. Preserve the glass and water sounds in the other shots. Master each shot from the engine and copy the video stream into the finished film.
+
+12 Dec 20:03 GMT · Keep the scene in the native C++ engine. The 24 fps pilot established ten uninterrupted shots with one hard cut between them, and 1,440 frames in total. Move the closing camera away from the passing roof. Save the multiple locations and the uninterrupted drive as separate films.
+
+12 Dec 20:10 GMT · Retain the Land Cruiser's driver and interior through the curved rear glass. The narrow pavement on Street 100 can accommodate single-file walkers only. Follow the verge around hedges and keep their soles on the pedestrian surface. Preserve all traffic and both camera modes.
+
+12 Dec 20:20 GMT · Preserve the first 6,676 ways wherever possible, complete the six which hit the eastern crop and append additional features deterministically. Rebuild street and surface illumination on the extended footprints. Keep the ten existing starts. The eastern private spurs are part of the virtual environment.
+
+12 Dec 20:21 GMT · The twenty-minute drive comparison now has zero contact events over 54,248.6 m at normal traffic density. Five holds remain. Resolve yield dependencies at their source and test both the original and additional seeds. Keep the same collision reporting and route selection.
+
+12 Dec 20:26 GMT · Use the low-sun panorama for early and late views. The material was chosen against identical positions under six candidate skies. All 47 portable checks passed on Hostman before extending the map. The larger street-lighting field keeps 2.1484375 m spacing and adds transfer to the eastern causeway. Use the same lighting for play and export.
+
+12 Dec 20:30 GMT · Tests from an elevated eastern camera exposed a false white band between the sea and West Bay. Compare atmosphere on the same views, then fill the missing distant shoreline from the outer survey. Keep the on-road look and the shape of the bay.
