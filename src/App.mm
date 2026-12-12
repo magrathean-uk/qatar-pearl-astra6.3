@@ -51,10 +51,6 @@ std::vector<Spawn> spawns(const std::string &path) {
   }
   return out;
 }
-struct RoadSegment {
-  Vec3 a, b;
-  float surface;
-};
 struct Engine {
   Scene scene;
   Fleet fleet;
@@ -72,48 +68,11 @@ struct Engine {
   size_t meshCount = 0, instanceCount = 0, vertexCount = 0, indexCount = 0;
   Controls controls{};
   SoundParameters sound;
-  std::vector<RoadSegment> roads;
+  SoundScene soundScene;
   int soundUpdate = 0;
-  void updateSound() {
-    Pose p = motion.player();
-    bool onRoad = motion.onRoad(p.p);
-    float surface = onRoad ? 0.f : 1.f;
-    float nearest = 100.f;
-    if (onRoad)
-      for (const auto &r : roads) {
-        Vec3 d = r.b - r.a;
-        float l = dot(d, d);
-        float t = l > 0 ? std::clamp(dot(p.p - r.a, d) / l, 0.f, 1.f) : 0;
-        Vec3 delta = p.p - (r.a + d * t);
-        float dist = dot(delta, delta);
-        if (dist < nearest) {
-          nearest = dist;
-          surface = r.surface;
-        }
-      }
-    float best = 0, pan = 0, pitch = 1;
-    for (const auto &car : motion.traffic()) {
-      Vec3 delta = car.pose.p - p.p;
-      float dist = length(delta);
-      if (dist < 1 || dist > 65)
-        continue;
-      float amount = (1 - dist / 65.f) * (1 - dist / 65.f);
-      if (amount > best) {
-        best = amount;
-        pan = std::clamp(dot(unit(delta), right(p.yaw)), -1.f, 1.f);
-        Vec3 relative =
-            forward(car.pose.yaw) * car.pose.speed - forward(p.yaw) * p.speed;
-        pitch =
-            std::clamp(1.f - dot(relative, unit(delta)) / 343.f, .75f, 1.25f);
-      }
-    }
-    sound.speed.store(p.speed, std::memory_order_relaxed);
-    sound.throttle.store(controls.throttle, std::memory_order_relaxed);
-    sound.surface.store(surface, std::memory_order_relaxed);
-    sound.passing.store(best, std::memory_order_relaxed);
-    sound.pitch.store(pitch, std::memory_order_relaxed);
-    sound.pan.store(pan, std::memory_order_relaxed);
-  }
+  // Once per simulation step: engine, rolling surface, bridge decks, spans overhead and nearby traffic for the cabin
+  // acoustics (src/AppAudio.hpp, docs/Audio.md). Live audio and offline WAV read the same State.
+  void updateSound() { sound.store(soundScene.update(motion)); }
   void stats() {
     fprintf(stderr,
             "scene meshes=%zu instances=%zu vertices=%zu indices=%zu "
@@ -148,19 +107,7 @@ struct Engine {
     buildLandscape(scene, map);
     buildStreetLife(scene, map);
     buildVehicles(scene, fleet);
-    for (const auto &way : map.ways)
-      if (!way.get("highway").empty()) {
-        std::string surface = way.get("surface");
-        float rough = (surface == "paving_stones" || surface == "cobblestone" ||
-                       surface == "sett")
-                          ? .55f
-                      : (surface == "unpaved" || surface == "gravel" ||
-                         surface == "dirt" || surface == "sand")
-                          ? 1.f
-                          : 0.f;
-        for (size_t i = 1; i < way.pts.size(); ++i)
-          roads.push_back({way.pts[i - 1], way.pts[i], rough});
-      }
+    soundScene.build(map);
     camera = o.camera;
     lookYaw = o.lookYaw;
     lookPitch = o.lookPitch;
@@ -296,10 +243,8 @@ struct Engine {
     controls = c;
     motion.step(dt, c);
     time += dt;
-    if (++soundUpdate >= 6) {
-      soundUpdate = 0;
-      updateSound();
-    }
+    ++soundUpdate;
+    updateSound();
   }
   Frame frame() {
     auto p = motion.player();
@@ -417,17 +362,24 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
                                  AudioBufferList *buffers) {
              (void)silence;
              (void)timestamp;
-             float speed = state->speed.load(std::memory_order_relaxed),
-                   throttle = state->throttle.load(std::memory_order_relaxed);
-             float surface = state->surface.load(std::memory_order_relaxed),
-                   passing = state->passing.load(std::memory_order_relaxed);
-             float pitch = state->pitch.load(std::memory_order_relaxed),
-                   pan = state->pan.load(std::memory_order_relaxed);
+             // Lock and allocation free: one relaxed snapshot per callback.
              float *left = (float *)buffers->mBuffers[0].mData,
-                   *right = (float *)buffers->mBuffers[1].mData;
-             for (AVAudioFrameCount i = 0; i < count; ++i)
-               synth->sample(speed, throttle, surface, passing, pitch, pan,
-                             left[i], right[i]);
+                   *right = buffers->mNumberBuffers > 1
+                                ? (float *)buffers->mBuffers[1].mData
+                                : nullptr;
+             if (!right) {
+               float scratch[512];
+               for (AVAudioFrameCount done = 0; done < count;) {
+                 AVAudioFrameCount n = std::min<AVAudioFrameCount>(
+                     count - done, 512);
+                 synth->render(state->snapshot(), left + done, scratch, n);
+                 for (AVAudioFrameCount i = 0; i < n; ++i)
+                   left[done + i] = .5f * (left[done + i] + scratch[i]);
+                 done += n;
+               }
+               return noErr;
+             }
+             synth->render(state->snapshot(), left, right, count);
              return noErr;
            }];
     [audio attachNode:source];
@@ -620,15 +572,12 @@ public:
       if (sample % 400 == 0)
         e.step();
       uint64_t count = std::min<uint64_t>(end - sample, 400 - sample % 400);
-      float speed = e.sound.speed.load(), throttle = e.sound.throttle.load(),
-            surface = e.sound.surface.load();
-      float passing = e.sound.passing.load(), pitch = e.sound.pitch.load(),
-            pan = e.sound.pan.load();
+      // One simulation step per 400 samples (120 Hz at 48 kHz), in lockstep.
+      float l[400], r[400];
+      synth.render(e.sound.snapshot(), l, r, size_t(count));
       for (uint64_t i = 0; i < count; i++) {
-        float l, r;
-        synth.sample(speed, throttle, surface, passing, pitch, pan, l, r);
-        u16(uint16_t(int16_t(std::clamp(l, -1.f, 1.f) * 32767)));
-        u16(uint16_t(int16_t(std::clamp(r, -1.f, 1.f) * 32767)));
+        u16(uint16_t(int16_t(std::lrint(std::clamp(l[i], -1.f, 1.f) * 32767))));
+        u16(uint16_t(int16_t(std::lrint(std::clamp(r[i], -1.f, 1.f) * 32767))));
       }
       sample += count;
       frames += uint32_t(count);
