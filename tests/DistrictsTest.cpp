@@ -84,7 +84,8 @@ void checkStreet(const MapData& map) {
                     "non-repeatable geometry");
         }
     }
-    Vec3 start{-403.70f,0,-769.46f}, end{-377.37f,0,-843.90f};
+    // Registered Carnaval Palazzo 5, the long elevation facing Street 201.
+    Vec3 start{-408.80f,0,-771.26f}, end{-382.47f,0,-845.70f};
     Vec3 along=unit(end-start), out=cross(along,{0,1,0});
     size_t upper=0,base=0;
     float coverage=0;
