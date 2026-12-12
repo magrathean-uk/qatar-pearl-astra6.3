@@ -502,7 +502,8 @@ struct Motion::Impl {
           for (float s = std::fmod(acc, 6.4f) == 0 ? 0.0f : 6.4f - std::fmod(acc, 6.4f); s < l; s += 6.4f) {
             V2 c = a + d * s; int64_t key = int64_t(std::llround(c.x)) * 73856093 ^ int64_t(std::llround(c.z)) * 19349663;
             for (int side = 0; side < 2; side++) {
-              if (side == 0 && !R) continue; if (side == 1 && !L) continue;
+              if (side == 0 && !R) continue;
+              if (side == 1 && !L) continue;
               uint32_t h = hash32(uint64_t(w.id), uint64_t(key) + side);
               if ((h & 1023) / 1024.0f > 0.55f) continue;
               if (s < 9 || l - s < 9) { if (cnt_isJunction(a, b, s, l)) continue; }
@@ -512,6 +513,15 @@ struct Motion::Impl {
           }
           acc += l;
         }
+      } else if (w.get("amenity") == "parking_space" && w.closed && w.pts.size() >= 3) {
+        std::vector<V2> poly; for (Vec3 p : w.pts) poly.push_back(xz(p));
+        float area = std::fabs(polyArea(poly)); if (area < 6 || area > 40) continue;
+        V2 c{0, 0}; for (V2 q : poly) c = c + q; c = c / float(poly.size());
+        V2 best{1, 0}; float bl = 0;
+        for (size_t i = 0; i < poly.size(); i++) { V2 d = poly[(i + 1) % poly.size()] - poly[i]; if (len(d) > bl) { bl = len(d); best = norm(d); } }
+        uint32_t h = hash32(uint64_t(w.id), 77);
+        if ((h & 1023) / 1024.0f > 0.6f) continue;
+        addParked(c, yawOf(best), (h >> 12) % kCarStyles);
       } else if (w.get("amenity") == "parking" && w.closed && w.pts.size() >= 3) {
         std::vector<V2> poly; for (Vec3 p : w.pts) poly.push_back(xz(p));
         if (std::fabs(polyArea(poly)) > 60000) continue;
@@ -565,7 +575,8 @@ struct Motion::Impl {
   static constexpr float M = 2700, IZ = 5200, LA = 1.40f, LB = 1.45f, WB = 2.85f, RW = 0.40f, CGH = 0.80f, FD = 3.45f, G = 9.81f;
   static float torqueAt(float rpm) {
     static const float r[] = {700, 1200, 1600, 2400, 3600, 4400, 5200, 5800, 6400}, t[] = {300, 480, 650, 650, 640, 610, 560, 480, 330};
-    if (rpm <= r[0]) return t[0]; if (rpm >= r[8]) return t[8];
+    if (rpm <= r[0]) return t[0];
+    if (rpm >= r[8]) return t[8];
     int i = 0; while (rpm > r[i + 1]) i++;
     float f = (rpm - r[i]) / (r[i + 1] - r[i]); return t[i] + (t[i + 1] - t[i]) * f;
   }

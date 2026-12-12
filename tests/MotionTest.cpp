@@ -1,6 +1,7 @@
 // Motion tests: synthetic city, deterministic. Build: see tests/check-motion.sh
 #include "../src/Motion.hpp"
 #include <chrono>
+#include <unordered_map>
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
@@ -55,6 +56,8 @@ static MapData city() {
   rect(m, 600, 280, 660, 320, "amenity", "parking");
   // long dyno straight
   m.ways.push_back(mk({P(-2000, 1000), P(0, 1000), P(3000, 1000)}, {{"highway", "primary"}, {"lanes", "4"}}));
+  // L-shaped single way with a hard 90 degree interior vertex (corner rounding test)
+  m.ways.push_back(mk({P(-200, 3000), P(0, 3000), P(0, 3200)}, {{"highway", "residential"}}));
   m.ways.push_back(mk({P(-2000, 1200), P(3000, 1200)}, {{"highway", "primary"}, {"lanes", "4"}}));
   rect(m, 500, 1190, 560, 1195, "building", "yes");  // wall-ish building beside the second straight? keeps car off
   rect(m, 1500, 1190 - 60, 1600, 1170, "building", "yes");
@@ -84,17 +87,19 @@ int main() {
   // 1. acceleration, braking, top speed on the dyno straight
   {
     Sim s; s.mo.reset(P(-1500, 1005.5f), 3.14159265f / 2);
-    float t100 = -1; float t = 0; int maxGear = 0;
+    float t100 = -1; float t = 0; int maxGear = 0, shifts = 0, lastGear = 1;
     for (; t < 40; t += 1.0f / 60) {
       Controls c; c.throttle = 1; s.mo.step(1.0f / 60, c);
       if (t100 < 0 && s.mo.player().speed * 3.6f >= 100) t100 = t;
       maxGear = std::max(maxGear, s.mo.telemetry().gear);
+      if (t100 < 0 && s.mo.telemetry().gear != lastGear) { shifts++; lastGear = s.mo.telemetry().gear; }
     }
     float v = s.mo.player().speed;
     std::printf("0-100 %.2fs, top after 40s %.1f km/h gear %d\n", t100, v * 3.6f, maxGear);
     CHECK(t100 > 6.0f && t100 < 10.5f, "0-100 %.2f", t100);
     CHECK(v * 3.6f > 190 && v * 3.6f < 215, "top %.1f", v * 3.6f);
     CHECK(maxGear >= 8, "gear %d", maxGear);
+    CHECK(shifts >= 3 && shifts <= 12, "shifts %d", shifts);
     // brake 100 -> 0
     s.mo.reset(P(-1500, 1005.5f), 3.14159265f / 2);
     for (t = 0; t < 30 && s.mo.player().speed < 27.7f; t += 1.0f / 60) { Controls c; c.throttle = 1; s.mo.step(1.0f / 60, c); }
@@ -304,6 +309,39 @@ int main() {
     std::printf("roundabout traffic: max %zu cars, ring samples %zu, overlaps %zu\n", maxN, ringCars, overlaps);
     CHECK(ringCars > 50, "cars use the roundabout %zu", ringCars);
     CHECK(overlaps == 0, "roundabout overlaps %zu", overlaps);
+  }
+  // 6c. a car parked in the lane: traffic queues, then goes round it without touching it
+  {
+    Sim s(true); Pose sp = s.mo.spawnNear(P(0, 1002), 3.14159265f / 2); s.mo.reset(sp.p, sp.yaw);
+    std::unordered_map<uint32_t, float> side; size_t passed = 0, pen = 0;
+    for (float tt = 0; tt < 300; tt += 1.0f / 30) {
+      s.mo.step(1.0f / 30, Controls{});
+      const auto& tr = s.mo.traffic(); const auto& ids = s.mo.trafficIds();
+      for (size_t i = 0; i < tr.size(); i++) {
+        if (obbOverlap(tr[i].pose, carDims(tr[i].style), s.mo.player(), CarDims{4.95f, 1.98f})) pen++;
+        float dx = tr[i].pose.p.x - s.mo.player().p.x; if (std::fabs(tr[i].pose.p.z - s.mo.player().p.z) > 6) continue;
+        auto it = side.find(ids[i]);
+        if (it == side.end()) side[ids[i]] = dx;
+        else if (it->second < -8 && dx > 8 && tr[i].pose.yaw > 1.0f && tr[i].pose.yaw < 2.2f) { passed++; it->second = dx; }
+        else if (std::fabs(dx) > 8) it->second = dx;
+      }
+    }
+    std::printf("blocked lane: %zu cars went round the player, overlaps %zu\n", passed, pen);
+    CHECK(pen == 0, "traffic touched the blocker %zu", pen);
+    CHECK(passed >= 1, "nobody got past the blocker");
+  }
+  // 8c. autopilot through a hard bend inside one way
+  {
+    Sim s; Pose sp = s.mo.spawnNear(P(-190, 3000), 3.14159265f / 2); s.mo.reset(sp.p, sp.yaw);
+    size_t on = 0, n = 0; float maxLat = 0;
+    for (float tt = 0; tt < 40; tt += 1.0f / 60) {
+      Controls c = s.mo.autopilot(); s.mo.step(1.0f / 60, c); n++; if (s.mo.onRoad(s.mo.player().p)) on++; maxLat = std::max(maxLat, std::fabs(s.mo.telemetry().latG));
+    }
+    Pose p = s.mo.player();
+    std::printf("bend: end (%.1f,%.1f) on-road %.1f%% max lat %.2f g\n", p.p.x, p.p.z, 100.0 * on / n, maxLat);
+    CHECK(p.p.z > 3060 && std::fabs(p.p.x) < 6, "took the bend (%.1f,%.1f)", p.p.x, p.p.z);
+    CHECK(on == n, "stayed on road");
+    CHECK(maxLat < 0.6f, "bend lat g %.2f", maxLat);
   }
   // 9. determinism
   {
