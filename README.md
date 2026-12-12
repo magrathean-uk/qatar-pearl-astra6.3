@@ -26,7 +26,7 @@ The [driving map](assets/guide/Map.pdf) shows the ten starts. Select **1** for Q
 
 ## Driving to the eastern islands
 
-Choose **8** to start at Fasht Al Heraif. Drive towards the eastern end of the island and follow the road out over the Ras Saihan bridge. The causeway continues for about 1.93 kilometres beyond the far abutment. Steer manually here, particularly at the short bend where the first island access road meets the causeway. The road ends in a turning circle. See the [extended chart](assets/guide/Map.pdf).
+Choose **8** to start at Fasht Al Heraif. Drive towards the eastern end of the island and follow the road out over the Ras Saihan bridge. The causeway continues for about 1.93 kilometres beyond the far abutment. Follow the main road by hand past the private islets to the turning circle. See the [extended chart](assets/guide/Map.pdf).
 
 ## What is reconstructed
 

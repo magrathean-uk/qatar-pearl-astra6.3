@@ -32,13 +32,16 @@ Every other way keeps its index within its kind and its content, byte for byte. 
 
 ## Road
 
-Ras Saihan runs from Pearl road 251205918 at (2229.64, 1232.03) over bridge 251205915 to (2344.58, 1206.21). From there way 151514601 continues 1931.6 m to the turning circle at (3266.99, -416.84). All eleven new roads join 151514601 at shared nodes. Every Isola road is tagged `access=private`, matching the gated island.
+Ras Saihan runs from Pearl road 251205918 at (2229.64, 1232.03) over bridge 251205915 to (2344.58, 1206.21). From there way 151514601 continues 1926.8 m to the turning circle at (3266.99, -416.84). All eleven new roads join 151514601 at shared nodes. Every Isola road is tagged `access=private`, matching the gated island.
 
 The bridge uses the generic deck profile in MotionRoad.hpp. The crest is about 3 m and both abutments are at grade. Mid-span is over the sea, and the road beyond is on dry ground with surface y = 0.
 
+### First access junction
+
+[Qatar Centre for GIS satellite imagery](https://services.gisqatar.org.qa/server/rest/services/Imagery/QatarSatelitte_WGS84/MapServer) shows a continuous curve past the spur to the first occupied islet. The source centreline also followed an area boundary at (2650.26, 968.44), making the road turn 76° and then 77° in 6.4 metres. The exporter omits just that vertex on 151514601, preserving the land polygon and the actual junction with 151523695. This reduces the maximum deflection of the road to 4.83°. The coverage date of this imagery is unknown. No imagery is embedded.
+
 ## Limits
 
-- 151514601 has a surveyed 6.4 m dogleg at the 151523695 junction (2652, 971), turning -76 then +77 degrees. A lane-following drive cuts it by up to 2.4 m and has its wheels over the edge for 0.2 s. The test tolerates that within 30 m of the dogleg. The geometry is kept as mapped.
 - Motion's autopilot keeps to lanes from which it can drive on indefinitely. The Isola network is a dead-end tree with no U-turn at the turning circle, so traffic does not enter it, and an autopilot car placed there either drives out or holds. Players can drive it by hand. Changing that belongs to Motion.
 - No new starts: the ten in `assets/spawns.txt` are unchanged and all on road.
 
@@ -52,7 +55,7 @@ The bridge uses the generic deck profile in MotionRoad.hpp. The crest is about 3
 - all nine new beaches draw as beach; open sea lies east of Isola; Ras Saihan is dry and the causeway span is over the sea
 - graph reach with one-ways honoured: the Pearl Boulevard entry and the Qanat Quartier start reach the turning circle, which reaches Qanat in return, and every new road connects both ways
 - all ten starts are on road
-- a hands-on lane-following drive from 251205918 over the bridge to the turning circle with no hits, plus a bounded autopilot run on Isola
+- a hands-on lane-following drive from 251205918 over the bridge to the turning circle with no hits or time off the road, plus a bounded autopilot run on Isola
 
 `tests/DistrictsTest.cpp` expects 1222 building, part and skyline footprints, which is 1210 plus the 12 Isola buildings.
 

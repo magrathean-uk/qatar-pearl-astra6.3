@@ -78,7 +78,13 @@ int main(int argc, char** argv) {
   CHECK(isBridge(*bridge) && bridge->pts.size() == 6, "bridge 251205915 %zu points", bridge->pts.size());
   CHECK(same(bridge->pts.front(), 2344.58f, 1206.21f) && same(bridge->pts.back(), 2229.64f, 1232.03f), "bridge ends moved");
   CHECK(same(ras->pts.back(), 2344.58f, 1206.21f), "151514601 does not meet the bridge abutment");
-  CHECK(same(ras->pts.front(), 3266.99f, -416.84f) && ras->pts.size() == 39, "151514601 east end or shape changed");
+  CHECK(same(ras->pts.front(), 3266.99f, -416.84f) && ras->pts.size() == 38, "151514601 east end or shape changed");
+  // The junction with 151523695 is a gentle curve. A boundary node once put a 77 degree kink here.
+  for (size_t i = 1; i + 1 < ras->pts.size(); i++) {
+    Vec3 a = ras->pts[i] - ras->pts[i - 1], b = ras->pts[i + 1] - ras->pts[i];
+    CHECK(a.x * b.x + a.z * b.z > 0.98f * std::hypot(a.x, a.z) * std::hypot(b.x, b.z),
+          "unexpected sharp bend at %.2f %.2f", ras->pts[i].x, ras->pts[i].z);
+  }
   CHECK(ras->get("name:en") == "Ras Saihan" && same(west->pts.front(), 2229.64f, 1232.03f), "Ras Saihan names or west joint");
   const Way* tc = find(map, 1643270449, "point");
   CHECK(tc && tc->get("highway") == "turning_circle" && same(tc->pts[0], ras->pts.front().x, ras->pts.front().z), "turning circle not at the end");
@@ -189,8 +195,7 @@ int main(int argc, char** argv) {
   lane.push_back(line.back());
   m.setTrafficDensity(0);
   m.reset(lane[0], yawTo(lane[0], lane[20]));
-  // Surveyed dogleg on 151514601 at the 151523695 junction: a 6.4 m segment turning -76 then +77 degrees. Pure pursuit
-  // cuts it and recovers within 30 m; it is the mapped centreline, kept as surveyed (docs/Isola.md).
+  // Report this former problem area separately, with the same lane and road bounds as the rest.
   const Vec3 jog{2652.3f, 0, 970.9f};
   auto atJog = [&](Vec3 p) { return std::hypot(p.x - jog.x, p.z - jog.z) < 30.f; };
   size_t at = 0; Vec3 worstAt{}, offAt{}; float worst = 0, jogWorst = 0, maxY = -1e9f, minY = 1e9f; int off = 0, offJog = 0, steps = 0;
@@ -215,11 +220,11 @@ int main(int argc, char** argv) {
   std::printf("drive: %.1f s, %.0f m, ended %.1f m from the turning circle at (%.1f, %.1f), lane error max %.2f m, %.2f s off road, %d hits, "
               "deck crest %.2f m, Isola road y min %.2f\n", steps / 120.f, m.telemetry().odometer, toEnd, end.p.x, end.p.z, worst, off / 120.f,
               m.telemetry().hits, maxY, minY);
-  std::printf("  worst lane error at (%.1f, %.1f), first off road at (%.1f, %.1f); dogleg at (%.0f, %.0f): lane error %.2f m, %.2f s over the edge\n",
+  std::printf("  worst lane error at (%.1f, %.1f), first off road at (%.1f, %.1f); junction at (%.0f, %.0f): lane error %.2f m, %.2f s over the edge\n",
               worstAt.x, worstAt.z, offAt.x, offAt.z, jog.x, jog.z, jogWorst, offJog / 120.f);
   CHECK(toEnd < 25.f, "drive stopped %.1f m short of the turning circle", toEnd);
   CHECK(m.telemetry().hits == 0 && off == 0 && worst < 1.5f, "drive left the lane or hit something");
-  CHECK(jogWorst < 3.f && offJog < 60, "dogleg at the 151523695 junction: %.2f m, %.2f s off", jogWorst, offJog / 120.f);
+  CHECK(jogWorst < 1.5f && offJog == 0, "bend at the 151523695 junction: %.2f m, %.2f s off", jogWorst, offJog / 120.f);
   CHECK(maxY > 2.f && maxY < 6.5f, "causeway deck crest %.2f m", maxY);
   CHECK(minY > -0.3f && minY < 0.3f, "Isola road surface at %.2f m", minY);
   {

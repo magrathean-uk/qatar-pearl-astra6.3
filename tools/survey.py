@@ -380,6 +380,15 @@ def main(src, dst, report=None):
         539858476: (0., 0., 201.), 548147178: (0., 0., 201.)
     }
     def register(i, pts, tags):
+        # At the first Ras Saihan access, a boundary point on area 1081419002
+        # produces two near-right angles in 6.4 m. Qatar CGIS shows a continuous
+        # curve. Leave the area and the actual junction with 151523695 intact.
+        if i == 151514601 and tags.get('pearl') == 'road':
+            key = [(round(x, 2), round(z, 2)) for x, z in pts]
+            for j in range(1, len(key) - 1):
+                if key[j - 1:j + 2] == [(2717.62, 882.57), (2650.26, 968.44), (2654.30, 973.39)]:
+                    pts = pts[:j] + pts[j + 1:]
+                    break
         if tags.get('pearl') == 'building' and i in corrections:
             dx, dz, h = corrections[i]
             pts = [(round(x, 2) + dx, round(z, 2) + dz) for x, z in pts]

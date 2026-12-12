@@ -7,6 +7,9 @@ The simulator includes a locally processed GCC extract from Geofabrik, dated 11 
 https://opendatacommons.org/licenses/odbl/1-0/
 https://download.geofabrik.de/asia/gcc-states.html
 
+Ras Saihan alignment reference, Qatar Centre for GIS.
+https://services.gisqatar.org.qa/server/rest/services/Imagery/QatarSatelitte_WGS84/MapServer
+
 Surface data and sky panoramas supplied by Poly Haven under CC0.
 https://polyhaven.com/
 
