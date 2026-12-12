@@ -108,3 +108,7 @@ GMT	task	driver	summary
 23:17	wave16j/canalarch	codex2	Brickwork and stone courses of the canal footbridges
 23:19	wave16k/parkingdoor	codex	Recessed street parking portals and gates from the reverse drive
 23:30	wave16l/malazarrival	claude-4	Marsa Malaz approach, planting and drop-off
+23:36	wave17a/drivewayturf	codex	Heal the opening traffic island and kerb returns
+23:39	wave17b/veneziagarden	codex2	Clear the two carved gateposts
+23:42	wave17c/malazstudy	claude-3	Register the two hotel camera surveys
+23:45	wave17d/clippedhedge	claude-1	Resolve live leaf detail on the topiary and central reservation

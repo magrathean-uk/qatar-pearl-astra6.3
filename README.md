@@ -16,6 +16,7 @@ The Land Cruiser waits with the parking brake on. Accelerate to move away, or pr
 | Look around or centre the view | Drag or right-click |
 | Cockpit, chase or bonnet view | C |
 | Morning, dawn or late afternoon | L |
+| Switch marine haze on or off | H |
 | Canal tour or Isola Dana drive | T or I |
 | Toggle hands-free driving | P |
 | Recover the car | Delete |
@@ -55,8 +56,8 @@ The executable lives inside the app. These examples use an app in the current fo
 
 ```sh
 pearl="./The Pearl Qatar.app/Contents/MacOS/Pearl"
-"$pearl" --tour --time 18 --shot canal.png --size 3840 2160
-"$pearl" --tour --video route.mp4 --audio route.wav --seconds 60 --fps 30 --size 3840 2160
+"$pearl" --tour --time 20.5 --shot canal.png --size 3840 2160
+"$pearl" --tour --haze --video route.mp4 --audio route.wav --seconds 60 --fps 30 --size 3840 2160
 "$pearl" --tour --benchmark 1800 --fps 60 --size 2560 1440
 ```
 

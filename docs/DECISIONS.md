@@ -131,3 +131,9 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 23:31 GMT · Start 12 m further back on the Street 201 lane, giving the driver a view of the cross street and the row of loading bays seen in the film and the agreed framing. Tested nine starts with 50 Qanat drives each on Linux. Moving back 10, 11.5 or 14 m triggered a queue with some delays. The selected 12 m and five other variants cleared all 50 cases. Keep the previous survey cameras fixed.
 
 12 Dec 23:33 GMT · Compared six lighting variants with matched views in Qanat and Abraj. On a clear morning reduce short-path extinction and the broad solar halo, preserve more blue in the sky and recover long-range atmospheric perspective across water. Keep both low sun settings and the H setting unchanged. The four junction delays, full offset matrix and fixtures passed with the new default start.
+
+12 Dec 23:39 GMT · Validated both directions through the new garage bays and the rebuilt footbridges from the game camera, including the low waterline in 4K. The gateposts need a second planting pass. The island by the first right turn has an exposed edge and a missing strip of turf. Reserve these two fixes independently.
+
+12 Dec 23:43 GMT · Keep the two Marsa Malaz camera solves separate. The main reconstructions register 171 and 176 views with mean reprojection error 0.435 and 0.378 pixels. Discard the isolated three-frame and four-frame solutions with implausible optics. Establish metric anchors before placing the horse.
+
+12 Dec 23:46 GMT · Verify the driver guide against the actual app controls and measured timing. Include H on the revised map and controls list. The new start moves the full canal view to 20.5 seconds. Place the reproducible chart source alongside the map reader.

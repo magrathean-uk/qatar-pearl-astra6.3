@@ -95,3 +95,11 @@ The current file has 6,712 ways and 56,637 points in 1,689,226 bytes. The island
 - One building ring fails shapely validity after simplification (self-touching); renderers should tolerate it.
 - Elevation is not in the file. Use bridge, tunnel and layer tags.
 - Pearl Boulevard eastbound at Abraj is tagged 2 lanes in OSM; the 03 frame shows 2 lanes at that point.
+
+## Driving chart
+
+The offline [PDF](../assets/guide/Map.pdf) uses the same map and start positions as the simulator. To regenerate it on the design machine, run the following from the source root with Avenir Next, Baskerville and librsvg available.
+
+```sh
+python3 -B tools/measure/driving_chart.py | rsvg-convert -f pdf -o assets/guide/Map.pdf
+```
