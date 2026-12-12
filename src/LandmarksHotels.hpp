@@ -1,5 +1,6 @@
 #pragma once
 #include "LandmarksKit.hpp"
+#include "LandmarksResort.hpp"
 
 namespace pearl::landmarks {
 constexpr Color coral{.904f,.643f,.497f}, peach{.963f,.751f,.592f},
@@ -451,20 +452,30 @@ inline void marsa(Scene& s,const Way& w) {
         put(s,terrace.screen,v,.074f,885);
     for(Vec3 v:{at(61,-20,37),at(66,9,21),at(59,5,14)})
         put(s,terrace.well,v,.074f,1030);
+    // Keep the original wall and roof ring. Only the middle of the long
+    // garden elevation has a full-height window instead of balcony bays.
+    Vec3 garden=(p[61]+p[62])*.5f, along=unit(p[62]-p[61]), inward=cross(up,along);
+    library.frontage(s,p[61],garden-along*resort::archHalf,60);
+    library.frontage(s,garden+along*resort::archHalf,p[62],61);
+    resort::gardenArch(s,garden,angle(along),h);
+    resort::roofGardens(s,h);
     cupola(s,{{at(0,8,-7,2.22f),1.025f},{at(83,14,1,3.46f),1.19f},{at(5,12,1,3.46f),1.673f},
               {at(6,7,-6),.841f},{at(76,-3,7),.792f},{at(20,9,-10),1.04f},
               {at(39,-11,10,3.46f),1.24f},{at(45,5,8),.784f},{at(34,-8,5),.734f},
-              {at(61,-18,15),1.324f}},true);
+              {garden+inward*7.1f+up*(h+2.97f),1.533f},
+              {garden+inward*3.67f+along*11.64f+up*h,.666f},
+              {garden+inward*3.67f-along*11.64f+up*h,.666f}},true);
     flags(s,(p[0]+p[87])*.5f+Vec3{-6.03f,0,-.41f});
     // The blind service spur ends against the mapped NW corner. Set the
     // return back from its kerb, including the projecting window reveals.
     p[82].x+=3.95f;
     p[83].x+=2.85f;
-    std::vector<Vec3> entries={(p[86]+p[1])*.5f,(p[13]+p[16])*.5f};
+    std::vector<Vec3> entries={(p[86]+p[1])*.5f,(p[13]+p[16])*.5f,garden};
     p.erase(p.begin()+87);
     p.erase(p.begin()+14,p.begin()+16);
     p.erase(p.begin());
     library.block(s,p,entries);
+    resort::grounds(s);
 }
 
 inline void regis(Scene& s,const Way& w) {
