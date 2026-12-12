@@ -41,9 +41,7 @@ bool intersects(Vec3 origin, Vec3 target, Vec3 a, Vec3 b, Vec3 c) {
   float v = dot(d,q)/det, t = dot(f,q)/det;
   return v >= 0 && u+v <= 1 && t > 0 && t < .9999f;
 }
-void signsVisible(const MapData& map, Pose spawn, const std::vector<signs::Placement>& plan) {
-  Scene scene;
-  buildRoads(scene,map);
+void signsVisible(const Scene& scene, Pose spawn, const std::vector<signs::Placement>& plan) {
   Vec3 eye = spawn.p - right(spawn.yaw)*.365f + Vec3{0,1.635f,0};
   std::vector<Vec3> panels;
   for (const auto& p : plan) {
@@ -101,19 +99,81 @@ void drive(Motion& m, const char* name, Pose start, float target, bool main) {
   require(high > 2.1f && high < 2.35f && step < .05f, "drive missed the crest, jumped or turned onto Gewan");
   require(main ? low < -6.f : low > -.05f, "main and surface routes crossed levels");
 }
-void driveRamp(Motion& m) {
-  Pose ramp = m.spawnNear({-1945,1,-249.5f},112*rad);
-  m.reset(ramp.p,ramp.yaw);
-  float peak = 0;
+// Probe the surface actually drawn under the car, independently of Motion's
+// previous-height hint. Keep the lower road out of the test above the span.
+struct RampSurface {
+  struct Face { Vec3 a,u,v; float inv; };
+  std::vector<Face> faces;
+  explicit RampSurface(const Scene& scene) {
+    for (const auto& o : scene.objects) {
+      if (o.nearD > 0) continue;
+      const Mesh& mesh = scene.meshes[o.mesh];
+      for (size_t i = 0; i < mesh.i.size(); i+=3) {
+        const auto& first = mesh.v[mesh.i[i]];
+        if (first.mat != Asphalt) continue;
+        Vec3 a = first.p+o.p;
+        if (a.x < -2050 || a.x > -1700 || a.z < -340 || a.z > -160) continue;
+        Vec3 u = mesh.v[mesh.i[i+1]].p-first.p, v = mesh.v[mesh.i[i+2]].p-first.p;
+        float det = u.x*v.z-u.z*v.x;
+        if (std::abs(det) > .00001f) faces.push_back({a,u,v,1.f/det});
+      }
+    }
+  }
+  float height(Vec3 p) const {
+    float y = -1000;
+    for (const auto& f : faces) {
+      Vec3 q = p-f.a;
+      float b = (q.x*f.v.z-q.z*f.v.x)*f.inv, c = (f.u.x*q.z-f.u.z*q.x)*f.inv;
+      if (b < -.0001f || c < -.0001f || b+c > 1.0001f) continue;
+      float h = f.a.y + f.u.y*b + f.v.y*c;
+      if (std::abs(h-p.y) < .5f) y = std::max(y,h);
+    }
+    return y;
+  }
+};
+void driveRamp(Motion& m, const MapData& map, const Scene& scene) {
+  const Way& street = road(map,abraj::safliya);
+  const Way& ramp = road(map,kGewanEntry);
+  auto target = [&](float east) {
+    Vec3 p = abraj::lineAt(street,east,laneOffset(street,1));
+    if (east > ramp.pts.front().x) p.z = std::max(p.z,abraj::lineAt(ramp,east,0).z);
+    return p;
+  };
+  // Take the optional exit with steering and throttle from the right lane.
+  // Straight-ahead autopilot deliberately stays on Al Safliya at the fork.
+  m.reset(target(-2013),106*rad);
+  RampSurface surface(scene);
+  float peak = 0, jump = 0, mouth = 0, meshStep = 0, error = 0, lag = 0;
+  float previous = surface.height(m.player().p);
+  Vec3 at;
   int off = 0;
   for (int tick = 0; tick < 120*60 && m.player().p.z > -302; ++tick) {
-    m.step(1.f/120,m.autopilot());
+    Pose car = m.player();
+    Controls c;
+    if (car.p.x < -1945) {
+      Vec3 d = target(car.p.x+5.f) - (car.p-forward(car.yaw)*1.45f);
+      float angle = std::atan2(5.7f*dot(d,right(car.yaw)),d.x*d.x+d.z*d.z);
+      c.turn = std::clamp(angle*2.f*(1+car.speed*car.speed/49.f),-1.f,1.f);
+      c.throttle = std::clamp(.05f + .35f*(6.f-car.speed),0.f,.65f);
+    } else c = m.autopilot();
+    m.step(1.f/120,c);
     Vec3 p = m.player().p;
     peak = std::max(peak,p.y);
+    float dy = std::abs(p.y-car.p.y);
+    if (dy > jump) { at = p; jump = dy; }
+    if (p.x < -1965) mouth = std::max(mouth,dy);
+    float h = surface.height(p);
+    meshStep = std::max(meshStep,std::abs(h-previous));
+    error = std::max(error,std::abs(h-m.groundHeight(p,h)));
+    lag = std::max(lag,std::abs(h-p.y));
+    previous = h;
     if (!m.onRoad(p)) ++off;
   }
-  std::printf("Gewan side ramp %.1f m to %.1f %.1f, deck peak %.2f, %d off-road ticks, %d hits\n",
-              m.telemetry().odometer,m.player().p.x,m.player().p.z,peak,off,m.telemetry().hits);
+  std::printf("Gewan side turn %.1f m to %.1f %.1f, deck peak %.2f, max step %.4f, %d off-road ticks, %d hits\n",
+              m.telemetry().odometer,m.player().p.x,m.player().p.z,peak,jump,off,m.telemetry().hits);
+  std::printf("  fork step %.4f, mesh step %.4f, mesh-hinted ground error %.4f, player lag %.4f, largest step at %.2f %.2f\n",
+              mouth,meshStep,error,lag,at.x,at.z);
+  require(mouth < .05f && meshStep < .05f && error < .05f,"Gewan road surface discontinuity");
   require(m.player().p.z <= -302 && peak > 8.8f && peak < 9.0f &&
           !m.telemetry().hits && !off,"Gewan side turn or bridge is blocked");
 }
@@ -126,7 +186,9 @@ int main() {
   RoadFootprint footprint(map);
   auto plan = signs::planSigns(map);
   Pose start = keyTwo();
-  signsVisible(map,start,plan);
+  Scene scene;
+  buildRoads(scene,map);
+  signsVisible(scene,start,plan);
   std::vector<Fixture> fixtures;
   for (const auto& o : signs::obstacles(plan)) {
     if (o.p.x < -2380 || o.p.x > -1250 || o.p.z < -420 || o.p.z > -110 || o.key.starts_with("gate_")) continue;
@@ -178,7 +240,7 @@ int main() {
   drive(motion,"key 2",start,-1250,true);
   Pose side = motion.spawnNear({-2110,0,-310},106*rad);
   drive(motion,"Al Safliya",side,-1400,false);
-  driveRamp(motion);
+  driveRamp(motion,map,scene);
   std::printf("Abraj integration: %d failures\n",errors);
   return errors ? 1 : 0;
 }
