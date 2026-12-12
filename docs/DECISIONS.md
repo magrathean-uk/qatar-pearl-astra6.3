@@ -11,3 +11,5 @@ D9 | 15:37 GMT | Registered 162 Qanat and 184 entrance cameras. Street 201 crest
 D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit at Marsa Malaz, unconnected lanes, false clearance of parked cars, a collision edge stub and buildings over tunnels. Preserve all five regressions in portable tests. Keep automated steering optional.
 
 12 Dec 15:52 GMT · Use the public Street 213 turn when the Marina Drive barrier is closed. Move the two entry points into lane centre on Street 201 and farther back on Pearl Boulevard so the towers and cable stays can be seen growing in the windscreen. Align the frontage regression with the surveyed wall.
+
+12 Dec 15:55 GMT · Compared seven sun positions at twelve street-level views. Keep the lower western sun (-.812, .399, .428). Use softened diffuse skylight, a fine high cloud layer, warm grazing sunlight, restrained airlight and the corrected Isambard field. Maintain unobstructed foreground visibility in both directions.
