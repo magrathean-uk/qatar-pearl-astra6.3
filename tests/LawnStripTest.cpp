@@ -5,7 +5,7 @@
 #include "Roads.hpp"
 #include "Map.hpp"
 #include "MotionRoad.hpp"
-#include "Street201Verge.hpp"
+#include "ParkGrade.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
@@ -171,12 +171,17 @@ int main(int argc, char** argv) {
 
   // E. one continuous pale walk on way 771916787, never buried under the verge bank
   int wN = 0, wPale = 0, wBuried = 0;
+  const verge201::Grade grade(map);
   for (size_t i = 1; i < walk->pts.size(); i++) {
     Vec3 a = walk->pts[i - 1], b = walk->pts[i]; float l = std::hypot(b.x - a.x, b.z - a.z);
     for (float t = 0; t < l; t += 0.5f) {
       Vec3 x = a + (b - a) * (t / l); if (fp.onPaved(x.x, x.z, 0.5f) || nearDrive(x.x, x.z, 1.5f)) continue;
       Hit h; if (!ti.top(x.x, x.z, 3.f, h)) continue; wN++;
-      if (h.y > 0.02f) { wBuried++; continue; }
+      // An elevated top face must be the pale walk itself and follow the
+      // grade. Keep the old ceiling on the rest of the route.
+      if (grade.ok && grade.s(x)>=grade.start && grade.s(x)<=grade.s(grade.landing)) {
+        if (h.mat!=Pavers || h.c.x<=.7f || std::abs(h.y-grade.walkPoint(x).y)>.035f) { wBuried++; continue; }
+      } else if (h.y > 0.02f) { wBuried++; continue; }
       if (h.mat == Pavers && h.c.x > 0.7f && std::fabs(h.c.x - h.c.z) < 0.25f) wPale++;
     }
   }
