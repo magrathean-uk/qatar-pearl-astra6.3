@@ -298,7 +298,7 @@ int main(int argc, char** argv) {
       return b;
     };
     size_t gwTrunks = 0, gwPalmsFar = 0, gwPalmsSight = 0, gwPalms = 0, gwTallLamps = 0, gwTallHedge = 0, gewanTall = 0, tallLamps = 0;
-    size_t gateReserved = 0, gateTrunks = 0, hydrant = 0, k1Small = 0, k1PalmsNear = 0, crestLow = 0, crestWall = 0, corsoTrees = 0, corsoLamps = 0;
+    size_t gateReserved = 0, gateTrunks = 0, hydrant = 0, k1VergeTrees = 0, k1ParkTrees = 0, k1PalmsNear = 0, crestLow = 0, crestWall = 0, corsoTrees = 0, corsoLamps = 0;
     for (const LandscapeSolid& s : landscapeSolids()) {
       bool tall = s.kind == LandscapeSolidKind::Trunk || s.kind == LandscapeSolidKind::PalmTrunk;
       if (gw(s.p.x, s.p.z) && s.kind == LandscapeSolidKind::Trunk) gwTrunks++;
@@ -316,7 +316,9 @@ int main(int argc, char** argv) {
       if (std::hypot(s.p.x + 377.8f, s.p.z + 810.7f) < 2.5f) hydrant++;
       if (s.p.z < -775 && s.p.z > -850) {   // Street 201 key 1 park: lat measured off the mapped centreline (east = right of northbound)
         float cx = 0, dd = wayD(s201, s.p.x, s.p.z, &cx), lat = s.p.x > cx ? dd : -dd;
-        if (s.kind == LandscapeSolidKind::Trunk && lat > 5.5f && lat < 10.5f) k1Small++;
+        // docs/VergeSurvey.md: four fan palm stems 5.2-6.9 m off the axis on the verge, no small trees between them; shade trees beyond the walk
+        if (s.kind == LandscapeSolidKind::Trunk && lat > 3.3f && lat < 9.f && s.p.z < -779 && s.p.z > -826) k1VergeTrees++;
+        if (s.kind == LandscapeSolidKind::Trunk && lat > 9.5f && lat < 27.f) k1ParkTrees++;
         if (s.kind == LandscapeSolidKind::PalmTrunk && lat > 0 && lat < 12.f) k1PalmsNear++;
       }
       if (s.kind == LandscapeSolidKind::Lamp && s.p.z < -800 && s.p.z > -915) {
@@ -337,15 +339,16 @@ int main(int argc, char** argv) {
       if (hedge && h > (onBedStrip(i.p.x, i.p.z) ? 1.12f : 0.95f)) gwTallHedge++;   // the Abraj median box hedge is waist-high
     }
     std::printf("gateway: trunks %zu, palms %zu (far from towers %zu, in sightlines %zu), swan-necks %zu, tall hedges %zu; tall plants by Gewan deck %zu; swan-necks island-wide %zu\n", gwTrunks, gwPalms, gwPalmsFar, gwPalmsSight, gwTallLamps, gwTallHedge, gewanTall, tallLamps);
-    std::printf("Street 201: small/medium park trees tight to verge %zu, palms within 12 m %zu, crest lamps below grade %zu, on west wall %zu, hydrant %zu; gate reserve %zu, trees framing gate %zu; Corso Venezia trees %zu lamps %zu\n", k1Small, k1PalmsNear, crestLow, crestWall, hydrant, gateReserved, gateTrunks, corsoTrees, corsoLamps);
+    std::printf("Street 201: small trees on the verge %zu, park trees beyond the walk %zu, palm stems within 12 m %zu, crest lamps below grade %zu, on west wall %zu, hydrant %zu; gate reserve %zu, trees framing gate %zu; Corso Venezia trees %zu lamps %zu\n", k1VergeTrees, k1ParkTrees, k1PalmsNear, crestLow, crestWall, hydrant, gateReserved, gateTrunks, corsoTrees, corsoLamps);
     CHECK(gwTrunks == 0, "gateway approach must have no screen trees (%zu)", gwTrunks);
     CHECK(gwPalmsFar == 0 && gwPalmsSight == 0, "gateway palms only in groups by the towers and off the sightlines (%zu far, %zu in view)", gwPalmsFar, gwPalmsSight);
     CHECK(gwTallLamps >= 10, "gateway needs swan-neck lamps (%zu)", gwTallLamps);
     CHECK(gwTallHedge == 0, "gateway hedging stays low (%zu tall)", gwTallHedge);
     CHECK(gewanTall == 0, "%zu tall plants under the Gewan arches and cables", gewanTall);
     CHECK(tallLamps >= 250, "boulevards need their own swan-neck lamps (%zu)", tallLamps);
-    CHECK(k1Small >= 8, "Street 201 park needs small and medium trees tight to the verge (%zu)", k1Small);
-    CHECK(k1PalmsNear == 0, "Street 201 palms stand behind the verge trees (%zu within 12 m)", k1PalmsNear);
+    CHECK(k1VergeTrees == 0, "Street 201 verge carries the measured palm stems, not a row of small trees (%zu)", k1VergeTrees);
+    CHECK(k1ParkTrees >= 8, "Street 201 park needs shade trees beyond the walk and on the far border (%zu)", k1ParkTrees);
+    CHECK(k1PalmsNear == 4, "Street 201 verge has the four measured fan palm stems within 12 m (%zu)", k1PalmsNear);
     CHECK(crestLow == 0 && crestWall == 0, "crest lamps: %zu below the graded pavement, %zu on the west parapet", crestLow, crestWall);
     CHECK(hydrant == 0, "%zu solids on the guarded hydrant", hydrant);
     CHECK(gateReserved == 0, "%zu solids in the guardhouse reserve beside gate 9476461845", gateReserved);
