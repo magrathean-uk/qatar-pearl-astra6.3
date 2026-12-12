@@ -109,10 +109,6 @@ void suvRear(const RearKit& k, const Curve& roofC, Geo& P, Geo& T, Geo& B) {
     return std::pair<Vec3, Vec3>{Vec3{0, y, k.z0 + t} + n * off, n};
   };
   float gTop = roofC(k.tR0) - 0.05f, gBot = roofC(k.tR1) + 0.04f;
-  for (int i = 0; i < 7; i++) {
-    float y = lerp(gBot + 0.06f, gTop - 0.06f, i / 6.f); auto [p, n] = glassAt(y, 0.003f); float hx = 0.50f * k.hwR;
-    Face gf{p, {1, 0, 0}, cross(n, Vec3{1, 0, 0}), n}; flatStroke(T, gf, -hx, 0, hx, 0, 0.0035f, 0, {0.10f, 0.06f, 0.045f}, Tyre);
-  }
   for (float sx : {-1.f, 1.f}) {
     auto [p, n] = glassAt(lerp(gBot, gTop, 0.30f), 0.0018f); Face gf{p, {1, 0, 0}, cross(n, Vec3{1, 0, 0}), n};
     flat(T, gf, sx * 0.30f - 0.11f, sx * 0.30f + 0.11f, -0.07f, 0.06f, 0, {0.16f, 0.17f, 0.18f}, Glass);
@@ -121,17 +117,22 @@ void suvRear(const RearKit& k, const Curve& roofC, Geo& P, Geo& T, Geo& B) {
   { auto [p, n] = glassAt(gBot + 0.035f, 0.012f); Face gf{p, {1, 0, 0}, cross(n, Vec3{1, 0, 0}), n};
     stroke(T, gf, 0.02f, 0, -0.40f, 0.012f, 0.014f, 0.012f, dark, Tyre); T.disc(gf.at(0.03f, 0, 0.006f), 0.02f, n, dark, Tyre, 10); }
   // chrome garnish across the tailgate top and the full-width ruby lamp groups wrapping round the corners
-  stroke(T, F, -0.78f * k.hwR, k.yTop - 0.05f, 0.78f * k.hwR, k.yTop - 0.05f, 0.026f, 0.012f, kChrome, Chrome);
-  float ly = k.yTop - 0.15f;
+  stroke(T, F, -0.80f * k.hwR, k.yTop + 0.005f, 0.80f * k.hwR, k.yTop + 0.005f, 0.022f, 0.012f, kChrome, Chrome);   // garnish at the glass base
+  // Lamp groups: top edge on the garnish line, tall at the outer corner, tapering inwards; LED cells high on the outside,
+  // a dark lower strip with small red cells and the reversing lens low and inboard.
+  float ly = k.yTop - 0.085f;
   for (float sx : {-1.f, 1.f}) {
-    float u0 = sx * 0.50f, u1 = sx * (k.hwR - 0.02f);
-    T.roundedBox({0.5f * (u0 + u1), ly, zR - 0.02f}, {std::fabs(u1 - u0), 0.13f, 0.07f}, 0.02f, ruby, Lamp, 0, 1);
-    T.beam({sx * (k.hwR - 0.005f), ly + 0.005f, zR - 0.01f}, {sx * (k.hwR + 0.065f), ly + 0.005f, zR - 0.16f}, 0.04f, 0.12f, ruby, Lamp);   // corner wrap along the rounded quarter
-    stroke(T, F, u0 + sx * 0.03f, ly + 0.045f, u1 - sx * 0.03f, ly + 0.035f, 0.012f, 0.017f, led, Lamp);   // LED tail line
-    for (int j = 0; j < 3; j++) T.roundedBox({sx * (k.hwR - 0.07f - 0.035f * j), ly - 0.03f, zR + 0.012f}, {0.024f, 0.035f, 0.01f}, 0.004f, led, Lamp, 0, 1);
-    T.roundedBox({sx * 0.57f, ly - 0.035f, zR + 0.012f}, {0.12f, 0.04f, 0.012f}, 0.006f, {0.86f, 0.86f, 0.84f}, Lamp, 0, 1);   // reversing lamp
-    B.roundedBox({0.5f * (u0 + u1), ly + 0.02f, zR + 0.0165f}, {std::fabs(u1 - u0) - 0.05f, 0.07f, 0.004f}, 0.0015f, brake, Lamp, 0, 1);
-    B.beam({sx * (k.hwR + 0.0f), ly + 0.01f, zR - 0.02f}, {sx * (k.hwR + 0.068f), ly + 0.01f, zR - 0.15f}, 0.046f, 0.08f, brake, Lamp);
+    float u0 = sx * 0.47f, um = sx * 0.70f, u1 = sx * (k.hwR - 0.01f);
+    T.roundedBox({0.5f * (u0 + um), ly + 0.025f, zR - 0.02f}, {std::fabs(um - u0), 0.11f, 0.07f}, 0.018f, ruby, Lamp, 0, 1);
+    T.roundedBox({0.5f * (um + u1), ly, zR - 0.02f}, {std::fabs(u1 - um), 0.16f, 0.07f}, 0.02f, ruby, Lamp, 0, 1);
+    T.beam({sx * (k.hwR - 0.005f), ly + 0.005f, zR - 0.01f}, {sx * (k.hw0 * 0.93f), ly + 0.01f, zR - 0.20f}, 0.03f, 0.15f, ruby, Lamp);   // corner wrap along the rounded quarter
+    stroke(T, F, u0 + sx * 0.03f, ly + 0.05f, u1 - sx * 0.05f, ly + 0.045f, 0.012f, 0.017f, led, Lamp);   // LED tail line
+    for (int j = 0; j < 4; j++) T.roundedBox({sx * (k.hwR - 0.045f - 0.028f * (j % 2)), ly + 0.035f - 0.03f * (j / 2), zR + 0.012f}, {0.018f, 0.018f, 0.01f}, 0.004f, led, Lamp, 0, 1);   // corner cells
+    T.roundedBox({0.5f * (u0 + u1), ly - 0.072f, zR + 0.004f}, {std::fabs(u1 - u0) - 0.02f, 0.022f, 0.012f}, 0.005f, {0.05f, 0.05f, 0.055f}, Tyre, 0, 1);   // dark lower strip
+    for (int j = 0; j < 4; j++) T.roundedBox({sx * (0.70f + 0.035f * j), ly - 0.072f, zR + 0.011f}, {0.022f, 0.012f, 0.006f}, 0.003f, led, Lamp, 0, 1);
+    T.roundedBox({sx * 0.56f, ly - 0.012f, zR + 0.012f}, {0.12f, 0.03f, 0.012f}, 0.006f, {0.86f, 0.86f, 0.84f}, Lamp, 0, 1);   // reversing lamp
+    B.roundedBox({0.5f * (u0 + u1), ly + 0.035f, zR + 0.0165f}, {std::fabs(u1 - u0) - 0.05f, 0.07f, 0.004f}, 0.0015f, brake, Lamp, 0, 1);
+    B.beam({sx * (k.hwR + 0.0f), ly + 0.012f, zR - 0.02f}, {sx * (k.hw0 * 0.935f), ly + 0.015f, zR - 0.19f}, 0.034f, 0.11f, brake, Lamp);
   }
   // sculpted overhang carrying the badges; plate recess below with handle and camera in its shadow
   float yo = ly - 0.11f;
@@ -155,7 +156,7 @@ void suvRear(const RearKit& k, const Curve& roofC, Geo& P, Geo& T, Geo& B) {
 // intake and the vertical corner fins round the fog lamps.
 void suvFront(Geo& P, Geo& T, float zF, float hw0, float yb0, float ytop0, bool badge) {
   const Color dark{0.02f, 0.02f, 0.022f}, mesh{0.045f, 0.045f, 0.05f};
-  float gx = 0.56f * hw0, gy0 = yb0 + 0.13f, gy1 = ytop0 - 0.025f, gym = 0.5f * (gy0 + gy1);
+  float gx = 0.60f * hw0, gy0 = yb0 + 0.11f, gy1 = ytop0 - 0.01f, gym = 0.5f * (gy0 + gy1);
   T.roundedBox({0, gym, zF + 0.02f}, {2 * gx + 0.06f, gy1 - gy0 + 0.05f, 0.07f}, 0.025f, {0.62f, 0.63f, 0.65f}, Chrome);
   T.roundedBox({0, gym, zF + 0.012f}, {2 * gx, gy1 - gy0, 0.07f}, 0.015f, mesh, Tyre);
   for (int i = 0; i < 4; i++) {
@@ -166,8 +167,9 @@ void suvFront(Geo& P, Geo& T, float zF, float hw0, float yb0, float ytop0, bool 
   Face G = frontFace({0, 0, zF - 0.06f});
   if (badge) { T.disc(G.at(0, gym + 0.05f, -0.002f), 0.10f, {0, 0, -1}, dark, Tyre, 20); toyotaMark(T, G, 0, gym + 0.05f, 0.17f); }
   for (float sx : {-1.f, 1.f}) {
-    float lx0 = gx + 0.035f, lx1 = hw0 * 0.93f, ly = ytop0 - 0.06f;
-    T.roundedBox({sx * 0.5f * (lx0 + lx1), ly, zF + 0.04f}, {lx1 - lx0, 0.10f, 0.10f}, 0.03f, {0.10f, 0.115f, 0.13f}, Glass, 0, 1);
+    float lx0 = gx + 0.03f, lx1 = hw0 * 0.90f, ly = ytop0 - 0.045f;   // slim lamp flush in the fascia under the hood edge
+    T.roundedBox({sx * 0.5f * (lx0 + lx1), ly, zF + 0.05f}, {lx1 - lx0, 0.095f, 0.11f}, 0.03f, {0.10f, 0.115f, 0.13f}, Glass, 0, 1);
+    T.beam({sx * (lx1 - 0.02f), ly, zF + 0.04f}, {sx * (hw0 * 0.945f), ly + 0.005f, zF + 0.15f}, 0.075f, 0.03f, {0.10f, 0.115f, 0.13f}, Glass);   // wrap onto the wing
     for (int j = 0; j < 3; j++) T.roundedBox({sx * lerp(lx0 + 0.06f, lx1 - 0.06f, j / 2.f), ly + 0.01f, zF - 0.012f}, {0.075f, 0.045f, 0.012f}, 0.01f, {0.75f, 0.77f, 0.80f}, Chrome, 0, 1);
     T.roundedBox({sx * 0.5f * (lx0 + lx1), ly - 0.042f, zF - 0.014f}, {lx1 - lx0 - 0.03f, 0.011f, 0.01f}, 0.004f, {0.92f, 0.95f, 1.0f}, Lamp, 0, 1);   // LED line
     T.roundedBox({sx * (lx0 + 0.01f), ly - 0.01f, zF - 0.014f}, {0.011f, 0.07f, 0.01f}, 0.004f, {0.92f, 0.95f, 1.0f}, Lamp, 0, 1);
@@ -176,7 +178,8 @@ void suvFront(Geo& P, Geo& T, float zF, float hw0, float yb0, float ytop0, bool 
   }
   T.roundedBox({0, yb0 + 0.05f, zF + 0.02f}, {2 * gx + 0.10f, 0.16f, 0.06f}, 0.03f, dark, Tyre);   // lower intake
   for (int i = 0; i < 3; i++) T.roundedBox({0, yb0 + 0.01f + 0.04f * i, zF - 0.012f}, {2 * gx, 0.01f, 0.012f}, 0.003f, mesh, Tyre, 0, 1);
-  P.roundedBox({0, yb0 - 0.05f, zF + 0.06f}, {2 * hw0 * 0.72f, 0.10f, 0.12f}, 0.04f, {0.04f, 0.04f, 0.045f}, Tyre);   // valance
+  P.roundedBox({0, yb0 - 0.05f, zF + 0.06f}, {2 * hw0 * 0.86f, 0.10f, 0.12f}, 0.04f, kWhite, Paint);   // body-colour lower lip
+  T.roundedBox({0, yb0 - 0.035f, zF + 0.0f}, {2 * hw0 * 0.62f, 0.035f, 0.02f}, 0.01f, {0.04f, 0.04f, 0.045f}, Tyre);   // dark slot in the lip
   T.roundedBox({0, yb0 - 0.065f, zF + 0.0f}, {0.70f, 0.05f, 0.03f}, 0.010f, {0.55f, 0.56f, 0.58f}, Metal);              // skid plate
 }
 

@@ -132,6 +132,32 @@ static void testBodywork(const Scene& sc, const Fleet& fl) {
   }
 }
 
+// LC300 silhouette (VehiclesLC.inl): blunt high nose, chrome belt, gloss-black pillars, tapering D-pillar; every wheel touches the road.
+static void testCruiser(const Scene& sc, const Fleet& fl) {
+  const Spec& S = spec(1); const float z0 = -S.L * 0.5f;
+  const Mesh& body = sc.meshes[fl.body[1]]; const Mesh& trim = sc.meshes[fl.extra[kTrim + 1]];
+  float nose = 0, noseW = 0; for (const Vertex& v : body.v) if (v.mat == Paint && v.p.z < z0 + 0.08f) { nose = std::max(nose, v.p.y); if (v.p.y > S.lip - 0.3f) noseW = std::max(noseW, std::fabs(v.p.x)); }
+  CHECK(nose > 1.08f, "LC300 hood leading edge stands high (%.2f m)", nose);
+  CHECK(noseW > S.W * 0.5f * 0.86f, "LC300 nose is broad and blunt in plan (half width %.2f)", noseW);
+  int belt = 0, gloss = 0; for (const Vertex& v : trim.v) {
+    if (v.mat == Chrome && std::fabs(v.p.x) > S.W * 0.5f - 0.15f && v.p.y > S.belt - 0.02f && v.p.y < S.belt + 0.06f && v.p.z > z0 + S.bPillar * S.L - 0.4f && v.p.z < z0 + S.bPillar * S.L + 0.4f) belt++;
+    if (v.mat == Glass && v.c.x < 0.02f && v.p.y > S.belt + 0.1f && std::fabs(v.p.z - (z0 + S.bPillar * S.L)) < 0.06f) gloss++; }
+  CHECK(belt >= 8, "chrome belt moulding along the glass base (%d)", belt);
+  CHECK(gloss >= 4, "gloss-black B pillar (%d)", gloss);
+  // D-pillar: forward edge of paint above the belt behind the C pillar sits further forward high up than low down
+  float zLow = 9, zHigh = 9, tC = z0 + S.cPillar * S.L + 0.1f;
+  for (const Vertex& v : body.v) if (v.mat == Paint && v.p.x > S.W * 0.5f - 0.3f && v.p.z > tC && v.p.z < z0 + S.rdr0 * S.L) {
+    if (v.p.y > S.belt + 0.06f && v.p.y < S.belt + 0.12f) zLow = std::min(zLow, v.p.z);
+    if (v.p.y > S.H - 0.20f && v.p.y < S.H - 0.10f) zHigh = std::min(zHigh, v.p.z); }
+  CHECK(zLow - zHigh > 0.08f, "D-pillar tapers towards the roof (%.2f m)", zLow - zHigh);
+  for (uint32_t s = 0; s < 8; s++) {
+    const Mesh& w = sc.meshes[fl.wheels[s]]; float worst = 0;
+    for (int k = 0; k < 16; k++) { float a = k * 0.3927f + 0.05f, lo = 9; for (const Vertex& v : w.v) lo = std::min(lo, v.p.y * std::cos(a) + v.p.z * std::sin(a));
+      worst = std::max(worst, std::fabs(spec(s).wr + lo)); }
+    CHECK(worst < 0.006f, "style %u tyre stays on the road at every spin angle (gap %.4f m)", s, worst);
+  }
+}
+
 static Frame draw(const Fleet& fl, const Pose& p, const std::vector<TrafficCar>& t, bool cockpit, float time = 0, Vec3 cam = {0, 1.6f, 0}) {
   Frame f; f.time = time; f.camera.p = cam; drawVehicles(f, fl, p, t, cockpit); return f;
 }
@@ -215,7 +241,7 @@ int main() {
   CHECK(std::fabs(rhs.y + .5f) < 1e-5f, "right-hand wheel centre follows the body, y %.3f", rhs.y);
   CHECK(std::fabs(vehview::basis(0, 0, lean.roll).x.y + .5f) < 1e-5f, "inspection view uses the same roll sign");
   Scene sc; Fleet fl; buildVehicles(sc, fl);
-  testMeshes(sc, fl); testSizes(sc, fl); testBodywork(sc, fl); testCockpit(sc, fl); testDraw(fl); testPaint(); testParked(sc, fl);
+  testMeshes(sc, fl); testSizes(sc, fl); testBodywork(sc, fl); testCruiser(sc, fl); testCockpit(sc, fl); testDraw(fl); testPaint(); testParked(sc, fl);
   std::printf("check-vehicles: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }
