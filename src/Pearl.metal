@@ -317,13 +317,13 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         case Pavers:
         case Tile: {
             float2 spacing = m==Pavers ? float2(.215f,.108f) : float2(.39f,.39f);
-            float2 q = st;
+            float2 q = m==Pavers ? i.uv*2.f : st;
             if (m==Pavers) q.x += fract(floor(q.y/spacing.y)*.5f)*spacing.x;
             float2 joints = jointMask(q,spacing,m==Pavers ? .003f : .0022f);
             float edge = max(joints.x,joints.y);
-            float tone = cellVariation(q/spacing);
-            base *= 1+tone*.18f+stain*.17f+grain*.13f;
-            cavity = 1-edge*.39f;
+            float tone = cellVariation(q/spacing)*(1.f-smoothstep(.08f,.28f,length(fwidth(q))));
+            base *= 1+tone*.21f+stain*.32f+grain*.18f;
+            cavity = 1-edge*.46f;
             rough = (m==Tile ? .38f : .74f)+tone*.10f+edge*.14f;
             bump = micro*.075f;
             break;
@@ -469,7 +469,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         uint layer = popcount(view.albedos&(bit-1));
         float3 ratio = albedos.sample(tiled,surfaceUV(m,i.uv),layer).rgb/max(stats.means[m].rgb,float3(.001f));
         // Centred variation preserves the artist's tint under linear lighting.
-        base = mix(float3(i.colour),base,m==Asphalt ? .844f : (m==Stucco ? .53f : .21f))*mix(float3(1),clamp(ratio,float3(.35f),float3(2.f)),m==Asphalt ? 0.691f : .48f)
+        base = mix(float3(i.colour),base,m==Asphalt ? .86f : (m==Stucco ? .67f : (m==Pavers ? .83f:.52f)))*mix(float3(1),clamp(ratio,float3(.35f),float3(2.f)),m==Asphalt ? .73f : .56f)
              /max(stats.modulation[m].rgb,float3(.01f));
         if(m==Grass){
             // Break up the grass tile in world space where the irrigation varies.
@@ -478,7 +478,14 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             base*=mix(float3(.68f,.78f,.81f),float3(1.26f,1.01f,.845f),irrigation);
             base*=(1.f+0.84f*verdure);
         }
-        if(m!=Asphalt) cavity=1;
+        if(m!=Asphalt && m!=Pavers) cavity=1;
+        // Segment the pale stone at street level, with contact dirt in the joints.
+        if (m==Stone && p.y<.38f && i.uv.y>=0.f && i.uv.y<=.225f) {
+            float joint=jointMask(i.uv,float2(1.f,.79f),.005f).x;
+            float etched=cellVariation(float2(i.uv.x,0))*(1.f-smoothstep(.12f,.85f,fwidth(i.uv.x)));
+            float lo=1.f-smoothstep(.25f,.38f,p.y);
+            base *= 1.f + lo*(-.17f - .40f*joint+.20f*etched+.18f*stain+.21f*pores);
+        }
     }
     if (view.normals & bit) {
         float2 a = dfdx(i.uv), b = dfdy(i.uv);
@@ -976,13 +983,13 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 bounce = float3(.345f,.285f,.211f)*(.64f-.46f*n.y);
     float3 indirect = (sky*streetFactor*visibility.z+bounce)*visibility.x;
     float3 albedo = base;
-    if (m==Pavers) albedo *= float3(.87f,.886f,.872f);
+    if (m==Pavers) albedo *= float3(.791f,.851f,.921f);
     // Keep reflectance independent of the sun. Otherwise dappled shade and lit asphalt converge.
-    if(m==Asphalt) albedo*=float3(.786f,.89f,.905f);
+    if(m==Asphalt) albedo*=float3(.706f,.819f,.813f);
     if(m==Asphalt && n.y>.6f) {
         // Broad sky dome reflected from the aggregate at grazing angles.
         float grazing=pow5(1-nv);
-        indirect+=(.054f+float3(.481f,.597f,.707f)*grazing)*visibility.x;
+        indirect+=(.054f+float3(.335f,.439f,.506f)*grazing)*visibility.x;
     }
     if(m==Grass){
         float value = dot(albedo, float3(.3f,.57f,.13f));
@@ -996,7 +1003,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     if(m==Leaves) {
         float lum=dot(albedo,float3(.3f,.57f,.13f));
         albedo=mix(albedo,float3(lum),0.178f);
-        indirect+=float3(.408f,.44f,.239f);
+        indirect+=float3(.490f,.531f,.291f);
     }
     // The field covers outdoor receivers. Keep it off glass, the car
     // and people even if they pass very close to the recorded ground.
@@ -1211,10 +1218,10 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
 // when the skyline enters frame. Work in linear light through the shoulder,
 // then store perceptual brightness for the edge filter.
 float3 filmCurve(float3 c) {
-    float3 x = max(c,float3(0))*1.030f*float3(1.047f,1.030f,0.998f);
+    float3 x = max(c,float3(0))*1.047f*float3(1.058f,1.034f,0.978f);
     float3 y = (x*(1.975f*x+.193f))/(x*(1.928f*x+.827f)+.356f);
     float luma = dot(y,float3(.2126f,.7152f,.0722f));
-    return saturate(mix(float3(luma),y,0.927f)+float3(.0027f,.0037f,.0047f));
+    return saturate(mix(float3(luma),y,0.978f)+float3(.0015f,.0026f,.0029f));
 }
 
 fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
