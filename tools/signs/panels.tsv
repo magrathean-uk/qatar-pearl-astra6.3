@@ -29,3 +29,26 @@ blade_street_100	blade	480	128	Street 100	شارع 100
 blade_street_202	blade	480	128	Street 202	شارع 202	
 blade_khirregana	blade	480	128	Hayr Al Khirregana	هير الخرقانه	
 blade_porto_arabia	blade	480	128	Porto Arabia	بورتو أرابيا	
+# Fictional bilingual tenants. English and Arabic are separate shaped runs.
+sunbul	fascia	2016	304	Sunbul Bakery	مخبز سنبل	wheat
+shiraa	fascia	2016	304	SHIRAA RESTAURANT	مطعم شراع	sail
+layl	fascia	2016	304	LAYL PERFUMES	عطور ليل	flacon
+dallah	fascia	2016	304	Dallah Café	مقهى دلّة	pot
+nawwar	fascia	2016	304	Nawwar Flowers	زهور نوّار	flower
+layan	fascia	2016	304	LAYAN SILKS	حرائر ليان	silk
+sadaf	fascia	2016	304	Sadaf Ceramics	خزف صدف	shell
+waraq	fascia	2016	304	Waraq Books	مكتبة ورق	book
+mawj	fascia	2016	304	Mawj Restaurant	مطعم موج	fish
+louz	fascia	2016	304	Louz Sweets	حلويات لوز	almond
+samar	fascia	2016	304	SAMAR COFFEE	قهوة سمر	bean
+simsim	fascia	2016	304	Simsim Oven	فرن سمسم	oven
+# Enamel projecting signs use the short form of the same name.
+sunbul_disc	enamel	640	640	Sunbul	سنبل	wheat
+shiraa_disc	enamel	640	640	SHIRAA	شراع	sail
+layl_disc	enamel	640	640	LAYL	ليل	flacon
+dallah_disc	enamel	640	640	Dallah	دلّة	pot
+nawwar_disc	enamel	640	640	Nawwar	نوّار	flower
+sadaf_disc	enamel	640	640	Sadaf	صدف	shell
+mawj_disc	enamel	640	640	Mawj	موج	fish
+louz_disc	enamel	640	640	Louz	لوز	almond
+samar_disc	enamel	640	640	SAMAR	سمر	bean

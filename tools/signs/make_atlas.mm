@@ -1,11 +1,12 @@
-// Offline atlas generator for the Pearl simulator road signs (macOS CoreText + CoreGraphics + ImageIO, no runtime dependency).
+// Offline generator for road and shop signs (macOS CoreText + CoreGraphics + ImageIO, no runtime dependency).
 // Reads tools/signs/panels.tsv, draws every panel with real CoreText shaping (Arabic joins and bidi come from CTLine),
-// packs them on a 2048 x 2048 sheet and writes assets/textures/Sign.png plus src/SignsAtlas.hpp (rects in pixels).
+// writes assets/textures/Sign.png and src/SignsAtlas.hpp (rects in pixels).
 // Build and run from the repo root:  bash tools/signs/build-atlas.sh
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreText/CoreText.h>
 #include <ImageIO/ImageIO.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -14,7 +15,7 @@
 #include <string>
 #include <vector>
 
-static const int N = 2048, GUT = 14, BLEED = 10;
+static const int ROAD = 2048, N = 2 * ROAD, GUT = 14, BLEED = 10;
 struct Row { std::string name, kind, en, ar, opt; int w = 0, h = 0, x = 0, y = 0; };
 static CGContextRef g;
 static void col(double r, double gg, double b, double a = 1) { CGContextSetRGBFillColor(g, r, gg, b, a); CGContextSetRGBStrokeColor(g, r, gg, b, a); }
@@ -23,7 +24,8 @@ static const double BLUE[3] = {0.0, 0.30, 0.62}, BROWN[3] = {0.40, 0.22, 0.10}, 
 static void C(const double* c, double a = 1) { col(c[0], c[1], c[2], a); }
 
 // Text: font by name, shrunk to fit maxW, ink centred on (cx,cy). Arabic shaping and direction are done by CoreText.
-static double drawText(const std::string& utf8, const char* font, double size, double cx, double cy, double maxW) {
+static double drawText(const std::string& utf8, const char* font, double size, double cx, double cy, double maxW,
+                       double maxH = N) {
   CFStringRef s = CFStringCreateWithBytes(nullptr, (const UInt8*)utf8.data(), utf8.size(), kCFStringEncodingUTF8, false);
   CFStringRef fn = CFStringCreateWithCString(nullptr, font, kCFStringEncodingUTF8);
   double sz = size;
@@ -36,7 +38,10 @@ static double drawText(const std::string& utf8, const char* font, double size, d
     CTLineRef line = CTLineCreateWithAttributedString(as);
     CGContextSetTextMatrix(g, CGAffineTransformIdentity);   // measure in plain text space (y up from the baseline)
     CGRect b = CTLineGetImageBounds(line, g);
-    if (pass == 0 && b.size.width > maxW) { sz *= maxW / b.size.width; CFRelease(line); CFRelease(as); CFRelease(d); CFRelease(f); continue; }
+    if (pass == 0 && (b.size.width > maxW || b.size.height > maxH)) {
+      sz *= std::min(maxW / b.size.width, maxH / b.size.height);
+      CFRelease(line); CFRelease(as); CFRelease(d); CFRelease(f); continue;
+    }
     CGContextSetTextMatrix(g, CGAffineTransformMakeScale(1, -1));
     CGContextSetTextPosition(g, cx - b.origin.x - b.size.width / 2, cy + b.origin.y + b.size.height / 2);
     CTLineDraw(line, g);
@@ -177,6 +182,172 @@ static void tileGantry(const Row& r) {
   else { line(ax - 60, ay, ax + 14, ay, 24); arrowHead(ax + 74, ay, 1, 0, 64, 46); }
 }
 
+// The short hanging name and the full fascia share one signwriter's mark.
+// Colours are sRGB. A pale enamel carries dark type even in full sun.
+struct Livery { const char* mark; const char* latin; unsigned field, ink, metal; };
+static constexpr Livery shops[] = {
+  {"wheat",  "Baskerville-SemiBold",    0x592630, 0xffedc7, 0xeeb866},
+  {"sail",   "AvenirNext-DemiBold",     0x142939, 0xf9ecd6, 0xeabc77},
+  {"flacon", "Optima-Bold",             0x231c28, 0xffdfa3, 0xd9a868},
+  {"pot",    "Baskerville-SemiBold",    0x103e38, 0xffebbb, 0xe5b572},
+  {"flower", "Georgia-BoldItalic",      0xf4ddcf, 0x562037, 0x984756},
+  {"silk",   "Baskerville-SemiBold",    0x453040, 0xfdebd8, 0xdca098},
+  {"shell",  "Optima-Bold",             0xf5ebd5, 0x12414a, 0x95713a},
+  {"book",   "Palatino-Bold",           0x273a35, 0xffedc2, 0xe9b56d},
+  {"fish",   "AvenirNext-DemiBold",     0x124758, 0xfff4db, 0xa0ded8},
+  {"almond", "Baskerville-SemiBoldItalic", 0xf8eacd, 0x713336, 0xb1743c},
+  {"bean",   "AvenirNext-Bold",         0x32201c, 0xffe1ae, 0xedaa6d},
+  {"oven",   "Georgia-Bold",            0xf2dfb9, 0x63321d, 0xa95029}
+};
+static void ink(unsigned rgb, double a=1) {
+  col((rgb>>16)/255., ((rgb>>8)&255)/255., (rgb&255)/255., a);
+}
+
+// Draw each mark about (0,0) inside a 200 px square in top-down coordinates.
+static void petal(double x, double y, double angle, double w, double h) {
+  CGContextSaveGState(g);
+  CGContextTranslateCTM(g,x,y);
+  CGContextRotateCTM(g,angle);
+  CGContextBeginPath(g);
+  CGContextMoveToPoint(g,0,0);
+  CGContextAddCurveToPoint(g,-w,-h*.3,-w*.6,-h*.7,0,-h);
+  CGContextAddCurveToPoint(g,w*.6,-h*.7,w,-h*.3,0,0);
+  CGContextFillPath(g);
+  CGContextRestoreGState(g);
+}
+static void shopMark(const Livery& s) {
+  std::string m=s.mark;
+  ink(s.metal);
+  if (m=="wheat") {
+    line(0,-30,0,87,9);
+    petal(0,-40,0,23,57);
+    for (int side:{-1,1}) for (int j=0;j<3;j++)
+      petal(side*8,-4+j*37,side*.9,19,58);
+  } else if (m=="sail") {
+    poly({{-77,34},{61,34},{91,18},{62,61},{-53,61}});
+    poly({{-69,21},{-5,-90},{-5,21}});
+    ink(s.ink);
+    poly({{5,-67},{65,11},{5,21},{17,-14}});
+    line(-42,80,46,80,7);
+  } else if (m=="flacon") {
+    poly({{-29,-90},{29,-90},{19,-64},{-19,-64}});
+    rect(-16,-55,32,18);
+    poly({{-18,-30},{18,-30},{62,4},{62,62},{39,88},{-39,88},{-62,62},{-62,4}});
+    ink(s.field);
+    poly({{0,-15},{48,16},{48,55},{30,73},{-30,73},{-48,55},{-48,16}});
+    ink(s.ink);
+    poly({{0,2},{15,31},{0,60},{-15,31}});
+  } else if (m=="pot") {
+    // Dallah with a curved handle, beaked spout and pear-shaped body.
+    CGContextSetLineWidth(g,12);
+    CGContextStrokeEllipseInRect(g,CGRectMake(24,-28,58,85));
+    poly({{-18,-43},{-65,-34},{-91,-56},{-65,0},{-22,22}});
+    disc(0,35,47);
+    rect(-28,-43,56,65);
+    rect(-42,76,84,11);
+    poly({{-45,-51},{0,-83},{45,-51}});
+    disc(0,-88,10);
+    ink(s.field); rect(-30,-24,60,8);
+    line(-35,48,35,48,7);
+  } else if (m=="flower") {
+    for (int j=0;j<8;j++) {
+      double a=M_PI*j/4;
+      petal(24*sin(a),-24*cos(a),a,24,71);
+    }
+    ink(s.ink); disc(0,0,15);
+  } else if (m=="silk") {
+    for (int j=-1;j<=1;j++) {
+      double x=j*43.;
+      CGContextBeginPath(g); CGContextMoveToPoint(g,x-22,89);
+      CGContextAddCurveToPoint(g,x-77,5,x+58,-24,x+18,-90);
+      CGContextAddCurveToPoint(g,x+92,-24,x-36,18,x-22,89);
+      CGContextFillPath(g);
+    }
+  } else if (m=="shell") {
+    for (int j=-3;j<=3;j++) {
+      double a=.325*j;
+      petal(40*sin(a),60-40*cos(a),a,14,100-6*std::abs(j));
+    }
+    ink(s.ink); disc(0,60,24);
+  } else if (m=="book") {
+    for (double d:{-1.,1.}) {
+      poly({{d*6,-42},{d*69,-68},{d*69,37},{d*6,65}});
+      line(d*17,78,d*87,48,8); line(d*87,48,d*87,-41,8);
+      ink(s.field);
+      for (int j=0;j<3;j++) line(d*21,j*21-24,d*54,j*21-38,6);
+      ink(s.metal);
+    }
+  } else if (m=="fish") {
+    petal(-57,0,M_PI/2,82,149);
+    poly({{-88,-49},{-44,0},{-88,49}});
+    ink(s.field); disc(52,-5,8);
+    line(22,-42,10,0,8); line(10,0,22,42,8);
+    ink(s.ink);
+    line(-42,70,0,62,7); line(0,62,42,70,7);
+  } else if (m=="almond") {
+    petal(0,88,0,36,145);
+    for (double d:{-1.,1.}) petal(d*24,87,d*.51,25,111);
+    ink(s.ink); disc(0,-80,12);
+  } else if (m=="bean") {
+    CGContextSaveGState(g); CGContextRotateCTM(g,.48);
+    CGContextFillEllipseInRect(g,CGRectMake(-62,-86,124,172));
+    ink(s.field); CGContextSetLineWidth(g,12); CGContextBeginPath(g);
+    CGContextMoveToPoint(g,-6,-86); CGContextAddCurveToPoint(g,-60,-24,58,25,6,86);
+    CGContextStrokePath(g); CGContextRestoreGState(g);
+  } else if (m=="oven") {
+    disc(0,19,84); rect(-84,19,168,38);
+    ink(s.field); disc(0,20,59); rect(-59,20,118,65); rect(-90,57,180,47);
+    ink(s.metal); rect(-92,68,184,13);
+    petal(-23,43,.56,22,70); petal(7,43,.63,16,41);
+  }
+}
+static void shopTile(const Row& r) {
+  const auto* s=std::find_if(std::begin(shops),std::end(shops),[&](auto& l){ return r.opt==l.mark; });
+  if (s==std::end(shops) || r.ar.empty() || r.en.empty()) {
+    std::fprintf(stderr,"bad shop panel %s\n",r.name.c_str()); std::exit(3);
+  }
+  ink(s->field); rect(0,0,r.w,r.h);
+  double x=r.w*.5, y=r.h*.5;
+  bool round=r.kind=="enamel";
+  ink(s->metal);
+  if (round) {
+    CGContextSetLineWidth(g,9);
+    CGContextStrokeEllipseInRect(g,CGRectMake(29,29,r.w-58,r.h-58));
+    for (int side:{-1,1}) disc(x+side*239,y,10);
+  } else if (r.opt=="wheat" || r.opt=="pot" || r.opt=="book" || r.opt=="oven") {
+    // Cut ends of the rules short of the real brass moulding.
+    for (double v:{28.,r.h-28.}) {
+      line(54,v,r.w-54,v,5);
+      for (double u:{32.,r.w-32.}) poly({{u-10,v},{u,v-9},{u+10,v},{u,v+9}});
+    }
+  } else if (r.opt=="almond" || r.opt=="flower") {
+    // Small corner fans on the two pale pastry and flower signs.
+    for (double u:{42.,r.w-42.}) for (double v:{36.,r.h-36.}) {
+      double dx=u<x ? 1 : -1, dy=v<y ? 1 : -1;
+      line(u,v+dy*64,u,v,6); line(u,v,u+dx*96,v,6);
+      disc(u+dx*25,v+dy*24,9);
+    }
+  }
+  CGContextSaveGState(g);
+  CGContextTranslateCTM(g,x,y);
+  shopMark(*s);
+  CGContextRestoreGState(g);
+  ink(s->ink);
+  if (round) {
+    drawText(r.ar,ARAB,126,x,y-162,355,108);
+    drawText(r.en,s->latin,105,x,y+161,365,95);
+  } else {
+    if (r.opt=="sail" || r.opt=="flacon") {
+      auto space=r.en.find(' ');
+      drawText(r.en.substr(0,space),s->latin,180,x*.48,y-41,741,131);
+      drawText(r.en.substr(space+1),"AvenirNext-DemiBold",76,x*.48,y+89,677,56);
+    } else {
+      drawText(r.en,s->latin,155,x*.48,y,782,153);
+    }
+    drawText(r.ar,ARAB,182,x*1.52,y,781,174);
+  }
+}
+
 int main(int argc, char** argv) {
   std::string root = argc > 1 ? argv[1] : ".";
   std::vector<Row> rows;
@@ -188,22 +359,36 @@ int main(int argc, char** argv) {
     while (f.size() < 7) f.push_back("");
     Row r; r.name = f[0]; r.kind = f[1]; r.w = std::atoi(f[2].c_str()); r.h = std::atoi(f[3].c_str()); r.en = f[4]; r.ar = f[5]; r.opt = f[6]; rows.push_back(r);
   }
-  // shelf packing in file order
-  int x = GUT / 2, y = GUT / 2, rowH = 0;
+  // Preserve every road panel's original pixel rectangle. Give the wider
+  // fascias the right half and enamel signs the lower left quadrant.
+  struct Shelf { int start, end, bottom, gap, x, y, height=0; };
+  Shelf roads{0,ROAD,ROAD,GUT,GUT/2,GUT/2};
+  Shelf fascias{ROAD,N,N,32,ROAD+16,16}, discs{0,ROAD,N,32,16,ROAD+16};
+  int used=0;
   for (Row& r : rows) {
-    if (x + r.w + GUT / 2 > N) { x = GUT / 2; y += rowH + GUT; rowH = 0; }
-    r.x = x; r.y = y; x += r.w + GUT; rowH = std::max(rowH, r.h);
+    auto& s=r.kind=="fascia" ? fascias : r.kind=="enamel" ? discs : roads;
+    if (s.x+r.w+s.gap/2>s.end) {
+      s.x=s.start+s.gap/2; s.y+=s.height+s.gap; s.height=0;
+    }
+    if (r.w<=0 || r.h<=0 || s.x+r.w+s.gap/2>s.end || s.y+r.h+s.gap/2>s.bottom) {
+      std::fprintf(stderr,"atlas overflow at %s\n",r.name.c_str()); return 2;
+    }
+    r.x=s.x; r.y=s.y; s.x+=r.w+s.gap; s.height=std::max(s.height,r.h);
+    used=std::max(used,r.y+r.h+s.gap/2);
   }
-  int used = y + rowH + GUT / 2;
-  if (used > N) { std::fprintf(stderr, "atlas overflow: %d rows px\n", used); return 2; }
   CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
   std::vector<unsigned char> px(size_t(N) * N * 4, 255);
-  g = CGBitmapContextCreate(px.data(), N, N, 8, N * 4, cs, kCGImageAlphaNoneSkipLast);
-  CGContextSetAllowsAntialiasing(g, true); CGContextSetShouldAntialias(g, true); CGContextSetShouldSmoothFonts(g, false);
-  CGContextSetInterpolationQuality(g, kCGInterpolationHigh);
-  CGContextTranslateCTM(g, 0, N); CGContextScaleCTM(g, 1, -1);
-  C(BLACK, 1); rect(0, 0, N, N);
+  // Retain the 2048-high drawing transform for exact road antialiasing.
+  auto canvas=[&](int side) {
+    g = CGBitmapContextCreate(px.data(), side, side, 8, N * 4, cs, kCGImageAlphaNoneSkipLast);
+    CGContextSetAllowsAntialiasing(g, true); CGContextSetShouldAntialias(g, true); CGContextSetShouldSmoothFonts(g, false);
+    CGContextSetInterpolationQuality(g, kCGInterpolationHigh);
+    CGContextTranslateCTM(g, 0, side); CGContextScaleCTM(g, 1, -1);
+  };
+  canvas(ROAD);
+  C(BLACK); rect(0, 0, ROAD, ROAD);
   for (const Row& r : rows) {
+    if (r.kind=="fascia" || r.kind=="enamel") continue;
     CGContextSaveGState(g);
     CGContextClipToRect(g, CGRectMake(r.x, r.y, r.w, r.h));
     CGContextTranslateCTM(g, r.x, r.y);
@@ -213,6 +398,16 @@ int main(int argc, char** argv) {
     else if (r.kind == "arrow") tileArrow(l); else if (r.kind == "busstop") tileBus(l); else if (r.kind == "flag") tileFlag(l);
     else if (r.kind == "go") tileGo(l); else if (r.kind == "blade") tileBlade(l); else if (r.kind == "gantry") tileGantry(l);
     else { std::fprintf(stderr, "unknown kind %s\n", r.kind.c_str()); return 3; }
+    CGContextRestoreGState(g);
+  }
+  CGContextRelease(g);
+  canvas(N);
+  C(BLACK); rect(ROAD,0,ROAD,N); rect(0,ROAD,ROAD,ROAD);
+  for (const Row& r : rows) if (r.kind=="fascia" || r.kind=="enamel") {
+    CGContextSaveGState(g);
+    CGContextClipToRect(g, CGRectMake(r.x, r.y, r.w, r.h));
+    CGContextTranslateCTM(g, r.x, r.y);
+    shopTile(r);
     CGContextRestoreGState(g);
   }
   // bleed: replicate each panel's edge pixels outward so mips and bilinear taps never pull in neighbours
