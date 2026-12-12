@@ -7,6 +7,7 @@
 #include "Roads.hpp"
 #include "Quays.hpp"
 #include "MedinaLife.hpp"
+#include "WestBerths.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -114,6 +115,7 @@ struct World {
   Vec3 boatCentre[fleet::kDesigns]{};
   std::vector<uint8_t> boatDesign;  // fleet design per moored boat (parallel to boats)
   std::vector<float> boatScale;     // uniform hull scale per moored boat
+  std::vector<uint32_t> tintId;     // paint choice per moored boat (kept stable when measured berths replace a row)
   bool built = false;
   std::unordered_map<int64_t, std::vector<int>> personGrid, boatGrid;
 };
@@ -378,6 +380,12 @@ template <class Ok> void addRuns(std::vector<Route>& out, const std::vector<Vec3
   for (auto& p : pts) { if (ok(p)) cur.p.push_back(p); else flush(); }
   flush();
 }
+bool streetlifeInside(const std::vector<Vec3>& r, float x, float z) {  // even-odd point in ring (x, z)
+  bool in = false;
+  for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
+    if ((r[i].z > z) != (r[j].z > z) && x < (r[j].x - r[i].x) * (z - r[i].z) / (r[j].z - r[i].z) + r[i].x) in = !in;
+  return in;
+}
 std::vector<Vec3> resample(const std::vector<Vec3>& in, float step) {
   std::vector<Vec3> out;
   for (size_t i = 1; i < in.size(); i++) {
@@ -629,9 +637,28 @@ Stats buildStats(Scene& sc, const MapData& map) {
   for (auto& p : w.people) st.walkers += p.route >= 0;
 
   // ---------------- pontoons and jetties on the mapped piers (pearl=line, man_made=pier)
-  struct DeckSeg { Vec3 a, b, n; float off, half, y; bool floating; int64_t way; float extSide[2]; };  // extSide: deck edge distance per side (-1 none)
+  struct DeckSeg { Vec3 a, b, n; float off, half, y; bool floating; int64_t way; float extSide[2]; float wa = 0, wb = 0; };  // extSide: deck edge distance per side (-1 none); wa, wb: deck width at each end of a full-width half (0: rectangle)
   std::vector<DeckSeg> dsegs;
   SegIndex deckIdx;
+  // Piers A and B (docs/PierAB.md): measured berths replace the generic rows while the outlines match exactly. Their two
+  // edges are 5-14 m apart, wider than the generic 4.5 m pairing, so a wider pairing fills the full-width walk.
+  std::unordered_map<int64_t, const Way*> calib;
+  for (const Way& way : map.ways) {
+    if (way.id != westberths::kPierA && way.id != westberths::kPierB) continue;
+    if (westberths::matches(way)) calib[way.id] = &way;
+    else st.notes.push_back("measured berths skipped: pier way " + std::to_string(way.id) + " differs from the survey");
+  }
+  // With both outlines matched they close one ring: one full-width walk, its float and rubbing strip on every face.
+  const bool ringDeck = calib.count(westberths::kPierA) && calib.count(westberths::kPierB);
+  std::vector<Vec3> abRing;
+  if (ringDeck) {
+    const auto& PB = calib[westberths::kPierB]->pts; const auto& PA = calib[westberths::kPierA]->pts;
+    abRing.assign(PB.begin(), PB.end());
+    abRing.insert(abRing.end(), PA.begin() + 1, PA.end() - 1);
+  }
+  std::vector<DeckSeg> wide;      // full-width decks of the calibrated outlines (draw and berth clearance)
+  std::vector<int> wideOf;        // per dseg: index into wide, or -1
+  SegIndex wideIdx;               // every deck, with the calibrated outlines at full width
   for (const Way& way : map.ways) {
     if (way.get("pearl") != "line" || way.get("man_made") != "pier" || way.pts.size() < 2) continue;
     st.pierWays++;
@@ -645,36 +672,92 @@ Stats buildStats(Scene& sc, const MapData& map) {
       if (l < 0.3f) continue;
       Vec3 d = (b - a) / l, nr{-d.z, 0, d.x};
       Vec3 m = (a + b) * 0.5f;
-      float gap[2] = {1e9f, 1e9f};
-      for (int s = 0; s < 2; s++) {
-        float sg = s ? 1.f : -1.f;
-        for (float t = 0.4f; t <= 4.5f && gap[s] > 1e8f; t += 0.2f) {
-          Vec3 q = m + nr * (sg * t);
+      auto probe = [&](Vec3 from, float sg, float reach) {  // distance to the facing edge of the same outline
+        for (float t = 0.4f; t <= reach; t += 0.2f) {
+          Vec3 q = from + nr * (sg * t);
           for (size_t j = 1; j < n; j++) {
             if (j + 1 >= i && j <= i + 1) continue;
             Seg sj{P[j - 1], P[j], 0, 0};
-            if (SegIndex::dist(sj, q.x, q.z) < 0.25f) { gap[s] = t; break; }
+            if (SegIndex::dist(sj, q.x, q.z) < 0.25f) return t;
           }
         }
-      }
-      DeckSeg ds{a, b, nr, 0, fl ? 1.0f : 1.2f, y, fl, way.id, {0, 0}};
-      if (gap[0] < 4.5f || gap[1] < 4.5f) {
-        int s = gap[0] < gap[1] ? 0 : 1; float sg = s ? 1.f : -1.f;
-        float wdt = std::clamp(gap[s] * 0.5f, 0.5f, 2.2f);
-        ds.off = sg * wdt * 0.5f; ds.half = wdt * 0.5f;
-        ds.extSide[s] = -1; ds.extSide[1 - s] = 0;  // the outline side faces open water
-      } else { ds.extSide[0] = ds.extSide[1] = ds.half; }
+        return 1e9f;
+      };
+      auto pairing = [&](float reach, float maxW) {  // the facing edge of the same outline within reach, if any
+        float gap[2] = {probe(m, -1.f, reach), probe(m, 1.f, reach)};
+        DeckSeg ds{a, b, nr, 0, fl ? 1.0f : 1.2f, y, fl, way.id, {0, 0}};
+        if (gap[0] < reach || gap[1] < reach) {
+          int s = gap[0] < gap[1] ? 0 : 1; float sg = s ? 1.f : -1.f;
+          float wdt = std::clamp(gap[s] * 0.5f, 0.5f, maxW);
+          ds.off = sg * wdt * 0.5f; ds.half = wdt * 0.5f;
+          ds.extSide[s] = -1; ds.extSide[1 - s] = 0;  // the outline side faces open water
+        } else { ds.extSide[0] = ds.extSide[1] = ds.half; }
+        return ds;
+      };
+      DeckSeg ds = pairing(4.5f, 2.2f);
       dsegs.push_back(ds);
       deckIdx.add({a + nr * ds.off, b + nr * ds.off, ds.half, int(dsegs.size() - 1)});
+      if (calib.count(way.id)) {  // each edge carries half the walk; the two halves meet in the middle
+        DeckSeg dw = pairing(16.f, 8.f);
+        int ds2 = dw.extSide[0] < 0 ? 0 : dw.extSide[1] < 0 ? 1 : -1;
+        if (ds2 >= 0) {  // a trapezoid to the midline at each end, so diverging edges leave no wedge between the halves
+          float sg = ds2 ? 1.f : -1.f, inset = std::min(0.5f, l * 0.25f);
+          float gm = dw.half * 4, ga = probe(a + d * inset, sg, 16.f), gb = probe(b - d * inset, sg, 16.f);
+          dw.wa = std::clamp((ga < 1e8f ? ga : gm) * 0.5f + 0.15f, 0.5f, 8.15f);
+          dw.wb = std::clamp((gb < 1e8f ? gb : gm) * 0.5f + 0.15f, 0.5f, 8.15f);
+          float wmax = std::max(dw.wa, dw.wb);
+          dw.off = sg * wmax * 0.5f; dw.half = wmax * 0.5f;
+        }
+        wideOf.push_back(int(wide.size())); wide.push_back(dw);
+        if (ringDeck) wideIdx.add({a, b, 0.f, int(dsegs.size() - 1)});   // the ring face itself; inside is tested apart
+        else if (dw.wa > 0) {  // the trapezoid in short pieces of local width
+          float sg = dw.off >= 0 ? 1.f : -1.f;
+          int pieces = std::max(1, int(std::ceil(l / 3.f)));
+          for (int k = 0; k < pieces; k++) {
+            float t0 = float(k) / pieces, t1 = float(k + 1) / pieces, wdt = dw.wa + (dw.wb - dw.wa) * (t0 + t1) * 0.5f;
+            wideIdx.add({a + (b - a) * t0 + nr * (sg * wdt * 0.5f), a + (b - a) * t1 + nr * (sg * wdt * 0.5f), wdt * 0.5f, int(dsegs.size() - 1)});
+          }
+        } else wideIdx.add({a + nr * dw.off, b + nr * dw.off, dw.half, int(dsegs.size() - 1)});
+      } else { wideOf.push_back(-1); wideIdx.add({a + nr * ds.off, b + nr * ds.off, ds.half, int(dsegs.size() - 1)}); }
       st.pontoonM += l;
     }
   }
-  for (const DeckSeg& ds : dsegs) {
+  if (ringDeck) {
+    std::vector<Vec3> ring = abRing;
+    const float y = kSea + 0.42f;
+    for (auto& q : ring) q.y = y;
+    Geo& g = decks.at(ring[0]);
+    g.polygon(ring, Color{0.56f, 0.5f, 0.43f}, Wood);
+    const Vec3 rb{0, 0.14f, 0}, dn{0, 0.5f, 0};
+    for (size_t i = 0; i < ring.size(); i++) {
+      Vec3 a = ring[i], b = ring[(i + 1) % ring.size()];
+      Geo& ge = decks.at(a);
+      ge.quad(b, a, a - rb, b - rb, {0.12f, 0.12f, 0.13f}, Tyre);
+      ge.quad(b - rb, a - rb, a - dn, b - dn, {0.6f, 0.61f, 0.6f}, Concrete);
+      float L = std::hypot(b.x - a.x, b.z - a.z);
+      if (L <= 8) continue;
+      Vec3 d = (b - a) / L, nr{-d.z, 0, d.x}, m = (a + b) * 0.5f;
+      float in = streetlifeInside(ring, m.x + nr.x * 0.5f, m.z + nr.z * 0.5f) ? 1.f : -1.f;
+      for (float s = 6.f; s < L - 2; s += 12.f) {  // marina service pedestals just inside the edge
+        Vec3 q = a + d * s + nr * (in * 0.35f);
+        ge.box({q.x, y + 0.4f, q.z}, {0.28f, 0.8f, 0.28f}, {0.92f, 0.92f, 0.9f}, Paint);
+      }
+    }
+  }
+  for (size_t di0 = 0; di0 < dsegs.size(); di0++) {
+    if (ringDeck && wideOf[di0] >= 0) continue;
+    const DeckSeg& ds = wideOf[di0] >= 0 ? wide[size_t(wideOf[di0])] : dsegs[di0];
     Vec3 d = unit(ds.b - ds.a), nr = ds.n;
     float ext = std::min(0.45f, ds.half);
     Vec3 a = ds.a - d * ext + nr * ds.off, b = ds.b + d * ext + nr * ds.off;
     Vec3 o = nr * ds.half;
     Vec3 A{a.x - o.x, ds.y, a.z - o.z}, B{b.x - o.x, ds.y, b.z - o.z}, Cc{b.x + o.x, ds.y, b.z + o.z}, D{a.x + o.x, ds.y, a.z + o.z};
+    if (ds.wa > 0) {  // full-width half: from the outline to the midline, measured at each end
+      float sg = ds.off >= 0 ? 1.f : -1.f;
+      Vec3 a0 = ds.a - d * ext, b0 = ds.b + d * ext, a1 = a0 + nr * (sg * ds.wa), b1 = b0 + nr * (sg * ds.wb);
+      a0.y = b0.y = a1.y = b1.y = ds.y;
+      if (sg > 0) { A = a0; B = b0; Cc = b1; D = a1; } else { A = a1; B = b1; Cc = b0; D = a0; }
+    }
     Geo& g = decks.at(a);
     g.polygon({A, B, Cc, D}, ds.floating ? Color{0.56f, 0.5f, 0.43f} : Color{0.74f, 0.72f, 0.68f}, ds.floating ? Wood : Concrete);
     float drop = ds.floating ? 0.5f : 0.35f;
@@ -708,12 +791,14 @@ Stats buildStats(Scene& sc, const MapData& map) {
     }
     return true;
   };
+  const SegIndex* fitIdx = &deckIdx;  // the measured rows test against the full-width walk
   auto boatFits = [&](const Boat& b) {
     Vec3 f = forward(b.yaw), r = right(b.yaw);
     for (int i = 0; i <= 6; i++) for (int j = -1; j <= 1; j++) {
       float u = (i / 6.f - 0.5f) * (b.len + 0.8f), v = j * 0.5f * b.beam;
       Vec3 q = b.p + f * u + r * v;
-      if (!water(q.x, q.z) || deckIdx.clearance(q.x, q.z) < 0.22f) return false;
+      if (!water(q.x, q.z) || fitIdx->clearance(q.x, q.z) < 0.22f) return false;
+      if (fitIdx == &wideIdx && ringDeck && streetlifeInside(abRing, q.x, q.z)) return false;
       Vec3 q2 = b.p + f * (u * 1.08f) + r * (v * 1.6f);   // a little sea room round the hull
       if (!water(q2.x, q2.z)) return false;
     }
@@ -745,10 +830,15 @@ Stats buildStats(Scene& sc, const MapData& map) {
   };
   auto deckCleat = [&](Vec3 p, Vec3 along) { lines.at(p).box({p.x, p.y + 0.06f, p.z}, {0.09f, 0.1f, 0.3f}, {0.8f, 0.81f, 0.83f}, Chrome, yawOf(along)); };
   const size_t kMaxBoats = 900;
+  // On the calibrated outlines the generic rows still run, unseen ("dry"), so every other berth, its design and its
+  // paint keep exactly the choices they had; the dry boats are removed again before the measured rows are placed.
+  std::vector<uint8_t> dryBoat;
+  std::vector<int> keepOwner;
   for (size_t si = 0; si < dsegs.size() && w.boats.size() < kMaxBoats; si++) {
     const DeckSeg& ds = dsegs[si];
     float L = length(ds.b - ds.a);
     if (L < 5.5f) continue;
+    const bool dry = calib.count(ds.way) > 0;
     Vec3 d = unit(ds.b - ds.a);
     for (int s = 0; s < 2; s++) {
       if (ds.extSide[s] < 0) continue;
@@ -799,12 +889,16 @@ Stats buildStats(Scene& sc, const MapData& map) {
           w.boats.push_back(b);
           w.boatDesign.push_back(uint8_t(di));
           w.boatScale.push_back(k);
+          w.tintId.push_back(uint32_t(w.boats.size() - 1));
+          dryBoat.push_back(dry);
           if (stern) {
             recent[2] = recent[1];
             recent[1] = recent[0];
             recent[0] = 1u << di;
             keepGrid[boatKey(lane.p.x, lane.p.z)].push_back(int(keep.size()));
             keep.push_back(lane);
+            keepOwner.push_back(int(w.boats.size() - 1));
+            if (dry) continue;
             // Crossed stern lines to pontoon cleats, lazy lines from the bow down to the moorings.
             for (int e = -1; e <= 1; e += 2) {
               Vec3 cl = boatPoint(b, fleet::tiePoint(di, false, e), k);
@@ -815,7 +909,7 @@ Stats buildStats(Scene& sc, const MapData& map) {
               Vec3 wt = b.p + f * (bl * 0.5f + 3.5f) + r * (e * bb * 0.45f); wt.y = kSea - 0.05f;
               mooringLine(bw, wt, 0.15f);
             }
-          } else {  // bow and stern lines to the pontoon edge
+          } else if (!dry) {  // bow and stern lines to the pontoon edge
             int side = dot(r, ds.n) * sg > 0 ? -1 : 1;
             for (int e = -1; e <= 1; e += 2) {
               Vec3 cl = boatPoint(b, fleet::tiePoint(di, e * dot(f,d) > 0, side), k);
@@ -832,10 +926,154 @@ Stats buildStats(Scene& sc, const MapData& map) {
       }
     }
   }
+  // ---------------- measured berths on Piers A and B (src/WestBerths.hpp, docs/PierAB.md)
+  auto placeWestBerths = [&]() {
+    namespace wb = westberths;
+    const uint32_t tintBase = uint32_t(w.boats.size());
+    {  // drop the dry generic boats and their fairway boxes; survivors keep their paint
+      std::vector<Boat> nb; std::vector<uint8_t> nd; std::vector<float> ns; std::vector<uint32_t> nt;
+      std::vector<int> remap(w.boats.size(), -1);
+      for (size_t i = 0; i < w.boats.size(); i++) if (!dryBoat[i]) {
+        remap[i] = int(nb.size()); nb.push_back(w.boats[i]); nd.push_back(w.boatDesign[i]); ns.push_back(w.boatScale[i]); nt.push_back(w.tintId[i]);
+      }
+      w.boats.swap(nb); w.boatDesign.swap(nd); w.boatScale.swap(ns); w.tintId.swap(nt);
+      w.boatGrid.clear();
+      for (size_t i = 0; i < w.boats.size(); i++) w.boatGrid[boatKey(w.boats[i].p.x, w.boats[i].p.z)].push_back(int(i));
+      std::vector<Boat> nk; keepGrid.clear();
+      for (size_t i = 0; i < keep.size(); i++) if (remap[size_t(keepOwner[i])] >= 0) {
+        keepGrid[boatKey(keep[i].p.x, keep[i].p.z)].push_back(int(nk.size())); nk.push_back(keep[i]);
+      }
+      keep.swap(nk);
+    }
+    fitIdx = &wideIdx;
+    std::unordered_map<int64_t, wb::Edge> edges;
+    for (auto& [id, way] : calib) edges.emplace(id, wb::Edge(way->pts));
+    const float deckY = kSea + 0.42f;
+    auto wayOf = [](int row) { return row == wb::A ? wb::kPierA : wb::kPierB; };
+    std::vector<int> order;
+    for (int i = 0; i < wb::kBerthCount; i++) if (edges.count(wayOf(wb::kBerths[i].row))) order.push_back(i);
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {  // each row from one end, so neighbours meet in turn
+      const wb::Berth &A = wb::kBerths[a], &B = wb::kBerths[b];
+      if (A.row != B.row) return A.row < B.row;
+      const wb::Edge& E = edges.at(wayOf(A.row));
+      return E.s(A.seg, A.along) < E.s(B.seg, B.along);
+    });
+    auto waterSide = [&](const wb::Edge& E, float s, Vec3 n) {  // +1 when open water lies along +n
+      Vec3 e = E.at(s);
+      if (ringDeck) return streetlifeInside(abRing, e.x + n.x, e.z + n.z) ? -1.f : 1.f;
+      return wideIdx.clearance(e.x + n.x * 3, e.z + n.z * 3) >= wideIdx.clearance(e.x - n.x * 3, e.z - n.z * 3) ? 1.f : -1.f;
+    };
+    auto chooseDesign = [&](bool big, float L, uint32_t avoid, uint64_t h, float& kOut) {
+      int best = -1; float bestE = 1e9f;
+      for (int di = 0; di < fleet::kDesigns; di++) {
+        const fleet::Design& fd = fleet::design(di);
+        if (big ? (fd.cls > 1 || std::string(fd.name).find("dhow") != std::string::npos) : fd.cls < 2) continue;
+        float k = std::clamp(L / fd.len, 0.88f, 1.08f);
+        float e = std::fabs(fd.len * k - L) + (((avoid >> di) & 1u) ? 3.f : 0.f) + 0.6f * hashf(h + uint64_t(di));
+        if (e < bestE) { bestE = e; best = di; kOut = k; }
+      }
+      return best;
+    };
+    int want[wb::RowCount]{}, got[wb::RowCount]{}, last[wb::RowCount][2];
+    for (auto& l : last) l[0] = l[1] = -1;
+    const float shifts[] = {0, .5f, -.5f, 1, -1, 1.5f, -1.5f, 2.2f, -2.2f, 3, -3};
+    const float adj[] = {0, 0.035f, 0.07f, -0.035f, 0.11f};  // toward the local perpendicular first
+    for (int bi : order) {
+      const wb::Berth& m = wb::kBerths[bi];
+      const int64_t wid = wayOf(m.row);
+      const wb::Edge& E = edges.at(wid);
+      const bool stern = wb::sternTo(m.row);
+      want[m.row]++;
+      const uint64_t h = uint64_t(bi) * 7919ULL + 77;
+      const float s0 = E.s(m.seg, m.along);
+      uint32_t avoid = 0;
+      for (int q : last[m.row]) if (q >= 0) avoid |= 1u << q;
+      bool placed = false;
+      for (int sz = 0; sz < 3 && !placed; sz++) {
+        float k = 1;
+        const int di = chooseDesign(stern, m.len * (sz == 0 ? 1.f : sz == 1 ? 0.93f : 0.86f), avoid, h + uint64_t(sz) * 31, k);
+        if (di < 0) break;
+        const fleet::Design& fd = fleet::design(di);
+        const float bl = fd.len * k, bb = fd.beam * k;
+        for (int ya = 0; ya < (stern ? 5 : 1) && !placed; ya++) for (float sh : shifts) {
+          Boat b; b.type = fd.cls; b.len = bl; b.beam = bb; b.pier = wid; b.phase = 6.283f * hashf(h + 4);
+          const float sAt = s0 + sh;
+          Vec3 d, wn, c;
+          if (stern) {  // transom on the measured spot, a working gap off the pontoon face, bow out
+            d = E.dir(sAt, std::max(3.f, bb * 0.5f));
+            Vec3 n{-d.z, 0, d.x};
+            wn = n * waterSide(E, sAt, n);
+            float perp = yawOf(wn), diff = wb::wrapPi(m.heading * kit::PI / 180.f - perp);
+            float base = std::fabs(diff) <= 0.07f ? perp : perp + std::clamp(diff, -0.45f, 0.45f);
+            b.yaw = base + (wb::wrapPi(base - perp) > 0 ? -1.f : 1.f) * adj[ya];
+            Vec3 f = forward(b.yaw), r = right(b.yaw);
+            c = E.at(sAt) + wn * (1.15f + std::fabs(dot(r, wn)) * bb * 0.5f) + f * (bl * 0.5f);
+          } else {  // alongside: the chord of the real edge under the whole hull, clear of any bulge
+            Vec3 a = E.at(sAt), z = E.at(sAt + bl);
+            const Vec3 ta = E.dir(sAt + 0.3f, 0.3f);
+            const bool corner = dot(ta, E.dir(sAt + bl - 0.3f, 0.3f)) < 0.82f;  // past the end of the pontoon: overhang
+            if (corner) z = a + ta * bl;
+            d = unit(z - a);
+            Vec3 n{-d.z, 0, d.x};
+            wn = n * waterSide(E, sAt + 0.3f, n);
+            Vec3 cm = (a + z) * 0.5f;
+            float bulge = 0;
+            for (int q = 0; q <= 6; q++) {
+              float sq = sAt + bl * float(q) / 6.f;
+              if (corner && dot(E.dir(sq, 0.3f), ta) < 0.82f) continue;
+              bulge = std::max(bulge, dot(E.at(sq) - cm, wn));
+            }
+            c = cm + wn * (bulge + 0.42f + bb * 0.5f);
+            b.yaw = yawOf(d * (hashf(h + 5) < 0.5f ? 1.f : -1.f));
+          }
+          b.p = {c.x, kSea, c.z};
+          const Vec3 f = forward(b.yaw), r = right(b.yaw);
+          Boat lane = b;  // the fairway ahead of a stern-to bow
+          if (stern) { lane.len = 11.f; lane.beam = bb + 0.6f; Vec3 q = b.p + f * (bl * 0.5f + 6.5f); lane.p = {q.x, kSea, q.z}; }
+          if (!boatFits(b) || !keepClear(b) || (stern && (!boatFits(lane) || !keepClear(lane)))) continue;
+          placed = true;
+          w.boatGrid[boatKey(b.p.x, b.p.z)].push_back(int(w.boats.size()));
+          w.boats.push_back(b);
+          w.boatDesign.push_back(uint8_t(di));
+          w.boatScale.push_back(k);
+          w.tintId.push_back(tintBase + uint32_t(bi));
+          last[m.row][1] = last[m.row][0]; last[m.row][0] = di;
+          got[m.row]++;
+          if (stern) {
+            keepGrid[boatKey(lane.p.x, lane.p.z)].push_back(int(keep.size()));
+            keep.push_back(lane);
+            for (int e = -1; e <= 1; e += 2) {  // crossed stern lines to deck cleats, lazy lines from the bow
+              Vec3 cl = boatPoint(b, fleet::tiePoint(di, false, e), k);
+              Vec3 pe = E.at(sAt - float(e) * dot(d, r) * (bb * 0.5f + 0.3f)) - wn * 0.25f; pe.y = deckY + 0.05f;
+              mooringLine(cl, pe, 0.3f);
+              deckCleat(pe, d);
+              Vec3 bw = boatPoint(b, fleet::tiePoint(di, true, e), k);
+              Vec3 wt = b.p + f * (bl * 0.5f + 3.5f) + r * (float(e) * bb * 0.45f); wt.y = kSea - 0.05f;
+              mooringLine(bw, wt, 0.15f);
+            }
+          } else {
+            int side = dot(r, wn) > 0 ? -1 : 1;
+            for (int e = -1; e <= 1; e += 2) {  // bow and stern lines to the pontoon edge
+              Vec3 cl = boatPoint(b, fleet::tiePoint(di, float(e) * dot(f, d) > 0, side), k);
+              Vec3 pe = E.at(sAt + bl * 0.5f + float(e) * (bl * 0.5f + 0.8f)) - wn * 0.25f; pe.y = deckY + 0.05f;
+              mooringLine(cl, pe, 0.25f);
+              deckCleat(pe, d);
+            }
+          }
+          break;
+        }
+      }
+    }
+    const char* rowName[] = {"Pier A", "Pier B west", "Pier B east", "Pier B outer launches", "Pier B top"};
+    for (int r = 0; r < wb::RowCount; r++)
+      if (got[r] < want[r]) st.notes.push_back(std::string("measured berths: ") + rowName[r] + " " + std::to_string(got[r]) + " of " + std::to_string(want[r]));
+    fitIdx = &deckIdx;
+  };
+  if (!calib.empty()) placeWestBerths();
   for (size_t i = 0; i < w.boats.size(); i++) {
     const Boat& b = w.boats[i];
     int di = w.boatDesign[i]; float k = w.boatScale[i];
-    Color tint = boatTint(i);
+    Color tint = boatTint(w.tintId[i]);
     const float cut[] = {fleet::kAnimated, fleet::kMidEnd[b.type] * k, fleet::kFarEnd[b.type] * k, fleet::design(di).farD};
     for (int lod = fleet::Mid; lod <= fleet::Distant; ++lod)
       sc.objects.push_back(Instance{w.boatMesh[di][lod], b.p, b.yaw, {k, k, k}, tint, cut[lod - 1], cut[lod]});
@@ -850,7 +1088,9 @@ Stats buildStats(Scene& sc, const MapData& map) {
     for (auto& r : w.boatLanes) if (std::hypot(r.p[0].x - ds.a.x, r.p[0].z - ds.a.z) < 250) far = false;
     if (!far) continue;
     Vec3 d = unit(ds.b - ds.a);
-    for (int s = 0; s < 4; s++) {  // beside the pontoon, or outside its stern-to row
+    // Piers A and B keep their launches on the 56 m lanes: the 18 m lanes there run among the measured berths, the
+    // top craft and the footbridge (docs/PierAB.md).
+    for (int s = calib.count(ds.way) ? 2 : 0; s < 4; s++) {  // beside the pontoon, or outside its stern-to row
       float sg = s & 1 ? 1.f : -1.f, off = s < 2 ? 18.f : 56.f;
       std::vector<Vec3> pts;
       for (float u = 0; u <= L; u += 3.f) pts.push_back(ds.a + d * u + ds.n * (sg * off));
@@ -927,7 +1167,7 @@ void animateStreetLife(Frame& f, const Camera& cam, float time) {
       float k = std::clamp(8.f / b.len, 0.3f, 1.f), ph = b.phase;
       Vec3 p = b.p; p.y += ride * (0.035f * k * std::sin(time * 0.9f + ph) + 0.012f * std::sin(time * 1.7f + 2 * ph));
       float pitch = 0.006f * k * std::sin(time * 0.75f + ph * 1.3f), roll = 0.014f * k * std::sin(time * 0.62f + ph * 0.7f);
-      f.dynamic.push_back(Instance{w.boatMesh[di][fleet::Near], p, b.yaw, {scale,scale,scale}, boatTint(id),
+      f.dynamic.push_back(Instance{w.boatMesh[di][fleet::Near], p, b.yaw, {scale,scale,scale}, boatTint(w.tintId[id]),
                                    0, fleet::kAnimated + 20, pitch * ride, roll * ride});
     }
   }
