@@ -68,9 +68,57 @@ void postBase(Geo& g, float scale, int lod) {
   g.lathe({0, 0, 0}, {0, 1, 0}, {{0, -0.05f}, {0.205f * scale, -0.05f}, {0.205f * scale, 0.07f}, {0.18f * scale, 0.11f}, {0.18f * scale, 0.19f}, {0.15f * scale, 0.23f}, {0, 0.23f}}, kBlack, Metal, 8, false, 40);   // octagonal plinth
   g.lathe({0, 0.22f, 0}, {0, 1, 0}, {{0, 0}, {0.145f * scale, 0}, {0.158f * scale, 0.035f}, {0.13f * scale, 0.10f}, {0.095f * scale, 0.26f}, {0.085f * scale, 0.42f}, {0.1f * scale, 0.47f}, {0.078f * scale, 0.52f}, {0.088f * scale, 0.57f}, {0.07f * scale, 0.62f}, {0, 0.62f}}, kBlack, Metal, sd, false, 40);   // turned pedestal
 }
+// Pendant luminaire hanging from a swan-neck tip: drop rod, bell canopy, glass bowl, lamp.
+void pendant(Geo& g, Vec3 tip, int lod) {
+  int sd = lod == 0 ? 14 : 6;
+  Vec3 b = tip - Vec3{0, 0.58f, 0};
+  g.tube(tip, b + Vec3{0, 0.36f, 0}, 0.016f, kBlack, Metal, lod == 0 ? 6 : 4);
+  g.lathe(b + Vec3{0, 0.17f, 0}, {0, 1, 0}, {{0, 0}, {0.235f, 0}, {0.225f, 0.035f}, {0.13f, 0.12f}, {0.055f, 0.19f}, {0, 0.21f}}, kBlack, Metal, sd, false, 40);
+  g.lathe(b, {0, 1, 0}, {{0, 0}, {0.07f, 0.005f}, {0.16f, 0.07f}, {0.205f, 0.17f}, {0, 0.17f}}, kGlass, Glass, sd, false, 40);
+  g.sphere(b + Vec3{0, 0.10f, 0}, {0.07f, 0.06f, 0.07f}, kBulb, Lamp, lod == 0 ? 10 : 5, lod == 0 ? 6 : 3);
+}
+// Tall swan-neck lamp of the boulevards, corniche and gateway (03_3200, Q_12800): black base, tapered pole with two banner
+// brackets on local +x, arched neck(s) over towards local -x (kind 3) or both sides (kind 4), each with a pendant luminaire.
+Mesh swanLamp(int kind, int lod) {
+  Geo g;
+  g.reserve(lod == 0 ? 3600 : 900, lod == 0 ? 4200 : 900);
+  const float H = 8.3f, R = 0.62f;
+  int sd = lod == 0 ? 12 : 6;
+  if (lod == 0) {
+    g.lathe({0, 0, 0}, {0, 1, 0}, {{0, -0.05f}, {0.23f, -0.05f}, {0.23f, 0.30f}, {0.19f, 0.36f}, {0.16f, 0.80f}, {0.125f, 0.92f}, {0, 0.92f}}, kBlack, Metal, 8, false, 40);
+    for (float y : {0.98f, 2.4f}) g.lathe({0, y, 0}, {0, 1, 0}, {{0, 0}, {0.13f, 0}, {0.14f, 0.03f}, {0.12f, 0.06f}, {0, 0.06f}}, kBlack, Metal, 12, false, 40);
+  } else g.box({0, 0.4f, 0}, {0.42f, 0.8f, 0.42f}, kBlack, Metal);
+  g.cone({0, 0.9f, 0}, {0, H, 0}, 0.105f, 0.058f, kBlack, Metal, sd);
+  // banner brackets (banners themselves are a later decoration layer): short arm with a finial at 4.6 m and 6.9 m
+  for (float y : {4.6f, 6.9f}) {
+    g.tube({0.05f, y, 0}, {0.72f, y, 0}, 0.018f, kBlack, Metal, lod == 0 ? 6 : 4);
+    if (lod == 0) g.sphere({0.74f, y, 0}, {0.03f, 0.03f, 0.03f}, kBlack, Metal, 8, 5);
+  }
+  const float sides[2] = {-1.f, 1.f};
+  for (int si = 0; si < (kind == 4 ? 2 : 1); si++) {
+    float sg = sides[si];
+    std::vector<Vec3> neck;
+    int n = lod == 0 ? 20 : 8;
+    for (int i = 0; i <= n; i++) {   // up out of the pole top, over a half circle, then a short drop to the pendant
+      float a = PI * float(i) / n;
+      neck.push_back({sg * (R - R * std::cos(a)), H - 0.05f + 1.05f * R * std::sin(a) + 0.18f * std::sin(a * 0.5f), 0});
+    }
+    neck.push_back({sg * 2 * R * 1.02f, H - 0.12f, 0});
+    g.pipe(neck, 0.042f, kBlack, Metal, lod == 0 ? 8 : 5, false);
+    if (lod == 0) {   // inner scroll bracing the neck
+      std::vector<Vec3> scr;
+      for (int i = 0; i <= 16; i++) { float t = float(i) / 16, a = 2.6f * PI * t, rad = 0.2f * (1 - 0.8f * t); scr.push_back({sg * (0.36f + rad * std::cos(a)), H + 0.12f + rad * std::sin(a), 0}); }
+      g.pipe(scr, 0.013f, kBlack, Metal, 5, false);
+    }
+    pendant(g, {sg * 2 * R * 1.02f, H - 0.10f, 0}, lod);
+  }
+  if (lod == 0) g.cone({0, H + 0.62f, 0}, {0, H + 0.95f, 0}, 0.03f, 0.f, kBlack, Metal, 8);
+  return std::move(g.m);
+}
 }  // namespace
 
 Mesh makeLantern(int kind, int lod) {
+  if (kind >= 3) return swanLamp(kind, lod);
   Geo g;
   g.reserve(2500, 2800);
   if (lod == 1) {   // far: plinth, tapered shaft, simple head

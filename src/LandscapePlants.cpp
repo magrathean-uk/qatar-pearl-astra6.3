@@ -22,7 +22,7 @@ Mesh makeTree(const TreeSpec& s, int lod) {
     Vec3 p = Vec3{0, -0.25f + (s.trunkH + 0.25f) * t, 0} + leanDir * (s.lean * s.trunkH * std::pow(t, 1.6f)) + sideW * (wob * s.trunkH * std::sin(ph + 3.1f * t) * t);
     P.push_back(p);
     float flare = 1 + 0.65f * std::exp(-t * 11);
-    R.push_back(s.trunkR * (1 - 0.40f * t) * flare);
+    R.push_back(s.trunkR * (1 - 0.48f * t) * flare);
   }
   Rng rb(s.seed ^ 0xBA5Eull);
   float bphase = rb.r(0, 6.28f);
@@ -72,11 +72,22 @@ Mesh makeTree(const TreeSpec& s, int lod) {
     Vec3 p = a.p + randDir(r) * (0.35f * csz);
     place(p, a.d, csz, std::min(1.2f, length(Vec3{(p.x - C.x) / rad.x, (p.y - C.y) / rad.y, (p.z - C.z) / rad.z})));
   }
+  // pruned park trees carry foliage in separate tiers at different heights and sides, not one ball
+  int tiers = std::clamp(s.tiers, 1, 4);
+  std::vector<Vec3> tc(size_t(tiers), C); std::vector<Vec3> tr(size_t(tiers), rad);
+  for (int t = 1; t < tiers; t++) {
+    float a = phiA + 2.1f * float(t) + r.r(-0.4f, 0.4f), h = float(t) / float(tiers - 1);
+    tc[size_t(t)] = F + Vec3{std::cos(a), 0, std::sin(a)} * (s.crownR * (0.55f - 0.2f * h)) + Vec3{0, s.crownH * (0.05f + 0.75f * h) - 0.25f, 0};
+    tr[size_t(t)] = {s.crownR * (0.62f - 0.12f * h), s.crownH * 0.34f, s.crownR * (0.58f - 0.1f * h)};
+  }
+  if (tiers > 1) tr[0] = rad * 0.78f;
   for (int i = 0; i < cards - fromAnchors; i++) {
     Vec3 d = randDir(r);
     float rho = 0.50f + 0.50f * std::sqrt(r.f());
-    Vec3 p = C + Vec3{d.x * rad.x, d.y * rad.y, d.z * rad.z} * rho;
-    if (p.y < F.y + 0.9f) p.y = F.y + 0.9f + r.r(0, 0.6f);
+    size_t ti = size_t(i % tiers);
+    Vec3 p = tc[ti] + Vec3{d.x * tr[ti].x, d.y * tr[ti].y, d.z * tr[ti].z} * rho;
+    float floorY = F.y + (tiers > 1 ? 0.25f : 0.9f);
+    if (p.y < floorY) p.y = floorY + r.r(0, 0.6f);
     place(p, d, csz, rho);
   }
   return std::move(g.m);
