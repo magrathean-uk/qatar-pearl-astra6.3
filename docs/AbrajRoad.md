@@ -75,7 +75,20 @@ The seaward kerb offset on Al Safliya and Street 100 is `abraj::seawardEdge(way.
 
 The ramp test steers the Land Cruiser from the right lane of Al Safliya at x = −2013, enters the fork at about 6 m/s and hands back to autopilot at x = −1945. It compares the asphalt triangles directly under the car, the ground query at the drawn height and the player position. At 120 Hz, the largest vertical step through the fork was 15.4 mm. Over the whole climb the mesh moved at most 7.9 mm per tick and the ground query with the mesh height as its hint agreed within 9 mm.
 
-**The player still jumps on the steeper section.** The largest step was 266 mm at (−1897.08, −224.40). The car had fallen as much as 261 mm below the asphalt. In `Motion::Impl::groundH`, keeping the previous height can beat the nearer segment on a rising road. A 4.15 m search radius on a 6.3% grade corresponds to 261 mm. The road check enforces continuity of the fork and the drawn and sampled surfaces. It reports the separate player lag for Motion integration. Prefer the nearest segment on the current deck while using the height hint to disambiguate stacked decks. Recheck the main trench, Gewan and the two roundabout spans before changing that selection globally.
+**Climb jump, fixed 12 December 2026.** The player used to jump 266 mm at (−1897.08, −224.40) after lagging 261 mm below the asphalt. `Motion::Impl::groundH` scored each road segment by the height difference from its hint (the last tick's height) plus 2 cm per metre of lateral distance. A segment the car had already passed still offered its clamped end height, which on a 6.3% climb sits below the road ahead by grade × overrun. The lagging hint preferred that station behind until the car left its 4.15 m search radius, then snapped up. The same staircase appeared on the Street 201 bridge, where the ground query rose in steps of 0.23 to 0.65 m.
+
+Each segment now also pays 0.5 per metre of travel beyond its ends (`kOverrun`). The penalty exceeds any road grade, so the station behind can no longer win on a lagging hint, while stacked decks still separate on height. The largest search overrun is about 7.9 m on a 10.8 m road, a 3.95 m penalty, below the 5.7 m minimum deck separation. `AbrajTest` now requires step and lag below 0.03 m on the Gewan climb.
+
+| Gewan side turn, 120 Hz | Before | After |
+| --- | ---: | ---: |
+| Max player step | 0.2660 m | 0.0109 m |
+| Player lag below mesh | 0.2607 m | 0.0088 m |
+| Fork step | 0.0154 m | 0.0068 m |
+| Off-road ticks, hits | 0, 0 | 0, 0 |
+
+Key 2 (max step 0.0244 m), Al Safliya (0.0089 m), the deck peak (8.95 m), the motion suite (76 checks including bridge stubs, the canal bridge and the lift gates), roads, drive and quays are unchanged on Linux.
+
+Limitation: `check-tour` now fails. After the Street 201 bridge stop the autopilot waits indefinitely at the junction near (−300, −940.6) with three stopped traffic cars, a right-of-way gridlock. It is not caused by ground selection. The real slope now acts on the bridge and changes the arrival time by about a second. With the old ground query, delaying the start by 0.2, 0.4 or 1.2 s hits the same gridlock in 3 of 11 trials. The new code hits it only at zero delay, in 1 of 11. The junction yield logic needs a separate fix.
 
 ### Reproduce
 
