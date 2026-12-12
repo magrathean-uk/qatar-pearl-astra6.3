@@ -3,6 +3,7 @@
 #include "DistrictsPalazzi.hpp"
 #include "EntranceMosque.hpp"
 #include "MarinaTowers.hpp"
+#include "PortoArcades.hpp"
 #include "Shopfronts.hpp"
 #include <map>
 #include <tuple>
@@ -169,8 +170,9 @@ struct Library {
     shops::Fittings fittings;
     std::map<std::pair<Bay,int>,std::array<uint32_t,4>> bays;
     std::map<Head,std::array<uint32_t,2>> heads;
-    std::map<std::pair<marina::Stack,int>,std::array<uint32_t,4>> stacks;
+    std::map<std::tuple<marina::Stack,int,bool>,std::array<uint32_t,4>> stacks;
     std::map<marina::Crest,std::array<uint32_t,2>> crests;
+    std::map<std::pair<portico::Part,int>,std::array<uint32_t,4>> terraces;
     std::map<std::pair<int,int>,Geo> blocks, details;
 
     explicit Library(Scene& s):scene(s) {}
@@ -225,16 +227,17 @@ struct Library {
         scene.objects.push_back({it->second[0],p,yaw,scale,{1,1,1},0,cut});
         scene.objects.push_back({it->second[1],p,yaw,scale,{1,1,1},cut,h==Head::Flue?965.f:horizon});
     }
-    void stack(marina::Stack kind,int rows,Vec3 p,float yaw,float width,float height,Color tint) {
+    void stack(marina::Stack kind,int rows,Vec3 p,float yaw,float width,float height,Color tint,
+               bool waterside=false) {
         bool gate=kind==marina::Stack::Entrance;
-        auto [it,first]=stacks.try_emplace({kind,rows});
+        auto [it,first]=stacks.try_emplace({kind,rows,waterside});
         if (first) {
-            auto mesh=[&](Lod lod) {return marina::Panel(kind,rows,lod).build();};
+            auto mesh=[&](Lod lod) {return marina::Panel(kind,rows,lod,false,waterside).build();};
             if (gate) {
                 auto ids=storeVariants<3>(scene,{mesh(Lod::Near),mesh(Lod::Middle),mesh(Lod::Far)});
                 std::copy(ids.begin(),ids.end(),it->second.begin());
             } else it->second=storeVariants<4>(scene,{mesh(Lod::Near),mesh(Lod::Middle),mesh(Lod::Far),
-                                                     marina::Panel(kind,rows,Lod::Far,true).build()});
+                                                     marina::Panel(kind,rows,Lod::Far,true,waterside).build()});
         }
         Vec3 scale{width/marina::module,height/(rows*floorPitch),1};
         float ranges[]{0,46,215,gate?1100.f:938.f,horizon};
@@ -246,6 +249,21 @@ struct Library {
         if (first) it->second=storeVariants<2>(scene,{marina::crown(r.crest,true),marina::crown(r.crest,false)});
         scene.objects.push_back({it->second[0],p,yaw,scale,r.tint,0,318});
         scene.objects.push_back({it->second[1],p,yaw,scale,r.tint,318,horizon});
+    }
+    void arcade(portico::Part kind,int rows,Vec3 p,float yaw,Vec3 scale,Color tint) {
+        auto [it,first]=terraces.try_emplace({kind,rows});
+        bool merchant=kind==portico::Part::Merchant;
+        if (first) {
+            auto mesh=[&](Lod l){return portico::Panel(kind,rows,l).build();};
+            if (merchant) {
+                auto ids=storeVariants<3>(scene,{mesh(Lod::Near),mesh(Lod::Middle),mesh(Lod::Far)});
+                std::copy(ids.begin(),ids.end(),it->second.begin());
+            } else it->second=storeVariants<4>(scene,{mesh(Lod::Near),mesh(Lod::Middle),mesh(Lod::Far),
+                                                     portico::Panel(kind,rows,Lod::Far,true).build()});
+        }
+        float ranges[]{0,46,215,merchant?horizon:938.f,horizon};
+        for (int j=0;j<(merchant?3:4);++j)
+            scene.objects.push_back({it->second[j],p,yaw,scale,tint,ranges[j],ranges[j+1]});
     }
 };
 
@@ -596,11 +614,14 @@ Ring shaftPlan(const Site& s,const Ring& ring,Vec3 centre,bool split) {
 }
 
 void marinaWall(Library& lib,const Site& s,const Segment& foot,const Segment& wall,
-                const Segment& upper,bool front) {
+                const Segment& upper,float facing) {
     using marina::Crest;
     using marina::Stack;
     const auto& design=*s.residence;
     bool tiled=design.crest==Crest::Hip, twin=design.crest==Crest::Twin;
+    bool front=std::abs(facing)>.7071f;
+    bool waterside=facing>.7071f &&
+        (s.id==14065630 || s.id==155286881 || s.id==155286885);
     const float pitch=s.towerPitch(), y0=podiumTop(s), belt=y0+5*pitch, attic=s.shoulder();
     float span=wall.length;
     Geo& shell=lib.block(wall.at(span*.5f));
@@ -633,6 +654,7 @@ void marinaWall(Library& lib,const Site& s,const Segment& foot,const Segment& wa
         float mid=base+w*.5f, width=span*w;
         bool open=bays==1?span>9:bays==3?middle:front?j==1 || j==3:middle;
         Stack windows=width>11.8f?Stack::Three:width>7.6f && (middle || !front)?Stack::Pair:Stack::Light;
+        if (waterside && middle && s.id==155286885) windows=Stack::Three;
         if (front && bays==5 && (j==0 || j==4) && !twin)
             windows=j==0?Stack::LeftWing:Stack::RightWing;
         Stack gallery=tiled?Stack::Balustrade:Stack::Terrace;
@@ -649,7 +671,7 @@ void marinaWall(Library& lib,const Site& s,const Segment& foot,const Segment& wa
             bool raised=sideArcade && k==5;
             Stack type=k==0?lower:raised?Stack::Arcade:shaft;
             lib.stack(type,count,edge.at(mid*edge.length,y0+k*pitch,raised?.31f:0),
-                      edge.yaw,w*edge.length,count*pitch,design.tint);
+                      edge.yaw,w*edge.length,count*pitch,design.tint,waterside);
         }
         if (sideArcade) {
             shell.box(wall.at(mid*span,y0+10*pitch-.21f,.97f),
@@ -659,7 +681,7 @@ void marinaWall(Library& lib,const Site& s,const Segment& foot,const Segment& wa
         if (bays==5 && (j==1 || j==3) && !twin)
             top=design.crest==Crest::Battlement?Stack::Pavilion:Stack::Frieze;
         lib.stack(top,s.penthouseRows(),upper.at(mid*upper.length,attic),upper.yaw,
-                  w*upper.length,s.top-attic,design.tint);
+                  w*upper.length,s.top-attic,design.tint,waterside);
         if (middle && front && bays>1) {
             float x=mid*upper.length, run=w*upper.length;
             // Projecting centre parapet and stepped coping on the roof axis.
@@ -695,6 +717,15 @@ void marinaWall(Library& lib,const Site& s,const Segment& foot,const Segment& wa
     ledge(foot,y0+.26f,.51f,1.84f);
     ledge(foot,belt,.49f,1.91f);
     if (tiled || twin) ledge(wall,y0+11*pitch,twin?.57f:.265f,twin?1.91f:1.56f);
+    if (waterside) {
+        // The lower galleries have a second reveal under the string.
+        // Only the wings carry the finer bands across the window fields.
+        ledge(foot,belt-.62f,.25f,1.73f);
+        for (float x:{wing*.5f,1-wing*.5f}) {
+            float y=attic-(tiled?1:2)*pitch;
+            shell.box(wall.at(span*x,y,.69f),{span*wing,.31f,1.41f},design.tint,Stone,wall.yaw);
+        }
+    }
     ledge(wall,attic,.56f,1.93f);
     ledge(upper,s.top,.49f,1.98f);
 }
@@ -723,7 +754,7 @@ void marinaTower(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool sp
         Segment e(shaft[j],shaft[(j+1)%n]), cap(upper[j],upper[(j+1)%n]);
         float facing=dot(e.out,toBasin);
         if (facing>.7071f && cap.length>widest) {widest=cap.length; front=j;}
-        marinaWall(lib,s,Segment(foot[j],foot[(j+1)%n]),e,cap,std::abs(facing)>.7071f);
+        marinaWall(lib,s,Segment(foot[j],foot[(j+1)%n]),e,cap,facing);
     }
     size_t n=upper.size();
     Segment e(upper[front],upper[(front+1)%n]);
@@ -946,6 +977,7 @@ void populate(Scene& scene,const MapData& map) {
         }
         Site site(w,centre);
         const auto& group=groups.at(w.id);
+        if (group.count==1 && portico::build<Segment>(lib,site,ring)) continue;
         if (site.base>0) roofSlab(lib.block(centre),ring,site.base,limestone*.91f,Stone,true);
         Ring upper=ring;
         // Step back the upper floors of the rectangular towers as a unit so
