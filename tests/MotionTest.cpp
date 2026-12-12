@@ -386,6 +386,26 @@ int main() {
     CHECK(maxN >= 20, "cars %zu", maxN);
     CHECK(m.telemetry().hits == 0, "autopilot hits at scale %d", m.telemetry().hits);
   }
+  // 9b. hands-free route choice looks past the junction (real island: Qanat far side, way 772666896). From the south
+  // the car meets J (0,-200): straight on is a 12 m public stub into a private road; left is a public block loop.
+  // The old heading-only score went straight and parked at the end of the private dead end.
+  for (bool privateLoops : {false, true}) {
+    MapData m;
+    m.ways.push_back(mk({P(0, 0), P(0, -100), P(0, -200)}, {{"highway", "residential"}}));
+    m.ways.push_back(mk({P(0, -200), P(-150, -200), P(-150, 0), P(0, 0)}, {{"highway", "residential"}}));
+    m.ways.push_back(mk({P(0, -200), P(0, -212)}, {{"highway", "residential"}}));
+    if (privateLoops) m.ways.push_back(mk({P(0, -212), P(0, -260), P(-150, -260), P(-150, -200)}, {{"highway", "residential"}, {"access", "private"}}));
+    else m.ways.push_back(mk({P(0, -212), P(0, -290)}, {{"highway", "residential"}, {"access", "private"}}));
+    Motion mo; mo.init(m); mo.setTrafficDensity(0.0f);
+    mo.reset(P(1.6f, -120), 0.0f);
+    float minZ = 0;
+    for (int i = 0; i < 60 * 60; i++) { mo.step(1.0f / 60, mo.autopilot()); minZ = std::min(minZ, mo.player().p.z); }
+    std::printf("route choice (%s): odometer %.0f m, furthest north z %.1f, hits %d\n", privateLoops ? "private loop" : "private dead end",
+                mo.telemetry().odometer, minZ, mo.telemetry().hits);
+    CHECK(minZ > -214.0f, "autopilot entered the private branch (z %.1f)", minZ);
+    CHECK(mo.telemetry().odometer > 300.0f, "autopilot stalled: %.0f m", mo.telemetry().odometer);
+    CHECK(mo.telemetry().hits == 0, "route choice hits %d", mo.telemetry().hits);
+  }
   // 10. robustness: empty map, huge dt
   {
     Motion m; MapData e; m.init(e); m.reset(P(0, 0), 0); for (int i = 0; i < 100; i++) { Controls c; c.throttle = 1; m.step(0.5f, c); }

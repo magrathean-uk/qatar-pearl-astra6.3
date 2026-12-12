@@ -59,6 +59,9 @@ int main(int argc,char** argv) {
         auto& t=m.telemetry();
         std::printf("Key %d  %4.1fm %6.2fkm/h %d hits %.2fs off road %zu traffic\n",n,t.odometer,t.speedKph,t.hits,off/120.f,m.traffic().size());
         if (t.odometer<1.0f && duration>=5) return 4;
+        // Qanat Quartier, hands free over the Street 201 bridge and through the junctions on the far side: it used to
+        // take a public stub into a private compound and park at the end of driveway 772666896 (331.9 m).
+        if (n==1 && duration>=60 && (t.odometer<400.0f || t.hits)) { std::printf("FAIL: key 1 stalled or hit (%.1f m, %d hits)\n",t.odometer,t.hits); return 9; }
     }
     return n==9 ? 0 : 5;
 }

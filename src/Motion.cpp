@@ -133,6 +133,8 @@ inline bool satSeg(const Obb& o, const Solid& s, V2& n, float& depth) {
 struct Edge {
   int way = -1; std::vector<V2> pts; std::vector<float> h, cum; float len = 0;
   int from = -1, to = -1, rev = -1, nLanes = 1; float lw = 3, half = 3, speed = 10; int rank = 5; bool ring = false, oneway = false, aisle = false;
+  bool bridge = false;
+  int minor = 0;  // 0 public road, 1 private or plain service, 2 driveway / parking aisle / track
   std::vector<int> lane;
 };
 struct Path {
@@ -257,7 +259,8 @@ struct Motion::Impl {
   float ctlStuck = 0;
 
   // autopilot memory
-  struct Ap { float goal = 0; int lastPath = -1; int ringCount = 0; int ringEdge = -1; } ap;
+  struct Ap { float goal = 0; int lastPath = -1; int ringCount = 0; int ringEdge = -1; int next = -1; } ap;
+  std::vector<uint8_t> mainNet;  // from this path the car can keep driving through the network (no dead-end trap)
 
   std::vector<int> qbuf;
 
@@ -326,7 +329,7 @@ struct Motion::Impl {
           e.pts = g; e.h = hh; if (!fwd) { std::reverse(e.pts.begin(), e.pts.end()); std::reverse(e.h.begin(), e.h.end()); }
           e.from = fwd ? fa : fb; e.to = fwd ? fb : fa;
           e.nLanes = lanesPerDirection(w); e.lw = laneWidth(w); e.half = roadHalfWidth(w); e.speed = speedLimit(w); e.rank = roadRank(w);
-          e.ring = isRoundabout(w); e.oneway = one; e.aisle = w.get("service") == "parking_aisle";
+          e.ring = isRoundabout(w); e.oneway = one; e.aisle = w.get("service") == "parking_aisle"; e.minor = routeClass(w); e.bridge = isBridge(w);
           return e;
         };
         int ia = int(edges.size()); edges.push_back(mk(true));
@@ -350,6 +353,7 @@ struct Motion::Impl {
     }
     for (int i = 0; i < int(rsegs.size()); i++) roadGrid.addSeg(i, rsegs[i].a, rsegs[i].b);
     buildConnectors();
+    buildMainNet();
     for (int pi = 0; pi < int(paths.size()); pi++)
       for (int i = 0; i + 1 < int(paths[pi].pts.size()); i++) { pathGrid.addSeg(int(segRefs.size()), paths[pi].pts[i], paths[pi].pts[i + 1]); segRefs.push_back({pi, i}); }
   }
@@ -398,6 +402,48 @@ struct Motion::Impl {
     }
   }
 
+  // How far a way is from a public through road: private compounds, driveways and aisles rank below streets.
+  static int routeClass(const Way& w) {
+    std::string hw = w.get("highway"), sv = w.get("service"), ac = w.get("access"), mv = w.get("motor_vehicle");
+    if (mv.empty()) mv = w.get("vehicle");
+    int c = 0;
+    if (hw == "service") c = (sv == "driveway" || sv == "parking_aisle" || sv == "drive-through" || sv == "emergency_access") ? 2 : 1;
+    if (hw == "track") c = 2;
+    auto closed = [](const std::string& a) { return a == "private" || a == "no" || a == "customers" || a == "delivery"; };
+    if (closed(ac) || closed(mv)) c = std::max(c, 1);
+    return c;
+  }
+  // Lane paths from which the car can keep driving indefinitely (Kosaraju, iterative). Dead-end spurs and the
+  // lanes leading only into them fall outside it (there are no U-turn connectors), so the autopilot can look past the next junction.
+  void buildMainNet() {
+    const int n = int(paths.size());
+    auto succ = [&](int p, std::vector<int>& o) { o.clear(); if (paths[p].conn) { if (paths[p].to >= 0) o.push_back(paths[p].to); } else o = paths[p].nexts; };
+    std::vector<std::vector<int>> pred(n); std::vector<int> tmp;
+    for (int p = 0; p < n; p++) { succ(p, tmp); for (int q : tmp) pred[q].push_back(p); }
+    std::vector<int> order; order.reserve(n); std::vector<uint8_t> seen(n, 0);
+    std::vector<std::pair<int, int>> st;
+    for (int r = 0; r < n; r++) {
+      if (seen[r]) continue; seen[r] = 1; st.push_back({r, 0});
+      while (!st.empty()) {
+        auto& [p, i] = st.back(); succ(p, tmp);
+        if (i < int(tmp.size())) { int q = tmp[i++]; if (!seen[q]) { seen[q] = 1; st.push_back({q, 0}); } }
+        else { order.push_back(p); st.pop_back(); }
+      }
+    }
+    std::vector<int> comp(n, -1), size; std::vector<int> stack;
+    for (int k = n - 1; k >= 0; k--) {
+      int r = order[k]; if (comp[r] >= 0) continue;
+      int id = int(size.size()); size.push_back(0); comp[r] = id; stack.push_back(r);
+      while (!stack.empty()) { int p = stack.back(); stack.pop_back(); size[id]++; for (int q : pred[p]) if (comp[q] < 0) { comp[q] = id; stack.push_back(q); } }
+    }
+    // Seeds: every strongly connected part as large as a town block (or the largest one on a toy map). Then mark
+    // everything that can reach a seed, so lanes that only feed the network still count.
+    int big = size.empty() ? 0 : *std::max_element(size.begin(), size.end()), need = std::max(2, std::min(big, 16));
+    mainNet.assign(n, 0); stack.clear();
+    for (int p = 0; p < n; p++) if (size[comp[p]] >= need) { mainNet[p] = 1; stack.push_back(p); }
+    while (!stack.empty()) { int p = stack.back(); stack.pop_back(); for (int q : pred[p]) if (!mainNet[q]) { mainNet[q] = 1; stack.push_back(q); } }
+  }
+
   void makeConnector(int nd, int pin, int pout, float turn, std::vector<int>& list) {
     Path& A = paths[pin]; Path& B = paths[pout];
     float T = std::fabs(turn) < 0.1f ? 0.8f : 2.0f + 7.0f * std::sin(std::min(std::fabs(turn), 0.75f * PI) * 0.5f);
@@ -426,18 +472,25 @@ struct Motion::Impl {
   }
   // A mapped edge (wall, shore, footprint) is solid except where a road crosses or runs over it: bridges over water,
   // gates in walls. Cut the edge into ~1 m pieces, drop those under a carriageway, merge the survivors.
-  void addSolidEdge(V2 a, V2 b, V2 n, bool two) {
+  // A water bank never blocks a bridge deck: a bank edge meeting the deck at a slant would otherwise poke into
+  // the outer lane by up to a metre.
+  bool nearBridge(V2 p, float margin) const {
+    std::vector<int> q; roadGrid.query(p, margin, q);
+    for (int i : q) if (edges[rsegs[i].edge].bridge && segDist(p, rsegs[i].a, rsegs[i].b) < rsegs[i].half + margin) return true;
+    return false;
+  }
+  void addSolidEdge(V2 a, V2 b, V2 n, bool two, bool water = false) {
     float L = len(b - a); if (L < 1e-3f) return;
     int k = std::max(1, int(std::ceil(L / 1.0f)));
     int run = -1;
     for (int i = 0; i <= k; i++) {
       bool keep = false;
-      if (i < k) { V2 m = a + (b - a) * ((i + 0.5f) / float(k)); keep = !insideRoad(m, 0.3f); }
+      if (i < k) { V2 m = a + (b - a) * ((i + 0.5f) / float(k)); keep = !insideRoad(m, 0.3f) && !(water && nearBridge(m, 1.5f)); }
       if (keep && run < 0) run = i;
       if (!keep && run >= 0) { solids.push_back({a + (b - a) * (float(run) / float(k)), a + (b - a) * (float(i) / float(k)), n, two}); run = -1; }
     }
   }
-  void addPoly(std::vector<V2> poly, bool freeOutside, bool isBuilding) {
+  void addPoly(std::vector<V2> poly, bool freeOutside, bool isBuilding, bool water = false) {
     if (poly.size() < 3) return;
     bool ccw = polyArea(poly) > 0;
     for (size_t i = 0; i < poly.size(); i++) {
@@ -446,7 +499,7 @@ struct Motion::Impl {
       V2 n = ccw ? V2{d.z, -d.x} : V2{-d.z, d.x};  // outward
       if (!freeOutside) n = -n;
       (void)isBuilding;
-      addSolidEdge(a, b, n, false);
+      addSolidEdge(a, b, n, false, water);
     }
   }
   void buildSolids(const MapData& map) {
@@ -461,7 +514,7 @@ struct Motion::Impl {
       }
       if (!w.get("building").empty() && w.closed && w.get("building") != "roof") { addPoly(pts, true, true); continue; }
       std::string nat = w.get("natural");
-      if (nat == "water" && w.closed) { addPoly(pts, true, false); continue; }
+      if (nat == "water" && w.closed) { addPoly(pts, true, false, true); continue; }
       if (nat == "coastline") {
         size_t n = pts.size(); size_t cnt = w.closed ? n : n - 1;
         for (size_t i = 0; i < cnt; i++) {
@@ -826,10 +879,26 @@ struct Motion::Impl {
         cost = std::fabs(wrap(yawOf(sampleAt(C, C.len).t) - goal));
         if (C.ring) cost += 0.3f;
         const Path& T_ = paths[C.to]; if (T_.nexts.empty() && T_.len < 60) cost += 1.5f;
+        // look past the junction: leaving the connected network means a dead end later; public roads before
+        // private compounds and driveways
+        if (!mainNet.empty() && !mainNet[C.to]) cost += 6.0f;
+        cost += 2.5f * float(minorAhead(C.to, 90.0f, 4));
       }
       if (cost < bc) { bc = cost; best = c; }
     }
     return best;
+  }
+  // Route class the car is committed to after entering a lane: a short public stub that only leads through a gate
+  // into a private compound counts as private. Looks along the directed lane graph up to "budget" metres.
+  int minorAhead(int lane, float budget, int depth) const {
+    const Path& L = paths[lane]; int own = edges[L.edge].minor;
+    if (L.len >= budget || depth <= 0 || L.nexts.empty()) return own;
+    int best = 3;
+    for (int c : L.nexts) {
+      int t = paths[c].to; if (!mainNet.empty() && !mainNet[t]) continue;
+      best = std::min(best, minorAhead(t, budget - L.len, depth - 1));
+    }
+    return best > 2 ? own : std::max(own, best);
   }
   int chooseRandom(int path) {
     const Path& P_ = paths[path];
@@ -946,6 +1015,16 @@ struct Motion::Impl {
     }
     o.acc = clampf(acc, -9.5f, amax);
     return o;
+  }
+
+  // Nearest point on one given path (for keeping to the planned connector).
+  Loc onPath(int pi, V2 p) const {
+    Loc best; const Path& P_ = paths[pi];
+    for (size_t i = 0; i + 1 < P_.pts.size(); i++) {
+      float t; float d = segDist(p, P_.pts[i], P_.pts[i + 1], &t);
+      if (d < best.dist) { best.dist = d; best.path = pi; best.s = P_.cum[i] + t * (P_.cum[i + 1] - P_.cum[i]); }
+    }
+    return best;
   }
 
   void buildBodies(std::vector<Body>& B) const {
@@ -1101,6 +1180,17 @@ struct Motion::Impl {
     Controls c;
     Loc loc = ready ? locate(P.p, P.yaw, false, 10.0f, std::fabs(P.u) < 0.5f ? 1.75f : 1.2f, 2.5f) : Loc{};
     if (loc.path < 0) { c.brake = 0.4f; return c; }
+    // Stay on the planned connector: near a junction the nearest-path match can snap onto a sibling branch,
+    // which would then redefine the goal heading and steer the car into it.
+    if (ap.lastPath >= 0 && loc.path != ap.lastPath) {
+      const Path& lp = paths[ap.lastPath];
+      int plan[3] = {ap.lastPath, lp.conn ? lp.to : ap.next, (!lp.conn && ap.next >= 0) ? paths[ap.next].to : -1};
+      if (loc.path != plan[1] && loc.path != plan[2]) {
+        Loc keep;
+        for (int pp : plan) if (pp >= 0) { Loc l = onPath(pp, P.p); if (l.dist < keep.dist) keep = l; }
+        if (keep.path >= 0 && keep.dist < 3.5f) loc = keep;
+      }
+    }
     if (loc.path != ap.lastPath) {
       const Path& lp = paths[loc.path];
       if (lp.conn) {
@@ -1113,6 +1203,7 @@ struct Motion::Impl {
       ap.lastPath = loc.path;
     }
     int nc = paths[loc.path].conn ? -1 : pickNext(loc.path, true, ap.goal, ap.ringCount);
+    if (!paths[loc.path].conn) ap.next = nc;
     std::vector<FS> fs; float dStop; int stopConn;
     walk(loc.path, loc.s, nc, 0.0f, 70.0f, 1.5f, true, ap.goal, ap.ringCount, fs, dStop, stopConn);
     float sp = std::max(P.u, 0.0f), ld = clampf(3.5f + 0.7f * sp, 4.5f, 20.0f);
