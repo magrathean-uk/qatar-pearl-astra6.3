@@ -164,6 +164,7 @@ struct Engine {
     lookYaw = o.lookYaw;
     lookPitch = o.lookPitch;
     motion.init(map);
+    buildParked(scene, fleet, motion.parked());
     locations = spawns(res + "/spawns.txt");
     Pose p = o.start;
     if (!o.pose) {
@@ -231,7 +232,7 @@ struct Engine {
     auto local = [&](Vec3 v) { // roll, pitch, yaw about vehicle axes
       float cr = std::cos(p.roll), sr = std::sin(p.roll),
             cp = std::cos(p.pitch), sp = std::sin(p.pitch);
-      Vec3 r{v.x * cr - v.y * sr, v.x * sr + v.y * cr, v.z};
+      Vec3 r{v.x * cr + v.y * sr, -v.x * sr + v.y * cr, v.z};
       Vec3 q{r.x, r.y * cp - r.z * sp, r.y * sp + r.z * cp};
       return Vec3{q.x * cy - q.z * sy, q.y, q.x * sy + q.z * cy};
     };

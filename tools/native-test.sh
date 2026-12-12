@@ -7,7 +7,7 @@ mkdir -p "$stubs"
 cat > "$stubs/Motion.hpp" <<'HEADER'
 #pragma once
 #include "Pearl.hpp"
-namespace pearl { class Motion {public: void init(const MapData&);void reset(Vec3,float);void step(float,const Controls&);Pose player()const;const std::vector<TrafficCar>& traffic()const;Pose spawnNear(Vec3,float)const;bool onRoad(Vec3)const;Controls autopilot()const;}; }
+namespace pearl { class Motion {public: void init(const MapData&);void reset(Vec3,float);void step(float,const Controls&);Pose player()const;const std::vector<TrafficCar>& traffic()const;const std::vector<TrafficCar>& parked()const;Pose spawnNear(Vec3,float)const;bool onRoad(Vec3)const;Controls autopilot()const;}; }
 HEADER
 cat > "$stubs/Renderer.hpp" <<'HEADER'
 #pragma once

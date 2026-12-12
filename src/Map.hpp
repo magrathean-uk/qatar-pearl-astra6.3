@@ -34,7 +34,7 @@ bool pointInRing(const std::vector<Vec3>& ring, float x, float z);
 bool isLand(const MapData& m, float x, float z);
 // Derived values written by the extractor, with safe fallbacks.
 float tagFloat(const Way& w, const std::string& key, float fallback);
-inline float roadWidth(const Way& w) { return tagFloat(w, "pearl:width", 6.5f); }
+inline float surveyedRoadWidth(const Way& w) { return tagFloat(w, "pearl:width", 6.5f); }
 inline int roadLanes(const Way& w) { return int(tagFloat(w, "pearl:lanes", 2)); }
 inline float buildingHeight(const Way& w) { return tagFloat(w, "pearl:height", 12); }
 inline float buildingMinHeight(const Way& w) { return tagFloat(w, "pearl:min_height", 0); }

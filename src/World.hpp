@@ -12,6 +12,7 @@ struct Fleet {
     std::vector<uint32_t> extra;
 };
 void buildVehicles(Scene&, Fleet&);
+void buildParked(Scene&,const Fleet&,const std::vector<TrafficCar>& parked);
 void drawVehicles(Frame&,const Fleet&,const Pose& player,const std::vector<TrafficCar>& traffic,bool cockpit);
 void animateStreetLife(Frame&,const Camera&,float time);
 }

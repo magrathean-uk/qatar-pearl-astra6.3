@@ -309,7 +309,7 @@ def main(src, dst, report=None):
             if roof: t['pearl:roof_height'] = str(roof)
             tol = 0.15 if cat != 'skyline' else 1.0
         else:
-            if not zone_ok(cen): 
+            if not zone_ok(cen):
                 if not MAIN_BOX.intersects(pg): continue
                 if cat in ('area','plaza','beach') and not keep_prep.intersects(pg): continue
             pg = pg.intersection(MAIN_BOX)

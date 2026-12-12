@@ -58,12 +58,12 @@ int main(int argc, char** argv) {
     std::printf("spawn03 road %lld '%s' oneway=%s dist %.2f yaw %.3f\n", (long long)w.id, w.get("name:en").c_str(), w.get("oneway").c_str(), a.dist, a.yaw);
     CHECK(w.get("name:en") == "Pearl Boulevard" && w.get("oneway") == "yes" && std::fabs(a.yaw - 1.805f) < 0.1f);
   }
-  WayHit q = nearestWay(m, -714.8f, -558.0f, "road");
+  WayHit q = nearestWay(m, -382.65f, -770.0f, "road");
   CHECK(q.way >= 0 && q.dist < 3.0f);
   if (q.way >= 0) {
     auto& w = m.ways[size_t(q.way)];
     std::printf("spawn01 road %lld '%s' dist %.2f\n", (long long)w.id, w.get("name:en").c_str(), q.dist);
-    CHECK(w.get("name:en") == "Qanat Quartier Drive");
+    CHECK(w.get("name:en") == "Street 201" && w.id == 256499053);
   }
   // Junctions share exact nodes: Pearl Boulevard eastbound segments chain end to start.
   size_t chained = 0, ends = 0;
