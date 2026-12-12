@@ -1,5 +1,9 @@
 // Reproduce a road journey without a window or renderer. Units in seconds, metres and degrees.
 #include "Motion.hpp"
+#ifdef PEARL_WORLD_MEASURE
+#include "World.hpp"
+#include "WorldObstacles.hpp"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -30,17 +34,32 @@ int main(int argc, char** argv) {
   Motion m;
   if(argc>4) m.setSeed(uint32_t(std::strtoul(argv[4],nullptr,10)));
   m.init(map);
+#ifdef PEARL_WORLD_MEASURE
+  // Match the interactive startup order and register the same tree, lamp,
+  // bench and sign collision bodies. The render meshes can now go away.
+  { Scene scene; buildLandscape(scene,map); }
+  const size_t count=applyWorldFixtures(m,map);
+  if (!count || m.fixtureStats().invalid) return 4;
+  std::printf("fixtures %zu\n",count);
+#endif
   if(argc>3) m.setTrafficDensity(std::atof(argv[3]));
   m.reset(x,yaw*deg);
   int off=0, held=0, longest=0, endHold=0, priorHits=0;
   float start=0;
+  bool outside=false;
   for (int i=1;i<=120*seconds;i++) {
     auto control=m.autopilot();
     m.step(1.f/120,control);
     const auto& t=m.telemetry();
     auto p=m.player();
     if(!std::isfinite(p.p.x+p.p.y+p.p.z+p.yaw+t.odometer)) return 3;
-    if (!m.onRoad(p.p)) ++off;
+    const bool road=m.onRoad(p.p);
+    if (!road) ++off;
+    if (road==outside) {
+      std::printf("shoulder %d %.3f %s %.2f %.2f %.2f %.2f %.2f\n",
+                  key,i/120.f,road?"return":"leave",p.p.x,p.p.y,p.p.z,p.yaw/deg,t.speedKph);
+    }
+    outside=!road;
     held=std::abs(p.speed)<.3f?held+1:0;
     if (held>longest) {longest=held;endHold=i;}
     if ((i%120)==0 || t.hits!=priorHits || held==120*8) {
@@ -61,6 +80,9 @@ int main(int argc, char** argv) {
     priorHits=t.hits;
   }
   const auto& t=m.telemetry();
+#ifdef PEARL_WORLD_MEASURE
+  std::printf("fixture-contacts %llu\n",(unsigned long long)m.fixtureStats().contacts);
+#endif
   std::printf("result %d %ds %.1fm %.1fkmh %d-hits %.3fs-off-road %.1fs-slow ending@%.1fs\n",
              key,seconds,t.odometer,t.speedKph,t.hits,off/120.f,longest/120.f,endHold/120.f);
   return 0;
