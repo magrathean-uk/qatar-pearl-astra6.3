@@ -1,0 +1,569 @@
+#include "World.hpp"
+#include "DistrictsRoofs.hpp"
+#include <map>
+#include <tuple>
+
+namespace pearl::districts {
+namespace {
+
+constexpr float horizon=16000.f;
+constexpr Color lagoon{.558f,.803f,.884f}, lime{.871f,.902f,.626f}, pink{.93f,.765f,.704f},
+                sunflower{.96f,.785f,.408f}, coral{.917f,.499f,.342f};
+constexpr Color qanatPaint[]{lagoon,pink,sunflower,{.66f,.846f,.866f},
+                             coral,{.952f,.814f,.573f},lime,{.966f,.683f,.552f}};
+constexpr Color medinaPaint[]{{.888f,.751f,.523f},{.71f,.833f,.831f},{.952f,.877f,.719f},
+                              {.867f,.704f,.511f},{.849f,.839f,.75f}};
+constexpr Color portoPaint[]{{.823f,.634f,.517f},{.889f,.753f,.601f},{.806f,.588f,.443f},
+                             {.865f,.693f,.554f},{.939f,.842f,.692f}};
+constexpr Color villaPaint[]{{.928f,.858f,.711f},{.993f,.925f,.81f},{.911f,.775f,.603f},
+                             {.886f,.683f,.48f},{.863f,.814f,.716f},{.887f,.806f,.667f}};
+
+// No map iteration order or platform-specific random distributions in the design.
+uint32_t mix(uint32_t n) {
+    n^=n>>16; n*=0x7feb352du; n^=n>>15; n*=0x846ca68bu; return n^(n>>16);
+}
+bool owned(const Way& w) {
+    const std::string k=w.get("pearl");
+    if (!w.closed || w.pts.size()<3 || (k!="building" && k!="buildingpart" && k!="skyline")) return false;
+    switch (w.id) {
+        case 539858476: case 548147178: case 10705010: case 876258916: case 1265637402: return false;
+        default: return true;
+    }
+}
+enum class Style { Qanat, Medina, Marina, Villas, Modern, Utility, Mosque, Porto, Viva, Abraj, Glass };
+
+struct Site {
+    int64_t id;
+    uint32_t seed;
+    float base, top, ground, crownHeight=0;
+    int levels;
+    Style style;
+    Head head=Head::Belvedere;
+    bool shopping=false, tiled=false;
+    bool tower() const { return style>=Style::Porto; }
+    bool street201() const { return id==10711129 || id==614021972 || id==912649423; }
+    int penthouseRows() const {return style==Style::Porto ? 2+int(seed%3) : 2;}
+    float towerPitch() const {return (top-ground)/(levels-1);}
+    float shoulder() const {return top-towerPitch()*penthouseRows();}
+
+    Site(const Way& w,Vec3 p) : id(w.id),seed(mix(uint32_t(id))),base(buildingMinHeight(w)),
+                               top(buildingHeight(w)),ground(0),levels(0),style(Style::Villas) {
+        const auto b=w.get("building");
+        const auto name=w.get("name");
+        const bool palace=name.find("Palazzo")!=std::string::npos || name.find("Pallazo")!=std::string::npos;
+        bool inQanat=(p.x>=-814 && p.x<=-267 && p.z>=-1107 && p.z< -570) || palace;
+        shopping=b=="retail" || b=="commercial" || w.get("shop")!="";
+        if (id==614021972) top=18;
+        float span=top-base;
+        levels=std::clamp(int(tagFloat(w,"building:levels",std::round(span/3.54f))),1,86);
+        if (span>52) {
+            if (p.x>=319 && p.x<1260 && p.z>=-79 && p.z<821) {
+                style=Style::Viva;
+                head=p.x<1061 && p.z<458 ? Head::Lattice : Head::Stepped;
+            } else if (p.x> -1620 && p.x< -1020 && p.z< -300 && p.z> -570) {
+                style=Style::Abraj;
+                head=Head::Screen;
+            } else if (p.x>=-1220 && p.x<0 && p.z>=-471 && p.z<875) {
+                style=Style::Porto;
+                head=(seed%3==0 || id==202776019) ? Head::Lantern : Head::Belvedere;
+            } else {
+                style=Style::Glass;
+                head=Head::Stepped;
+            }
+            crownHeight=head==Head::Lattice || head==Head::Lantern ? 12.29f :
+                        head==Head::Belvedere ? 6.76f : head==Head::Screen ? 8.84f : 9.12f;
+            top-=crownHeight;
+            if (w.get("building:levels").empty()) levels=int(std::round((top-base)/3.904f));
+            levels=std::max(penthouseRows()+4,levels);
+            ground=base+5.27f;
+            return;
+        }
+        if (b=="mosque" || w.get("amenity")=="place_of_worship" || name.find("Mosque")!=std::string::npos)
+            style=Style::Mosque;
+        else if (b=="service" || b=="parking" || b=="industrial" || b=="fire_station")
+            style=Style::Utility;
+        else if (inQanat) {
+            style=Style::Qanat;
+            tiled=true;
+            if (palace) levels=street201()?6:std::clamp(int(std::round(span/3.41f)),5,7);
+            shopping=shopping || (palace && p.x< -451 && p.z< -630 && p.z> -922);
+        } else if (b=="office" || (p.x< -923 && p.x> -1703 && p.z< -311) || b=="school" ||
+                   (p.x>850 && span>=27) || (p.x< -1860 && (span>=18 || shopping)))
+            style=Style::Modern;
+        else if (p.x>=-53 && p.x<=334 && p.z>=-137 && p.z<=455) {
+            style=Style::Medina;
+            tiled=span>=10;
+        } else if (p.x>=-1317 && p.x< -53 && p.z>=-476 && p.z<792) {
+            style=Style::Marina;
+            tiled=span>8;
+        } else if (shopping) style=Style::Medina;
+        else tiled=span>=6 && (seed%4!=0);
+        if (span<5.7f) levels=1;
+        if (levels==1) ground=top;
+        else if (street201()) ground=base+2.914f;
+        else ground=base+std::min(span*.55f,span/levels*(shopping || style==Style::Medina ? 1.26f : 1.08f));
+    }
+
+    Color paint(uint32_t n) const {
+        switch (style) {
+            case Style::Qanat: return qanatPaint[n%8];
+            case Style::Marina: case Style::Porto: return portoPaint[n%5];
+            case Style::Viva: return (n&1) ? ivory : Color{.916f,.816f,.687f};
+            case Style::Medina: return medinaPaint[n%5];
+            case Style::Glass: return {.555f,.644f,.671f};
+            case Style::Abraj: case Style::Modern: return (n&1) ? Color{.879f,.853f,.808f} : ivory;
+            case Style::Mosque: return ivory;
+            case Style::Utility: return limestone;
+            default: return villaPaint[n%6];
+        }
+    }
+};
+
+// The renderer tests squared distance to the transformed AABB centre. Anchor
+// every version to the union of the *actual* relief bounds, including balcony
+// cheeks. The two unindexed vertices are for culling only, never drawn.
+template<size_t N>
+std::array<uint32_t,N> storeVariants(Scene& scene,std::array<Geo,N> variants) {
+    Vec3 lo{1e6f,1e6f,1e6f}, hi=-lo;
+    for (auto& g:variants) {
+        Vec3 a,b;
+        Geo::bounds(g.m,a,b);
+        lo={std::min(lo.x,a.x),std::min(lo.y,a.y),std::min(lo.z,a.z)};
+        hi={std::max(hi.x,b.x),std::max(hi.y,b.y),std::max(hi.z,b.z)};
+    }
+    std::array<uint32_t,N> ids{};
+    for (size_t i=0;i<N;++i) {
+        auto& g=variants[i];
+        g.vtx(lo,up,0,0,ivory,Stucco);
+        g.vtx(hi,up,0,0,ivory,Stucco);
+        ids[i]=g.finish(scene);
+    }
+    return ids;
+}
+
+struct Library {
+    Scene& scene;
+    std::map<std::pair<Bay,int>,std::array<uint32_t,4>> bays;
+    std::map<Head,std::array<uint32_t,2>> heads;
+    std::map<std::pair<int,int>,Geo> blocks, details;
+
+    explicit Library(Scene& s):scene(s) {}
+
+    static std::pair<int,int> cell(Vec3 p) {return {int(std::floor(p.x/96.f)),int(std::floor(p.z/96.f))};}
+    Geo& block(Vec3 p) {return blocks[cell(p)];}
+    Geo& detail(Vec3 p) {return details[cell(p)];}
+    void flush() {
+        auto add=[&](auto& chunks,float limit) {
+            for (auto& [key,g]:chunks) if (!g.empty()) {
+                Instance obj;
+                obj.mesh=g.finish(scene);
+                obj.farD=limit;
+                scene.objects.push_back(obj);
+            }
+        };
+        add(blocks,horizon);
+        add(details,683);
+    }
+    void bay(Bay b,int rows,Vec3 p,float yaw,float width,float height,const Site& site,uint32_t seed) {
+        if (rows<1 || height<=0 || width<1) return;
+        auto [it,newKit]=bays.try_emplace({b,rows});
+        bool towerGrid=b>=Bay::Porto;
+        if (newKit) {
+            auto build=[&](Lod lod) {return Elevation(b,rows,lod).build();};
+            if (towerGrid)
+                it->second=storeVariants<4>(scene,{build(Lod::Near),build(Lod::Middle),build(Lod::Far),
+                                                   Elevation(b,rows,Lod::Far).distantTower()});
+            else {
+                auto ids=storeVariants<3>(scene,{build(Lod::Near),build(Lod::Middle),build(Lod::Far)});
+                std::copy(ids.begin(),ids.end(),it->second.begin());
+            }
+        }
+        bool key=site.street201();
+        float ranges[]={0,key?52.f:site.style==Style::Qanat?36.f:46.f,
+                        key?204.f:site.tower()?215.f:136.f,towerGrid?938.f:1100.f,horizon};
+        float t=.961f+.0065f*(seed%7);
+        Vec3 scale{width/widthOf(b),height/(rows*pitchOf(b)),1};
+        for (size_t i=0;i<(towerGrid?4u:3u);++i)
+            scene.objects.push_back({it->second[i],p,yaw,scale,{t,t,t},ranges[i],ranges[i+1]});
+    }
+    void cap(Head h, Vec3 p, float yaw, float size=1, float height=1) {
+        auto [it,newKit]=heads.try_emplace(h);
+        if (newKit) it->second=storeVariants<2>(scene,{crown(h,true),crown(h,false)});
+        Vec3 scale{size,height,size};
+        float cut=h==Head::Flue?114.f:318.f;
+        scene.objects.push_back({it->second[0],p,yaw,scale,{1,1,1},0,cut});
+        scene.objects.push_back({it->second[1],p,yaw,scale,{1,1,1},cut,h==Head::Flue?965.f:horizon});
+    }
+};
+
+// One wall strip per vertical paint field. The ground and underside of the
+// projecting cornice are slightly cooler and darker than the main limewash.
+void plaster(Geo& g,Vec3 a,Vec3 b,float low,float high,Color c,Material m,float bottom=1,float top=1) {
+    if (high<=low) return;
+    size_t first=g.m.v.size();
+    g.quad(a+up*low,b+up*low,b+up*high,a+up*high,c,m);
+    if (g.m.v.size()==first) return;
+    for (size_t i=0;i<4;++i) g.m.v[first+i].c=c*(i<2?bottom:top);
+}
+struct Segment {
+    Vec3 a, along, out;
+    float yaw,length;
+    Segment(Vec3 p,Vec3 q):a(p),along(unit(q-p)),out(cross(along,up)),
+                           yaw(std::atan2(along.z,along.x)),length(pearl::length(q-p)) {}
+    Vec3 at(float run,float y=0,float offset=0) const {return a+along*run+up*y+out*offset;}
+};
+
+struct Front {
+    Bay kind;
+    float weight;
+    Color paint;
+    bool salmonBand=false;
+};
+using Pattern = std::vector<Front>;
+
+// The reference order is south to north on the long Street 201 wall.
+// Gallery has three doors, Triple has three individual lights, Fan has two.
+// The stair pair breaks the upper string course. The lemon wing has cornices
+// at each floor, while the blush end has shallow pediments and white rails.
+Pattern reference(const Site& site,const Segment& wall) {
+    if (site.id==10711129 && wall.length>75 && wall.out.x>.85f) {
+        return {{Bay::Gallery,6.2f,lagoon,true},{Bay::Fan,6.3f,lagoon,true},
+                {Bay::Gallery,6.2f,lagoon,true},{Bay::Fan,6.6f,lagoon,true},
+                {Bay::Fan,6.7f,lagoon,true},{Bay::Gallery,6.1f,lagoon,true},
+                {Bay::Stair,3.06f,lagoon},{Bay::Triple,5.94f,lagoon,true},
+                {Bay::Gallery,6.2f,lagoon,true},{Bay::Lemon,5.64f,lime},
+                {Bay::Fan,5.96f,lagoon,true},{Bay::Gallery,6.07f,lagoon,true},
+                {Bay::Blush,5.45f,pink},{Bay::Blush,5.60f,pink}};
+    }
+    if (site.id==912649423 && wall.length>42 && wall.out.x>.84f) {
+        return {{Bay::Apricot,6.71f,coral},{Bay::Apricot,6.79f,coral},
+                {Bay::Apricot,6.22f,coral},{Bay::Lemon,5.24f,sunflower},
+                {Bay::Gallery,6.34f,lagoon,true},{Bay::Triple,6.26f,lagoon,true},
+                {Bay::Gallery,6.32f,lagoon,true}};
+    }
+    if (site.id==614021972 && wall.length>40 && wall.out.z>.79f) {
+        return {{Bay::Blush,6.5f,pink},{Bay::Lemon,5.5f,ivory},{Bay::Gallery,6.4f,lagoon,true},
+                {Bay::Fan,6.4f,lagoon,true},{Bay::Fan,6.4f,lagoon,true},
+                {Bay::Fan,6.4f,lagoon,true},{Bay::Gallery,6.4f,lagoon,true}};
+    }
+    if (site.id==614021972 && wall.length>54 && wall.out.x>.8f) {
+        return {{Bay::Gallery,6.3f,lagoon,true},{Bay::Fan,6.2f,lagoon,true},
+                {Bay::Gallery,6.5f,lagoon,true},{Bay::Blush,6.3f,pink},
+                {Bay::Lemon,6.1f,pink},{Bay::Blush,6.6f,pink},
+                {Bay::Apricot,6.1f,coral},{Bay::Apricot,6.4f,coral},{Bay::Apricot,6.3f,coral}};
+    }
+    return {};
+}
+
+Front choose(const Site& s,uint32_t edge,int j) {
+    uint32_t section=mix(edge+j/3), n=mix(edge+j);
+    bool alternating=(j+(edge&1))%2==0;
+    auto paint=s.paint(s.seed);
+    switch (s.style) {
+        case Style::Qanat: {
+            if (s.id==10711129) return {alternating?Bay::Gallery:Bay::Fan,1,lagoon,true};
+            if (s.id==912649423) return {alternating?Bay::Gallery:Bay::Apricot,1,alternating?lagoon:coral,alternating};
+            Color c=s.paint(section);
+            if (s.levels<=3 && section%3==2) return {alternating?Bay::Shutters:Bay::Lemon,1,c};
+            if (section%5==0) return {alternating?Bay::Lemon:Bay::Blush,1,c};
+            if (section%5==1) return {alternating?Bay::Pointed:Bay::Triple,1,c,true};
+            if (section%5==2) return {alternating?Bay::Apricot:Bay::Lemon,1,c};
+            return {alternating?Bay::Gallery:Bay::Fan,1,c,true};
+        }
+        case Style::Medina: return {n%3==0?Bay::Loggia:Bay::Medina,1,s.paint(section)};
+        case Style::Marina: return {n%3==0?Bay::Loggia:Bay::Marina,1,s.paint(section)};
+        case Style::Modern: return {n%3==0?Bay::Gewan:Bay::Ribbon,1,paint};
+        case Style::Utility: return {Bay::Ribbon,1,paint};
+        case Style::Mosque: return {Bay::Marina,1,paint};
+        default: return {n%4==0?Bay::Shutters:Bay::Villa,1,paint};
+    }
+}
+
+Bay entrance(const Site& s,int j,int count,uint32_t edge) {
+    bool centre=j==count/2;
+    if (s.street201()) return s.id==912649423 && centre ? Bay::Garage : Bay::Grille;
+    switch (s.style) {
+        case Style::Qanat:
+            if (s.shopping) return edge%3==0?Bay::Cafe:Bay::Shop;
+            if (s.levels<=3) return centre || (j+edge)%3==0 ? Bay::Porch : Bay::ShutterDoor;
+            return centre?Bay::Garage:Bay::Grille;
+        case Style::Medina: return edge%4<2 ? Bay::Arcade : (edge%4==2 ? Bay::Cafe : Bay::Lobby);
+        case Style::Marina: return edge%4==0 ? Bay::Shop : Bay::Arcade;
+        case Style::Utility: return centre ? Bay::Garage : Bay::Plant;
+        case Style::Modern: case Style::Abraj: case Style::Glass: return Bay::Lobby;
+        case Style::Villas: return count>1 && j==0 && edge%3!=0 ? Bay::ShutterDoor : Bay::Porch;
+        default: return Bay::Arcade;
+    }
+}
+
+void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge) {
+    float length=wall.length;
+    auto modules=s.street201()?reference(s,wall):Pattern{};
+    if (modules.empty()) {
+        int count=std::max(1,int(std::round(length/6.55f)));
+        for (int j=0;j<count;++j) modules.push_back(choose(s,edge,j));
+    }
+    float sum=0;
+    for (const auto& module:modules) sum+=module.weight;
+    int n=int(modules.size());
+    float cursor=0;
+    int rows=s.levels-1;
+    float pitch=rows?(s.top-s.ground)/rows:0;
+    float groundBase=s.base>0?s.base:-.251f;
+    for (int j=0;j<n;++j) {
+        const auto& mod=modules[j];
+        float end=j+1==n?length:cursor+length*mod.weight/sum;
+        float mid=(cursor+end)*.5f, width=end-cursor;
+        Geo& g=lib.block(wall.at(mid));
+        Vec3 a=wall.at(cursor), b=wall.at(end);
+        bool qanat=s.style==Style::Qanat;
+        bool stone=s.style==Style::Medina || s.style==Style::Marina;
+        Color ground=qanat && (s.street201() || (rows>2 && !s.shopping)) ? sunflower :
+                     stone ? limestone : s.shopping?ivory:mod.paint;
+        plaster(g,a,b,groundBase,s.ground,ground,stone?Stone:Stucco,.815f,.974f);
+        if (rows) {
+            float band=mod.salmonBand?s.top-pitch:s.top;
+            plaster(g,a,b,s.ground,band,mod.paint,Stucco,.968f,.993f);
+            if (mod.salmonBand) plaster(g,a,b,band,s.top,salmon,Stucco,.997f,.884f);
+        }
+        if (width>=2.81f) {
+            auto door=entrance(s,j,n,edge);
+            lib.bay(door,1,wall.at(mid,s.base),wall.yaw,width,s.ground-s.base,s,mix(edge+j));
+            if (rows) lib.bay(mod.kind,rows,wall.at(mid,s.ground),wall.yaw,width,s.top-s.ground,s,mix(edge+j+12));
+        }
+        // Butt joints and quoins at returns or colour boundaries. Keep
+        // their outer edges within the span, well clear of the fanlights.
+        if (width>3.2f && rows && (qanat || stone || s.style==Style::Modern)) {
+            Geo& trim=lib.detail(wall.at(mid));
+            auto pilaster=[&](float pos) {
+                trim.box(wall.at(pos,(s.top+s.ground)*.5f,.055f),{.194f,s.top-s.ground,.24f},ivory,Stucco,wall.yaw);
+                trim.box(wall.at(pos,s.top-.32f,.124f),{.337f,.295f,.367f},ivory,Stucco,wall.yaw);
+            };
+            if (j==0) pilaster(cursor+.118f);
+            if (j==n-1 || pearl::length(mod.paint-modules[j+1].paint)>.0001f)
+                pilaster(end-.117f);
+        }
+        cursor=end;
+    }
+}
+
+// Podium, residential stacks and attic are fitted separately so a supertall
+// building does not increase the culling radius of its ground-floor shops.
+void towerWall(Library& lib,const Site& s,const Segment& wall,const Segment& upper,uint32_t edge,
+               float hiddenTo) {
+    float length=wall.length;
+    bool porto=s.style==Style::Porto, viva=s.style==Style::Viva;
+    bool modern=s.style==Style::Glass || s.style==Style::Abraj;
+    float y0=s.base>0?s.base:-.25f;
+    int count=std::max(1,int(std::round(length/10.78f)));
+    float step=length/count;
+    float pitch=s.towerPitch(), insetStep=upper.length/count;
+    Color body=s.paint(s.seed);
+    float first=s.ground+pitch*2, attic=s.shoulder();
+    for (int j=0;j<count;++j) {
+        Vec3 a=wall.at(step*j), b=wall.at(step*(j+1));
+        float mid=step*(j+.5f);
+        Geo& g=lib.block(wall.at(mid));
+        bool outer=porto && s.seed%4==0;
+        bool terrace=porto ? (count==1 || (outer ? j==0 || j==count-1 : j==1 || j==count-2)) :
+                     viva ? (j==0 || j==count-1) : s.style==Style::Abraj && (j%2==0);
+        Color field=body*(terrace?.907f:1.f);
+        plaster(g,a,b,std::max(y0,hiddenTo),first,body*.928f,Stone,.817f,.992f);
+        plaster(g,a,b,std::max(first,hiddenTo),attic,field,modern?Concrete:Stucco,.947f,1);
+        plaster(g,upper.at(insetStep*j),upper.at(insetStep*(j+1)),attic,s.top,body,Stone,.968f,.906f);
+        if (step<3.f) continue;
+        auto panel=[&](Bay kind,int rows,float y,int serial) {
+            if (y+pitch*rows<=hiddenTo) return;
+            lib.bay(kind,rows,wall.at(mid,y),wall.yaw,step,pitch*rows,s,mix(edge+serial+j));
+        };
+        Bay main=porto ? (terrace?Bay::Terrace:Bay::Porto) :
+                 viva ? (terrace?Bay::Recess:Bay::Viva) :
+                 terrace?Bay::BayView:Bay::Curtain;
+        bool openGallery=porto && (terrace || s.seed%3==1);
+        panel(modern?Bay::Curtain:openGallery?Bay::Colonnade:Bay::Crown,2,s.ground,1);
+        int middle=s.levels-3-s.penthouseRows();
+        for (int i=0;i<middle;i+=5) panel(main,std::min(middle-i,5),first+pitch*i,i+3);
+        Bay crownType=modern?Bay::Curtain:viva?Bay::Lancet:openGallery?Bay::Colonnade:Bay::Crown;
+        lib.bay(crownType,s.penthouseRows(),upper.at((j+.5f)*insetStep,attic),upper.yaw,
+                insetStep,s.top-attic,s,mix(edge+42+j));
+        if (!modern && step>=6.7f && hiddenTo<first) {
+            float thick=porto?.58f:.418f;
+            lib.detail(wall.at(mid)).box(wall.at(j*step+.35f,(attic+s.ground)*.5f,.155f),
+                                        {thick,attic-s.ground,.528f},body,Stone,wall.yaw);
+        }
+    }
+    if (length>=3.f && hiddenTo<s.ground) {
+        int n=std::max(1,int(std::round(length/6.58f)));
+        for (int j=0;j<n;++j) {
+            auto type=(!modern && (j!=n/2 || n<3))?Bay::Arcade:Bay::Lobby;
+            lib.bay(type,1,wall.at(length*(j+.5f)/n,s.base),wall.yaw,length/n,s.ground-s.base,s,mix(edge+j));
+        }
+    }
+    Geo& g=lib.block(wall.at(length*.5f));
+    if (s.head==Head::Lattice && upper.length>=22.f) {
+        float size=std::min(1.06f,upper.length*.032f);
+        lib.cap(Head::Attic,upper.at(upper.length*.5f,s.top,.674f),upper.yaw,size);
+    }
+    for (float y : {first,attic,s.top}) {
+        if (y<=hiddenTo) continue;
+        auto& e=y==s.top?upper:wall;
+        float depth=(y==s.top || (y==attic && porto))?1.814f:1.09f;
+        g.box(e.at(e.length*.5f,y-.226f,depth*.48f),{e.length,.478f,depth},body,Stone,e.yaw);
+        lib.detail(e.at(e.length*.5f)).box(e.at(e.length*.5f,y-.054f,depth*.5f),
+                                          {e.length,.158f,depth+.172f},ivory,Stone,e.yaw);
+    }
+}
+
+using Cut = std::tuple<float,float,float,float>;
+Cut cut(Vec3 a,Vec3 b) {
+    if (std::tie(b.x,b.z)<std::tie(a.x,a.z)) std::swap(a,b);
+    return {a.x,a.z,b.x,b.z};
+}
+
+struct Claim {
+    const Way* way;
+    Vec3 start;
+    double area;
+    float top;
+};
+
+// Several mapped wings of the school lie under one combined roof. Only
+// co-directed, equal-height edges can nominate a covering footprint. Allow
+// the independent 15 cm outline simplifications in the map extractor.
+bool underRoof(const Ring& ring,const Ring& outer) {
+    for (Vec3 p:ring) {
+        if (pointInRing(outer,p.x,p.z)) continue;
+        bool border=false;
+        for (size_t i=0;i<outer.size();++i) {
+            Vec3 a=outer[i],d=outer[(i+1)%outer.size()]-a;
+            float u=std::clamp(dot(p-a,d)/std::max(.00001f,dot(d,d)),0.f,1.f);
+            if (length(p-a-d*u)<.156f) {border=true; break;}
+        }
+        if (!border) return false;
+    }
+    return true;
+}
+
+void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,bool primary) {
+    Geo& g=lib.block(centre);
+    Color tile=s.seed%3 ? umber : clay;
+    if (s.style==Style::Porto && !split && ring.size()==4)
+        hip(g,ring,s.top,s.head==Head::Belvedere?4.01f:3.376f,tile);
+    else if (s.tiled && !split) tiledRoof(g,ring,s.top,tile);
+    else roofSlab(g,ring,s.top,limestone*.89f,Concrete);
+    if (!primary) return;
+    if (s.tower() || s.style==Style::Mosque) {
+        RoofSite cap(ring,centre);
+        if (cap.radius<.551f) return;
+        Vec3 p=cap.centre+up*s.top;
+        if (s.tower()) {
+            float footprintScale=std::clamp(cap.radius/15.61f,.14f,1.41f);
+            lib.cap(s.head,p,cap.yaw,footprintScale);
+            if (s.style==Style::Porto && s.head==Head::Belvedere && s.seed%2==0 && cap.radius>12.f) {
+                for (float side : {-1.f,1.f})
+                    lib.cap(Head::Lantern,p+right(cap.yaw)*(cap.radius*.834f*side),cap.yaw,.311f,.54f);
+            }
+        } else {
+            lib.cap(Head::Cupola,p,cap.yaw,cap.radius*.072f,cap.radius*.061f);
+            lib.cap(Head::Minaret,p+right(cap.yaw)*(cap.radius*.831f),cap.yaw);
+        }
+    } else if (s.tiled && s.top>=9.f) {
+        // Vented chimney stacks behind the eaves, including both ends of
+        // the main palazzo. Keep the base embedded in the sloping tiles.
+        for (size_t i=0;i<ring.size();++i) {
+            Segment e(ring[i],ring[(i+1)%ring.size()]);
+            if (e.length<15.3f) continue;
+            int n=std::max(1,int(e.length/(s.street201()?13.5f:26.f)));
+            for (int j=0;j<n;++j) {
+                Vec3 p=e.at(e.length*(j+.5f)/n,s.top,-1.67f);
+                if (pointInRing(ring,p.x,p.z)) lib.cap(Head::Flue,p,e.yaw,1,1.35f);
+            }
+        }
+    }
+}
+
+} // namespace
+
+void populate(Scene& scene,const MapData& map) {
+    Library lib(scene);
+    // Map extraction splits courtyard rings along a common cut. Suppress
+    // coincident return walls (including the retraced spur in Porto Tower 1)
+    // and put a single crown on the largest part of a split building.
+    std::map<Cut,std::vector<Claim>> edges;
+    struct Pieces { int count=0; double area=0; const Way* largest=nullptr; };
+    std::map<int64_t,Pieces> groups;
+    for (const Way& w:map.ways) if (owned(w)) {
+        Ring ring=Geo::cleanRing(w.pts);
+        double area=0;
+        Vec3 centre{};
+        for (size_t j=0;j<ring.size();++j) {
+            Vec3 a=ring[j], b=ring[(j+1)%ring.size()];
+            centre+=a;
+            area+=double(a.z)*b.x-double(a.x)*b.z;
+        }
+        if (ring.size()<3 || area<=0) continue;
+        auto& group=groups[w.id];
+        ++group.count;
+        if (area>group.area) { group.area=area; group.largest=&w; }
+        Site site(w,centre/float(ring.size()));
+        float sharedHeight=site.tower() && ring.size()==4 ? site.shoulder() : site.top;
+        for (size_t j=0;j<ring.size();++j) {
+            Vec3 a=ring[j], b=ring[(j+1)%ring.size()];
+            edges[cut(a,b)].push_back({&w,a,area,sharedHeight});
+        }
+    }
+    for (const Way& w:map.ways) if (owned(w)) {
+        Ring ring=Geo::cleanRing(w.pts);
+        if (ring.size()<3 || !groups.contains(w.id) || buildingHeight(w)<=buildingMinHeight(w)) continue;
+        Vec3 centre{};
+        for (Vec3 p:ring) centre+=p;
+        centre=centre/float(ring.size());
+        if (w.get("pearl")=="skyline") {
+            skyline(lib.block(centre),w,ring,centre,mix(uint32_t(w.id)));
+            continue;
+        }
+        Site site(w,centre);
+        const auto& group=groups.at(w.id);
+        if (site.base>0) roofSlab(lib.block(centre),ring,site.base,limestone*.91f,Stone,true);
+        Ring upper=ring;
+        // Step back the upper floors of the rectangular towers as a unit so
+        // return walls and balcony stacks meet the same shoulder all round.
+        if (site.tower() && group.count==1 && ring.size()==4) {
+            float scale=site.style==Style::Porto?.792f+.061f*(site.seed%4):.89f;
+            for (Vec3& p:upper) p=centre+(p-centre)*scale;
+            roofSlab(lib.block(centre),ring,site.shoulder(),limestone,Stone);
+        }
+        bool covered=false;
+        for (size_t j=0;j<ring.size();++j) {
+            Vec3 a=ring[j],b=ring[(j+1)%ring.size()];
+            float hiddenTo=-1e6f;
+            for (const Claim& other:edges.at(cut(a,b))) {
+                bool sameDirection=other.start.x==a.x && other.start.z==a.z;
+                if (sameDirection && other.way==&w) continue;
+                if (other.way->id==w.id) {hiddenTo=site.top; break;}
+                if (buildingMinHeight(*other.way)>site.base) continue;
+                if (!sameDirection) {
+                    hiddenTo=std::max(hiddenTo,other.top);
+                } else if (other.top>site.top || (other.top==site.top &&
+                           std::tie(other.area,other.way->id)>std::tie(group.area,w.id))) {
+                    hiddenTo=site.top;
+                    if (!covered && other.top==site.top) covered=underRoof(ring,other.way->pts);
+                }
+            }
+            if (hiddenTo>=site.top) continue;
+            Segment e(a,b);
+            uint32_t seed=mix(site.seed+uint32_t(j));
+            if (site.top-site.base<2.53f)
+                plaster(lib.block((a+b)*.5f),a,b,site.base,site.top,ivory,Stone);
+            else if (site.tower()) towerWall(lib,site,e,Segment(upper[j],upper[(j+1)%ring.size()]),seed,hiddenTo);
+            else streetWall(lib,site,e,seed);
+        }
+        if (!covered) roof(lib,site,upper,centre,group.count>1,group.largest==&w);
+    }
+    lib.flush();
+}
+} // namespace pearl::districts
+
+namespace pearl {
+void buildDistricts(Scene& scene,const MapData& map) { districts::populate(scene,map); }
+} // namespace pearl
