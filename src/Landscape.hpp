@@ -38,6 +38,7 @@ struct TreeSpec {
   int   cards = 420;          // oriented cutout sprays at LOD0
   float cardSize = 1.9f;      // spray height
   Leaf  leaf = Leaf::Ficus;
+  int   tiers = 1;            // foliage tiers at different heights (pruned park trees use 2-3)
   float tintR = 0.80f, tintG = 0.92f, tintB = 0.66f;   // outer leaf tint
   uint64_t seed = 1;
 };
@@ -57,7 +58,7 @@ Mesh makeHedge(float length, float height, float width, uint64_t seed, int lod);
 Mesh makeShrub(int kind, uint64_t seed, int lod);          // 0 rounded shrub, 1 topiary ball, 2 topiary cone, 3 bougainvillea
 Mesh makeBed(int colour, uint64_t seed, int lod);          // 2 x 1 m flower bed, colour 0 pink 1 white 2 yellow 3 orange-red
 Mesh makeTuft(int kind, uint64_t seed);                    // ornamental grass clump
-Mesh makeLantern(int kind, int lod);                       // 0 park 1 single street 2 twin boulevard
+Mesh makeLantern(int kind, int lod);                       // 0 park 1 single street 2 twin retail/boulevard 3 tall swan-neck (arm to -x) 4 double swan-neck
 Mesh makeBench(int kind);                                  // 0 cast-iron and timber 1 low stone and timber
 // Far chunk helpers: one cheap crown (two crossed cards + a core lump) or palm (radial cards) appended at a place.
 void appendFarTree(Mesh& out, Vec3 p, float crownR, float crownH, float trunkH, float yaw, Color tint, Leaf leaf);

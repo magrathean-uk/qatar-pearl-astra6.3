@@ -70,6 +70,31 @@ int main(int argc, char** argv) {
   }
   for (int k = 0; k < 2; k++) { Mesh m = makeBench(k); meshOk("bench", m, false); Vec3 lo, hi; Geo::bounds(m, lo, hi); CHECK(hi.x - lo.x > 1.5f && hi.x - lo.x < 2.1f, "bench length %.2f", hi.x - lo.x); }
   { std::string e = Geo::validate(makeLantern(0, 0)); CHECK(e.empty(), "lantern validate: %s", e.c_str()); }
+  for (int k = 3; k <= 4; k++) {   // tall swan-neck boulevard lamps: single arm to -x, double both ways, banner brackets on +x
+    Mesh a = makeLantern(k, 0), b = makeLantern(k, 1); meshOk("swan0", a, false); meshOk("swan1", b, false);
+    Vec3 lo, hi; Geo::bounds(a, lo, hi);
+    CHECK(hi.y > 8.6f && hi.y < 10.5f && lo.y < 0.01f, "swan lamp %d height %.2f", k, hi.y);
+    CHECK(lo.x < -1.1f && (k == 3 ? hi.x < 0.9f : hi.x > 1.1f), "swan lamp %d arm span %.2f..%.2f", k, lo.x, hi.x);
+    CHECK(hi.z - lo.z < 0.6f, "swan lamp %d stays in its plane (%.2f)", k, hi.z - lo.z);
+    CHECK(b.i.size() * 2 < a.i.size(), "swan lamp %d LOD1 must be lighter", k);
+  }
+  {   // pruned park tree: foliage tiers at different heights, low fork, tapering trunk
+    TreeSpec s; s.trunkH = 1.4f; s.trunkR = 0.12f; s.crownR = 2.3f; s.crownH = 3.0f; s.cards = 250; s.cardSize = 1.2f; s.tiers = 3; s.seed = 77;
+    Mesh m = makeTree(s, 0); meshOk("tieredTree", m, true, true);
+    size_t low = 0, high = 0;
+    for (const Vertex& v : m.v) if (v.mat == Leaves && v.u >= 2) { if (v.p.y < s.trunkH + 0.9f) low++; if (v.p.y > s.trunkH + 2.4f) high++; }
+    // mean trunk radius about each band's own centre (the trunk leans), from the first bark ring set only
+    auto ringR = [&](float y0, float y1) {
+      Vec3 c{}; size_t n = 0; for (const Vertex& v : m.v) if (v.mat == Bark && v.p.y > y0 && v.p.y < y1 && std::hypot(v.p.x, v.p.z) < 0.6f) { c += v.p; n++; }
+      if (!n) return 0.f;
+      c = c / float(n); float r = 0;
+      for (const Vertex& v : m.v) if (v.mat == Bark && v.p.y > y0 && v.p.y < y1 && std::hypot(v.p.x, v.p.z) < 0.6f) r += std::hypot(v.p.x - c.x, v.p.z - c.z);
+      return r / float(n);
+    };
+    float rLow = ringR(0.35f, 0.65f), rFork = ringR(0.85f, 1.1f);
+    CHECK(low > 60 && high > 60, "tiered crown needs low and high foliage (%zu low, %zu high)", low, high);
+    CHECK(rLow > 0 && rFork > 0 && rFork < 0.92f * rLow, "trunk must taper towards the fork (%.3f -> %.3f)", rLow, rFork);
+  }
   { Mesh m; appendFarTree(m, {1, 0, 2}, 4.f, 4.f, 3.f, 0.5f, {0.8f, 0.9f, 0.7f}, Leaf::Ficus); appendFarTree(m, {9, 0, -3}, 3.f, 3.f, 2.f, 1.5f, {0.8f, 0.9f, 0.7f}, Leaf::Sidra); meshOk("farTree", m, true, true); CHECK(m.i.size() / 3 < 160, "far crowns must stay tiny (%zu tris for two)", m.i.size() / 3); }
   { Mesh m; appendFarPalm(m, {1, 0, 2}, 8.f, 0.5f, {1, 1, 1}); meshOk("farPalm", m, true, false); CHECK(m.i.size() / 3 < 80, "far palm tris %zu", m.i.size() / 3); }
   { Mesh a = makeTree(TreeSpec{}, 0), b = makeTree(TreeSpec{}, 0); CHECK(a.v.size() == b.v.size() && a.v[100].p.x == b.v[100].p.x, "deterministic trees"); }
@@ -188,6 +213,79 @@ int main(int argc, char** argv) {
     CHECK(treesR >= 8, "key 1 needs the row of palms and park trees on the right (%zu)", treesR);
     CHECK(treesLeftBlocking == 0, "key 1 left of the carriageway must keep the palazzo sightline clear (%zu)", treesLeftBlocking);
     CHECK(hedgesL >= 6, "key 1 needs clipped hedges on the left (%zu)", hedgesL);
+  }
+  // --- measured corridors: key 2 gateway, Street 201 park and crest, the private gate, Corso Venezia
+  {
+    auto gw = [](float x, float z) { return x > -2260 && x < -1620 && z > -440 && z < -110; };
+    auto segD = [](float x, float z, float ax, float az, float bx, float bz) { float dx = bx - ax, dz = bz - az, t = std::clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0.f, 1.f); return std::hypot(x - ax - dx * t, z - az - dz * t); };
+    const float cams[3][2] = {{-2050, -309}, {-1992.8f, -272.5f}, {-2140, -330}}, tws[2][2] = {{-1686, -302}, {-1701, -149}};
+    std::vector<const Way*> gewan, crest, corso, s201;
+    for (const Way& w : map.ways) {
+      if (w.get("pearl") != "road") continue;
+      if (w.id == kGewanDeck || isGewanRamp(w)) gewan.push_back(&w);
+      if (isQanatCrest(w)) crest.push_back(&w);
+      if (w.id == 256498978 || w.id == 475918706 || w.id == 256498994) corso.push_back(&w);
+      if (w.id == 256499053) s201.push_back(&w);
+    }
+    auto wayD = [&](const std::vector<const Way*>& ws, float x, float z, float* cx = nullptr) {
+      float b = 1e9f;
+      for (const Way* w : ws) for (size_t i = 0; i + 1 < w->pts.size(); i++) { float d = segD(x, z, w->pts[i].x, w->pts[i].z, w->pts[i + 1].x, w->pts[i + 1].z); if (d < b) { b = d; if (cx) { float dx = w->pts[i + 1].x - w->pts[i].x, dz = w->pts[i + 1].z - w->pts[i].z, t = std::clamp(((x - w->pts[i].x) * dx + (z - w->pts[i].z) * dz) / (dx * dx + dz * dz), 0.f, 1.f); *cx = w->pts[i].x + dx * t; } } }
+      return b;
+    };
+    size_t gwTrunks = 0, gwPalmsFar = 0, gwPalmsSight = 0, gwPalms = 0, gwTallLamps = 0, gwTallHedge = 0, gewanTall = 0, tallLamps = 0;
+    size_t gateReserved = 0, gateTrunks = 0, hydrant = 0, k1Small = 0, k1PalmsNear = 0, crestLow = 0, crestWall = 0, corsoTrees = 0, corsoLamps = 0;
+    for (const LandscapeSolid& s : landscapeSolids()) {
+      bool tall = s.kind == LandscapeSolidKind::Trunk || s.kind == LandscapeSolidKind::PalmTrunk;
+      if (gw(s.p.x, s.p.z) && s.kind == LandscapeSolidKind::Trunk) gwTrunks++;
+      if (gw(s.p.x, s.p.z) && s.kind == LandscapeSolidKind::PalmTrunk) {
+        gwPalms++;
+        if (std::min(std::hypot(s.p.x - tws[0][0], s.p.z - tws[0][1]), std::hypot(s.p.x - tws[1][0], s.p.z - tws[1][1])) > 75) gwPalmsFar++;
+        for (auto& c : cams) for (auto& t : tws) if (segD(s.p.x, s.p.z, c[0], c[1], t[0], t[1]) < 9.5f) { gwPalmsSight++; goto nextSolid; }
+      }
+      nextSolid:
+      if (tall && wayD(gewan, s.p.x, s.p.z) < 15) gewanTall++;
+      { float G[2] = {-280.66f, -967.92f}, d[2] = {0.607f, -0.795f}, r[2] = {0.795f, 0.607f};
+        float sx = (s.p.x - G[0]) * d[0] + (s.p.z - G[1]) * d[1], lx = (s.p.x - G[0]) * r[0] + (s.p.z - G[1]) * r[1];
+        if (sx > -16 && sx < 3 && lx > 2 && lx < 13) gateReserved++;
+        if (tall && std::hypot(s.p.x - G[0], s.p.z - G[1]) < 45) gateTrunks++; }
+      if (std::hypot(s.p.x + 377.8f, s.p.z + 810.7f) < 2.5f) hydrant++;
+      if (s.p.z < -775 && s.p.z > -850) {   // Street 201 key 1 park: lat measured off the mapped centreline (east = right of northbound)
+        float cx = 0, dd = wayD(s201, s.p.x, s.p.z, &cx), lat = s.p.x > cx ? dd : -dd;
+        if (s.kind == LandscapeSolidKind::Trunk && lat > 5.5f && lat < 10.5f) k1Small++;
+        if (s.kind == LandscapeSolidKind::PalmTrunk && lat > 0 && lat < 12.f) k1PalmsNear++;
+      }
+      if (s.kind == LandscapeSolidKind::Lamp && s.p.z < -800 && s.p.z > -915) {
+        float cx = 0, dd = wayD(crest, s.p.x, s.p.z, &cx), h = qanatCrest(s.p.z);
+        if (dd < 5.5f && h > 0.3f && s.p.y < h - 0.05f) crestLow++;
+        if (dd < 5.5f && h > 0.3f && s.p.x < cx - 0.5f) crestWall++;
+      }
+      if (wayD(corso, s.p.x, s.p.z) < 8.5f) { if (s.kind == LandscapeSolidKind::Trunk) corsoTrees++; if (s.kind == LandscapeSolidKind::Lamp) corsoLamps++; }
+    }
+    for (const Instance& i : scene.objects) {
+      if (i.nearD != 0) continue;
+      const Mesh& m = scene.meshes[i.mesh]; Vec3 lo, hi; Geo::bounds(m, lo, hi);
+      bool tallLamp = hi.y > 8.6f && hi.y < 10.5f && hi.z - lo.z < 0.6f;
+      tallLamps += tallLamp;
+      if (!gw(i.p.x, i.p.z)) continue;
+      gwTallLamps += tallLamp;
+      float h = hi.y * i.scale.y; bool hedge = hi.x - lo.x > 1.8f && hi.x - lo.x < 3.2f && hi.z - lo.z < 1.6f && h < 2.6f;
+      if (hedge && h > 0.95f) gwTallHedge++;
+    }
+    std::printf("gateway: trunks %zu, palms %zu (far from towers %zu, in sightlines %zu), swan-necks %zu, tall hedges %zu; tall plants by Gewan deck %zu; swan-necks island-wide %zu\n", gwTrunks, gwPalms, gwPalmsFar, gwPalmsSight, gwTallLamps, gwTallHedge, gewanTall, tallLamps);
+    std::printf("Street 201: small/medium park trees tight to verge %zu, palms within 12 m %zu, crest lamps below grade %zu, on west wall %zu, hydrant %zu; gate reserve %zu, trees framing gate %zu; Corso Venezia trees %zu lamps %zu\n", k1Small, k1PalmsNear, crestLow, crestWall, hydrant, gateReserved, gateTrunks, corsoTrees, corsoLamps);
+    CHECK(gwTrunks == 0, "gateway approach must have no screen trees (%zu)", gwTrunks);
+    CHECK(gwPalmsFar == 0 && gwPalmsSight == 0, "gateway palms only in groups by the towers and off the sightlines (%zu far, %zu in view)", gwPalmsFar, gwPalmsSight);
+    CHECK(gwTallLamps >= 10, "gateway needs swan-neck lamps (%zu)", gwTallLamps);
+    CHECK(gwTallHedge == 0, "gateway hedging stays low (%zu tall)", gwTallHedge);
+    CHECK(gewanTall == 0, "%zu tall plants under the Gewan arches and cables", gewanTall);
+    CHECK(tallLamps >= 250, "boulevards need their own swan-neck lamps (%zu)", tallLamps);
+    CHECK(k1Small >= 8, "Street 201 park needs small and medium trees tight to the verge (%zu)", k1Small);
+    CHECK(k1PalmsNear == 0, "Street 201 palms stand behind the verge trees (%zu within 12 m)", k1PalmsNear);
+    CHECK(crestLow == 0 && crestWall == 0, "crest lamps: %zu below the graded pavement, %zu on the west parapet", crestLow, crestWall);
+    CHECK(hydrant == 0, "%zu solids on the guarded hydrant", hydrant);
+    CHECK(gateReserved == 0, "%zu solids in the guardhouse reserve beside gate 9476461845", gateReserved);
+    CHECK(gateTrunks >= 12, "the gate needs framing trees (%zu)", gateTrunks);
+    CHECK(corsoTrees >= 8 && corsoLamps >= 4, "Corso Venezia needs street trees and lanterns (%zu trees, %zu lamps)", corsoTrees, corsoLamps);
   }
   // --- parked cars: items keep clear of supplied car centres
   {

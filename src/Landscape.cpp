@@ -122,8 +122,8 @@ enum Kind : uint8_t { KTree, KPalm, KHedge, KShrub, KBed, KTuft, KLamp, KBench }
 struct Plc { Kind kind; uint8_t variant; Vec3 p; float yaw; Vec3 scale; Color tint; };
 
 struct Kit {
-  static constexpr int kTreeV = 11, kPalmV = 6, kHedgeV = 6, kShrubV = 8, kBedV = 4, kTuftV = 5;
-  uint32_t tree[kTreeV][3], palm[kPalmV][3], hedge[kHedgeV][2], shrub[kShrubV][2], bed[kBedV][2], tuft[kTuftV], lamp[3][2], bench[2];
+  static constexpr int kTreeV = 14, kPalmV = 6, kHedgeV = 6, kShrubV = 8, kBedV = 4, kTuftV = 5, kLampV = 5;
+  uint32_t tree[kTreeV][3], palm[kPalmV][3], hedge[kHedgeV][2], shrub[kShrubV][2], bed[kBedV][2], tuft[kTuftV], lamp[kLampV][2], bench[2];
   TreeSpec treeSpec[kTreeV]; PalmSpec palmSpec[kPalmV];
   float hedgeH[kHedgeV] = {0.75f, 0.75f, 1.1f, 1.1f, 1.5f, 1.5f};
 };
@@ -132,6 +132,9 @@ TreeSpec familySpec(int v) {
   if (v < 4) { s.trunkH = 2.9f + 0.25f * v; s.trunkR = 0.27f; s.crownR = 5.1f + 0.3f * float(v % 2); s.crownH = 4.5f; s.lean = 0.2f; s.asym = 0.55f; s.cards = 470; s.cardSize = 2.0f; s.leaf = Leaf::Ficus; s.tintR = 0.80f; s.tintG = 0.93f; s.tintB = 0.64f; }
   else if (v < 7) { s.trunkH = 2.0f + 0.2f * float(v - 4); s.trunkR = 0.23f; s.crownR = 3.5f + 0.2f * float(v - 4); s.crownH = 3.9f; s.lean = 0.18f; s.asym = 0.28f; s.cards = 390; s.cardSize = 1.7f; s.leaf = Leaf::Ficus; s.tintR = 0.66f; s.tintG = 0.84f; s.tintB = 0.52f; }
   else if (v < 9) { s.trunkH = 1.8f + 0.3f * float(v - 7); s.trunkR = 0.19f; s.crownR = 3.1f + 0.3f * float(v - 7); s.crownH = 3.3f; s.lean = 0.45f; s.asym = 0.5f; s.cards = 360; s.cardSize = 1.6f; s.leaf = Leaf::Sidra; s.tintR = 0.88f; s.tintG = 0.93f; s.tintB = 0.74f; }
+  else if (v == 11) { s.trunkH = 1.35f; s.trunkR = 0.12f; s.crownR = 2.3f; s.crownH = 3.0f; s.lean = 0.32f; s.asym = 0.6f; s.cards = 250; s.cardSize = 1.2f; s.leaf = Leaf::Ficus; s.tiers = 3; s.tintR = 0.62f; s.tintG = 0.80f; s.tintB = 0.48f; }   // pruned small park tree, low fork
+  else if (v == 12) { s.trunkH = 1.8f; s.trunkR = 0.16f; s.crownR = 3.0f; s.crownH = 3.7f; s.lean = 0.26f; s.asym = 0.7f; s.cards = 290; s.cardSize = 1.4f; s.leaf = Leaf::Sidra; s.tiers = 2; s.tintR = 0.74f; s.tintG = 0.86f; s.tintB = 0.58f; }   // medium irregular, two levels
+  else if (v == 13) { s.trunkH = 2.3f; s.trunkR = 0.15f; s.crownR = 2.6f; s.crownH = 3.9f; s.lean = 0.07f; s.asym = 0.22f; s.cards = 300; s.cardSize = 1.45f; s.leaf = Leaf::Ficus; s.tiers = 2; s.tintR = 0.70f; s.tintG = 0.86f; s.tintB = 0.55f; }   // slender street tree in a pavement pit (Corso Venezia)
   else { s.trunkH = 3.9f + 0.4f * float(v - 9); s.trunkR = 0.33f; s.crownR = 6.2f + 0.5f * float(v - 9); s.crownH = 5.4f; s.lean = 0.28f; s.asym = 0.62f; s.cards = 540; s.cardSize = 2.1f; s.leaf = Leaf::Ficus; s.tintR = 0.78f; s.tintG = 0.92f; s.tintB = 0.60f; }
   return s;
 }
@@ -145,6 +148,31 @@ struct Ctx {
   Idx w; Kit kit; std::vector<Plc> out; std::vector<Taken> taken; Grid takenGrid{12};
   std::vector<LandscapeSolid> solids; LandscapeStats st;
   std::vector<V2> portalA;   // portal sightline capsule (Landmarks owns the towers and cable bridge)
+  std::vector<std::pair<V2, V2>> gewan, crest201;   // Gewan deck and ramps (arches, cables); Street 201 crest centrelines
+  bool gwPalm = false;       // true while the gateway palm groups beside the towers are placed
+  // Key 2 gateway approach (Al Safliya, Street 100, Pearl Boulevard west of the towers): open, low, formal planting only
+  static bool gateway(V2 p) { return p.x > -2260 && p.x < -1620 && p.z > -440 && p.z < -110; }
+  float gewanDist(V2 p) const { float b = 1e9f; for (const auto& s : gewan) b = std::min(b, distSeg(p, s.first, s.second)); return b; }
+  // arrival and departure views to both tower bases stay open (video 03 e3188..e3208)
+  static bool inSightline(V2 p) {
+    static const V2 cam[3] = {{-2050, -309}, {-1992.8f, -272.5f}, {-2140, -330}}, tw[2] = {{-1686, -302}, {-1701, -149}};
+    for (V2 a : cam) for (V2 b : tw) if (distSeg(p, a, b) < 10.f) return true;
+    return false;
+  }
+  // right of Street 201 beside private gate 9476461845: reserved for the guardhouses
+  static bool gateReserve(V2 p) { V2 G{-280.66f, -967.92f}, d{0.607f, -0.795f}; float s = dot2(p - G, d), lat = dot2(p - G, rightOf(d)); return s > -18 && s < 5 && lat > 1.2f && lat < 15; }
+  static bool nearHydrant(V2 p) { return len2(p - V2{-377.8f, -810.7f}) < 3.2f || len2(p - V2{-318.6f, -917.f}) < 3.2f; }
+  // Street 201 over the Qanat: pavement follows the surveyed crest; the west verge is a parapet wall while raised (Roads)
+  float crestLift(V2 p, bool* wall = nullptr) const {
+    if (wall) *wall = false;
+    if (p.z > -793.f || p.z < -921.f || crest201.empty()) return 0;
+    float best = 1e9f; V2 cl{}, dir{};
+    for (const auto& s : crest201) { V2 c; float d = distSeg(p, s.first, s.second, &c); if (d < best) { best = d; cl = c; dir = norm2(s.second - s.first); } }
+    float h = qanatCrest(p.z);
+    if (best > 5.8f || h < 0.02f) return 0;
+    if (wall && h > 0.12f && p.x < cl.x - 0.3f) *wall = true;
+    (void)dir; return h;
+  }
   struct Frame1 { std::vector<V2> pts; std::vector<float> arc; float sCam = 0; bool ok = false; } k1;
   explicit Ctx(const MapData& m) : w(m) {}
   void loadAvoid() { for (Vec3 v : g_avoid) take(xz(v), 0.f, 5); }
@@ -196,12 +224,14 @@ struct Ctx {
   }
   float groundY(V2 p, float dflt) const { return w.land.edgeDist(p, 1.5f) < 0.6f ? dflt - 0.04f : dflt; }
 
-  void add(Kind k, uint8_t var, V2 p, float y, float yaw, Vec3 sc, Color tint) { out.push_back({k, var, {p.x, y, p.z}, yaw, sc, tint}); }
+  void add(Kind k, uint8_t var, V2 p, float y, float yaw, Vec3 sc, Color tint) { out.push_back({k, var, {p.x, y + crestLift(p), p.z}, yaw, sc, tint}); }
+  bool zoneBlocked(V2 p) const { bool wall = false; crestLift(p, &wall); return wall || gateReserve(p) || nearHydrant(p); }
 
   // ---- trees and palms ----
   bool tryTree(V2 p, float y, int fam, float scale, uint64_t id, bool force, int exclWay, bool key1 = false) {
     int v = fam; const TreeSpec& sp = kit.treeSpec[v];
     float crown = sp.crownR * scale;
+    if (gateway(p) || gewanDist(p) < 22.f || zoneBlocked(p)) return false;   // no screen trees on the gateway approach, none through arches or cables
     float bc = force ? 1e9f : w.buildings.clear(p, crown + 2.0f);
     if (!force) {
       if (!groundOk(p, 4.6f, exclWay, 1.4f, 0.55f, true)) return false;
@@ -221,6 +251,7 @@ struct Ctx {
   }
   bool tryPalm(V2 p, float y, int var, float scale, uint64_t id, bool force, int exclWay, bool key1 = false) {
     float crown = 2.4f * scale;
+    if ((gateway(p) && (!gwPalm || inSightline(p))) || gewanDist(p) < 16.f || zoneBlocked(p)) return false;
     if (!force) {
       if (!groundOk(p, 3.2f, exclWay, 1.0f, 0.5f, true)) return false;
       if (w.crossDist(p) < 6.f) return false;
@@ -238,6 +269,7 @@ struct Ctx {
   }
   bool tryLamp(V2 p, float y, int kind, float yaw, uint64_t id, int exclWay, bool key1 = false) {
     (void)id; float crossM = key1 ? 1.4f : 3.2f;
+    if (zoneBlocked(p) || (gateway(p) && kind == 1)) return false;
     if (!w.onLand(p) || w.inWater(p) || w.parking.containing(p) >= 0) return false;
     if (w.roadClear(p, exclWay) < 0.9f) return false;
     if (w.buildings.clear(p, 2.f) < 0.5f) return false;
@@ -261,38 +293,39 @@ struct Ctx {
   }
   bool tryShrub(V2 p, float y, int var, uint64_t id, float scale, int exclWay) {
     if (!groundOk(p, 1.2f, exclWay, 0.5f, 0.6f, true)) return false;
-    if (w.crossDist(p) < 5.5f) return false;
+    if (w.crossDist(p) < 5.5f || zoneBlocked(p) || (gateway(p) && var != 4 && var != 5)) return false;   // gateway: sparse clipped cones only
     if (!spacingOk(p, 0.8f * scale, 4)) return false;
     add(KShrub, uint8_t(var), p, y, 2 * PI * hf(id, 1), {scale, scale * (0.9f + 0.2f * hf(id, 2)), scale}, {0.93f + 0.12f * hf(id, 5), 0.95f + 0.08f * hf(id, 6), 0.93f + 0.1f * hf(id, 7)});
     take(p, 0.8f * scale, 4); st.shrubs++; return true;
   }
   bool tryBed(V2 p, float y, float yaw, int col, uint64_t id) {
     if (!groundOk(p, 1.0f, -1, 0.4f, 0.6f)) return false;
-    if (w.crossDist(p) < 5.5f) return false;
+    if (w.crossDist(p) < 5.5f || zoneBlocked(p)) return false;
     if (!spacingOk(p, 1.0f, 4)) return false;
     add(KBed, uint8_t(col & 3), p, y, yaw, {1, 1, 1}, {1, 1, 1}); take(p, 1.0f, 4); st.beds++; (void)id; return true;
   }
   void tryTuft(V2 p, float y, int kind, uint64_t id, int exclWay) {
     if (!groundOk(p, 0.8f, exclWay, 0.3f, 0.4f)) return;
-    if (w.crossDist(p) < 4.5f) return;
+    if (w.crossDist(p) < 4.5f || gateway(p) || zoneBlocked(p)) return;
     uint8_t v = uint8_t((kind == 1 ? 3 : 0) + int(hf(id, 9) * 2));
     float s = 0.8f + 0.5f * hf(id, 2);
     add(KTuft, v, p, y, 2 * PI * hf(id, 1), {s, s * (0.85f + 0.4f * hf(id, 4)), s}, {0.95f + 0.1f * hf(id, 5), 0.95f + 0.1f * hf(id, 6), 0.9f + 0.1f * hf(id, 7)});
     st.tufts++;
   }
   // clipped hedge along a polyline; stops at crossings, junction mouths, buildings, parking bays and paths
-  void hedgeLine(const std::vector<V2>& pts, int hv, float width, uint64_t id, int exclWay, float maxHeightNearJunction = 9.f) {
-    float acc = 0, carry = 0; (void)maxHeightNearJunction;
+  void hedgeLine(const std::vector<V2>& pts, int hv, float width, uint64_t id, int exclWay, float ys = 1.f) {
+    float acc = 0, carry = 0;
     for (size_t i = 0; i + 1 < pts.size(); i++) {
       V2 d = pts[i + 1] - pts[i]; float L = len2(d); if (L < 0.2f) continue; d = d * (1 / L);
       float s = carry;
       while (s + 1.0f <= L) {
         V2 c = pts[i] + d * (s + 1.0f);
-        bool ok = !carNear(c) && w.onLand(c) && !w.inWater(c) && w.parking.containing(c) < 0 && w.roadClear(c, exclWay) > width * 0.5f + 1.6f && w.buildings.clear(c, 2.f) > 0.45f && w.pathClear(c) > width * 0.5f + 0.1f && w.crossDist(c) > 6.5f;
+        bool ok = !carNear(c) && !zoneBlocked(c) && w.onLand(c) && !w.inWater(c) && w.parking.containing(c) < 0 && w.roadClear(c, exclWay) > width * 0.5f + 1.6f && w.buildings.clear(c, 2.f) > 0.45f && w.pathClear(c) > width * 0.5f + 0.1f && w.crossDist(c) > 6.5f;
         if (ok) {
           int v = (hv & ~1) + int(hash32(id, uint64_t(acc * 3)) & 1);
-          float y = 0.10f; (void)y;
-          add(KHedge, uint8_t(v), c, 0.10f, std::atan2(d.z, d.x), {1, 1, 1}, {0.95f + 0.1f * hf(id, uint64_t(acc)), 0.95f + 0.1f * hf(id, uint64_t(acc) + 1), 0.92f + 0.12f * hf(id, uint64_t(acc) + 2)});
+          float sy = ys;
+          if (gateway(c)) { v &= 1; sy = std::min(sy, 0.7f); }   // gateway: low clipped hedging only
+          add(KHedge, uint8_t(v), c, 0.10f, std::atan2(d.z, d.x), {1, sy, 1}, {0.95f + 0.1f * hf(id, uint64_t(acc)), 0.95f + 0.1f * hf(id, uint64_t(acc) + 1), 0.92f + 0.12f * hf(id, uint64_t(acc) + 2)});
           st.hedgeRuns++;
         }
         s += 1.9f; acc += 1.9f;
@@ -352,6 +385,11 @@ void indexWorld(Ctx& c, const MapData& map) {
   }
   // gateway towers (Landmarks): keep tall plants out of the portal and cable-bridge sightline
   c.portalA = {{-1686.f, -302.f}, {-1701.f, -149.f}};
+  for (const Way& way : map.ways) {
+    if (way.get("pearl") != "road" || way.pts.size() < 2) continue;
+    auto* dst = (way.id == kGewanDeck || isGewanRamp(way)) ? &c.gewan : isQanatCrest(way) ? &c.crest201 : nullptr;
+    if (dst) for (size_t i = 0; i + 1 < way.pts.size(); i++) dst->push_back({xz(way.pts[i]), xz(way.pts[i + 1])});
+  }
 }
 
 // ---------------------------------------------------------------- Street 201 key 1, hand placed
@@ -362,26 +400,36 @@ void placeKey1(Ctx& c) {
   auto pos = [&](float s, float lat, V2& p, V2& d) { V2 pt, dir; c.k1At(s, pt, dir); d = dir; p = pt + rightOf(dir) * lat; };
   size_t before = c.out.size() + c.solids.size();
   uint64_t id = 201000;
+  int wi201 = -1; for (size_t i = 0; i < c.w.map.ways.size(); i++) if (c.w.map.ways[i].id == 256499053) wi201 = int(i);
+  // own carriageway excluded from the 4.6 m junction-mouth rule: the park trees stand just behind the pavement (q290)
   auto tree = [&](float s, float lat, int fam, float sc) {
-    for (float ds : {0.f, 5.f, -5.f, 10.f, -9.f}) { V2 p, d; pos(s + ds, lat, p, d); if (c.tryTree(p, 0.04f, fam, sc, id++, false, -1, true)) return; }
+    for (float ds : {0.f, 5.f, -5.f, 10.f, -9.f}) { V2 p, d; pos(s + ds, lat, p, d); if (c.tryTree(p, 0.04f, fam, sc, id++, false, lat > 0 ? wi201 : -1, true)) return; }
   };
   auto palm = [&](float s, float lat, int var, float sc) {
     for (float ds : {0.f, 2.5f, -2.5f}) { V2 p, d; pos(s + ds, lat, p, d); if (c.tryPalm(p, 0.04f, var, sc, id++, false, -1, true)) return; }
   };
   // right: park lawn, row of date palms, spreading shade trees, black lanterns 18 m apart
   struct PA { float s, lat; int var; float sc; };
-  for (PA a : {PA{18, hw + 5.4f, 3, 1.0f}, PA{22.5f, hw + 6.8f, 2, 0.95f}, PA{27, hw + 5.1f, 4, 1.05f}, PA{31.5f, hw + 7.2f, 1, 1.0f}, PA{36, hw + 5.8f, 2, 1.08f}, PA{-9, hw + 7.0f, 3, 0.95f}, PA{58, hw + 5.2f, 3, 1.0f}, PA{63, hw + 6.5f, 2, 0.92f}})
+  // q290..q318: the park is planted tight to the verge with many small and medium pruned trees at different heights,
+  // the date palms stand further back with thinner crowns, the big spreading trees well behind them
+  for (PA a : {PA{19, hw + 11.0f, 3, 0.95f}, PA{25.5f, hw + 13.2f, 2, 0.9f}, PA{33, hw + 10.6f, 4, 1.0f}, PA{43, hw + 14.0f, 1, 0.95f}, PA{-9, hw + 12.0f, 3, 0.92f}, PA{58, hw + 11.4f, 3, 0.95f}, PA{66, hw + 13.5f, 2, 0.9f}})
     palm(a.s, a.lat, a.var, a.sc);
-  for (PA a : {PA{3, hw + 9.8f, 9, 1.0f}, PA{47, hw + 9.8f, 10, 1.0f}, PA{70, hw + 8.5f, 1, 0.95f}, PA{-20, hw + 9.5f, 0, 1.0f}, PA{12, hw + 17.f, 5, 1.0f}, PA{33, hw + 15.5f, 7, 1.0f}, PA{56, hw + 16.f, 3, 1.0f}, PA{-4, hw + 18.f, 6, 1.05f}, PA{82, hw + 11.f, 2, 0.95f}})
+  for (int i = 0; i < 21; i++) {
+    float s = -14.f + 4.9f * float(i) + 1.8f * hf(id, uint64_t(i) + 300), r = hf(id, uint64_t(i) + 400);
+    int fam = r < 0.42f ? 11 : r < 0.78f ? 12 : r < 0.9f ? 5 : 8;
+    tree(s, hw + 3.4f + 2.6f * hf(id, uint64_t(i) + 500), fam, 0.82f + 0.32f * hf(id, uint64_t(i) + 600));
+  }
+  for (PA a : {PA{4, hw + 19.f, 9, 0.95f}, PA{50, hw + 19.5f, 10, 0.92f}, PA{-6, hw + 20.f, 6, 1.0f}, PA{30, hw + 21.f, 2, 0.95f}, PA{76, hw + 18.f, 12, 1.1f}})
     tree(a.s, a.lat, a.var, a.sc);
+  for (int i = 0; i < 10; i++) { V2 p, d; pos(-6.f + 9.f * float(i) + 3.f * hf(id, uint64_t(i) + 700), hw + 6.8f + 2.f * hf(id, uint64_t(i) + 800), p, d); float sc = 0.85f + 0.3f * hf(id, uint64_t(i) + 950); int sv = hf(id, uint64_t(i) + 900) < 0.35f ? 7 : int(hash32(id, uint64_t(i)) & 1); c.tryShrub(p, -0.04f, sv, id++, sc, -1); }
   auto lamp = [&](float s, float lat) { for (float ds : {0.f, 2.5f, -2.5f, 5.f}) { V2 p, d; pos(s + ds, lat, p, d); if (c.tryLamp(p, 0.10f, 1, yawOf(d), id++, -1, true)) return; } };
   for (float s : {10.f, 28.f, 46.f, 64.f, 82.f}) lamp(s, hw + 1.6f);
   for (float s : {14.f, 40.f}) { V2 p, d; pos(s, hw + 11.5f, p, d); c.tryBench(p, -0.04f, yawOf(rightOf(d) * -1.f), id++, 0); }
   // left: apartment side, lanterns on the pavement edge, clipped hedges, two small trees behind the camera only
   for (float s : {5.f, 23.f, 41.f, 59.f, 77.f}) lamp(s, -(hw + 1.2f));
   {
-    std::vector<V2> hl; for (float s = -26; s <= 78; s += 2) { V2 p, d; pos(s, -(hw + 3.9f), p, d); hl.push_back(p); }
-    c.hedgeLine(hl, 0, 0.62f, 2011, -1);
+    // low, sparse, neatly trimmed pieces along the parking: cars and pedestrians stay visible over and between them
+    for (float s = -22.8f; s <= 78; s += 7.6f) { std::vector<V2> hl; for (float t = 0; t <= 6.01f; t += 2) { V2 p, d; pos(s + t, -(hw + 4.5f), p, d); hl.push_back(p); } c.hedgeLine(hl, 0, 0.55f, 2011 + uint64_t(s + 40), -1, 0.52f); }
     std::vector<V2> hr; for (float s = -24; s <= 84; s += 2) { V2 p, d; pos(s, hw + 13.5f, p, d); hr.push_back(p); }
     c.hedgeLine(hr, 2, 0.7f, 2012, -1);
   }
@@ -442,7 +490,77 @@ bool oppositeCarriageway(const Ctx& c, V2 p, V2 dir, int selfWay, V2& q, float& 
   return found;
 }
 bool inKey1Window(const Ctx& c, V2 p) { float s, lat; return c.k1Local(p, s, lat) && s > -45 && s < 105 && std::fabs(lat) < 45; }
-int pickTreeFamily(float r) { int fam; if (r < 0.34f) fam = int(r / 0.34f * 4); else if (r < 0.68f) fam = 4 + int((r - 0.34f) / 0.34f * 3); else fam = 7 + int((r - 0.68f) / 0.32f * 2); return std::clamp(fam, 0, 8); }
+int pickTreeFamily(float r) {
+  if (r < 0.28f) return std::clamp(int(r / 0.28f * 4), 0, 3);
+  if (r < 0.52f) return 4 + std::clamp(int((r - 0.28f) / 0.24f * 3), 0, 2);
+  if (r < 0.70f) return 7 + int(r >= 0.61f);
+  if (r < 0.88f) return 11 + int(r >= 0.79f);
+  return 13;
+}
+const std::unordered_set<int64_t> kCorso = {256498978, 475918706, 256498994, 1029062026};   // Corso Venezia (video 02, 1041..1097)
+
+// ---------------------------------------------------------------- Street 201 beyond the bridge to private gate 9476461845
+// q310..q330 and the reverse view: dense trees framing the gate, tall clipped hedges interrupting the run before it, trees on
+// the right of the hidden service lanes and along the private continuation; guardhouse side of the gate kept free.
+void placeGate(Ctx& c) {
+  auto wayById = [&](int64_t id) -> const Way* { for (const Way& w : c.w.map.ways) if (w.id == id) return &w; return nullptr; };
+  std::vector<V2> pts;   // northbound chain: 256499042 reversed, then 256499031 to the gate
+  if (const Way* a = wayById(256499042)) for (size_t i = a->pts.size(); i-- > 0;) pts.push_back(xz(a->pts[i]));
+  if (const Way* b = wayById(256499031)) for (size_t i = 1; i < b->pts.size(); i++) pts.push_back(xz(b->pts[i]));
+  if (pts.size() < 3) return;
+  std::vector<float> arc{0}; for (size_t i = 1; i < pts.size(); i++) arc.push_back(arc.back() + len2(pts[i] - pts[i - 1]));
+  auto at = [&](float s, V2& p, V2& d) {
+    s = std::clamp(s, 0.f, arc.back()); size_t i = 1; while (i + 1 < arc.size() && arc[i] < s) i++;
+    float l = arc[i] - arc[i - 1], t = l > 1e-6f ? (s - arc[i - 1]) / l : 0; p = pts[i - 1] + (pts[i] - pts[i - 1]) * t; d = norm2(pts[i] - pts[i - 1]);
+  };
+  float hw = 3.35f, L = arc.back(); uint64_t id = 9476000;
+  for (float s = 34.f; s < L + 26.f; s += 5.5f) {
+    for (int side = -1; side <= 1; side += 2) {
+      V2 p, d; at(std::min(s, L), p, d); if (s > L) p = p + d * (s - L);
+      V2 n = rightOf(d) * float(side);
+      for (float lat : {hw + 4.2f, hw + 9.5f, hw + 15.f}) {
+        uint64_t q = id++; float r = hf(q, 1);
+        int fam = r < 0.3f ? int(hash32(q, 2) % 4) : r < 0.55f ? 4 + int(hash32(q, 3) % 3) : r < 0.85f ? 11 + int(hash32(q, 4) % 2) : 9;
+        V2 tp = p + n * (lat + 1.5f * hf(q, 5)) + d * (2.f * hf(q, 6) - 1.f);
+        if (hf(q, 7) < 0.82f && !c.tryTree(tp, -0.04f, fam, 0.85f + 0.3f * hf(q, 8), q, false, -1) && hf(q, 9) < 0.4f) c.tryPalm(tp, -0.04f, int(hash32(q) % 6), 0.9f + 0.2f * hf(q, 10), q, false, -1);
+      }
+    }
+  }
+  // tall clipped hedge runs on the right before the gate, broken every 10 m (wall rhythm of q326)
+  for (float s = 40.f; s < L - 20.f; s += 13.f) {
+    std::vector<V2> hl; for (float t = 0; t <= 10.01f; t += 2) { V2 p, d; at(s + t, p, d); hl.push_back(p + rightOf(d) * (hw + 3.0f)); }
+    c.hedgeLine(hl, 4, 0.8f, 9476100 + uint64_t(s), -1, 1.3f);
+  }
+  // right of the hidden service lanes and the private continuation beyond the arm
+  for (int64_t wid : {772666893ll, 772666894ll, 1028118275ll, 771916858ll, 256499033ll}) {
+    const Way* w = wayById(wid); if (!w) continue;
+    Walker wk(*w); float h = roadHalfWidth(*w) + 0.25f; bool drive = wid == 772666893ll || wid == 772666894ll;
+    for (float s = 3.f; s < wk.L; s += 7.f) {
+      V2 p, d; wk.at(s, p, d); uint64_t q = uint64_t(wid) * 13 + uint64_t(s);
+      for (int side = (drive ? 1 : -1); side <= 1; side += 2)
+        c.tryTree(p + rightOf(d) * (float(side) * (h + 3.4f + 1.2f * hf(q, uint64_t(side + 3)))), -0.04f, hf(q, 1) < 0.5f ? 12 : 5, 0.9f + 0.25f * hf(q, 2), q + uint64_t(side + 1), false, -1);
+      if (drive) c.hedgeLine({p + rightOf(d) * (h + 1.6f) - d * 2.f, p + rightOf(d) * (h + 1.6f) + d * 2.f}, 2, 0.7f, q, -1);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- key 2 gateway: palm groups stationed close to the towers
+void placeGateway(Ctx& c) {
+  const V2 tw[2] = {{-1686, -302}, {-1701, -149}};
+  c.gwPalm = true; int groups = 0;
+  for (int t = 0; t < 2; t++) for (int k = 0; k < 12 && groups < 8; k++) {
+    float a = 2 * PI * float(k) / 12 + 0.2f * float(t), R = 52.f + 8.f * hf(uint64_t(t * 31 + k), 1);
+    V2 g = tw[t] + V2{std::cos(a), std::sin(a)} * R;
+    if (!Ctx::gateway(g) || c.gewanDist(g) < 18.f || Ctx::inSightline(g)) continue;
+    int got = 0;
+    for (int i = 0; i < 3; i++) {
+      float b = a + 2.1f * float(i); uint64_t q = uint64_t(t * 1000 + k * 10 + i) + 7700;
+      if (c.tryPalm(g + V2{std::cos(b), std::sin(b)} * 3.1f, 0.06f, 2 + int(hash32(q) % 2), 0.95f + 0.15f * hf(q, 2), q, false, -1)) got++;
+    }
+    groups += got > 0;
+  }
+  c.gwPalm = false;
+}
 
 void placeMedians(Ctx& c) {
   for (int wi : c.w.roadWays) {
@@ -460,13 +578,25 @@ void placeMedians(Ctx& c) {
       V2 M = (p + q) * 0.5f;
       uint64_t id = uint64_t(way.id) * 131 + uint64_t(s);
       float wdt = std::min(0.8f, gap - 0.9f);
+      int lampKind = (roadRank(way) <= 3 || Ctx::gateway(M)) ? 4 : 2;   // boulevards: double swan-neck; others: twin lantern
+      if (Ctx::gateway(M)) {   // Q_12784..Q_12816: low clipped median hedge, sparse clipped cones with flower edging, double swan-necks
+        if (gap <= 12.f && wdt >= 0.5f) c.hedgeLine({M - d * 1.0f, M + d * 1.0f}, 0, std::min(wdt, 0.7f), id, -1, 0.7f);
+        if (gap >= 2.4f && s >= nextTree) {
+          if (c.tryShrub(M, 0.10f, 4 + int(hash32(id, 21) & 1), id, 1.25f + 0.2f * hf(id, 22), -1)) {
+            if (gap >= 3.2f) for (float sg : {-1.f, 1.f}) c.tryBed(M + d * (sg * 2.0f), 0.08f, yawOf(d), hf(id, 23) < 0.5f ? 0 : 3, id + 7);
+            nextTree = s + 38.f + 14.f * hf(id, 24);
+          } else nextTree = s + 4.f;
+        }
+        if (gap >= 1.6f && s >= nextLamp) { if (c.tryLamp(M, 0.10f, lampKind, yawOf(d), id, -1)) nextLamp = s + 34.f + 4.f * hf(id, 6); else nextLamp = s + 4.f; }
+        continue;
+      }
       if (gap <= 12.f && wdt >= 0.6f) {   // clipped hedge down the middle, chained 2 m segments
         std::vector<V2> pl{M - d * 1.0f, M + d * 1.0f};
         int hv = gap < 3.0f ? 0 : 2 + int(hash32(id) % 3 == 0 ? 2 : 0);
         c.hedgeLine(pl, hv, wdt, id, -1);
       }
       if (gap >= 2.4f && s >= nextPalm) { if (c.tryPalm(M, 0.10f, int(hash32(id, 4) % 6), 0.9f + 0.3f * hf(id, 4), id, false, -1)) nextPalm = s + 9.f + 4.f * hf(id, 5); else nextPalm = s + 3.f; }
-      if (gap >= 1.6f && s >= nextLamp) { if (c.tryLamp(M, 0.10f, 2, yawOf(d), id, -1)) nextLamp = s + 28.f + 6.f * hf(id, 6); else nextLamp = s + 4.f; }
+      if (gap >= 1.6f && s >= nextLamp) { if (c.tryLamp(M, 0.10f, lampKind, yawOf(d), id, -1)) nextLamp = s + (lampKind == 4 ? 33.f : 28.f) + 6.f * hf(id, 6); else nextLamp = s + 4.f; }
       if (gap >= 7.f && s >= nextTree) { if (c.tryTree(M, 0.06f, 4 + int(hash32(id, 7) % 3), 0.9f + 0.2f * hf(id, 8), id, false, -1)) nextTree = s + 13.f; else nextTree = s + 3.f; }
       if (gap >= 3.2f && s >= nextShrub) { V2 off = M + rightOf(d) * (0.3f * hf(id, 9) - 0.15f); c.tryShrub(off, 0.10f, hash32(id, 3) % 3 == 0 ? 3 : 0, id, 0.8f + 0.4f * hf(id, 2), -1); nextShrub = s + 6.f + 5.f * hf(id, 11); }
       if (gap >= 2.2f && hf(id, 12) < 0.18f) c.tryTuft(M + rightOf(d) * (0.4f * hf(id, 13) - 0.2f), 0.10f, 0, id, -1);
@@ -502,8 +632,14 @@ void placeRoadside(Ctx& c) {
     float hw = roadHalfWidth(way) + 0.25f;
     bool one = isOneway(way);
     bool blvd = rank <= 3;
+    bool corso = kCorso.count(way.id) > 0;
+    bool graded = hasGradeProfile(way) && !isQanatCrest(way);   // Pearl Boulevard dive: lamps follow the grade, no planting in the trench
     for (int side = -1; side <= 1; side += 2) {
-      float lampStep = blvd ? 27.f : rank == 6 ? 30.f : 24.f;
+      V2 mid0, md0; wk.at(wk.L * 0.5f, mid0, md0);
+      bool gw = Ctx::gateway(mid0);
+      // lamp families: tall swan-necks on boulevards and the gateway, twin lanterns on Corso Venezia, single lanterns elsewhere
+      int lk = (blvd || gw) ? 3 : corso ? 2 : 1;
+      float lampStep = lk == 3 ? 34.f : corso ? 26.f : rank == 6 ? 30.f : 24.f;
       float s = (side > 0 ? 6.f : 6.f + lampStep * 0.5f) + 8.f * hf(way.id, uint64_t(side + 5));
       while (s < wk.L - 5) {
         V2 p, d; wk.at(s, p, d);
@@ -511,13 +647,31 @@ void placeRoadside(Ctx& c) {
         bool median = side < 0 && one && oppositeCarriageway(c, p, d, wi, q, gap, oid) && gap < 26.f;
         V2 n = (side > 0 ? rightOf(d) : left);
         uint64_t id = uint64_t(way.id) * 977 + uint64_t(s * 3) + uint64_t(side + 2);
-        if (!median && !inKey1Window(c, p)) c.tryLamp(p + n * (hw + 0.95f), 0.10f, 1, yawOf(d), id, wi);
+        float ly = 0.10f + (graded ? wayHeight(way, s, wk.L) : 0.f);
+        // swan-neck arm reaches over the carriageway: local -x faces the road on the right verge
+        int k = (lk == 1 && Ctx::gateway(p)) ? 3 : lk;
+        if (!median && !inKey1Window(c, p)) c.tryLamp(p + n * (hw + (k == 3 ? 0.7f : corso ? 1.1f : 0.95f)), ly, k, yawOf(d) + (k == 3 && side < 0 ? PI : 0.f), id, wi);
         s += lampStep * (0.92f + 0.16f * hf(id, 1));
       }
-      float step = blvd ? 10.5f : rank >= 6 ? 15.f : 13.f;
-      s = 4.f + step * hf(way.id, uint64_t(side + 9));
+      if (graded) continue;
+      float step = corso ? 23.f : blvd ? 10.5f : rank >= 6 ? 15.f : 13.f;
+      s = 4.f + step * hf(way.id, uint64_t(side + 9)) + (corso && side < 0 ? 11.f : 0.f);
       while (s < wk.L - 4) {
         V2 p, d; wk.at(s, p, d);
+        if (corso || Ctx::gateway(p)) {   // street-tree pits on Corso Venezia (02 1049..1097); low formal edging on the gateway approach
+          V2 n = side > 0 ? rightOf(d) : V2{d.z, -d.x};
+          uint64_t id = uint64_t(way.id) * 977 + uint64_t(s * 3) + uint64_t(side + 2);
+          if (corso) {
+            if (!c.tryTree(p + n * (hw + 1.45f), 0.10f, hf(id, 31) < 0.7f ? 13 : 12, 0.9f + 0.2f * hf(id, 32), id, false, wi))
+              c.tryShrub(p + n * (hw + 2.3f), 0.10f, hf(id, 33) < 0.3f ? 7 : 0, id, 0.8f + 0.25f * hf(id, 34), wi);
+            c.hedgeLine({p + n * (hw + 2.75f) + d * 3.f, p + n * (hw + 2.75f) + d * 7.f}, 0, 0.5f, id, wi, 0.8f);   // foundation pieces, gaps for doors
+          } else {
+            if (hf(id, 35) < 0.5f) c.hedgeLine({p + n * (hw + 2.2f) - d * 3.f, p + n * (hw + 2.2f) + d * 3.f}, 0, 0.55f, id, wi, 0.7f);
+            if (hf(id, 36) < 0.2f && c.tryShrub(p + n * (hw + 2.4f), 0.10f, 4 + int(hash32(id, 37) & 1), id, 1.3f, wi)) c.tryBed(p + n * (hw + 2.4f) + d * 1.7f, 0.08f, yawOf(d), 0, id + 3);
+          }
+          s += step * (0.8f + 0.4f * hf(id, 38));
+          continue;
+        }
         V2 q; float gap; int64_t oid; V2 left{d.z, -d.x};
         bool median = side < 0 && one && oppositeCarriageway(c, p, d, wi, q, gap, oid) && gap < 26.f;
         V2 n = (side > 0 ? rightOf(d) : left);
@@ -623,7 +777,7 @@ void buildKit(Scene& sc, Kit& k) {
   for (int v = 0; v < Kit::kShrubV; v++) for (int l = 0; l < 2; l++) k.shrub[v][l] = sc.add(makeShrub(v / 2, uint64_t(v % 2) + 1, l));
   for (int v = 0; v < Kit::kBedV; v++) for (int l = 0; l < 2; l++) k.bed[v][l] = sc.add(makeBed(v, 7 + uint64_t(v), l));
   k.tuft[0] = sc.add(makeTuft(0, 1)); k.tuft[1] = sc.add(makeTuft(2, 2)); k.tuft[2] = sc.add(makeTuft(0, 5)); k.tuft[3] = sc.add(makeTuft(1, 1)); k.tuft[4] = sc.add(makeTuft(1, 2));
-  for (int kd = 0; kd < 3; kd++) for (int l = 0; l < 2; l++) k.lamp[kd][l] = sc.add(makeLantern(kd, l));
+  for (int kd = 0; kd < Kit::kLampV; kd++) for (int l = 0; l < 2; l++) k.lamp[kd][l] = sc.add(makeLantern(kd, l));
   for (int v = 0; v < 2; v++) k.bench[v] = sc.add(makeBench(v));
 }
 
@@ -674,7 +828,7 @@ void emit(Ctx& c, Scene& sc) {
       case KShrub: inst(k.shrub[p.variant][0], p, p.scale, 0, 40); inst(k.shrub[p.variant][1], p, p.scale, 34, 280); break;
       case KBed: inst(k.bed[p.variant][0], p, p.scale, 0, 34); inst(k.bed[p.variant][1], p, p.scale, 30, 210); break;
       case KTuft: inst(k.tuft[p.variant], p, p.scale, 0, 85); break;
-      case KLamp: inst(k.lamp[p.variant][0], p, p.scale, 0, 72); inst(k.lamp[p.variant][1], p, p.scale, 66, 400); break;
+      case KLamp: if (p.variant >= 3) { inst(k.lamp[p.variant][0], p, p.scale, 0, 95); inst(k.lamp[p.variant][1], p, p.scale, 88, 560); } else { inst(k.lamp[p.variant][0], p, p.scale, 0, 72); inst(k.lamp[p.variant][1], p, p.scale, 66, 400); } break;
       case KBench: inst(k.bench[p.variant], p, p.scale, 0, 140); break;
     }
   }
@@ -701,6 +855,8 @@ void buildLandscape(Scene& scene, const MapData& map) {
   c.loadAvoid();
   buildKit(scene, c.kit);
   placeKey1(c);
+  placeGate(c);
+  placeGateway(c);
   placeMapped(c);
   placeMedians(c);
   placeRoundabouts(c);
@@ -710,6 +866,7 @@ void buildLandscape(Scene& scene, const MapData& map) {
   LandscapeStats st = c.st;
   st.meshes = scene.meshes.size() - m0; st.instances = scene.objects.size() - o0;
   for (size_t i = m0; i < scene.meshes.size(); i++) { st.vertices += scene.meshes[i].v.size(); st.triangles += scene.meshes[i].i.size() / 3; st.meshBytes += scene.meshes[i].v.size() * sizeof(Vertex) + scene.meshes[i].i.size() * 4; }
+  for (LandscapeSolid& s : c.solids) s.p.y += c.crestLift(xz(s.p));   // solids report the same graded base as their instances
   g_stats = st; g_solids = std::move(c.solids); g_avoid.clear();
 }
 }  // namespace pearl
