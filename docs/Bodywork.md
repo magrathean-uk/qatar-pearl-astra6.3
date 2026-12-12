@@ -54,3 +54,30 @@ Run: `bash tests/check-vehicles.sh` (Linux). `VEH_VIEW_DIR=dir` writes the CPU r
 - Glass is opaque in the renderer, so the headrests are lighter Glass patches 2 mm proud of the rear glass, not real interior seen through the tint.
 - Badge letters use a 4 x 4 stroke font: square and widely spaced, like the badge, but not the real typeface.
 - The corner lamp wrap is a straight bar along the rounded quarter, so it may sit up to 1 cm proud at its middle.
+
+## LC300 silhouette, Wave 5c (12 December 2026)
+Compared side by side with the Toyota references (survey/toyota/landcruiser-04, -05, -11, -12) in the CPU preview at matching angles.
+- Proportions (spec style 1, axles, wheels, kDims and L/W/H unchanged): belt 1.20 to 1.31 m, hood leading edge 0.93 to about 1.10 m, cowl 0.345 to 0.318 L, header 0.470 to 0.478 L, B pillar 0.556 L, C pillar 0.742 L, rear glass 0.935 to 0.988 L. The nose is now tall and blunt rather than a long low bonnet with a raked screen.
+- Plan view (kind 1): nose half width 0.80 to 0.90 of the body, so the front corners are rounded but square-shouldered like the real car and the lamps no longer stand proud of the wings.
+- New greenhouse for kind 1 (`src/VehiclesLC.inl`, `lcGreenhouse`) replaces the generic loft:
+  - narrow shoulder roll, chrome belt moulding at the glass base (black on style 4), a black seal stepped 14 mm inboard so the glass reads inset rather than flush;
+  - side glass with 0.115 m tumblehome and a slight outward bow, black upper sash, rounded roof edge and a crowned roof;
+  - gloss-black B and C pillars and mirror sail, body-colour D-pillar whose front edge tapers forward towards the roof with a rounded top corner (a paint wedge over the quarter glass plus a black seal edge);
+  - black frit round the screen and backlight, sunroof on style 1, footed satin roof rails on both SUVs;
+  - B and C pillar seal edges proud of the glass.
+- Rear: the bright defrost slats are gone. The garnish sits at the glass base. The lamp groups hang from it: tall at the outer corner, tapering inboard, with corner LED cells high and outboard, a dark lower strip with small red cells, and the reversing lens low and inboard. The corner wrap stays inside the quarter.
+- Front: wider grille (0.60 of the half width) reaching the hood edge, slim flush headlamps with a short wrap onto the wing, and a body-colour lower lip with a dark slot instead of the black valance block.
+- Style 1 only: chrome mirror caps, VXR lower door moulding, and doors that start at the A pillar base.
+
+Triangles (body / trim / brake / lod): lc300 9404 / 15228 / 252 / 1884, fullsuv 9676 / 12464 / 252 / 1976. Other styles are unchanged. Body stays under 12 000.
+
+Checks (`testCruiser`):
+- hood leading edge above 1.08 m and a broad nose;
+- chrome belt moulding and a gloss-black B pillar;
+- the D-pillar tapers at least 8 cm towards the roof;
+- every style's tyre stays within 6 mm of the road at 16 spin angles. This one is a guard: the wheel mesh is round and centred, so the floating seen in captures does not come from the wheel or its axes. With axle height = wr, it comes from the pose height or the shadow.
+
+Caveats:
+- The D-pillar taper is an overlay 2 mm proud of the quarter glass, not a cut in the loft.
+- The shoulder still shows faint diagonal shading in the CPU preview where the greenhouse wall meets the lower body roll.
+- Style 4 shares the new greenhouse, without chrome or sunroof.
