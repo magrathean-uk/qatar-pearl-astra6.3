@@ -158,6 +158,66 @@ static void testCruiser(const Scene& sc, const Fleet& fl) {
   }
 }
 
+// Shuttle van (VehiclesVan.inl): semi-bonnet nose under a raked windscreen, separate gasketed side panes, sliding-door rail
+// on the kerb side only, swept headlamps that wrap, tall rear lamps, practical mirrors, arch clearance and a light LOD.
+static void testVan(const Scene& sc, const Fleet& fl) {
+  const Spec& S = spec(2); const float z0 = -S.L * 0.5f, zR = S.L * 0.5f, hw = S.W * 0.5f, belt = 1.08f;
+  const Mesh& body = sc.meshes[fl.body[2]]; const Mesh& trim = sc.meshes[fl.extra[kTrim + 2]]; const Mesh& brake = sc.meshes[fl.extra[kBrake + 2]]; const Mesh& lod = sc.meshes[fl.extra[kLod + 2]];
+  float noseTop = 0, roofTop = 0; for (const Vertex& v : body.v) if (v.mat == Paint) { if (v.p.z < z0 + 0.6f) noseTop = std::max(noseTop, v.p.y); if (std::fabs(v.p.x) < 0.3f) roofTop = std::max(roofTop, v.p.y); }
+  CHECK(noseTop > 0.95f && noseTop < 1.13f, "van: short bonnet stands below the glass (%.2f m)", noseTop);
+  CHECK(roofTop > S.H - 0.03f, "van: full-height roof (%.2f)", roofTop);
+  Vec3 wsLo{0, 9, 0}, wsHi{0, 0, 0}; int wsTris = 0;
+  for (const Vertex& v : trim.v) if (v.mat == Glass && std::fabs(v.p.x) < 0.4f && v.p.z < z0 + 1.6f && v.p.y > 1.0f) { if (v.p.y < wsLo.y) wsLo = v.p; if (v.p.y > wsHi.y) wsHi = v.p; wsTris++; }
+  float rake = std::atan2(wsHi.z - wsLo.z, wsHi.y - wsLo.y) * 180.f / PI;
+  CHECK(wsTris > 0 && rake > 30.f && rake < 50.f, "van: windscreen raked %.1f deg from vertical (%.2f..%.2f m high)", rake, wsLo.y, wsHi.y);
+  CHECK(wsLo.y > 1.08f && wsHi.y > S.H - 0.15f, "van: windscreen runs from the cowl to the roof header");
+  int panes[2] = {0, 0}, gaskets[2] = {0, 0};
+  for (int side = 0; side < 2; side++) {
+    float sx = side ? 1.f : -1.f; float gz0 = 9, gz1 = -9, lz0 = 9, lz1 = -9;
+    auto onFlank = [&](const Vertex& v) { return v.p.x * sx > hw - 0.09f && v.p.y > belt && v.p.y < S.H - 0.1f && v.p.z < zR - 0.2f; };
+    for (const Vertex& v : trim.v) {
+      if (!onFlank(v)) continue;
+      if (v.mat == Glass) { lz0 = std::min(lz0, v.p.z); lz1 = std::max(lz1, v.p.z); }
+      if (v.mat == Tyre && v.p.y > belt + 0.03f && v.p.y < S.H - 0.15f && v.p.x * sx < hw + 0.02f) { gaskets[side]++; gz0 = std::min(gz0, v.p.z); gz1 = std::max(gz1, v.p.z); }
+    }
+    std::vector<uint32_t> up(trim.v.size()); for (uint32_t k = 0; k < up.size(); k++) up[k] = k;
+    auto root = [&](uint32_t a) { while (up[a] != a) a = up[a] = up[up[a]]; return a; };
+    std::set<uint32_t> used;
+    for (size_t k = 0; k + 2 < trim.i.size(); k += 3) { uint32_t a = trim.i[k], b = trim.i[k + 1], c = trim.i[k + 2];
+      if (trim.v[a].mat != Glass || !onFlank(trim.v[a]) || !onFlank(trim.v[b]) || !onFlank(trim.v[c])) continue;
+      up[root(b)] = root(a); up[root(c)] = root(a); used.insert(a); used.insert(b); used.insert(c); }
+    std::set<uint32_t> comps; for (uint32_t a : used) comps.insert(root(a)); panes[side] = int(comps.size());
+    CHECK(panes[side] == 4, "van: four separate side panes on side %d (%d)", side, panes[side]);
+    CHECK(gaskets[side] > 60 && gz0 < lz0 && gz1 > lz1, "van: black gaskets frame the side glass on side %d (%d)", side, gaskets[side]);
+  }
+  float railR0 = 9, railR1 = -9; int railL = 0;
+  for (const Vertex& v : trim.v) if (v.mat == Metal && std::fabs(v.p.x) > hw - 0.1f && v.p.y > belt - 0.06f && v.p.y < belt) { if (v.p.x > 0) { railR0 = std::min(railR0, v.p.z); railR1 = std::max(railR1, v.p.z); } else railL++; }
+  CHECK(railR1 - railR0 > 1.2f && railL == 0, "van: sliding-door rail on the kerb side only (%.2f m, %d left)", railR1 - railR0, railL);
+  int hlWrap = 0, amberSide[2] = {0, 0};
+  for (const Vertex& v : trim.v) {
+    if (v.mat == Glass && v.p.z < z0 + 0.3f && std::fabs(v.p.x) > 0.8f && v.p.y > 0.7f && v.p.y < 1.0f) hlWrap++;
+    if (v.mat == Lamp && v.c.x > 0.25f && v.c.y > 0.1f && v.c.z < 0.05f && std::fabs(v.p.x) > hw * 0.93f && v.p.z > z0 + 0.15f && v.p.z < z0 + 0.45f) amberSide[v.p.x > 0]++;
+  }
+  CHECK(hlWrap > 4 && amberSide[0] > 0 && amberSide[1] > 0, "van: swept headlamps reach the corners and wrap (%d, %d %d)", hlWrap, amberSide[0], amberSide[1]);
+  float tl0 = 9, tl1 = 0, stop = 0, mirror = 0; int mirrors[2] = {0, 0};
+  for (const Vertex& v : brake.v) { if (std::fabs(v.p.x) > 0.78f && v.p.z > zR - 0.12f) { tl0 = std::min(tl0, v.p.y); tl1 = std::max(tl1, v.p.y); } if (std::fabs(v.p.x) < 0.35f) stop = std::max(stop, v.p.y); }
+  CHECK(tl1 - tl0 > 0.18f && stop > S.H - 0.22f, "van: tall corner brake lamps (%.2f m) and high stop lamp (%.2f)", tl1 - tl0, stop);
+  for (const Vertex& v : trim.v) if (std::fabs(v.p.x) > hw + 0.1f && v.p.y > belt + 0.05f) { mirrors[v.p.x > 0]++; mirror = std::max(mirror, std::fabs(v.p.x)); }
+  CHECK(mirrors[0] > 20 && mirrors[1] > 20 && mirror < hw + 0.23f, "van: practical mirrors both sides, %.2f m out", mirror - hw);
+  float archGap = 9; for (const Vertex& v : body.v) if (v.mat == Paint && std::fabs(v.p.x) > hw + 0.001f && v.p.y < 0.9f)
+    for (int w = 0; w < 4; w += 2) { Vec3 c = wheelCentre(S, w); archGap = std::min(archGap, std::hypot(v.p.y - c.y, v.p.z - c.z) - S.wr); }
+  CHECK(archGap > 0.05f && archGap < 0.12f, "van: arch flare clears the tyre by %.3f m", archGap);
+  for (int w = 0; w < 4; w++) CHECK(std::fabs(wheelCentre(S, w).y - S.wr) < 1e-5f, "van: tyre contact");
+  float glassMax = 0; for (size_t k = 0; k + 2 < trim.i.size(); k += 3) { const Vertex& a = trim.v[trim.i[k]]; if (a.mat != Glass || a.p.z > zR - 0.05f) continue;   // rear window is one real pane
+    glassMax = std::max(glassMax, 0.5f * length(cross(trim.v[trim.i[k + 1]].p - a.p, trim.v[trim.i[k + 2]].p - a.p))); }
+  CHECK(glassMax < 0.25f, "van: no one-piece side or windscreen slab (largest glass triangle %.2f m2)", glassMax);
+  Vec3 blo, bhi, llo, lhi; Geo::bounds(body, blo, bhi); Geo::bounds(lod, llo, lhi);
+  CHECK(std::fabs(bhi.y - lhi.y) < 0.03f && std::fabs((bhi.z - blo.z) - (lhi.z - llo.z)) < 0.05f, "van: LOD keeps the silhouette (top %.3f/%.3f, length %.3f/%.3f)", bhi.y, lhi.y, bhi.z - blo.z, lhi.z - llo.z);
+  CHECK(lod.i.size() * 4 < body.i.size(), "van: LOD is light (%zu vs %zu)", lod.i.size() / 3, body.i.size() / 3);
+  std::printf("  van: nose %.2f m, windscreen rake %.1f deg, panes %d/%d, rail %.2f m, mirrors %.2f m out, arch gap %.3f m, lamps %.2f m tall, glass tri max %.2f m2, lod %zu tris\n",
+              noseTop, rake, panes[0], panes[1], railR1 - railR0, mirror - hw, archGap, tl1 - tl0, glassMax, lod.i.size() / 3);
+}
+
 static Frame draw(const Fleet& fl, const Pose& p, const std::vector<TrafficCar>& t, bool cockpit, float time = 0, Vec3 cam = {0, 1.6f, 0}) {
   Frame f; f.time = time; f.camera.p = cam; drawVehicles(f, fl, p, t, cockpit); return f;
 }
@@ -252,7 +312,7 @@ int main() {
   CHECK(std::fabs(rhs.y + .5f) < 1e-5f, "right-hand wheel centre follows the body, y %.3f", rhs.y);
   CHECK(std::fabs(vehview::basis(0, 0, lean.roll).x.y + .5f) < 1e-5f, "inspection view uses the same roll sign");
   Scene sc; Fleet fl; buildVehicles(sc, fl);
-  testMeshes(sc, fl); testSizes(sc, fl); testBodywork(sc, fl); testCruiser(sc, fl); testCockpit(sc, fl); testDraw(fl); testPaint(); testParked(sc, fl);
+  testMeshes(sc, fl); testSizes(sc, fl); testBodywork(sc, fl); testCruiser(sc, fl); testVan(sc, fl); testCockpit(sc, fl); testDraw(fl); testPaint(); testParked(sc, fl);
   std::printf("check-vehicles: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }
