@@ -50,6 +50,126 @@ inline Bounds bounds(const Mesh& mesh) {
     return {centre,std::sqrt(squared),water};
 }
 
+// Mirror face tags are part of the cockpit UV contract, not a new material.
+struct MirrorLocal {
+    Vec3 centre{}, normal{};
+    float radius=0, aspect=1;
+    bool present=false;
+    std::vector<Vec3> vertices;
+};
+inline int mirrorTag(const Vertex& v) {
+    if (v.mat!=Chrome) return -1;
+    for (int i=0;i<3;++i) {
+        float start=2048.f+2.f*i;
+        if (v.u>=start && v.u<=start+1.f && v.v>=0.f && v.v<=1.f) return i;
+    }
+    return -1;
+}
+inline std::array<MirrorLocal,3> mirrorGeometry(const Mesh& mesh) {
+    std::array<MirrorLocal,3> result{};
+    std::array<Vec3,3> low,high,norm{};
+    std::array<unsigned,3> count{};
+    for (int i=0;i<3;++i) {low[i]={INFINITY,INFINITY,INFINITY};high[i]={-INFINITY,-INFINITY,-INFINITY};}
+    for (const auto& v:mesh.v) {
+        int i=mirrorTag(v);if(i<0)continue;
+        low[i]={std::min(low[i].x,v.p.x),std::min(low[i].y,v.p.y),std::min(low[i].z,v.p.z)};
+        high[i]={std::max(high[i].x,v.p.x),std::max(high[i].y,v.p.y),std::max(high[i].z,v.p.z)};
+        norm[i]+=v.n;++count[i];
+    }
+    for(int i=0;i<3;++i) if(count[i]>=3 && length(norm[i])>.001f) {
+        auto& m=result[i];m.present=true;m.centre=(low[i]+high[i])*.5f;m.normal=unit(norm[i]);
+        Vec3 axis=unit(cross(-m.normal,Vec3{0,1,0}));
+        if(length(axis)<.5f)axis={1,0,0};
+        Vec3 up=unit(cross(axis,-m.normal));
+        float minX=INFINITY,maxX=-INFINITY,minY=INFINITY,maxY=-INFINITY;
+        for(const auto& v:mesh.v) if(mirrorTag(v)==i) {
+            m.vertices.push_back(v.p);
+            Vec3 d=v.p-m.centre;m.radius=std::max(m.radius,length(d));
+            float x=dot(d,axis),y=dot(d,up);
+            minX=std::min(minX,x);maxX=std::max(maxX,x);minY=std::min(minY,y);maxY=std::max(maxY,y);
+        }
+        m.aspect=std::clamp((maxX-minX)/std::max(.001f,maxY-minY),1.f,4.f);
+        // Interior samples prevent a frame edge from hiding a face whose
+        // visible area lies between grid vertices.
+        for(size_t k=0;k+2<mesh.i.size();k+=3) {
+            uint32_t a=mesh.i[k],b=mesh.i[k+1],c=mesh.i[k+2];
+            if(a<mesh.v.size() && b<mesh.v.size() && c<mesh.v.size() &&
+               mirrorTag(mesh.v[a])==i && mirrorTag(mesh.v[b])==i && mirrorTag(mesh.v[c])==i)
+                m.vertices.push_back((mesh.v[a].p+mesh.v[b].p+mesh.v[c].p)/3.f);
+        }
+        std::sort(m.vertices.begin(),m.vertices.end(),[&](Vec3 a,Vec3 b){return length(a-m.centre)<length(b-m.centre);});
+    }
+    return result;
+}
+
+// Local-space cabin occluders: a compact triangle BVH is built once for a
+// tagged cockpit. Rear views are not rendered when the cabin itself hides all
+// sampled visible face vertices. Other scene occluders remain conservative.
+struct MirrorOcclusion {
+    struct Triangle { Vec3 a,b,c,lo,hi,centre; };
+    struct Node { Vec3 lo,hi; uint32_t start=0,count=0,left=0,right=0; };
+    std::vector<Triangle> triangles;
+    std::vector<Node> nodes;
+    static Vec3 low(Vec3 a,Vec3 b){return {std::min(a.x,b.x),std::min(a.y,b.y),std::min(a.z,b.z)};}
+    static Vec3 high(Vec3 a,Vec3 b){return {std::max(a.x,b.x),std::max(a.y,b.y),std::max(a.z,b.z)};}
+    uint32_t buildNode(uint32_t start,uint32_t count) {
+        Node node;node.start=start;node.count=count;node.lo={INFINITY,INFINITY,INFINITY};node.hi={-INFINITY,-INFINITY,-INFINITY};
+        for(uint32_t i=start;i<start+count;++i){node.lo=low(node.lo,triangles[i].lo);node.hi=high(node.hi,triangles[i].hi);}
+        uint32_t id=uint32_t(nodes.size());nodes.push_back(node);
+        if(count>12) {
+            Vec3 span=node.hi-node.lo;int axis=span.x>span.y?(span.x>span.z?0:2):(span.y>span.z?1:2);
+            auto coordinate=[axis](const Triangle& t){return axis==0?t.centre.x:axis==1?t.centre.y:t.centre.z;};
+            uint32_t middle=start+count/2;
+            std::nth_element(triangles.begin()+start,triangles.begin()+middle,triangles.begin()+start+count,
+                             [&](const Triangle& a,const Triangle& b){return coordinate(a)<coordinate(b);});
+            uint32_t left=buildNode(start,middle-start),right=buildNode(middle,start+count-middle);
+            nodes[id].count=0;nodes[id].left=left;nodes[id].right=right;
+        }
+        return id;
+    }
+    void build(const Mesh& mesh) {
+        triangles.clear();nodes.clear();triangles.reserve(mesh.i.size()/3);
+        for(size_t i=0;i+2<mesh.i.size();i+=3) {
+            uint32_t ia=mesh.i[i],ib=mesh.i[i+1],ic=mesh.i[i+2];
+            if(ia>=mesh.v.size()||ib>=mesh.v.size()||ic>=mesh.v.size())continue;
+            const Vertex& a=mesh.v[ia];const Vertex& b=mesh.v[ib];const Vertex& c=mesh.v[ic];
+            if(mirrorTag(a)>=0 && mirrorTag(a)==mirrorTag(b) && mirrorTag(a)==mirrorTag(c))continue;
+            Triangle t{a.p,b.p,c.p,{},{},{}};t.lo=low(low(t.a,t.b),t.c);t.hi=high(high(t.a,t.b),t.c);t.centre=(t.a+t.b+t.c)/3.f;
+            triangles.push_back(t);
+        }
+        if(!triangles.empty())buildNode(0,uint32_t(triangles.size()));
+    }
+    bool blocked(Vec3 origin,Vec3 target) const {
+        if(nodes.empty())return false;
+        Vec3 direction=target-origin;std::array<uint32_t,128> stack{};size_t size=0;stack[size++]=0;
+        auto boxHit=[&](const Node& node) {
+            float lo=0,hi=.995f;
+            for(int axis=0;axis<3;++axis) {
+                float o=axis==0?origin.x:axis==1?origin.y:origin.z;
+                float d=axis==0?direction.x:axis==1?direction.y:direction.z;
+                float a=axis==0?node.lo.x:axis==1?node.lo.y:node.lo.z;
+                float b=axis==0?node.hi.x:axis==1?node.hi.y:node.hi.z;
+                if(std::abs(d)<1.e-8f){if(o<a-1.e-5f||o>b+1.e-5f)return false;continue;}
+                float t0=(a-1.e-5f-o)/d,t1=(b+1.e-5f-o)/d;if(t0>t1)std::swap(t0,t1);
+                lo=std::max(lo,t0);hi=std::min(hi,t1);if(lo>hi)return false;
+            }
+            return true;
+        };
+        while(size) {
+            const Node& node=nodes[stack[--size]];if(!boxHit(node))continue;
+            if(!node.count){if(size+2>stack.size())return false;stack[size++]=node.left;stack[size++]=node.right;continue;}
+            for(uint32_t i=node.start;i<node.start+node.count;++i) {
+                const Triangle& t=triangles[i];Vec3 e1=t.b-t.a,e2=t.c-t.a,p=cross(direction,e2);
+                float det=dot(e1,p);if(std::abs(det)<1.e-10f)continue;
+                float inv=1.f/det;Vec3 s=origin-t.a;float u=dot(s,p)*inv;if(u<0||u>1)continue;
+                Vec3 q=cross(s,e1);float v=dot(direction,q)*inv;if(v<0||u+v>1)continue;
+                float distance=dot(e2,q)*inv;if(distance>1.e-4f && distance<.995f)return true;
+            }
+        }
+        return false;
+    }
+};
+
 struct Placement {
     ObjectData data;
     Bounds world;
@@ -163,6 +283,76 @@ struct View {
     }
 };
 
+struct CabinMirrors {
+    int instance=-1, steering=-1;
+    uint32_t visible=0;
+};
+inline CabinMirrors findCabinMirrors(const Frame& frame,const View& view,
+                                     const std::vector<std::array<MirrorLocal,3>>& geometry,
+                                     const std::vector<MirrorOcclusion>& occlusion) {
+    CabinMirrors result;
+    constexpr Vec3 seat{-.365f,1.635f,.08f};
+    for(size_t i=0;i<frame.dynamic.size();++i) {
+        const Instance& car=frame.dynamic[i];
+        if(car.mesh>=geometry.size())continue;
+        const auto& mirrors=geometry[car.mesh];
+        if(!mirrors[0].present && !mirrors[1].present && !mirrors[2].present)continue;
+        if(std::abs(car.scale.x-1)>1.e-3f || std::abs(car.scale.y-1)>1.e-3f || std::abs(car.scale.z-1)>1.e-3f)continue;
+        Basis basis=rotation(car.yaw,car.pitch,car.roll);
+        Vec3 d=frame.camera.p-car.p;
+        Vec3 local{dot(d,basis.x),dot(d,basis.y),dot(d,basis.z)};
+        if(length(local-seat)>.25f)continue;
+        result.instance=int(i);
+        for(int j=0;j<3;++j) if(mirrors[j].present) {
+            Vec3 p=car.p+basis*mirrors[j].centre;
+            Vec3 n=unit(basis*mirrors[j].normal);
+            Vec3 toEye=frame.camera.p-p, rel=p-view.eye;
+            if(dot(n,toEye)<=0 || !view.inCamera(rel,mirrors[j].radius))continue;
+            // Project the actual tagged vertices: a bounding sphere alone
+            // incorrectly admits the roof mirror above the driver's frame.
+            float left=INFINITY,right=-INFINITY,bottom=INFINITY,top=-INFINITY;
+            for(Vec3 localVertex:mirrors[j].vertices) {
+                Vec3 q=car.p+basis*localVertex-view.eye;
+                float depth=dot(q,view.front);if(depth<=nearPlane)continue;
+                float x=dot(q,view.rightAxis)/(depth*view.data.right.w);
+                float y=dot(q,view.upAxis)/(depth*view.data.up.w);
+                left=std::min(left,x);right=std::max(right,x);
+                bottom=std::min(bottom,y);top=std::max(top,y);
+            }
+            float width=std::min(1.f,right)-std::max(-1.f,left);
+            float height=std::min(1.f,top)-std::max(-1.f,bottom);
+            if(width*view.data.viewport.x<2.f || height*view.data.viewport.y<2.f)continue;
+            bool visible=false, sampled=false;
+            for(Vec3 point:mirrors[j].vertices) {
+                Vec3 q=car.p+basis*point-view.eye;float depth=dot(q,view.front);if(depth<=nearPlane)continue;
+                float x=dot(q,view.rightAxis)/(depth*view.data.right.w);
+                float y=dot(q,view.upAxis)/(depth*view.data.up.w);
+                if(std::abs(x)>1 || std::abs(y)>1)continue;
+                sampled=true;
+                if(car.mesh>=occlusion.size() || !occlusion[car.mesh].blocked(local,point)){visible=true;break;}
+            }
+            // A face can cover a narrow viewport while all its vertices are
+            // outside; retain it rather than incorrectly hiding visible glass.
+            if(visible || !sampled)result.visible|=1u<<j;
+        }
+        // The current cockpit contract places the steering wheel at this
+        // vehicle-local hub. Exclude only that instance from the rear scene.
+        Vec3 hub=car.p+basis*Vec3{-.45f,1.18f,-.44f};
+        for(size_t k=0;k<frame.dynamic.size();++k)if(k!=i && length(frame.dynamic[k].p-hub)<.03f) {result.steering=int(k);break;}
+        break;
+    }
+    return result;
+}
+inline Frame rearFrame(const Frame& frame,const Instance& car,const MirrorLocal& mirror,int index) {
+    Frame rear;rear.time=frame.time;rear.sun=frame.sun;
+    Basis basis=rotation(car.yaw,car.pitch,car.roll);
+    rear.camera.p=car.p+basis*mirror.centre;
+    constexpr float pi=3.14159265358979323846f;
+    rear.camera.yaw=car.yaw+pi+(index==0?.16f:index==1?-.16f:0.f);
+    rear.camera.pitch=-car.pitch;rear.camera.roll=-car.roll;rear.camera.fov=.90f;
+    return rear;
+}
+
 struct Batch {
     uint32_t mesh, first, count;
 };
@@ -177,6 +367,28 @@ struct DrawList {
         ++batches.back().count;
     }
 };
+
+inline void collectRear(const View& view,const std::vector<Placement>& fixed,
+                        const std::vector<Instance>& dynamic,const std::vector<Bounds>& models,
+                        int cabin,int steering,DrawList& out) {
+    out.clear();std::vector<Placement> moving;moving.reserve(dynamic.size());
+    for(size_t i=0;i<dynamic.size();++i)
+        if(int(i)!=cabin && int(i)!=steering && dynamic[i].mesh<models.size())moving.push_back(place(dynamic[i],models[dynamic[i].mesh]));
+    std::sort(moving.begin(),moving.end(),[](const Placement& a,const Placement& b){return a.mesh<b.mesh;});
+    auto emit=[&](const Placement& p,bool animated) {
+        Vec3 d=p.world.centre-view.eye;float d2=dot(d,d);
+        if(d2<p.start2 || d2>=p.end2 || d2>(220.f+p.world.radius)*(220.f+p.world.radius) || !view.inCamera(d,p.world.radius))return;
+        ObjectData data=p.data;data.tint.w=animated?0.f:1.f;
+        data.x.w-=view.eye.x;data.y.w-=view.eye.y;data.z.w-=view.eye.z;
+        out.add(p.mesh,data);
+    };
+    auto next=moving.begin();
+    for(const auto& p:fixed) {
+        while(next!=moving.end() && next->mesh<p.mesh)emit(*next++,true);
+        emit(p,false);
+    }
+    while(next!=moving.end())emit(*next++,true);
+}
 
 struct Visibility {
     DrawList opaque, reflection;

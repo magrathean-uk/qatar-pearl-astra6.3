@@ -258,14 +258,16 @@ struct Range {
     NSUInteger offset, count;
     NSInteger base;
 };
-constexpr uint32_t mirrorPass = ShadowCount, opaquePass = ShadowCount+1;
+constexpr uint32_t mirrorPass = ShadowCount, opaquePass = ShadowCount+1, rearPass=opaquePass+1;
+constexpr NSUInteger rearWidth=256, rearHeight=128;
 struct Slot {
     id<MTLCommandBuffer> pending;
     id<MTLBuffer> instances;
-    NSUInteger offsets[opaquePass+1];
+    NSUInteger offsets[rearPass+3];
 
-    bool write(id<MTLDevice> device, const Visibility& visible) {
+    bool write(id<MTLDevice> device, const Visibility& visible,const std::array<DrawList,3>& rear) {
         NSUInteger count = visible.opaque.instances.size()+visible.reflection.instances.size();
+        for(const auto& list:rear) count+=list.instances.size();
         for (const auto& list : visible.shadows) count += list.instances.size();
         const NSUInteger bytes = std::max(NSUInteger(1),count)*sizeof(ObjectData);
         if (instances.length < bytes) {
@@ -284,6 +286,7 @@ struct Slot {
         for (int j=0; j<ShadowCount; ++j) copy(j,visible.shadows[j]);
         copy(mirrorPass,visible.reflection);
         copy(opaquePass,visible.opaque);
+        for(int j=0;j<3;++j)copy(rearPass+j,rear[j]);
         return true;
     }
 };
@@ -294,8 +297,11 @@ struct Renderer::Impl {
     id<MTLCommandQueue> queue;
     MTLPixelFormat format;
     id<MTLRenderPipelineState> shadow, top, mirror, geometry, occlusion, lighting, develop, antialias, temporal;
+    id<MTLRenderPipelineState> rearSkyState, rearSceneState;
     id<MTLDepthStencilState> less, greater;
     id<MTLTexture> maps, overhead, localColour, grain, albedos, normals;
+    id<MTLTexture> rearColour, rearDepth;
+    bool rearRequested=true, rearAttempted=false;
     uint32_t albedoMask = 0, normalMask = 0;
     TileData tileData{};
     SkyTextures sky;
@@ -307,6 +313,8 @@ struct Renderer::Impl {
     id<MTLBuffer> vertices, indices;
     std::vector<Range> ranges;
     std::vector<Bounds> models;
+    std::vector<std::array<MirrorLocal,3>> mirrorModels;
+    std::vector<MirrorOcclusion> mirrorOccluders;
     std::vector<Placement> fixed;
     Visibility visible;
     Slot slots[inFlight]{};
@@ -345,6 +353,13 @@ struct Renderer::Impl {
         top = pipeline(device,lib,@"topVertex",@"topColour",albedoFormat,depthFormat);
         mirror = pipeline(device,lib,@"mirrorVertex",@"waterfront",reflectionFormat,depthFormat);
         geometry = pipeline(device,lib,@"sceneVertex",@"material",albedoFormat,depthFormat,surfaceFormat);
+        const char* mirrorSetting=std::getenv("PEARL_MIRRORS");
+        rearRequested=!(mirrorSetting && std::strcmp(mirrorSetting,"0")==0);
+        if(rearRequested) {
+            rearSkyState=pipeline(device,lib,@"fullscreen",@"rearSky",albedoFormat,depthFormat);
+            rearSceneState=pipeline(device,lib,@"sceneVertex",@"rearMaterial",albedoFormat,depthFormat);
+            if(!rearSkyState || !rearSceneState) {NSLog(@"Pearl rear mirrors unavailable; using chrome");rearRequested=false;}
+        }
         occlusion = pipeline(device,lib,@"fullscreen",@"occlusion",ambientFormat);
         lighting = pipeline(device,lib,@"fullscreen",@"lighting",lightFormat);
         develop = pipeline(device,lib,@"fullscreen",@"develop",filmFormat);
@@ -416,6 +431,8 @@ struct Renderer::Impl {
         // retains only bounds and pretransformed placements after upload.
         ranges.clear();
         models.clear();
+        mirrorModels.clear();
+        mirrorOccluders.clear();
         fixed.clear();
         vertices = nil;
         indices = nil;
@@ -425,6 +442,10 @@ struct Renderer::Impl {
                 std::all_of(mesh.i.begin(),mesh.i.end(),[&](uint32_t i){return i<mesh.v.size();});
             ranges.push_back({ni*sizeof(uint32_t),valid ? mesh.i.size() : 0,NSInteger(nv)});
             models.push_back(valid ? bounds(mesh) : Bounds{});
+            mirrorModels.push_back(valid ? mirrorGeometry(mesh) : std::array<MirrorLocal,3>{});
+            mirrorOccluders.emplace_back();
+            const auto& faces=mirrorModels.back();
+            if(faces[0].present || faces[1].present || faces[2].present)mirrorOccluders.back().build(mesh);
             if (valid) {
                 nv += mesh.v.size();
                 ni += mesh.i.size();
@@ -498,6 +519,7 @@ struct Renderer::Impl {
             [e setFragmentTexture:grain atIndex:0];
             [e setFragmentTexture:albedos atIndex:1];
             [e setFragmentTexture:normals atIndex:2];
+            [e setFragmentTexture:rearColour ?: albedos atIndex:3];
             [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
         }
         if (!list.batches.empty() && vertices && indices) {
@@ -513,6 +535,53 @@ struct Renderer::Impl {
             }
         }
         [e endEncoding];
+    }
+
+    bool prepareRearTargets() {
+        if(!rearRequested)return false;
+        if(!rearAttempted) {
+            rearAttempted=true;
+            rearColour=texture(device,@"Cabin rear views",albedoFormat,rearWidth,rearHeight,3);
+            rearDepth=texture(device,@"Cabin rear depth",depthFormat,rearWidth,rearHeight,3);
+            if(!rearColour || !rearDepth) {
+                NSLog(@"Pearl rear targets unavailable; using chrome");
+                rearColour=nil;rearDepth=nil;
+            }
+        }
+        return rearColour && rearDepth;
+    }
+    bool rasterRear(id<MTLCommandBuffer> cmd,const Slot& slot,const ViewData& view,
+                    const DrawList& list,int which) {
+        auto pass=[MTLRenderPassDescriptor renderPassDescriptor];
+        colourTarget(pass,0,rearColour);pass.colorAttachments[0].slice=which;
+        pass.depthAttachment.texture=rearDepth;pass.depthAttachment.slice=which;
+        pass.depthAttachment.loadAction=MTLLoadActionClear;pass.depthAttachment.clearDepth=0;
+        pass.depthAttachment.storeAction=MTLStoreActionDontCare;
+        id<MTLRenderCommandEncoder> e=[cmd renderCommandEncoderWithDescriptor:pass];
+        if(!e)return false;
+        e.label=@"Cabin rear view";
+        [e setRenderPipelineState:rearSkyState];
+        [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
+        [e setFragmentTexture:sky.specular atIndex:0];
+        [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+        [e setRenderPipelineState:rearSceneState];[e setDepthStencilState:greater];
+        [e setCullMode:MTLCullModeNone];[e setFrontFacingWinding:MTLWindingCounterClockwise];
+        [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
+        [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
+        [e setFragmentTexture:albedos atIndex:0];[e setFragmentTexture:sky.diffuse atIndex:1];
+        if(!list.batches.empty() && vertices && indices) {
+            [e setVertexBuffer:vertices offset:0 atIndex:0];
+            [e setVertexBuffer:slot.instances offset:slot.offsets[rearPass+which] atIndex:1];
+            [e setVertexBytes:&view length:sizeof(view) atIndex:2];
+            for(const auto& batch:list.batches) {
+                const auto& r=ranges[batch.mesh];if(!r.count)continue;
+                [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:r.count
+                    indexType:MTLIndexTypeUInt32 indexBuffer:indices indexBufferOffset:r.offset
+                    instanceCount:batch.count baseVertex:r.base baseInstance:batch.first];
+            }
+        }
+        [e endEncoding];
+        return true;
     }
 
     void screen(id<MTLCommandBuffer> cmd, const ViewData& view, id<MTLRenderPipelineState> pipeline,
@@ -594,12 +663,35 @@ struct Renderer::Impl {
             probeView.bakeSun={sun[0],sun[1],sun[2],0};
         }
         visible.collect(view,fixed,frame.dynamic,models);
+        std::array<DrawList,3> rearLists;
+        std::array<ViewData,3> rearViews{};
+        CabinMirrors cabin;
+        const char* mirrorSwitch=std::getenv("PEARL_MIRRORS");
+        const bool mirrorsEnabled=rearRequested && !(mirrorSwitch && std::strcmp(mirrorSwitch,"0")==0);
+        if(mirrorsEnabled && vertices && indices)cabin=findCabinMirrors(frame,view,mirrorModels,mirrorOccluders);
+        uint32_t rearMask=cabin.visible;
+        if(rearMask && !prepareRearTargets())rearMask=0;
+        if(rearMask) {
+            const Instance& car=frame.dynamic[cabin.instance];
+            for(int i=0;i<3;++i) if(rearMask&(1u<<i)) {
+                const auto& face=mirrorModels[car.mesh][i];
+                Frame back=rearFrame(frame,car,face,i);
+                View rear(back,uint32_t(std::round(rearHeight*face.aspect)),uint32_t(rearHeight));
+                rear.data.viewport={float(rearWidth),float(rearHeight),1.f/rearWidth,1.f/rearHeight};
+                rear.data.pad0=view.data.pad0;rear.data.albedos=albedoMask;
+                rearViews[i]=rear.data;
+                collectRear(rear,fixed,frame.dynamic,models,cabin.instance,cabin.steering,rearLists[i]);
+            }
+        }
+        view.data.pad0 |= rearMask<<4;
         Slot& slot = slots[cursor%inFlight];
         [slot.pending waitUntilCompleted];
-        if (!slot.write(device,visible)) return nil;
+        if (!slot.write(device,visible,rearLists)) return nil;
         id<MTLCommandBuffer> cmd = [queue commandBuffer];
         if (!cmd) return nil;
         cmd.label = @"The Pearl";
+        for(int i=0;i<3;++i)if((rearMask&(1u<<i)) && !rasterRear(cmd,slot,rearViews[i],rearLists[i],i))rearMask&=~(1u<<i);
+        view.data.pad0=(view.data.pad0&~(7u<<4))|(rearMask<<4);
         for (uint32_t j=0; j<=opaquePass; ++j) raster(cmd,slot,view.data,j);
         auto& t = targets;
         screen(cmd,view.data,occlusion,t.ambient,{t.depth,t.surface,overhead});
