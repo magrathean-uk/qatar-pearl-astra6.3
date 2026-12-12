@@ -16,6 +16,17 @@ struct CarDims { float length, width; };
 CarDims carDims(uint32_t style);
 constexpr uint32_t kCarStyles = 8;
 
+// Round roadside fixtures the player's Land Cruiser hits: tree and palm trunks, lamp and sign posts, gantry legs, benches,
+// shelters, booths. p is the base on its own ground or deck (y includes the grade). Traffic ignores them. docs/Fixtures.md;
+// src/WorldObstacles.hpp builds the set from the Landscape and Signs layers.
+enum class FixtureKind : uint8_t { Trunk, Palm, Lamp, Bench, Post, Pole, Gantry, Shelter, Booth, Gate };
+struct Fixture { Vec3 p{}; float radius = 0.2f, height = 2.5f; FixtureKind kind = FixtureKind::Post; };
+struct FixtureStats {
+  size_t offered = 0, kept = 0, inLane = 0, invalid = 0;     // last setFixtures; inLane = phantoms dropped from a lane corridor
+  uint64_t passes = 0, pairTests = 0, contacts = 0, hits = 0;  // since reset: collide passes, circle tests, resolved contacts, hits
+  uint32_t maxPairs = 0;                                       // most fixtures tested in one collide pass since reset
+};
+
 class Motion {
  public:
   struct Telemetry {
@@ -51,6 +62,11 @@ class Motion {
   size_t roadSegmentCount() const;
   const std::vector<uint32_t>& trafficIds() const; // stable id per traffic() entry (for smoothing/interpolation)
   std::string debugState() const;                  // stationary traffic cars and why (diagnostics only)
+  // Roadside fixtures, optional: call after init (replaces any earlier set). A fixture reaching into a lane or junction
+  // connector corridor at its own deck height is a phantom blocker and is dropped unless keepInLane. Returns the kept count.
+  size_t setFixtures(const std::vector<Fixture>&, bool keepInLane = false);
+  const std::vector<Fixture>& fixtures() const;    // the kept set
+  const FixtureStats& fixtureStats() const;
 
  private:
   struct Impl;
