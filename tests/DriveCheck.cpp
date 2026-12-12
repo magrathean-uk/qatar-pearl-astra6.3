@@ -62,6 +62,10 @@ int main(int argc,char** argv) {
         // Qanat Quartier, hands free over the Street 201 bridge and through the junctions on the far side: it used to
         // take a public stub into a private compound and park at the end of driveway 772666896 (331.9 m).
         if (n==1 && duration>=60 && (t.odometer<400.0f || t.hits)) { std::printf("FAIL: key 1 stalled or hit (%.1f m, %d hits)\n",t.odometer,t.hits); return 9; }
+        // Porto Arabia: the left lane of one-way way 1854 had no exit at the roundabout entry, so traffic parked at its
+        // end across the right lane's connector and the queue behind (and the player) deadlocked at 250.9 m.
+        if ((n==2 || n==3) && duration>=60 && (t.odometer<(n==3?400.0f:1000.0f) || t.speedKph<=0.0f || t.hits)) {
+            std::printf("FAIL: key %d deadlocked or hit (%.1f m, %.1f km/h, %d hits)\n",n,t.odometer,t.speedKph,t.hits); return 10; }
     }
     return n==9 ? 0 : 5;
 }

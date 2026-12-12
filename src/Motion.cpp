@@ -379,6 +379,25 @@ struct Motion::Impl {
           makeConnector(nd, A.lane[i], B.lane[j], turn, nodeConns[nd]);
         }
       }
+      // A lane barred from every turn here (the left lane of a one-way whose only exit is a right turn into a
+      // roundabout, way 1854) was a trap: traffic parked at its end inside the junction, across the start of the
+      // neighbouring lane's connector, and the queue behind deadlocked. Give such a lane the gentlest exit; it
+      // shares the target lane with its neighbour, so the two connectors conflict and yield like any merge.
+      for (int ei : inE[nd]) {
+        const Edge& A = edges[ei];
+        for (int i = 0; i < A.nLanes; i++) {
+          const Path& pa = paths[A.lane[i]]; if (!pa.nexts.empty()) continue;
+          int bo = -1; float bt = 0;
+          for (int eo : outE[nd]) {
+            if (A.rev == eo) continue;
+            float t = wrap(yawOf(sampleAt(paths[edges[eo].lane[0]], 0).t) - yawOf(sampleAt(pa, pa.len).t));
+            if (bo < 0 || std::fabs(t) < std::fabs(bt)) { bo = eo; bt = t; }
+          }
+          if (bo < 0) continue;
+          const Edge& Bo = edges[bo]; int j = Bo.nLanes - 1 - std::min(A.nLanes - 1 - i, Bo.nLanes - 1);
+          makeConnector(nd, A.lane[i], Bo.lane[j], bt, nodeConns[nd]);
+        }
+      }
     }
     for (int pi = 0; pi < int(paths.size()); pi++) {  // stop line: clear of the crossing carriageways
       Path& lp = paths[pi]; if (lp.conn) continue;
