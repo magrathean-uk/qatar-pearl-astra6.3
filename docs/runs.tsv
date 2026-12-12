@@ -44,3 +44,18 @@ GMT	task	driver	summary
 17:17	integrate15/rearview	native_app	Three real-time mirrors
 17:19	wave6e/bays	claude-4	Parking clearances and tyre contact
 17:27	wave7a/eastgarden	codex	Qanat compound and garden edges
+17:33	integrate16/footways	claude-5	End caps and pavement discontinuities
+17:34	wave7b/gateway	claude-3	Abraj landscape and lamp treatment
+17:40	integrate17/rampcontact	claude-4	Reliable wheel contact on grades
+17:48	wave7c/podium	codex2	Entrance towers and podium
+17:49	wave7d/servicevan	claude-1	Detailed light commercial vehicles
+17:54	wave7e/optics	codex	Highlight and exposure response
+17:56	wave7f/junctions	claude-4	Right of way at public joins
+18:03	integrate18/trench	claude-5	No ground overlap at tunnel approaches
+18:11	wave8a/underpass	claude-3	Pearl Boulevard underpass lighting and cladding
+18:23	wave8b/merchants	codex	Varied retail window lighting
+18:27	wave8c/minaret	codex2	Entrance mosque
+18:30	wave8d/filmcam	claude-1	Camera rails and light presets
+18:36	wave8e/flow	claude-4	Junction queues in long drives
+18:41	wave9a/palms	claude-3	Palm fronds and flower beds
+18:45	wave9b/resort	codex	Marsa Malaz resort waterfront

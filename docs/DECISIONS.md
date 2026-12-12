@@ -27,3 +27,17 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 17:28 GMT · Match the blue sky and wisps in the second drive at 16m57s. Kept the third of four sky trials across eight views. The HDR diffuse illumination and the measured solar direction stay unchanged. Keyboard takeover cancels both automated modes. Keep the cockpit free of overlays and let the app pause out of focus.
 
 12 Dec 17:53 GMT · Selected the fourth of five tests of angular glass response, partial blinds and shadow contrast. Calibrated the tour over eleven approach profiles in the portable engine and four native drives. At 27.9 km/h the driver can finish the glance down the canal before moving off. This only changes the optional guided drive.
+
+12 Dec 18:05 GMT · Use the surface under the axle on ramps, including the portal transitions. Sweep the route at physics frequency. The largest measured step dropped from 27 cm to 1.1 cm. Separate the commercial vehicle silhouette and glass from the saloon fleet.
+
+12 Dec 18:14 GMT · Keep shutter sampling depth aware. Reconstruct only relative camera motion from successive views and mask the rigid cabin. The optics comparison uses frame 105 of the turning sequence, 17.5 seconds after the start.
+
+12 Dec 18:25 GMT · Add the tenth start on Al Safliya Street. Use keyboard 0 and preserve all nine existing numbers. Survey the UDC and Gewan frontage from the same approach as video 03.
+
+12 Dec 18:28 GMT · The first complete CUDA files for this iteration cover 59,452,000 ground samples and 2,374 reflection viewpoints. Bake the common lighting once. Keep moving shadows, near reflections and glass in the live renderer.
+
+12 Dec 18:33 GMT · Extending hands-free testing beyond 300 seconds exposed a strike against an Abraj tower on the first start even with no traffic. Treat this separately from standing traffic. A one-minute tour alone cannot demonstrate safe long-distance routing.
+
+12 Dec 18:43 GMT · Use Hostman for parallel driving tests and CPU reference measurements. The 30-run, 24-worker test produced 34,553.8 m without a strike, but 12 runs spent over 45 seconds slow. The CPU test of the light grid took 284.298 s on six threads and the GH200 took 8.208 s. Keep both backends usable.
+
+12 Dec 18:45 GMT · Keep the opening view and morning light. Add two low-sun settings with matching changes to sky, reflected buildings, shadow and distance haze. Break up parallel wave bands, reduce distant shimmer and preserve the quieter canal surface. L cycles through the three settings.

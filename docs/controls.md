@@ -15,6 +15,7 @@
 | 0 | Start on Al Safliya Street for the outside approach to the twin towers |
 | P | Toggle hands-free driving |
 | T | Start the [tour](Capture.md) from the first start |
+| L | Cycle clear morning, dawn and late afternoon |
 | M | Mute or restore sound |
 | Command-Q | Quit |
 

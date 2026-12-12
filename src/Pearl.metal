@@ -227,14 +227,20 @@ float3 waterNormal(float2 p, float t, texture2d<float> noise, float shelter) {
     float3 a = noise.sample(tiled,p*float2(.031f,.078f)+t*float2(.007f,-.016f)).rag-.5f;
     float2 b = noise.sample(tiled,p.yx*float2(.105f,.068f)+t*float2(.019f,.008f)).ar-.5f;
     float2 c = noise.sample(tiled,p*float2(.18f,.45f)-t*float2(.037f,.11f)).ar-.5f;
-    float2 tilt = float2(.023f,.014f)*cos(float2(dot(p,float2(1.1f,3.8f))+1.5f*t,
-                                                  dot(p,float2(-2.4f,1.2f))-.93f*t));
-    tilt += a.xy*float2(.17f,.25f)+b*.16f+c*.1f;
+    float pixelSpan=max(length(dfdx(p)),length(dfdy(p)));
+    float wind=smoothstep(.03f,1.6f,pixelSpan);
+    float2 bands=float2(dot(p,float2(.81f,.58f)),dot(p,float2(-.58f,.81f)));
+    float2 longW=noise.sample(tiled,bands*float2(.00291f,.0063f)+t*float2(.0007f,-.0011f)).ra-.5f;
+    float2 tilt=longW*float2(.087f,.142f);
+    float2 phase=float2(dot(p,float2(1.1f,3.8f))+1.5f*t,dot(p,float2(-2.4f,1.2f))-.93f*t)+longW*12.7f;
+    float2 coverage=fwidth(phase);
+    tilt+=float2(.016f,.01f)*cos(phase)/(1.f+.22f*coverage*coverage);
+    tilt += a.xy*float2(.108f,.21f)+b*.118f+c*.085f;
     // The open Gulf has a far longer fetch than the canals along the quays.
     float2 wave = p*float2(.78f,1.31f);
     float2 high = float2(sin(dot(wave,float2(3.7f,1.8f)) + 1.5f*t),
                          cos(dot(wave,float2(-.92f,5.62f)) - 1.09f*t));
-    tilt = tilt*mix(.78f,.054f,shelter)+high*(.002f*shelter);
+    tilt=tilt*mix(.81f,.133f,shelter)+high*(.0026f*shelter)*(1.f-wind);
     return normalize(float3(tilt.x,1,tilt.y));
 }
 
@@ -355,8 +361,8 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                 shelter = 1-smoothstep(.799f,.957f,open);
             }
             n = waterNormal(p.xz,view.eyeTime.w,noise,shelter);
-            float3 gulf = mix(base*.41f,float3(.006f,.089f,.12f),.73f);
-            base=mix(gulf,float3(.0017f,.047f,.045f)*(1+.25f*stain),shelter);
+            float3 gulf=mix(base*.41f,float3(.0016f,.067f,.066f),.82f);
+            base=mix(gulf,float3(.0008f,.041f,.035f)*(1+.31f*stain),shelter);
             rough=mix(.121f+.033f*coarse.r,.047f+.009f*coarse.r,shelter);
             break;
         }
@@ -667,9 +673,12 @@ float3 sceneSky(texture2d<float> sky, float3 ray, float3 sun, uint flags, float 
     // Dusty Gulf horizon lifts the sky and gives the short path overhead more blue.
     float alt=max(0.f,ray.y);
     float cosS=clamp(dot(ray,sun),-1.f,1.f);
-    float3 horizonL=float3(1.86f,2.04f,2.235f);
+    float amber=1-smoothstep(.04f,.33f,sun.y);
+    float lobe=pow(saturate(cosS),7.f);
+    float3 horizonL=mix(float3(1.86f,2.04f,2.235f),mix(float3(1.38f,.96f,.721f),float3(2.63f,1.304f,.597f),lobe),amber);
     float3 zenith=image*float3(.45f,.74f,1.02f)+float3(.006f,.121f,.335f);
-    float3 skyL=mix(zenith,horizonL,exp(-alt*11.8f));
+    zenith*=mix(float3(1),float3(.815f,.756f,.671f),amber);
+    float3 skyL=mix(zenith,horizonL,exp(-alt*mix(11.8f,7.1f,amber)));
     // A distant horizontal layer of fine ice crystals. Broad prevailing wind
     // with smaller sheared streaks. Fade their contrast into the dust.
     if(alt>.035f && rough<.35f) {
@@ -682,11 +691,11 @@ float3 sceneSky(texture2d<float> sky, float3 ray, float3 sun, uint flags, float 
                    noiseField(st*.21f,32)*.11f+noiseField(st*.205f,64)*.08f+
                    noiseField(st*.106f,4)*.31f;
         float veil=smoothstep(.42f,.76f,scud)*smoothstep(.035f,.26f,alt);
-        skyL=mix(skyL,horizonL*1.16f,.285f*veil);
+        skyL=mix(skyL,horizonL*mix(1.16f,mix(.38f,.89f,lobe),amber),(.285f+.51f*amber)*veil)+amber*veil*float3(.117f,.067f,.029f);
     }
     float scattering=.053f/(1.016f-cosS);
     float disc=smoothstep(.999980f,.999995f,cosS);
-    return skyL+float3(1,.815f,.53f)*(scattering+disc*33.f);
+    return skyL+mix(float3(1,.815f,.53f),float3(.797f,.411f,.142f),amber)*(scattering+disc*33.f);
 }
 float3 atmospheric(float3 colour, float3 ray, float dist, float3 sun) {
     float density = .00068f+.00054f*exp(-abs(ray.y)*8.f);
@@ -797,7 +806,10 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
         shadow = maps.sample_compare(pcf,l.xy*float2(.5f,-.5f)+.5f,layer,l.z);
     float3 indirect = (v.pad0&1u) ? min(diffuseSkyWithoutSun(skyDiffuse,n,v.sun.xyz),float3(.16f))*5.f
                                   : float3(.45f,.51f,.61f)*(.88f+.28f*n.y);
-    float3 direct = float3(1.73f,1.44f,1.088f)*saturate(dot(n,v.sun.xyz))*shadow;
+    // Match the reflected fronts to the changing sun above the water.
+    float lowSun=1.f-smoothstep(.04f,.33f,v.sun.y);
+    indirect*=mix(float3(1),float3(.637f,.641f,.75f),lowSun);
+    float3 direct = mix(float3(1.73f,1.44f,1.088f),float3(1.928f,1.f,.478f),lowSun)*saturate(dot(n,v.sun.xyz))*shadow;
     float3 base=float3(i.base);
     if (branchAtlas(i.mat,i.uv,v.albedos)) {
         float4 leaf=atlasSample(albedos,v.albedos,Leaves,i.uv-float2(2,0));
@@ -808,6 +820,9 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
     float3 c = base*(indirect+direct);
     float3 haze=sceneSky(skySpec,safeUnit(float3(q.x,.06f,q.z)),v.sun.xyz,v.pad0,.6f);
     float transmission=exp(-.0009f*max(length(q)-7.f,0.f));
+    float aureole=pow(saturate(dot(safeUnit(q),v.sun.xyz)),8.f);
+    transmission=pow(transmission,1.f+lowSun*(.46f+1.51f*aureole));
+    haze=mix(haze,mix(float3(.401f,.309f,.252f),float3(1.7f,.883f,.36f),aureole),lowSun);
     return float4(mix(haze,c,transmission),z);
 }
 
@@ -874,7 +889,8 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 visibility = visibilityAt(frag.xy,z,ambient);
     float shadow = sunlight(p,leaf && signedNL<0 ? -n : n,leaf ? abs(signedNL) : nl,z,v,maps);
     shadow = min(shadow,visibility.y)*smoothstep(-.025f,.08f,sun.y);
-    float3 solar = float3(1.58f,1.342f,.968f)*mix(.024f,1.f,shadow)*1.86f;
+    float lowSun=1.f-smoothstep(.04f,.33f,sun.y);
+    float3 solar = mix(float3(1.58f,1.342f,.968f),float3(1.761f,.932f,.425f),lowSun)*mix(.024f,1.f,shadow)*1.86f;
     float3 sky = (v.pad0&1u) ? min(diffuseSkyWithoutSun(skyDiffuse,n,sun),float3(.16f))*5.f
                             : float3(.57f,.696f,.872f)*(.58f+.42f*n.y);
     float3 streetFactor=float3(1);
@@ -920,6 +936,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         solar *= .40f;
         indirect *= .88f;
     }
+    indirect*=mix(float3(1),float3(.637f,.641f,.75f),lowSun);
     float3 direct = solar*nl;
     // Preserve detail in pale plaster and paving on both sides of the street.
     if(m==Stucco || m==Concrete || m==Stone || m==Pavers) {
@@ -933,7 +950,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     }
     if (nl>0 && shadow>0) {
         float3 spec = specular(n,-ray,sun,nl,nv,s.z,f0);
-        float guard = m==Water ? .2f : m==Asphalt ? .28f : (m==Pavers || m==Concrete || m==Stone ? .64f : .92f);
+        float guard = m==Water ? .286f : m==Asphalt ? .28f : (m==Pavers || m==Concrete || m==Stone ? .64f : .92f);
         light += direct*min(spec,float3(90))*guard;
     }
     if (m==Lamp) light += base*1.37f;
@@ -952,6 +969,9 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 haze=sceneSky(skySpec,safeUnit(float3(ray.x,.06f,ray.z)),sun,v.pad0,.6f);
     // Path radiance subtends only a fraction of the forward-scattered sky.
     float3 air=mix(float3(.297f,.363f,.443f),haze*.296f,.36f);
+    float aureole=pow(saturate(dot(ray,sun)),8.f);
+    air=mix(air,mix(float3(.401f,.309f,.252f),float3(1.7f,.883f,.36f),aureole),lowSun);
+    transmission=pow(transmission,1.f+lowSun*(.46f+1.51f*aureole));
     return float4(mix(air,light,transmission),1);
 }
 
@@ -1089,7 +1109,7 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
     float3 radiance = mix(environment,hit.xyz,hit.w);
     if (m==Water) {
         float calm=1-smoothstep(.052f,.136f,rough);
-        radiance *= mix(float3(.80f,.9f,.94f),float3(.36f,.56f,.498f),calm);
+        radiance *= mix(float3(.78f,.855f,.918f),float3(.563f,.772f,.691f),calm);
     }
     if(m==Glass || m==Facade) radiance= min(radiance,float3(.865f,.982f,1.116f))*float3(.80f,.92f,.99f);
     float3 f = fresnel(reflectance(m,base),nv);
