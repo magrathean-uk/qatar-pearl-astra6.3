@@ -1,6 +1,6 @@
 # Roads layer (src/Roads.cpp, src/Roads.hpp)
 
-Owner: Roads worker. Builds every `pearl=road` way in assets/pearl.map (1855 ways, 155.7 km, service roads included) into drivable surface, kerbs, implicit pavement, markings, bridges and tunnels. Portable C++20; depends on Pearl.hpp, World.hpp, MotionRoad.hpp, Geo.hpp (triangulation) only.
+Builds every `pearl=road` way in assets/pearl.map (1,866 ways, 159.79 km, service roads included) into drivable surface, kerbs, implicit pavement, markings, bridges and tunnels. Portable C++20; depends on Pearl.hpp, World.hpp, MotionRoad.hpp, Geo.hpp (triangulation) only.
 
 ## API
 - `buildRoads(Scene&, const MapData&)` (World.hpp): appends meshes and instances, never edits existing entries. About 140 ms on Apple Silicon -O2.
@@ -37,7 +37,7 @@ Owner: Roads worker. Builds every `pearl=road` way in assets/pearl.map (1855 way
 
 ## Chunks, LOD, budget (real map)
 - Detail: 120 m chunks, 0-1100 m. Markings: 120 m chunks, 0-650 m. Decals (patches, grates, covers): 0-260 m. Far LOD: 480 m chunks, 1012-9000 m, plain 3-column ribbons and junction patches, no kerbs.
-- 1566 meshes and instances, 1.69 M vertices, 1.43 M triangles, 93.8 MB (surface 74.9, markings and decals 13.1, far 5.9). The budget test limit is 95 MB; the utility strip is limited to residential streets and the gutter band to residential and tertiary kerbs to stay inside it. Vertex positions are chunk-local; normals unit; winding CCW from outside; every mesh passes Geo::validate.
+- The complete eastern map uses 96.2 MiB for the roads and stays within the 98 MiB test budget. See [Isola Dana](Isola.md) for the 4.1 km added to the eastern edge. The utility strip is limited to residential streets and the gutter band to residential and tertiary kerbs to stay inside it. Vertex positions are chunk-local; normals unit; winding CCW from outside; every mesh passes Geo::validate.
 
 ## Integration constraints
 - Terrain must not draw ground over `RoadFootprint::inTrench` (open tunnel ramps dive to -6 m) and should keep its grass under pavement at or below -0.055.
@@ -49,4 +49,4 @@ Owner: Roads worker. Builds every `pearl=road` way in assets/pearl.map (1855 way
 - Landscape and StreetLife: place lamps, signs, bins at kerb offset hw + 0.24 + pavement/2; `RoadFootprint::onPaved` answers whether a spot is paved.
 
 ## Checks
-tests/check-roads.sh (lane test): builds the real map, validates every mesh, upward asphalt normals, centreline coverage and deck height against MotionRoad, markings 4-30 mm above the deck, budget < 95 MB, Street 201 start, crossing 2621574361 zebra, open zigzag and unpainted kerbs, the Abraj merge gore (asphalt, no kerb or pavers, chevrons), the causeway and Corso Venezia railings, bridge 256498981 parapet and rail (deck 1.0 m mid span), Abraj start and lane lines, all nine spawns on asphalt, footprint queries. `ROADS_PPM=<dir>` writes top-down views of both sites plus driver views of the Abraj gore (e3196 pose) and the causeway (k7 pose) and top-downs of the gore, diverge, merge, Street 201 throats and the Corso bridge.
+tests/check-roads.sh (lane test): builds the real map, validates every mesh, upward asphalt normals, centreline coverage and deck height against MotionRoad, markings 4-30 mm above the deck, budget < 98 MiB, Street 201 start, crossing 2621574361 zebra, open zigzag and unpainted kerbs, the Abraj merge gore (asphalt, no kerb or pavers, chevrons), the causeway and Corso Venezia railings, bridge 256498981 parapet and rail (deck 1.0 m mid span), Abraj start and lane lines, all nine spawns on asphalt, footprint queries. `ROADS_PPM=<dir>` writes top-down views of both sites plus driver views of the Abraj gore (e3196 pose) and the causeway (k7 pose) and top-downs of the gore, diverge, merge, Street 201 throats and the Corso bridge.

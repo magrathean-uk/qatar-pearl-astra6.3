@@ -4,7 +4,7 @@ Call `pearl::buildDistricts(scene, map)` once during world construction. Link `s
 
 ## Map coverage
 
-The supplied map contains 1,084 building rings, 16 building parts and 115 distant skyline rings. The build uses 1,210 of them. Landmarks retains only 539858476 and 548147178 at the gateway, 10705010 at Marsa Malaz, 876258916 at the St. Regis and 1265637402 at the Hilton.
+The supplied map contains 1,096 building rings, 16 building parts and 115 distant skyline rings. The district meshes account for 1,222 of these footprints. Landmarks retains only 539858476 and 548147178 at the gateway, 10705010 at Marsa Malaz, 876258916 at the St. Regis and 1265637402 at the Hilton.
 
 The generator walks each cleaned ring with the interior on its left. Local +x follows the edge and local +z points out. Ground walls reach 25 cm below street level. Raised parts keep their mapped minimum height and have downward-facing soffits. An edge index suppresses retraced edges, courtyard cuts and party walls. It also selects one face where the map gives a tower and a lower podium the same outside edge. Overlapping school wings share the outer roof. Upper floors of the rectangular towers step back on a separate deck.
 

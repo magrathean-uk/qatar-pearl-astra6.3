@@ -24,9 +24,13 @@ The Land Cruiser waits with the parking brake on. Accelerate to move away, or pr
 
 The [driving map](assets/guide/Map.pdf) shows the ten starts. Select **1** for Qanat Quartier, **2** for Abraj Quartier, **3** for Porto Arabia, **4** for Medina Centrale, **5** for Viva Bahriya, **6** for Corso Venezia, **7** for Marsa Malaz, **8** for Fasht Al Heraif, **9** for Pearl Boulevard and **0** for the outside approach. The [controls](docs/controls.md) include a gamepad layout.
 
+## Driving to the eastern islands
+
+Choose **8** to start at Fasht Al Heraif. Drive towards the eastern end of the island and follow the road out over the Ras Saihan bridge. The causeway continues for about 1.93 kilometres beyond the far abutment. Steer manually here, particularly at the short bend where the first island access road meets the causeway. The road ends in a turning circle. See the [extended chart](assets/guide/Map.pdf).
+
 ## What is reconstructed
 
-The map defines the road, elevation and building layout. The 3D streets, architecture, vehicles, furniture, people and boats are built in C++ from the map and hand-authored models. The graphics code uses Metal. The supplied reference film, real drives and aerial photos informed modelling and comparison. YouTube footage is external reference material and is unnecessary to play.
+The map supplies the road and building layout. The engine constructs bridge decks, canal crossings and the underpass in 3D. The 159.79 km total counts mapped centrelines, including mainland approaches, individual carriageways, private lanes and service roads. The 3D streets, architecture, vehicles, furniture, people and boats are built in C++ from the map and hand-authored models. The graphics code uses Metal. The supplied reference film, real drives and aerial photos informed modelling and comparison. YouTube footage is external reference material and is unnecessary to play.
 
 Street 201 and the main entrance have the closest survey coverage. The farther parts of the island use more repeated building, planting and street kits. Rooflines, unseen elevations, traffic paths, pool depths and details hidden from the road include estimates. The handling and automatic traffic are simulations of ordinary driving. The local car model and ambient audio are original interpretations.
 

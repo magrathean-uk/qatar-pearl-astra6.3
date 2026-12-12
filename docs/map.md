@@ -56,7 +56,7 @@ Way.id is the OSM id; tag `osm` = node, way, relation or synthetic (land polygon
 Width defaults when OSM has no `width`: lanes x lane width (motorway 3.65, trunk 3.6, primary 3.5, secondary 3.4, tertiary 3.3, residential 3.1, service 2.9, living_street 2.8 m). Lanes default to 1 per direction (2 for motorway/trunk/primary/secondary), parking aisles 1-2. Heights: `height`, else levels x 3.4 + 1 m, else by building type (apartments 24 m, hotel 30, villa 8, default 10).
 
 ## Detail zone
-Box x -4200..2600, z -3300..2300. Land faces touching the box frame are mainland (Lusail north, Katara/Legtaifiya south, 9.7 km2); their detail is kept only within 1.1 km of the Pearl interchange on Lusail Expressway (-2780, -330). The Pearl and Gewan Island (6.8 km2 together, causeway-linked) are kept whole. Mainland land polygons are still emitted in full inside the box so the horizon is land, not sea.
+The detailed area runs from −4,200 to 3,600 m east and −3,300 to 2,300 m south of the origin. Across the islands the mapped land covers 7.075 km², including Gewan and the [Isola Dana extension](Isola.md). Another 9.763 km² of mainland runs along the western edge. The survey limits mainland street detail to 1.1 km around the interchange at (−2780, −330).
 
 ## District centres (x, z)
 | district | x | z | source |
@@ -86,7 +86,7 @@ Landmarks: Abraj Bay Towers 1-4 (170 m) at (-1552,-343) to (-1109,-522); Hilton 
 - **01 at 04:50, Qanat Quartier**. The roundabout turn, park entrance, two side streets, marked crossing, bridge and next left building indicate Street 201 northbound, x=-382.65, z=-770.00, yaw=13.13 degrees. This is a visual match. The video has no surveyed pose. The earlier estimate of Qanat Quartier Drive lacked the matching bridge and crossing. See Direction.md.
 
 ## Stats (this build)
-6676 ways, 54.9k points, 1.66 MB. land 21 (16.5 km2 in box, largest ring 749 vertices), water 122, beach 36, area 665, plaza 3, road 1855 (155.7 km; 655 named, 864 oneway, 446 with lanes, 60 with turn:lanes, 75 roundabout ways, 44 bridges, 18 tunnels), path 1173 (86 crossings, 54 bridges), barrier 73, building 1084 (658 with height or levels, 133 named), buildingpart 16, skyline 115 (to 301 m), tree 168, signal 24, lamp 5, point 1092 (446 crossing nodes), place 12.
+The current file has 6,712 ways and 56,628 points in 1,689,103 bytes. The island and mainland shorelines contain 19 land faces, 124 water features and 45 beaches. The 1,866 road segments cover 159.79 km when each mapped centreline is counted once, including both carriageways where mapped separately, private roads, mainland approaches and service roads. They include 75 roundabout ways, 44 bridges and 18 tunnels. There are 1,173 paths, 86 mapped foot crossings, 1,096 building footprints, 16 parts and 115 distant tower outlines. The other features include 74 barriers, 168 trees, 24 signals, 5 lamps and 12 named places.
 
 ## Caveats
 - OSM is thin on street furniture here: only 5 street lamps, 24 signals and 168 single trees are mapped. Place lamps and trees procedurally along roads and paths; use mapped ones as anchors.
