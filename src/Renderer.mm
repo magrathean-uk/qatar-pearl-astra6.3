@@ -21,6 +21,7 @@ constexpr auto ambientFormat = MTLPixelFormatRGBA16Float;
 constexpr auto reflectionFormat = MTLPixelFormatRGBA16Float;
 constexpr auto lightFormat = MTLPixelFormatRG11B10Float;
 constexpr auto filmFormat = MTLPixelFormatRGBA8Unorm;
+constexpr uint32_t collectHighlights = 1u<<7; // after the three rear-view bits in ViewData.pad0
 constexpr auto sharedWrite = MTLResourceStorageModeShared | MTLResourceCPUCacheModeWriteCombined;
 constexpr size_t inFlight = 3;
 
@@ -89,6 +90,21 @@ struct Targets {
     id<MTLTexture> depth, colour, surface, ambient, light, film;
     id<MTLTexture> reflection, reflectionDepth;
     id<MTLTexture> history[2], historyDepth[2];
+    id<MTLTexture> smallSeed, smallLight, wideSeed, wideLight;
+
+    void makeLightFields(id<MTLDevice> device, NSUInteger w, NSUInteger h) {
+        auto field=[&](NSString* name, NSUInteger factor) {
+            return texture(device,name,MTLPixelFormatR16Float,(w+factor-1)/factor,(h+factor-1)/factor);
+        };
+        smallSeed=field(@"Highlight reduction",4);
+        smallLight=field(@"Short diffusion",4);
+        wideSeed=field(@"Highlight reduction (wide)",16);
+        wideLight=field(@"Wide diffusion",16);
+        if (!smallSeed || !smallLight || !wideSeed || !wideLight) {
+            smallSeed=nil;smallLight=nil;wideSeed=nil;wideLight=nil;
+            NSLog(@"Pearl highlight targets unavailable; skipping diffusion");
+        }
+    }
 
     bool make(id<MTLDevice> device, NSUInteger w, NSUInteger h, bool temporal) {
         depth = texture(device,@"Reverse depth",depthFormat,w,h);
@@ -222,19 +238,21 @@ id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t&
 id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> library,
                                     NSString* vertex, NSString* fragment, MTLPixelFormat colour,
                                     MTLPixelFormat depth = MTLPixelFormatInvalid,
-                                    MTLPixelFormat extra = MTLPixelFormatInvalid) {
+                                    MTLPixelFormat extra = MTLPixelFormatInvalid,
+                                    MTLFunctionConstantValues* constants = nil) {
     MTLRenderPipelineDescriptor* d = [MTLRenderPipelineDescriptor new];
     d.label = fragment ?: vertex;
     d.vertexFunction = [library newFunctionWithName:vertex];
-    if (fragment) d.fragmentFunction = [library newFunctionWithName:fragment];
+    NSError* error = nil;
+    if (constants) d.fragmentFunction=[library newFunctionWithName:fragment constantValues:constants error:&error];
+    else if (fragment) d.fragmentFunction = [library newFunctionWithName:fragment];
     if (!d.vertexFunction || (fragment && !d.fragmentFunction)) {
-        NSLog(@"Pearl missing shader in pipeline %@",d.label);
+        NSLog(@"Pearl missing shader in pipeline %@: %@",d.label,error);
         return nil;
     }
     d.colorAttachments[0].pixelFormat = colour;
     d.colorAttachments[1].pixelFormat = extra;
     d.depthAttachmentPixelFormat = depth;
-    NSError* error = nil;
     id<MTLRenderPipelineState> p = [device newRenderPipelineStateWithDescriptor:d error:&error];
     if (!p) NSLog(@"Pearl pipeline %@ failed: %@",d.label,error);
     return p;
@@ -252,6 +270,15 @@ void colourTarget(MTLRenderPassDescriptor* pass, NSUInteger index, id<MTLTexture
     a.texture = target;
     a.loadAction = MTLLoadActionDontCare;
     a.storeAction = MTLStoreActionStore;
+}
+
+// Read once per renderer. Zero disables a component including its resources.
+float opticalGain(const char* name) {
+    const char* text=std::getenv(name);
+    if (!text) return 1.f;
+    char* end=nullptr;
+    float value=std::strtof(text,&end);
+    return end!=text && !*end && std::isfinite(value) ? std::clamp(value,0.f,2.f) : 1.f;
 }
 
 struct Range {
@@ -298,6 +325,9 @@ struct Renderer::Impl {
     MTLPixelFormat format;
     id<MTLRenderPipelineState> shadow, top, mirror, geometry, occlusion, lighting, develop, antialias, temporal;
     id<MTLRenderPipelineState> rearSkyState, rearSceneState;
+    id<MTLRenderPipelineState> finishOptics, finishSpatial, reduceLight, diffuseLight;
+    float lightGain=0, shutterGain=0;
+    bool shutterValid=false;
     id<MTLDepthStencilState> less, greater;
     id<MTLTexture> maps, overhead, localColour, grain, albedos, normals;
     id<MTLTexture> rearColour, rearDepth;
@@ -323,10 +353,9 @@ struct Renderer::Impl {
     unsigned historyIndex=0, jitterIndex=0, historyAge=0;
     ViewData previous{};
 
-    void resetTemporal() {historyValid=false;historyIndex=0;jitterIndex=0;historyAge=0;}
+    void resetTemporal() {historyValid=false;historyIndex=0;jitterIndex=0;historyAge=0;shutterValid=false;}
     bool temporalEnabled() const {return temporalRequested && temporal!=nil;}
     bool cameraCut(const ViewData& current) const {
-        if (!historyValid) return true;
         Vec3 delta=xyz(current.eyeTime)-xyz(previous.eyeTime);
         float elapsed=current.eyeTime.w-previous.eyeTime.w;
         const float travelLimit=std::max(.6f,45.f*std::max(elapsed,0.f)+.15f);
@@ -334,6 +363,19 @@ struct Renderer::Impl {
                dot(xyz(current.up),xyz(previous.up))<.9659f ||
                std::abs(current.up.w-previous.up.w)>.01f || elapsed<-.0001f || elapsed>.25f ||
                dot(xyz(current.sun),xyz(previous.sun))<.999f;
+    }
+
+    float shutterFraction(const ViewData& current) const {
+        if (!shutterValid || !shutterGain || cameraCut(current)) return 0;
+        float dt=current.eyeTime.w-previous.eyeTime.w;
+        if (!(dt>=.001f && dt<=.1f)) return 0;
+        float turn=std::max(length(xyz(current.forward)-xyz(previous.forward)),
+                            length(xyz(current.up)-xyz(previous.up)));
+        float travel=length(xyz(current.eyeTime)-xyz(previous.eyeTime));
+        if ((travel<.00001f && turn<.00001f) || turn>dt*5.f || travel>dt*50.f) return 0;
+        // Half of a centred 1/220 s exposure. Never integrate more than half
+        // the frame interval, even at high refresh or diagnostic gain.
+        return std::min(.25f,shutterGain/(440.f*dt));
     }
 
     bool load(id<MTLDevice> gpu, MTLPixelFormat target, NSString* dir) {
@@ -364,6 +406,28 @@ struct Renderer::Impl {
         lighting = pipeline(device,lib,@"fullscreen",@"lighting",lightFormat);
         develop = pipeline(device,lib,@"fullscreen",@"develop",filmFormat);
         antialias = pipeline(device,lib,@"fullscreen",@"antialias",format);
+        if (opticalGain("PEARL_OPTICS")>0) {
+            lightGain=opticalGain("PEARL_OPTICS_LIGHT");
+            shutterGain=opticalGain("PEARL_OPTICS_SHUTTER");
+            if (lightGain || shutterGain) {
+                // Specialise away the extra depth and material gathers in
+                // the common path where the temporal resolve supplied both.
+                auto finish=[&](bool signedDepth) {
+                    auto values=[MTLFunctionConstantValues new];
+                    [values setConstantValue:&signedDepth type:MTLDataTypeBool atIndex:0];
+                    return pipeline(device,lib,@"fullscreen",@"finishOptics",format,
+                                    MTLPixelFormatInvalid,MTLPixelFormatInvalid,values);
+                };
+                finishOptics=finish(true);
+                if (finishOptics) finishSpatial=finish(false);
+                if (!finishOptics || !finishSpatial) lightGain=shutterGain=0;
+            }
+            if (lightGain) {
+                reduceLight=pipeline(device,lib,@"fullscreen",@"reduceLight",MTLPixelFormatR16Float);
+                diffuseLight=pipeline(device,lib,@"fullscreen",@"diffuseLight",MTLPixelFormatR16Float);
+                if (!reduceLight || !diffuseLight) lightGain=0;
+            }
+        }
         const char* setting=std::getenv("PEARL_TAA");
         temporalRequested=!(setting && std::strcmp(setting,"0")==0);
         if (temporalRequested) temporal=pipeline(device,lib,@"fullscreen",@"temporalResolve",filmFormat,MTLPixelFormatInvalid,MTLPixelFormatR32Float);
@@ -585,21 +649,51 @@ struct Renderer::Impl {
         return true;
     }
 
-    void screen(id<MTLCommandBuffer> cmd, const ViewData& view, id<MTLRenderPipelineState> pipeline,
+    bool screen(id<MTLCommandBuffer> cmd, const ViewData& view, id<MTLRenderPipelineState> pipeline,
                 id<MTLTexture> target, std::initializer_list<id<MTLTexture>> inputs,
-                const ProbeView* probeView = nullptr) {
+                const ProbeView* probeView = nullptr, const RenderRow* optics = nullptr) {
         auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
         colourTarget(pass,0,target);
         id<MTLRenderCommandEncoder> e = [cmd renderCommandEncoderWithDescriptor:pass];
+        if (!e) return false;
         e.label = pipeline.label;
         [e setRenderPipelineState:pipeline];
         [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
         if (pipeline==lighting) [e setFragmentBytes:&ground.uniforms length:sizeof(ground.uniforms) atIndex:1];
         if (probeView) [e setFragmentBytes:probeView length:sizeof(*probeView) atIndex:1];
+        if (optics) {
+            [e setFragmentBytes:optics length:sizeof(*optics) atIndex:2];
+            if (pipeline==finishOptics || pipeline==finishSpatial)
+                [e setFragmentBytes:&previous length:sizeof(previous) atIndex:1];
+        }
         NSUInteger index = 0;
         for (id<MTLTexture> t : inputs) [e setFragmentTexture:t atIndex:index++];
         [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
         [e endEncoding];
+        return true;
+    }
+
+    void presentFilm(id<MTLCommandBuffer> cmd, const ViewData& view, id<MTLTexture> target,
+                     id<MTLTexture> resolved, id<MTLTexture> signedDepth) {
+        auto& t=targets;
+        float gain=0;
+        if (t.smallLight) {
+            const RenderRow first{1,0,0,0}, second{0,0,0,0};
+            if (screen(cmd,view,reduceLight,t.smallSeed,{t.film},nullptr,&first) &&
+                screen(cmd,view,diffuseLight,t.smallLight,{t.smallSeed}) &&
+                screen(cmd,view,reduceLight,t.wideSeed,{t.smallLight},nullptr,&second) &&
+                screen(cmd,view,diffuseLight,t.wideLight,{t.wideSeed})) gain=lightGain;
+        }
+        const float exposure=shutterFraction(view);
+        if (gain || exposure) {
+            // Outermost tap stays inside four pixels, so two bilinear
+            // footprints in either direction cover even a thin occluder.
+            const RenderRow params{gain,exposure,std::clamp(view.viewport.y/360.f,1.f,4.7f),0};
+            if (screen(cmd,view,signedDepth ? finishOptics : finishSpatial,target,
+                       {resolved,t.depth,t.surface,signedDepth ?: resolved,
+                       t.smallLight ?: resolved,t.wideLight ?: resolved},nullptr,&params)) return;
+        }
+        screen(cmd,view,antialias,target,{resolved});
     }
 
     void resolveTemporal(id<MTLCommandBuffer> cmd,const ViewData& current,const ViewData& old,
@@ -637,11 +731,12 @@ struct Renderer::Impl {
                 NSLog(@"Pearl target allocation failed (%lu x %lu)",w,h);
                 return nil;
             }
+            if (lightGain) targets.makeLightFields(device,w,h);
         }
         View view(frame,uint32_t(w),uint32_t(h));
         const bool useTemporal=temporalEnabled() && targets.temporalReady();
         if (useTemporal) {
-            if (cameraCut(view.data)) resetTemporal();
+            if (!historyValid || cameraCut(view.data)) resetTemporal();
             const bool stationary=historyValid && length(xyz(view.data.eyeTime)-xyz(previous.eyeTime))<.00001f &&
                 length(xyz(view.data.forward)-xyz(previous.forward))<.00001f &&
                 length(xyz(view.data.up)-xyz(previous.up))<.00001f &&
@@ -657,6 +752,7 @@ struct Renderer::Impl {
         view.data.albedos = albedoMask;
         view.data.normals = normalMask;
         view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u) | (hasProbes ? 4u : 0u) | (hasGround ? 8u : 0u);
+        if (targets.smallLight) view.data.pad0 |= collectHighlights;
         ProbeView probeView;
         if (hasProbes) {
             probeView.selection=selectStableProbes(probes.file.points,view.eye);
@@ -701,9 +797,11 @@ struct Renderer::Impl {
         if (useTemporal) {
             unsigned next=1-historyIndex;
             resolveTemporal(cmd,view.data,previous,historyIndex,next);
-            screen(cmd,view.data,antialias,target,{t.history[next]});
-            previous=view.data;historyIndex=next;historyValid=true;++jitterIndex;historyAge=std::min(historyAge+1,64u);
-        } else screen(cmd,view.data,antialias,target,{t.film});
+            presentFilm(cmd,view.data,target,t.history[next],t.historyDepth[next]);
+            historyIndex=next;historyValid=true;++jitterIndex;historyAge=std::min(historyAge+1,64u);
+        } else presentFilm(cmd,view.data,target,t.film,nil);
+        previous=view.data;
+        shutterValid=shutterGain>0;
         if (drawable) [cmd presentDrawable:drawable];
         slot.pending = cmd;
         ++cursor;
