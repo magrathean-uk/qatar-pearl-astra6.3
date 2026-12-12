@@ -1014,18 +1014,18 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 diffuseF = mix(f0,max(f0,float3(1-s.z)),pow5(1-nv));
     light += softSky*diffuseF*visibility.x*(.16f+.36f*s.z)*(1-.77f*s.z);
     float distance=length(p);
-    float density=0.000285f+.000262f*exp(-abs(ray.y)*8.f);
+    float density=(0.000285f+.000262f*exp(-abs(ray.y)*8.f))*mix(1.f,0.550f,smoothstep(25.f,220.f,v.eyeTime.y));
     float transmission=exp(-density*max(distance-9.f,0.f)*smoothstep(1.f,118.f,distance));
     float3 haze=sceneSky(skySpec,golden,safeUnit(float3(ray.x,.06f,ray.z)),sun,v.pad0,.6f);
     // Path radiance subtends only a fraction of the forward-scattered sky.
-    float3 air=mix(float3(.297f,.363f,.443f),haze*.296f,.36f);
+    float3 air=mix(float3(.297f,.363f,.443f),haze*.296f,.36f)*mix(1.f,0.690f,smoothstep(80.f,330.f,v.eyeTime.y));
     float aureole=pow(saturate(dot(ray,sun)),8.f);
     air=mix(air,mix(float3(.401f,.309f,.252f),float3(1.7f,.883f,.36f),aureole),lowSun);
     transmission=pow(transmission,1.f+lowSun*(.46f+1.51f*aureole));
-    // Beyond the basin the sea and sky share the same haze at the horizon.
-    if (m==Water && distance>1320.f) {
+    // One atmospheric layer for the sea, mainland and distant towers.
+    if (distance>4300.f) {
         float3 rim=sceneSky(skySpec,golden,safeUnit(float3(ray.x,0,ray.z)),sun,v.pad0,0.f);
-        air=mix(air,rim,smoothstep(1320.f,6250.f,distance));
+        air=mix(air,rim,0.950f*smoothstep(4300.f,15700.f,distance));
     }
     return float4(mix(air,light,transmission),1);
 }
