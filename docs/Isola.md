@@ -42,7 +42,7 @@ The bridge uses the generic deck profile in MotionRoad.hpp. The crest is about 3
 
 ## Limits
 
-- Motion's autopilot keeps to lanes from which it can drive on indefinitely. The Isola network is a dead-end tree with no U-turn at the turning circle, so traffic does not enter it, and an autopilot car placed there either drives out or holds. Players can drive it by hand. Changing that belongs to Motion.
+- Motion's autopilot keeps to lanes from which it can drive on indefinitely. The Isola network is a dead-end tree with no U-turn at the turning circle, so traffic does not enter it, and an autopilot car placed there either drives out or holds. Drivers can continue by hand or use the [dedicated I drive](Causeway.md) to follow the approach and stop at the eastern tip.
 - No new starts: the ten in `assets/spawns.txt` are unchanged and all on road.
 
 ## Checks

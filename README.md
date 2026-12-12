@@ -16,7 +16,8 @@ The Land Cruiser waits with the parking brake on. Accelerate to move away, or pr
 | Look around or centre the view | Drag or right-click |
 | Cockpit, chase or bonnet view | C |
 | Morning, dawn or late afternoon | L |
-| Guided drive, or toggle automatic driving | T, or P |
+| Canal tour or Isola Dana drive | T or I |
+| Toggle hands-free driving | P |
 | Recover the car | Delete |
 | Sound | M |
 | Open the driving map and controls | ⌘ / or Help → Driving Map and Controls |
@@ -26,7 +27,9 @@ The [driving map](assets/guide/Map.pdf) shows the ten starts. Select **1** for Q
 
 ## Driving to the eastern islands
 
-Choose **8** to start at Fasht Al Heraif. Drive towards the eastern end of the island and follow the road out over the Ras Saihan bridge. The causeway continues for about 1.93 kilometres beyond the far abutment. Follow the main road by hand past the private islets to the turning circle. See the [extended chart](assets/guide/Map.pdf).
+Press **I** for the [guided 2.06 km drive](docs/Causeway.md). It crosses the bridge, follows Ras Saihan and stops just before the tip. Press **I** again to start over.
+
+To drive there yourself, choose **8** for Fasht Al Heraif. Head east over the Ras Saihan bridge. The causeway continues for about 1.93 kilometres beyond the far abutment. Follow the main road by hand past the private islets to the turning circle. See the [extended chart](assets/guide/Map.pdf).
 
 ## What is reconstructed
 

@@ -18,7 +18,7 @@ struct Key {
 };
 static const Key wKey{13, @"w"}, aKey{0, @"a"}, sKey{1, @"s"}, dKey{2, @"d"},
     reverseKey{15, @"r"}, space{49, @" "}, camera{8, @"c"}, mute{46, @"m"},
-    tourKey{17, @"t"}, demo{35, @"p"}, resetKey{51, @"\177"},
+    tourKey{17, @"t"}, causewayKey{34, @"i"}, demo{35, @"p"}, resetKey{51, @"\177"},
     up{126, @"\uF700"}, down{125, @"\uF701"}, left{123, @"\uF702"}, rightKey{124, @"\uF703"};
 
 static NSEvent *event(NSWindow *w, Key k, NSEventType type, bool repeat = false,
@@ -167,6 +167,24 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
   tap(w, demo);
   tap(w, demo);
   check(!e.opt.demo, "P toggles off");
+  tap(w, causewayKey);
+  Pose west = e.motion.player();
+  check(e.opt.causeway && e.opt.demo && !e.opt.tour && west.p.x > 2200 && west.p.x < 2230,
+        "I chooses the causeway approach");
+  for (int i = 0; i < 12 * 120; ++i) e.step();
+  check(e.motion.player().p.x > 2240 && e.motion.player().p.y > .5f && !e.holdAtStart &&
+        !e.motion.telemetry().hits, "I releases the brake and drives onto the deck");
+  tap(w, causewayKey);
+  check(length(e.motion.player().p - west.p) < .01f, "I restarts the crossing");
+  tap(w, reverseKey);
+  check(!e.opt.demo && !e.opt.causeway, "reverse tap takes over from the causeway");
+  tap(w, causewayKey);
+  tap(w, tourKey);
+  check(!e.opt.causeway && e.opt.tour && e.director.active(), "T replaces I");
+  tap(w, causewayKey);
+  check(e.opt.causeway && !e.opt.tour && !e.director.active(), "I replaces T");
+  tap(w, resetKey);
+  check(!e.opt.causeway && !e.opt.demo && e.holdAtStart, "Delete parks after I");
   tap(w, tourKey);
   [v mouseDragged:drag()];
   e.step();

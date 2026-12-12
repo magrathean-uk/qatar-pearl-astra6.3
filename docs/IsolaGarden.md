@@ -60,7 +60,7 @@ Eye 1.6 m on Ras Saihan, 60 degree cone, 320 m (`tests/IsolaGardenTest.cpp`):
 `tests/check-isolagarden.sh` (lane test, discovered by tests/run.sh) builds the whole landscape layer on the real map. It checks templates, both budgets and the isola share, and determinism and tail ordering. It also checks the following:
 - Every turf vertex is on land and off beaches, buildings, pools, carriageways and Ras Saihan. Minimum gaps are 1.90 m to a road edge, 1.44 m to a beach and 2.33 m to a building.
 - Every solid is clear of lanes and drives (worst gap 0.83 m), at least 64 m from Ras Saihan in practice, on land, and away from older solids and the turning circle.
-- No item is near the dogleg at (2650.26, 968.44), outside the four plots or on a bare islet.
+- No item is near the corrected junction at (2654.30, 973.39), outside the four plots or on a bare islet.
 - The slip deck is over water. Full-detail origins are on land.
 - Pass `plan` as a second argument to write 0.5 m per pixel plan images for review against the aerials.
 

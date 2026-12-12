@@ -14,12 +14,13 @@
 | 1 to 9 | Jump to a district start |
 | 0 | Start on Al Safliya Street for the outside approach to the twin towers |
 | P | Toggle hands-free driving |
-| T | Start the [tour](Capture.md) from the first start |
+| T | Start the [Qanat tour](Capture.md) from Street 201 |
+| I | Start the [Isola Dana drive](Causeway.md) at the Ras Saihan bridge |
 | L | Cycle clear morning, dawn and late afternoon |
 | M | Mute or restore sound |
 | Command-Q | Quit |
 
-Any driving input takes over from P or T immediately. Looking around does not interrupt either mode. P during a tour returns to manual driving. Resets and jumps centre the view and end a tour. If you selected plain hands-free driving with P, it stays selected across a reset or jump.
+Any driving input takes over from P, T or I immediately. You can still look around during a guided drive. P during a tour returns to manual driving. Resets and jumps centre the view and end a tour. If you selected plain hands-free driving with P, it stays selected across a reset or jump.
 
 Click in the view to give it keyboard focus. Switching away, covering the window completely or minimising pauses simulation, drawing and sound. Held keys are cleared. Press them again when you return. Mute survives the pause.
 
