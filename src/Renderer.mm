@@ -3,6 +3,7 @@
 #include "Sky.hpp"
 #include "Streets.hpp"
 #include "ProbesMetal.hpp"
+#include "GroundLightMetal.hpp"
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
 #include <cstring>
@@ -292,8 +293,9 @@ struct Renderer::Impl {
     TileData tileData{};
     SkyTextures sky;
     ProbeTextures probes;
+    GroundLightTexture ground;
     id<MTLTexture> streets;
-    bool hasSky = false, hasStreets = false, hasProbes = false;
+    bool hasSky = false, hasStreets = false, hasProbes = false, hasGround = false;
     Targets targets;
     id<MTLBuffer> vertices, indices;
     std::vector<Range> ranges;
@@ -338,6 +340,7 @@ struct Renderer::Impl {
         const std::string resourceDir = dir.UTF8String;
         hasSky = loadSky(device,resourceDir,sky);
         hasStreets = loadStreetLighting(device,resourceDir,streets);
+        hasGround = loadGroundLight(device,resourceDir,ground);
         hasProbes = loadProbeTextures(device,resourceDir+"/sky/probes.prb",probes);
         // A real texture is always bound, including on missing-asset paths.
         auto fallback = [device newTextureWithDescriptor:[MTLTextureDescriptor
@@ -348,6 +351,7 @@ struct Renderer::Impl {
         if (!sky.specular) sky.specular = fallback;
         if (!sky.diffuse) sky.diffuse = fallback;
         if (!streets) streets = fallback;
+        if (!ground.texture) ground.texture = fallback;
         if (!probes.atlas) probes.atlas = fallback;
         auto d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                   width:512 height:512 mipmapped:YES];
@@ -492,6 +496,7 @@ struct Renderer::Impl {
         e.label = pipeline.label;
         [e setRenderPipelineState:pipeline];
         [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
+        if (pipeline==lighting) [e setFragmentBytes:&ground.uniforms length:sizeof(ground.uniforms) atIndex:1];
         if (probeView) [e setFragmentBytes:probeView length:sizeof(*probeView) atIndex:1];
         NSUInteger index = 0;
         for (id<MTLTexture> t : inputs) [e setFragmentTexture:t atIndex:index++];
@@ -520,7 +525,7 @@ struct Renderer::Impl {
         View view(frame,uint32_t(w),uint32_t(h));
         view.data.albedos = albedoMask;
         view.data.normals = normalMask;
-        view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u) | (hasProbes ? 4u : 0u);
+        view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u) | (hasProbes ? 4u : 0u) | (hasGround ? 8u : 0u);
         ProbeView probeView;
         if (hasProbes) {
             probeView.selection=selectStableProbes(probes.file.points,view.eye);
@@ -537,7 +542,7 @@ struct Renderer::Impl {
         for (uint32_t j=0; j<=opaquePass; ++j) raster(cmd,slot,view.data,j);
         auto& t = targets;
         screen(cmd,view.data,occlusion,t.ambient,{t.depth,t.surface,overhead});
-        screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps,sky.specular,sky.diffuse,streets});
+        screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps,sky.specular,sky.diffuse,streets,ground.texture});
         screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour,sky.specular,probes.atlas},&probeView);
         screen(cmd,view.data,antialias,target,{t.film});
         if (drawable) [cmd presentDrawable:drawable];

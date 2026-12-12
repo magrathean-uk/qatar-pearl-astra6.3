@@ -3,6 +3,7 @@
 #include "Sky.metal.h"
 #include "Streets.metal.h"
 #include "Probes.metal.h"
+#include "GroundLight.metal.h"
 using namespace metal;
 
 enum Material : uint {
@@ -730,7 +731,9 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
                          depth2d_array<float> maps [[texture(4)]],
                          texture2d<float> skySpec [[texture(5)]],
                          texture2d<float> skyDiffuse [[texture(6)]],
-                         texture2d<float> streets [[texture(7)]]) {
+                         texture2d<float> streets [[texture(7)]],
+                         texture2d<float> groundField [[texture(8)]],
+                         constant PearlGroundLightUniforms& contactField [[buffer(1)]]) {
     uint2 px = uint2(frag.xy);
     float3 unscaled = rayAt(frag.xy*v.viewport.zw,v);
     float3 ray = normalize(unscaled);
@@ -780,6 +783,13 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         float lum=dot(albedo,float3(.3f,.57f,.13f));
         albedo=mix(albedo,float3(lum),.125f);
         indirect+=float3(.197f,.168f,.093f);
+    }
+    // The field covers outdoor receivers. Keep it off glass, the car
+    // and people even if they pass very close to the recorded ground.
+    if ((v.pad0 & 8u) && (m==Asphalt || m==Pavers || m==Concrete || m==Stone ||
+                         m==Sand || m==Grass || m==RoadMark || m==Tile)) {
+        indirect *= pearlGroundIndirectFactor(groundField, contactField,
+                                              p+v.eyeTime.xyz, n, .79f);
     }
     if (m==Paint) albedo *= 1-coatReflection(nv);
     if (m==Metal) albedo *= .29f;
