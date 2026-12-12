@@ -933,13 +933,20 @@ struct Motion::Impl {
     for (int i : qbuf) if (segDist(q, rsegs[i].a, rsegs[i].b) <= rsegs[i].half + 0.25f) return true;
     return false;
   }
+  // The hint (usually last tick's height) picks the deck at stacked roads. A segment the point has run past only
+  // offers its clamped end height, which on a climb sits below the road ahead by grade x overrun. Without a cost
+  // for that overrun the lagging hint keeps choosing the station behind and the car snaps up once it drops out of
+  // range (0.27 m on the Gewan ramp). kOverrun must exceed any grade; deck separations (>5 m) still win on height.
+  static constexpr float kOverrun = 0.5f;
   float groundH(V2 q, float hint) {
     roadGrid.query(q, 0, qbuf);
     float best = 0, bc = 1e9f; bool found = false;
     for (int i : qbuf) {
       float t; float d = segDist(q, rsegs[i].a, rsegs[i].b, &t);
       if (d > rsegs[i].half + 2.5f) continue;
-      float h = rsegs[i].ha + (rsegs[i].hb - rsegs[i].ha) * t, c = std::fabs(h - hint) + d * 0.02f;
+      V2 ab = rsegs[i].b - rsegs[i].a; float l = len(ab);
+      float run = l > 1e-6f ? dot(q - rsegs[i].a, ab) / l : 0, over = std::max(0.0f, std::max(-run, run - l));
+      float h = rsegs[i].ha + (rsegs[i].hb - rsegs[i].ha) * t, c = std::fabs(h - hint) + d * 0.02f + over * kOverrun;
       if (c < bc) { bc = c; best = h; found = true; }
     }
     return found ? best : 0.0f;

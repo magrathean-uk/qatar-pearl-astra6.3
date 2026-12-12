@@ -174,6 +174,8 @@ void driveRamp(Motion& m, const MapData& map, const Scene& scene) {
   std::printf("  fork step %.4f, mesh step %.4f, mesh-hinted ground error %.4f, player lag %.4f, largest step at %.2f %.2f\n",
               mouth,meshStep,error,lag,at.x,at.z);
   require(mouth < .05f && meshStep < .05f && error < .05f,"Gewan road surface discontinuity");
+  // Ground selection must follow the climb: no snap after lagging the asphalt (was 0.266 m step, 0.261 m lag).
+  require(jump < .03f && lag < .03f,"Gewan player lagged the rising asphalt and jumped");
   require(m.player().p.z <= -302 && peak > 8.8f && peak < 9.0f &&
           !m.telemetry().hits && !off,"Gewan side turn or bridge is blocked");
 }
