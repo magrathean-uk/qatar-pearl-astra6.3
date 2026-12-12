@@ -53,7 +53,7 @@ struct Site {
         const bool palace=name.find("Palazzo")!=std::string::npos || name.find("Pallazo")!=std::string::npos;
         bool inQanat=(p.x>=-814 && p.x<=-267 && p.z>=-1107 && p.z< -570) || palace;
         shopping=b=="retail" || b=="commercial" || w.get("shop")!="";
-        if (id==614021972) top=18;
+        // Register the canal skyline in the map so its light bake and visible eaves agree.
         float span=top-base;
         levels=std::clamp(int(tagFloat(w,"building:levels",std::round(span/3.54f))),1,86);
         if (span>52) {

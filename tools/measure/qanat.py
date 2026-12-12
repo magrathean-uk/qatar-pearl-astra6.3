@@ -1,0 +1,54 @@
+"""Measure the camera and landmarks in a reconstructed segment of video 01."""
+import sys,json,pathlib as pl,numpy as np,math
+root=pl.Path(sys.argv[1])
+paths=list(root.glob('path*.json'))
+for q in paths:print(q.name,len(json.loads(q.read_text())))
+if not paths:sys.exit(1)
+path=max(paths,key=lambda q:len(json.loads(q.read_text())))
+s={int(k[2:6]):tuple(map(np.asarray,v)) for k,v in json.loads(path.read_text()).items()}
+unit=lambda x:x/np.linalg.norm(x)
+print('frames',min(s),max(s),'no',sorted(set(range(min(s),max(s)+1))-set(s)))
+print('focal,centre,radial',s[870][-1],'fov y,x',np.degrees(2*np.arctan(np.array([360,640])/s[870][-1][0])))
+def ray(i,x,y):
+ c,R,(f,u,v,k)=s[i]
+ d=np.array([(x-u)/f,(y-v)/f]);a=d.copy()
+ for _ in range(6):a=d/(1+k*(a@a))
+ return c,unit(R.T@np.r_[a,1.])
+def triang(obs):
+ A=np.zeros((3,3));B=np.zeros(3)
+ for i,u,v in obs:
+  o,d=ray(i,u,v);p=np.eye(3)-np.outer(d,d);A+=p;B+=p@o
+ return np.linalg.solve(A,B)
+L=triang([(870,585,517),(876,491,537),(882,319,570)])
+R=triang([(870,857,511),(876,888,525),(882,1034,555)])
+M=triang([(924,548,562),(930,432,562),(933,305,574)])
+N=triang([(924,855,559),(930,933,562),(933,1037,579)])
+TL=triang([(870,583,438),(876,489,419),(882,315,370)])
+TR=triang([(870,856,424),(876,880,396),(882,1024,313)])
+TM=triang([(924,545,472),(930,427,416),(933,302,377)])
+TN=triang([(924,850,462),(930,927,388),(933,1028,303)])
+# Up follows the vertical sign posts. Landmark spacings set scale, including BA scale drift.
+a=(L+R)*.5;b=(M+N)*.5
+A=np.array([-377.99,.12,-793.07]);B=np.array([-315.41,.12,-920.48])
+up=unit(sum([unit(t-p) for t,p in [(TL,L),(TR,R),(TM,M),(TN,N)]]))
+fwd=unit(b-a);right=unit(np.cross(fwd,up));up=unit(np.cross(right,fwd))
+wf=unit(B-A);wu=np.array([0.,1.,0.]);wr=unit(np.cross(wf,wu));sc=np.linalg.norm(B-A)/np.linalg.norm(b-a)
+orient=lambda vec:(vec@fwd)*wf+(vec@right)*wr+(vec@up)*wu
+world=lambda p: A+sc*orient(p-a)
+def show(key,p):print(key,world(p).round(2))
+for key in ('L','R','M','N','TL','TR','TM','TN'):show(key,globals()[key])
+for key,p in {
+ 'hydrant':[(870,624,500),(876,555,511),(882,458,521)],
+ 'lampTop':[(870,485,282),(876,351,205),(882,81,0)],
+ 'lamp3top':[(870,665,319),(876,610,292),(882,548,236)],
+ 'lamp3foot':[(870,673,485),(876,619,492),(882,555,495)],
+ 'limeEdge':[(870,446,149),(876,351,107),(882,236,10)],
+ 'nextBlueRoof':[(870,589,236),(876,523,213),(882,462,177)],
+ 'pinkWingRoof':[(870,765,288),(876,719,277),(882,685,266)],
+ 'redWingRoof':[(870,804,336),(876,758,326),(882,732,321)],
+ 'gatesLeft':[(924,517,419),(930,429,367),(933,357,346)]
+}.items():show(key,triang(p))
+print('t,position x y z, angle heading tilt')
+for i,(o,R_,k) in sorted(s.items()):
+ if i%6!=0:continue
+ f=orient(R_[2]);print(int(i/3),world(o).round(2),np.round(np.degrees([np.arctan2(f[0],-f[2]),np.arcsin(f[1])]),2))

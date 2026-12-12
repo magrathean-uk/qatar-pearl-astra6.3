@@ -10,3 +10,9 @@ GMT	task	driver	summary
 14:58	wave2/vehicles	claude-1	Land Cruiser and traffic fleet
 14:59	integrate1/impact1	claude-5	Bridge collision regression analysis
 15:01	integrate2/routefix	claude-5	Dead-end lookahead
+15:10	integrate3/yieldfix	claude-5	Junction lane continuity
+15:18	integrate4/clearance	claude-5	Parking aisles, edge clipping and tunnels
+15:21	integrate5/grade	claude-4	Measured Street 201 grade and Abraj crossing
+15:24	integrate6/marsa	claude-5	Safe roundabout exit
+15:31	integrate7/drivegrade	claude-5	Steer through measured bridge and test queues
+15:32	integrate8/gewan	claude-4	Gewan road deck and ramps

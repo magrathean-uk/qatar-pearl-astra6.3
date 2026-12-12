@@ -355,6 +355,19 @@ def main(src, dst, report=None):
     def fmt(v):
         s = ('%.2f' % v).rstrip('0').rstrip('.')
         return '0' if s in ('-0', '') else s
+    # World-coordinate corrections from the frame tracks and tower schedules in docs/Survey.md.
+    # Preserve original OSM tags, updating only the derived height and our local drawing.
+    corrections = {
+        10711129: (-5.10, -1.80, 22.0), 614021972: (-2.35, -1.40, 22.4),
+        912649423: (-4.90, -0.55, 21.8), 912649422: (-4.80, -0.50, 21.8),
+        539858476: (0., 0., 201.), 548147178: (0., 0., 201.)
+    }
+    def register(i, pts, tags):
+        if tags.get('pearl') == 'building' and i in corrections:
+            dx, dz, h = corrections[i]
+            pts = [(round(x, 2) + dx, round(z, 2) + dz) for x, z in pts]
+            tags = dict(tags, **{'pearl:height':str(h)})
+        return pts, tags
     with open(dst, 'w', encoding='utf-8', newline='\n') as f:
         f.write('PEARLMAP 1\n')
         f.write('# The Pearl, Qatar. Data (c) OpenStreetMap contributors, ODbL 1.0. Geofabrik GCC 2026-12-11.\n')
@@ -362,6 +375,7 @@ def main(src, dst, report=None):
         f.write('origin 51.55 25.37\n')
         f.write('count %d\n' % len(out))
         for i, closed, pts, tags in out:
+            pts, tags = register(i, pts, tags)
             tags = {k: v for k, v in tags.items() if k and v is not None}
             f.write('W %d %d %d %d\n' % (i, 1 if closed else 0, len(pts), len(tags)))
             f.write('P ' + ' '.join('%s %s' % (fmt(x), fmt(z)) for x, z in pts) + '\n')

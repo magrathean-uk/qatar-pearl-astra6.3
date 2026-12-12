@@ -10,7 +10,7 @@ Building 10711129 on the left at the start has a 79 m road-facing wall from -403
 
 ## Key 2
 
-See 03_3120, 03_3175, 03_3200, 03_3255 and docs/ref/Abraj-approach.jpg. Pearl Boulevard eastbound way 151542340 continues into 151542337. The two tapering towers framing it are OSM 539858476 and 548147178. Their podiums and the stone twin-plane arched cable-stayed pedestrian bridge between them must read clearly. The main bridge is a landmark. Do not duplicate it with the path layer. Keep the road drivable underneath.
+See 03_3120, 03_3175, 03_3200, 03_3255 and docs/ref/Abraj-approach.jpg. Pearl Boulevard eastbound way 151542340 continues into 151542337. The two tapering towers framing it are OSM 539858476 and 548147178. Their podiums and the curved double-arch cable-stayed Gewan road bridge in front of them must read clearly. Use the actual bridge alignment 1034237765 and the published building heights. See Survey.md. Do not duplicate it with the path layer. Keep the road drivable underneath.
 
 ## Districts
 

@@ -10,7 +10,7 @@ The generator walks each cleaned ring with the interior on its left. Local +x fo
 
 ## Street 201
 
-The east face of Carnaval Palazzo 5, way 10711129, runs from (-403.70, -769.46) to (-377.37, -843.90). Fourteen weighted sections cover that edge south to north. The facade has an ochre ventilated base, four tiers with semicircular salmon panels and a fifth residential tier with rectangular windows on a salmon field. The mapped 18 m height sets the cornice. The base ends at 2.914 m and each tier occupies about 3.02 m. Tile noses and louvred chimney caps project above the eaves.
+The east face of Carnaval Palazzo 5, way 10711129, runs from (-408.80, -771.26) to (-382.47, -845.70). Fourteen weighted sections cover that edge south to north. The facade has an ochre ventilated base, four tiers with semicircular salmon panels and a fifth residential tier with rectangular windows on a salmon field. The mapped 18 m height sets the cornice. The base ends at 2.914 m and each tier occupies about 3.02 m. Tile noses and louvred chimney caps project above the eaves.
 
 The sequence changes from single casements to three-door galleries, a paired stair window, a lime return, more blue and a blush end. Projecting slabs have stepped edges, shaped brackets and rails around the sides. Lower galleries use turned white balusters and the top rail uses black ironwork. The grille openings, white surrounds, arch soffits, dentils, keystones, transoms and fanlights have separate geometry. The adjacent block 912649423 changes from coral and ochre to blue. Across the bridge, 614021972 uses an inferred 18 m cornice in place of the generic 10 m height.
 

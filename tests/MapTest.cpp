@@ -42,6 +42,21 @@ int main(int argc, char** argv) {
   auto errs = validateMap(m);
   for (auto& x : errs) std::printf("invalid: %s\n", x.c_str());
   CHECK(errs.empty());
+  // Preserve the two published heights and the measured clear frontage on
+  // Street 201. Keep original OSM tags separate from the rendered survey.
+  int towers = 0, facades = 0;
+  for (const auto& w : m.ways) {
+    if (w.get("pearl") != "building") continue;
+    if (w.id == 539858476 || w.id == 548147178) {
+      CHECK(std::fabs(buildingHeight(w) - 201.f) < .1f);
+      ++towers;
+    } else if (w.id == 10711129 || w.id == 614021972) {
+      CHECK(buildingHeight(w) >= 21.f && buildingHeight(w) <= 24.f);
+      if (w.id == 10711129) CHECK(w.pts.at(1).x < -408.f);
+      ++facades;
+    }
+  }
+  CHECK(towers == 2 && facades == 2);
   std::printf("ways %zu points %zu closed %zu extent x %.0f..%.0f z %.0f..%.0f\n", s.ways, s.points, s.closed, s.minX, s.maxX, s.minZ, s.maxZ);
   for (const char* k : {"land", "water", "beach", "area", "road", "path", "barrier", "building", "buildingpart", "skyline", "tree", "signal", "lamp", "point", "place"})
     std::printf("  %-12s %zu\n", k, s.byKind.count(k) ? s.byKind.at(k) : size_t(0));
