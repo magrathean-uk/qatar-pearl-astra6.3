@@ -1,6 +1,7 @@
 #pragma once
 // Abraj entrance planting (video 03, e3188..e3216). Private to the Landscape layer and its test. See docs/AbrajLandscape.md.
 // Templates live in LandscapeSmall.cpp and LandscapeFurniture.cpp, placement in Landscape.cpp (placeAbraj).
+// The measured single-arm lamps and flag poles of the causeway and the fork are in GatewayPoles.hpp.
 #include "Landscape.hpp"
 #include "MotionRoad.hpp"
 namespace pearl::landscape {

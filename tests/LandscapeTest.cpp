@@ -6,6 +6,7 @@
 #include "MotionRoad.hpp"
 #include "World.hpp"
 #include "AbrajLandscape.hpp"
+#include "GatewayPoles.hpp"
 #include <chrono>
 #include <cstdio>
 #include <unordered_map>
@@ -395,7 +396,9 @@ int main(int argc, char** argv) {
         auto it = kindOf.find(i.mesh); if (it == kindOf.end()) it = kindOf.emplace(i.mesh, isDressed(scene.meshes[i.mesh]) ? 1 : 2).first;
         Vec3 lo, hi; Geo::bounds(scene.meshes[i.mesh], lo, hi);
         bool lamp = hi.y > 8.6f && hi.y < 10.5f && hi.z - lo.z < 0.6f;
-        if (it->second == 1 && i.p.x < abrajscape::dressedFrom) dressedEarly++;
+        bool measured = false;   // the measured gateway poles (GatewayPoles.hpp) carry their own flags before the span
+        for (size_t k = 0; k < gatewaypoles::count; k++) if (std::hypot(i.p.x - gatewaypoles::stats().base[k].x, i.p.z - gatewaypoles::stats().base[k].z) < 0.05f) measured = true;
+        if (it->second == 1 && i.p.x < abrajscape::dressedFrom && !measured) dressedEarly++;
         float x = std::clamp(i.p.x, -2040.f, -1599.f);
         Vec3 e0 = abraj::medianEdge(*slip, *street, x, 0), e1 = abraj::medianEdge(*slip, *street, x, 1);
         float nx = e1.x - e0.x, nz = e1.z - e0.z, nl = std::hypot(nx, nz), d = ((i.p.x - e0.x) * nx + (i.p.z - e0.z) * nz) / nl;
