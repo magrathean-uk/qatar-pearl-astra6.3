@@ -42,3 +42,9 @@ The comparison at 04:54 of drive 01 shows both bright and dark windows on a sing
 ### Irrigated ground
 
 Checked four variants from the street, the park path, the marina, the mosque and Isola Dana. The bright clipped green formerly survived almost unchanged at distance. Lower reflectance keeps the road lighter than the open lawns. A second length scale of tufting breaks up the broad irrigation field and the repeated grass texture. This layer stays in world space and uses the same field and texture bindings as the main grass material. The amount of dry grass is an interpretation of the driving footage.
+
+## Dry aggregate
+
+The entrance road was reflecting a narrow patch of sky even in full daylight. A broader response on the upper surfaces, less pronounced specular highlights on repairs, and larger albedo variation separate old patches from the sun reflection. The adjustment fades out towards a low sun. The paint, surrounding cream paving, glass, water and sky retain their own lighting.
+
+On fixed reference masks from 16 camera pairs, changing only this material (1,920 × 1,080 renders, before the new turf) reduced mean absolute errors in the median brightness of road pixels from 11.9 to 8.2 in Qanat and 24.0 to 17.1 in Abraj on an 8-bit scale. At Abraj the median of the nine within-frame interquartile ranges fell from 28.3 to 14.9 against 16.7 in the film. In Qanat it fell from 13.6 to 11.7 against 18.3. Some shade texture is lost. This is a calibration of one material to two filmed drives with different lighting and exposure. Do not interpret the numbers as an overall quality score.

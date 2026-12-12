@@ -306,12 +306,12 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             float repair = smoothstep(.63f,.66f,coarse.r+patch.a*.14f+pores*.08f);
             float wear = smoothstep(.43f,.74f,patch.r+.25f*coarse.a);
             float crack = patch.b*smoothstep(.54f,.76f,coarse.a+stain*.35f);
-            base *= 1+.28f*stain+0.248f*(patch.r-.5f)+.25f*pores+.34f*grain+.24f*grit;
+            base *= 1+.28f*stain+0.375f*(patch.r-.5f)+.25f*pores+.34f*grain+.24f*grit;
             base *= mix(float3(1),float3(.79f,.81f,.84f),repair);
             base += wear*float3(.009f,.006f,.003f);
             cavity = 1-.53f*crack;
-            rough = .82f+.13f*pores-.085f*repair-.115f*wear;
-            bump = micro*.16f+float3(patch.a-.5f,0,patch.r-.5f)*.043f;
+            rough = .82f+.13f*pores-.047f*repair-.067f*wear;
+            bump = micro*.16f+float3(patch.a-.5f,0,patch.r-.5f)*.037f;
             break;
         }
         case Pavers:
@@ -991,11 +991,13 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 albedo = base;
     if (m==Pavers) albedo *= float3(.791f,.851f,.921f);
     // Keep reflectance independent of the sun. Otherwise dappled shade and lit asphalt converge.
-    if(m==Asphalt) albedo*=float3(.706f,.819f,.813f);
+    if(m==Asphalt) albedo*=float3(.727f,.754f,.812f);
     if(m==Asphalt && n.y>.6f) {
         // Broad sky dome reflected from the aggregate at grazing angles.
         float grazing=pow5(1-nv);
-        indirect+=(.054f+float3(.335f,.439f,.506f)*grazing)*visibility.x;
+        // The aggregate scatters the sky over a broad lobe even in tree cover.
+        indirect+=(.385f+float3(.307f,.416f,.463f)*grazing)*visibility.x;
+        solar*=mix(.56f,.941f,lowSun);
     }
     if(m==Grass){
         float value = dot(albedo, float3(.3f,.57f,.13f));
@@ -1043,7 +1045,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     }
     if (nl>0 && shadow>0) {
         float3 spec = specular(n,-ray,sun,nl,nv,s.z,f0);
-        float guard = m==Water ? .286f : m==Asphalt ? .28f : (m==Pavers || m==Concrete || m==Stone ? .64f : .92f);
+        float guard = m==Water ? .286f : m==Asphalt ? .09f : (m==Pavers || m==Concrete || m==Stone ? .64f : .92f);
         light += direct*min(spec,float3(90))*guard;
     }
     if (m==Lamp) light += base*1.37f;
