@@ -105,6 +105,7 @@ Vec3 carToWorld(const Pose& p, Vec3 v) {
 // ---------------------------------------------------------------- wheel
 namespace {
 #include "VehiclesBody.inl"
+#include "VehiclesTraffic.inl"
 
 // LC300 VXR. Wheel local +x is outboard. The tyre, barrel and swept spoke
 // faces rotate together. The four callipers belong to the stationary trim.
@@ -192,13 +193,12 @@ Mesh buildWheelMesh(const Spec& S, bool lod) {
                                          {R - 0.018f, tw - 0.040f}, {R - 0.07f, tw - 0.010f}, {rimR, tw}, {rimR - 0.014f, tw - 0.03f}, {0, tw - 0.03f}}, kTyre, Tyre, sides, true, 40.f);
   if (lod) return std::move(g.m);
   float xo = tw * 0.5f - 0.03f;
-  g.lathe({xo + 0.0015f, 0, 0}, {1, 0, 0}, {{0, 0}, {rimR - 0.012f, 0}, {rimR - 0.012f, 0.002f}, {0, 0.002f}}, {0.035f, 0.035f, 0.04f}, Tyre, 28);   // brake disc / dark dish behind spokes
+  g.lathe({xo + 0.0015f, 0, 0}, {1, 0, 0}, {{0, 0}, {rimR - 0.012f, 0}, {rimR - 0.012f, 0.002f}, {0, 0.002f}}, {0.035f, 0.035f, 0.04f}, Tyre, 28);   // dark dish behind the spokes
   g.lathe({xo, 0, 0}, {1, 0, 0}, {{rimR - 0.004f, 0}, {rimR + 0.004f, 0.0f}, {rimR + 0.004f, 0.026f}, {rimR - 0.012f, 0.030f}, {rimR - 0.014f, 0.0f}}, kChrome, Chrome, 36);   // rim lip
-  int spokes = S.kind == 1 || S.kind == 4 ? 10 : 5;
-  for (int i = 0; i < spokes; i++) {
-    float a = 2 * kPi * (i + 0.5f) / spokes, ca = std::cos(a), sa = std::sin(a);
-    float width = spokes == 10 ? 0.036f : 0.07f;
-    g.beam({xo + 0.014f, 0.045f * ca, 0.045f * sa}, {xo + 0.010f, (rimR - 0.018f) * ca, (rimR - 0.018f) * sa}, 0.016f, width, {0.70f, 0.71f, 0.73f}, Metal);
+  if (S.kind != 2) { tbWheelFace(g, xo, rimR, S.kind == 1 || S.kind == 4); return std::move(g.m); }   // twin or split spokes (VehiclesTraffic.inl)
+  for (int i = 0; i < 5; i++) {   // shuttle van: unchanged five flat spokes and hub cap
+    float a = 2 * kPi * (i + 0.5f) / 5, ca = std::cos(a), sa = std::sin(a);
+    g.beam({xo + 0.014f, 0.045f * ca, 0.045f * sa}, {xo + 0.010f, (rimR - 0.018f) * ca, (rimR - 0.018f) * sa}, 0.016f, 0.07f, {0.70f, 0.71f, 0.73f}, Metal);
   }
   g.lathe({xo + 0.004f, 0, 0}, {1, 0, 0}, {{0, 0}, {0.060f, 0}, {0.052f, 0.022f}, {0, 0.026f}}, kSteel, Metal, 16);   // hub cap
   return std::move(g.m);
@@ -393,35 +393,13 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
 
   // ---- front fascia
   const float yb0 = c + 0.22f, ytop0 = S.lip - 0.07f, zF = Z(0);
-  if (suv) { suvFront(P, TT, zF, hw0, yb0, ytop0); plate(TT, {0, yb0 + 0.05f, zF - 0.014f}, 0.52f, 0.11f, -1.f, num); }
-  else {
-    float gx = (suv ? 0.50f : van ? 0.40f : 0.42f) * hw0, gy0 = yb0 + (suv ? 0.16f : 0.12f), gy1 = ytop0 - (suv ? 0.05f : 0.08f);
-    if (sedan || hatch) { gy0 = yb0 + 0.10f; gy1 = yb0 + 0.26f; }
-    float gym = 0.5f * (gy0 + gy1);
-    TT.roundedBox({0, gym, zF + 0.02f}, {2 * gx + 0.06f, gy1 - gy0 + 0.06f, 0.07f}, 0.02f, {0.60f, 0.61f, 0.63f}, Chrome);
-    TT.roundedBox({0, gym, zF + 0.015f}, {2 * gx, gy1 - gy0, 0.07f}, 0.012f, {0.02f, 0.02f, 0.02f}, Tyre);
-    int slats = suv ? 8 : 4;
-    for (int i = 0; i < slats; i++) { float y = lerp(gy0 + 0.035f, gy1 - 0.035f, (i + 0.5f) / slats - 0.5f / slats + (slats > 1 ? float(i) / (slats - 1) * 0 : 0)); y = lerp(gy0 + 0.03f, gy1 - 0.03f, slats > 1 ? float(i) / (slats - 1) : 0.5f);
-      TT.roundedBox({0, y, zF - 0.012f}, {2 * gx - 0.03f, suv ? 0.017f : 0.012f, 0.024f}, 0.005f, {0.85f, 0.86f, 0.88f}, Chrome, 0, 1); }
-    // headlamps
-    float lw = suv ? 0.34f : 0.30f, lh = suv ? 0.15f : 0.12f, lx = gx + 0.04f + lw / 2, ly = ytop0 - lh / 2 - (suv ? 0.03f : 0.05f);
-    for (float sx : {-1.f, 1.f}) {
-      TT.roundedBox({sx * lx, ly, zF + 0.05f}, {lw, lh, 0.12f}, 0.035f, {0.10f, 0.12f, 0.14f}, Glass, 0, 1);
-      TT.roundedBox({sx * lx, ly + lh * 0.18f, zF - 0.012f}, {lw - 0.07f, 0.02f, 0.01f}, 0.004f, {0.80f, 0.86f, 0.95f}, Lamp, 0, 1);
-      for (int k = 0; k < 2; k++) TT.disc({sx * (lx + (k ? 0.07f : -0.07f)), ly - lh * 0.12f, zF - 0.006f}, 0.032f, {0, 0, -1}, {0.8f, 0.82f, 0.85f}, Chrome, 14);
-      TT.roundedBox({sx * (lx + lw / 2 - 0.04f), ly - lh * 0.38f, zF - 0.008f}, {0.05f, 0.016f, 0.01f}, 0.004f, {0.30f, 0.13f, 0.02f}, Lamp, 0, 1);
-      // lower bumper corner vents + fog lamps
-      TT.roundedBox({sx * (hw0 * 0.62f), yb0 + 0.07f, zF + 0.03f}, {0.24f, 0.10f, 0.05f}, 0.02f, {0.02f, 0.02f, 0.02f}, Tyre, 0, 1);
-      TT.disc({sx * (hw0 * 0.62f), yb0 + 0.07f, zF - 0.002f}, 0.032f, {0, 0, -1}, {0.8f, 0.82f, 0.85f}, Chrome, 12);
-    }
-    P.roundedBox({0, yb0 + 0.02f, zF + 0.05f}, {W * (suv ? 0.74f : 0.70f), 0.12f, 0.13f}, 0.04f, kBlack, Tyre);   // lower valance
-    TT.roundedBox({0, yb0 + 0.015f, zF + 0.0f}, {0.60f, 0.07f, 0.03f}, 0.010f, {0.18f, 0.18f, 0.19f}, Metal);   // skid plate
-    plate(TT, {0, yb0 + 0.13f - 0.0f, zF - 0.006f}, 0.52f, 0.11f, -1.f, num);
-  }
+  if (suv) tbSuvFront(P, TT, zF, hw0, yb0, ytop0, hw0 * hwC(0), num);   // traffic fronts: VehiclesTraffic.inl
+  else tbCarFront(S, P, TT, zF, hw0, yb0, ytop0, hw0 * hwC(0), num);
   {
     // wiper cowl + wipers
     TT.box({0, ytC(tCowl) + 0.0f, Z(tCowl) - 0.02f}, {W * 0.78f, 0.02f, 0.09f}, kBlack, Tyre);
-    for (float sx : {-1.f, 1.f}) TT.beam({sx * 0.15f, ytC(tCowl) + 0.01f, Z(tCowl) - 0.03f}, {sx * 0.66f, ytC(tCowl) + 0.045f, Z(tCowl) + 0.09f}, 0.012f, 0.012f, kBlack, Tyre);
+    // both arms park along the screen base towards the passenger side, blades resting on the glass
+    for (float px : {-0.58f, 0.02f}) tbWiper(TT, {px, ytC(tCowl) + 0.012f, Z(tCowl) - 0.03f}, {px + (px < 0 ? 0.66f : 0.50f), ytC(tCowl) + 0.042f, Z(tCowl) + 0.085f}, {0, 1, 0});
   }
   // ---- rear
   if (suv) {
@@ -432,14 +410,12 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
     float tlH = sedan ? 0.14f : van ? 0.42f : 0.40f, tlW = sedan ? 0.40f : 0.17f, ty = sedan ? yt - 0.10f : belt - 0.30f, tx = hw0 * (sedan ? 0.62f : 0.74f);
     if (pick) { ty = belt - 0.35f; tlH = 0.26f; }
     for (float sx : {-1.f, 1.f}) {
-      TT.roundedBox({sx * tx, ty, zR - 0.02f}, {tlW, tlH, 0.09f}, 0.03f, {0.34f, 0.015f, 0.015f}, Lamp, 0, 1);
-      TT.roundedBox({sx * tx, ty + tlH * 0.30f, zR + 0.006f}, {tlW * 0.8f, tlH * 0.14f, 0.012f}, 0.004f, {0.80f, 0.80f, 0.78f}, Chrome, 0, 1);   // reverse lens
-      B.roundedBox({sx * tx, ty, zR - 0.016f}, {tlW + 0.004f, tlH + 0.004f, 0.09f}, 0.032f, {1.0f, 0.04f, 0.03f}, Lamp, 0, 1);   // proud of the lens, no z-fight
+      tbTailLamp(TT, B, zR, sx, tx, sedan ? ty : ty - 0.015f, tlW, sedan ? tlH : tlH - 0.03f);   // inset unit, LED guide, brake overlay inside the rim
       TT.roundedBox({sx * tx, c + 0.30f, zR + 0.002f}, {0.20f, 0.05f, 0.03f}, 0.012f, {0.55f, 0.05f, 0.05f}, Lamp, 0, 1);   // bumper reflector
       TT.tube({sx * hw0 * 0.55f, c + 0.1f, zR + 0.015f}, {sx * hw0 * 0.55f, c + 0.1f, zR + 0.10f}, 0.035f, {0.45f, 0.46f, 0.48f}, Chrome, 10);   // exhaust tip
     }
     B.roundedBox({0, belt + (sedan ? -0.12f : 0.02f), zR - 0.01f}, {0.5f, 0.025f, 0.03f}, 0.006f, {1.0f, 0.04f, 0.03f}, Lamp, 0, 1);   // high stop lamp
-    plate(TT, {0, belt - (sedan ? 0.17f : 0.32f), zR + 0.004f}, 0.52f, 0.11f, 1.f, num);
+    tbPlate(TT, {0, belt - (sedan ? 0.17f : 0.32f), zR + 0.004f}, 1.f, num);
     P.roundedBox({0, c + 0.12f, zR - 0.05f}, {W * 0.86f, 0.20f, 0.12f}, 0.04f, kBlack, Tyre);   // rear bumper insert
     TT.roundedBox({0, belt - 0.12f, zR + 0.002f}, {0.22f, 0.030f, 0.02f}, 0.008f, kChrome, Chrome, 0, 1);    // tailgate handle
   }

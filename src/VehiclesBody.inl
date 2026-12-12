@@ -105,6 +105,7 @@ void runningBoard(Geo& P, Geo& T, float sx, float hw0, float y, float zA, float 
   T.roundedBox({sx * (hw0 + 0.012f), y + 0.012f, 0.5f * (zA + zB)}, {0.018f, 0.022f, zB - zA - 0.06f}, 0.008f, kChrome, Chrome, 0, 1);
 }
 
+void tbPlate(Geo& g, Vec3 c, float zdir, const char* num);   // VehiclesTraffic.inl
 struct RearKit { float zR, hwR, yTop, yBot, c, belt, z0, tR0, tR1, hw0; const char* num; };
 // LC300-style tailgate: spoiler with high stop lamp, rear glass dressing, chrome garnish, wraparound ruby lamps
 // (brake overlay in B), sculpted plate overhang with handle and camera, badges, plate, bumper step, valance and reflectors.
@@ -157,42 +158,13 @@ void suvRear(const RearKit& k, const Curve& roofC, Geo& P, Geo& T, Geo& B) {
   T.roundedBox({0, yo - 0.083f, zR + 0.012f}, {0.20f, 0.016f, 0.035f}, 0.006f, kChrome, Chrome, 0, 1);    // handle under the lip
   T.disc({0.06f, yo - 0.08f, zR + 0.03f}, 0.012f, {0, -0.6f, 0.8f}, dark, Glass, 10);                       // camera
   for (float sx : {-1.f, 1.f}) P.roundedBox({sx * 0.36f, yo - 0.17f, zR + 0.005f}, {0.05f, 0.20f, 0.03f}, 0.015f, kWhite, Paint, 0, 1);   // recess cheeks
-  plate(T, {0, yo - 0.19f, zR + 0.004f}, 0.52f, 0.11f, 1.f, k.num);
+  tbPlate(T, {0, yo - 0.19f, zR + 0.004f}, 1.f, k.num);
   // body-coloured bumper face with chrome step strip, black valance and tow cover
   P.roundedBox({0, k.yBot + 0.07f, zR + 0.015f}, {2 * k.hwR - 0.06f, 0.15f, 0.06f}, 0.03f, kWhite, Paint, 0, 2);
   stroke(T, F, -0.62f * k.hwR, k.yBot + 0.15f, 0.62f * k.hwR, k.yBot + 0.15f, 0.014f, 0.05f, kChrome, Chrome);
   P.roundedBox({0, k.yBot - 0.03f, zR - 0.03f}, {2 * k.hwR - 0.14f, 0.16f, 0.10f}, 0.03f, {0.04f, 0.04f, 0.045f}, Tyre);
   T.roundedBox({0, k.yBot + 0.02f, zR + 0.05f}, {0.12f, 0.05f, 0.02f}, 0.01f, {0.07f, 0.07f, 0.075f}, Tyre, 0, 1);
   for (float sx : {-1.f, 1.f}) T.roundedBox({sx * (k.hwR - 0.07f), k.yBot + 0.07f, zR + 0.05f}, {0.09f, 0.03f, 0.012f}, 0.005f, {0.48f, 0.03f, 0.03f}, Lamp, 0, 1);   // reflectors
-}
-
-// Full-size SUV front: four heavy chrome bars on a dark mesh, slim headlamps with an LED underline, wide lower
-// intake and the vertical corner fins round the fog lamps.
-void suvFront(Geo& P, Geo& T, float zF, float hw0, float yb0, float ytop0) {
-  const Color dark{0.02f, 0.02f, 0.022f}, mesh{0.045f, 0.045f, 0.05f};
-  float gx = 0.60f * hw0, gy0 = yb0 + 0.11f, gy1 = ytop0 - 0.01f, gym = 0.5f * (gy0 + gy1);
-  T.roundedBox({0, gym, zF + 0.02f}, {2 * gx + 0.06f, gy1 - gy0 + 0.05f, 0.07f}, 0.025f, {0.62f, 0.63f, 0.65f}, Chrome);
-  T.roundedBox({0, gym, zF + 0.012f}, {2 * gx, gy1 - gy0, 0.07f}, 0.015f, mesh, Tyre);
-  for (int i = 0; i < 4; i++) {
-    float y = lerp(gy0 + 0.04f, gy1 - 0.04f, i / 3.f), wv = 2 * gx - 0.02f - 0.04f * (3 - i);
-    T.roundedBox({0, y, zF - 0.028f}, {wv, 0.042f, 0.05f}, 0.012f, {0.86f, 0.87f, 0.89f}, Chrome, 0, 1);
-    T.roundedBox({0, y - 0.024f, zF - 0.012f}, {wv - 0.02f, 0.008f, 0.03f}, 0.003f, dark, Tyre, 0, 1);   // bar shadow
-  }
-  for (float sx : {-1.f, 1.f}) {
-    float lx0 = gx + 0.03f, lx1 = hw0 * 0.90f, ly = ytop0 - 0.045f;   // slim lamp flush in the fascia under the hood edge
-    T.roundedBox({sx * 0.5f * (lx0 + lx1), ly, zF + 0.05f}, {lx1 - lx0, 0.095f, 0.11f}, 0.03f, {0.10f, 0.115f, 0.13f}, Glass, 0, 1);
-    T.beam({sx * (lx1 - 0.02f), ly, zF + 0.04f}, {sx * (hw0 * 0.945f), ly + 0.005f, zF + 0.15f}, 0.075f, 0.03f, {0.10f, 0.115f, 0.13f}, Glass);   // wrap onto the wing
-    for (int j = 0; j < 3; j++) T.roundedBox({sx * lerp(lx0 + 0.06f, lx1 - 0.06f, j / 2.f), ly + 0.01f, zF - 0.012f}, {0.075f, 0.045f, 0.012f}, 0.01f, {0.75f, 0.77f, 0.80f}, Chrome, 0, 1);
-    T.roundedBox({sx * 0.5f * (lx0 + lx1), ly - 0.042f, zF - 0.014f}, {lx1 - lx0 - 0.03f, 0.011f, 0.01f}, 0.004f, {0.92f, 0.95f, 1.0f}, Lamp, 0, 1);   // LED line
-    T.roundedBox({sx * (lx0 + 0.01f), ly - 0.01f, zF - 0.014f}, {0.011f, 0.07f, 0.01f}, 0.004f, {0.92f, 0.95f, 1.0f}, Lamp, 0, 1);
-    for (int j = 0; j < 4; j++) T.obox({sx * (hw0 * 0.80f + 0.035f * j), yb0 + 0.10f, zF + 0.01f + 0.012f * j}, {0.014f, 0.17f, 0.06f}, dark, Tyre, sx * 0.35f, 0, 0.12f * sx);
-    T.disc({sx * hw0 * 0.70f, yb0 + 0.06f, zF - 0.004f}, 0.03f, {0, 0, -1}, {0.85f, 0.87f, 0.9f}, Chrome, 12);
-  }
-  T.roundedBox({0, yb0 + 0.05f, zF + 0.02f}, {2 * gx + 0.10f, 0.16f, 0.06f}, 0.03f, dark, Tyre);   // lower intake
-  for (int i = 0; i < 3; i++) T.roundedBox({0, yb0 + 0.01f + 0.04f * i, zF - 0.012f}, {2 * gx, 0.01f, 0.012f}, 0.003f, mesh, Tyre, 0, 1);
-  P.roundedBox({0, yb0 - 0.05f, zF + 0.06f}, {2 * hw0 * 0.86f, 0.10f, 0.12f}, 0.04f, kWhite, Paint);   // body-colour lower lip
-  T.roundedBox({0, yb0 - 0.035f, zF + 0.0f}, {2 * hw0 * 0.62f, 0.035f, 0.02f}, 0.01f, {0.04f, 0.04f, 0.045f}, Tyre);   // dark slot in the lip
-  T.roundedBox({0, yb0 - 0.065f, zF + 0.0f}, {0.70f, 0.05f, 0.03f}, 0.010f, {0.55f, 0.56f, 0.58f}, Metal);              // skid plate
 }
 
 // Glazing variation: smoke tint darkening towards the belt, slightly lighter towards the roof.
