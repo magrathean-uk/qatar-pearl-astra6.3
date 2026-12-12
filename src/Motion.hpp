@@ -65,6 +65,9 @@ class Motion {
   // Roadside fixtures, optional: call after init (replaces any earlier set). A fixture reaching into a lane or junction
   // connector corridor at its own deck height is a phantom blocker and is dropped unless keepInLane. Returns the kept count.
   size_t setFixtures(const std::vector<Fixture>&, bool keepInLane = false);
+  // Replace the player's bridge and retaining wall contacts after init.
+  // Faces follow the mesh at their own elevation. Returns the number accepted.
+  size_t setRoadBarriers(const std::vector<RoadBarrier>&);
   const std::vector<Fixture>& fixtures() const;    // the kept set
   const FixtureStats& fixtureStats() const;
 

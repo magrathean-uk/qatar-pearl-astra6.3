@@ -26,7 +26,15 @@ struct Vertex {Vec3 p,n; float u=0,v=0; Color c{1,1,1}; uint32_t mat=Stucco;};
 static_assert(sizeof(Vertex)==48);
 struct Mesh {std::vector<Vertex> v;std::vector<uint32_t> i;};
 struct Instance {uint32_t mesh=0;Vec3 p{};float yaw=0;Vec3 scale{1,1,1};Color tint{1,1,1};float nearD=0,farD=6000; float pitch=0,roll=0;};
-struct Scene {std::vector<Mesh> meshes;std::vector<Instance> objects; uint32_t add(Mesh m){meshes.emplace_back(std::move(m));return uint32_t(meshes.size()-1);}};
+// Vertical face of a built road wall in world metres. The top edge runs from
+// a to b. The lower edge shares their x,z and runs from lowA to lowB in y.
+struct RoadBarrier {Vec3 a,b; float lowA=0,lowB=0;};
+struct Scene {
+ std::vector<Mesh> meshes;
+ std::vector<Instance> objects;
+ std::vector<RoadBarrier> barriers;
+ uint32_t add(Mesh m){meshes.emplace_back(std::move(m));return uint32_t(meshes.size()-1);}
+};
 struct Camera {Vec3 p{};float yaw=0,pitch=0,roll=0,fov=1.02f;};
 struct Frame {
  Camera camera;
