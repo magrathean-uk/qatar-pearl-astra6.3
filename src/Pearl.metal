@@ -362,9 +362,9 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         uint layer = popcount(view.albedos&(bit-1));
         float3 ratio = albedos.sample(tiled,i.uv,layer).rgb/max(stats.means[m].rgb,float3(.001f));
         // Centred variation preserves the artist's tint under linear lighting.
-        base = mix(float3(i.colour),base,m==Asphalt ? .68f : (m==Stucco ? .53f : .21f))*mix(float3(1),clamp(ratio,float3(.35f),float3(2.f)),m==Asphalt ? .29f : .50f)
+        base = mix(float3(i.colour),base,m==Asphalt ? .844f : (m==Stucco ? .53f : .21f))*mix(float3(1),clamp(ratio,float3(.35f),float3(2.f)),m==Asphalt ? .548f : .48f)
              /max(stats.modulation[m].rgb,float3(.01f));
-        cavity=1;
+        if(m!=Asphalt) cavity=1;
     }
     if (view.normals & bit) {
         float2 a = dfdx(i.uv), b = dfdy(i.uv);
@@ -374,7 +374,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         float3 bitangent = (gy*a.x-gx*b.x)*sign(det);
         uint layer = popcount(view.normals&(bit-1));
         float3 ts = normals.sample(tiled,i.uv,layer).xyz*2-1;
-        ts.xy *= m==Asphalt ? .145f : .29f;
+        ts.xy *= m==Asphalt ? .2f : .26f;
         if (abs(det)>1.e-14f) {
             float3 t = safeUnit(tangent-n*dot(tangent,n));
             float3 bdir = cross(n,t)*sign(dot(cross(n,t),bitangent));
@@ -418,11 +418,11 @@ float overhang(float3 p, float3 n, float2 direction, constant ViewData& v,
         float2 offset = direction*(.052f*float(i));
         float d = overhead.sample(nearest,uv+offset/(2*s.size.x));
         float height = (q.z-d)*s.size.w+dot(offset,n.xz)/n.y;
-        sum += smoothstep(.042f,.16f,height)/(1+.38f*max(0.f,height));
+        sum += smoothstep(.042f,.16f,height)/(1+.12f*max(0.f,height)+.015f*sq(max(0.f,height-2.f)));
         direction = float2(-.737369f*direction.x-.67549f*direction.y,
                             .67549f*direction.x-.737369f*direction.y);
     }
-    return 1-.76f*fade*smoothstep(.33f,.85f,n.y)*sum/7;
+    return max(.058f,1-1.153f*fade*smoothstep(.33f,.85f,n.y)*sum/7);
 }
 
 // Evaluate the near-field hemisphere and the last few centimetres of sun
@@ -440,7 +440,7 @@ fragment float4 occlusion(float4 frag [[position]], constant ViewData& v [[buffe
     float3 p = rayAt(uv,v)*z;
     float3 n = decodeNormal(surface.read(px).xy);
     float jitter = hashGrid(int2(frag.xy),4096).x;
-    float radius = clamp(z*.19f,.14f,1.75f);
+    float radius = clamp(z*.19f,.12f,2.45f);
     float screenRadius = min(radius*v.viewport.y/(2*z*v.up.w),94.f);
     float angle = jitter*6.2831853f;
     float2 dir = float2(cos(angle),sin(angle));
@@ -460,8 +460,8 @@ fragment float4 occlusion(float4 frag [[position]], constant ViewData& v [[buffe
         occ += w;
         sky += w*saturate(.54f+.58f*a.y);
     }
-    float ao = max(.22f,1-occ*.23f)*overhang(p,n,dir,v,overhead);
-    float skyOpen = max(.16f,1-sky*.32f);
+    float ao = max(.156f,1-occ*.37f)*overhang(p,n,dir,v,overhead);
+    float skyOpen = max(.16f,1-sky*.395f);
     float contact = 1;
     float nl = dot(n,v.sun.xyz);
     if (nl>.06f && z<48.f) {
@@ -594,9 +594,9 @@ float3 sceneSky(texture2d<float> sky, float3 ray, float3 sun, uint flags, float 
     // Dusty Gulf horizon lifts the sky and gives the short path overhead more blue.
     float alt=max(0.f,ray.y);
     float cosS=clamp(dot(ray,sun),-1.f,1.f);
-    float3 horizonL=float3(2.75f,2.35f,1.87f);
-    float3 zenith=image*1.54f+float3(.049f,.14f,.282f);
-    float3 skyL=mix(zenith,horizonL,exp(-alt*5.63f));
+    float3 horizonL=float3(2.51f,2.29f,2.194f);
+    float3 zenith=image*1.38f+float3(.055f,.139f,.338f);
+    float3 skyL=mix(zenith,horizonL,exp(-alt*7.05f));
     // A distant horizontal layer of fine ice crystals. Broad prevailing wind
     // with smaller sheared streaks. Fade their contrast into the dust.
     if(alt>.035f && rough<.35f) {
@@ -608,8 +608,8 @@ float3 sceneSky(texture2d<float> sky, float3 ray, float3 sun, uint flags, float 
         float scud=noiseField(st*.24f,8)*.31f+noiseField(st*.23f,16)*.19f+
                    noiseField(st*.21f,32)*.11f+noiseField(st*.205f,64)*.08f+
                    noiseField(st*.106f,4)*.31f;
-        float veil=smoothstep(.437f,.744f,scud)*smoothstep(.035f,.26f,alt);
-        skyL=mix(skyL,horizonL*1.16f,.178f*veil);
+        float veil=smoothstep(.37f,.689f,scud)*smoothstep(.035f,.26f,alt);
+        skyL=mix(skyL,horizonL*1.16f,.245f*veil);
     }
     float scattering=.053f/(1.016f-cosS);
     float disc=smoothstep(.999980f,.999995f,cosS);
@@ -752,7 +752,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 visibility = visibilityAt(frag.xy,z,ambient);
     float shadow = sunlight(p,leaf && signedNL<0 ? -n : n,leaf ? abs(signedNL) : nl,z,v,maps);
     shadow = min(shadow,visibility.y)*smoothstep(-.025f,.08f,sun.y);
-    float3 solar = float3(1.93f,1.57f,1.09f)*mix(.045f,1.f,shadow);
+    float3 solar = float3(1.56f,1.36f,1.043f)*mix(.045f,1.f,shadow);
     float3 sky = (v.pad0&1u) ? min(diffuseSkyWithoutSun(skyDiffuse,n,sun),float3(.16f))*5.f
                             : float3(.57f,.696f,.872f)*(.58f+.42f*n.y);
     float3 streetFactor=float3(1);
@@ -763,22 +763,23 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         streetFactor=field.visibility+field.bounce;
     }
     sky=mix(sky,float3(.624f,.713f,.758f)*(.72f+.28f*n.y),.52f);
-    float3 bounce = float3(.39f,.316f,.226f)*(.64f-.46f*n.y);
+    float3 bounce = float3(.33f,.268f,.197f)*(.64f-.46f*n.y);
     float3 indirect = (sky*streetFactor*visibility.z+bounce)*visibility.x;
     float3 albedo = base;
-    if(m==Asphalt) albedo*=float3(1.075f,1.18f,1.058f)*(1.0f+.46f*(1-shadow));
+    if (m==Pavers) albedo *= float3(.87f,.886f,.872f);
+    if(m==Asphalt) albedo*=float3(.90f,.994f,.931f)*(1.0f+.57f*(1-shadow));
     if(m==Asphalt && n.y>.6f) {
         // Broad sky dome reflected from the aggregate at grazing angles.
         float grazing=pow5(1-nv);
-        indirect+=.077f+float3(.31f,.344f,.355f)*grazing;
+        indirect+=(.037f+float3(.56f,.613f,.665f)*grazing)*visibility.x;
     }
     if(m==Grass){
-        albedo*=float3(.965f,1.145f,.72f);
+        albedo*=float3(.715f,.622f,.498f);
     }
     if(m==Leaves) {
         float lum=dot(albedo,float3(.3f,.57f,.13f));
         albedo=mix(albedo,float3(lum),.125f);
-        indirect+=float3(.169f,.141f,.066f);
+        indirect+=float3(.197f,.168f,.093f);
     }
     if (m==Paint) albedo *= 1-coatReflection(nv);
     if (m==Metal) albedo *= .29f;
@@ -810,11 +811,11 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 diffuseF = mix(f0,max(f0,float3(1-s.z)),pow5(1-nv));
     light += softSky*diffuseF*visibility.x*(.16f+.36f*s.z)*(1-.77f*s.z);
     float distance=length(p);
-    float density=.00026f+.00023f*exp(-abs(ray.y)*8.f);
+    float density=.00013f+.00023f*exp(-abs(ray.y)*8.f);
     float transmission=exp(-density*max(distance-9.f,0.f)*smoothstep(1.f,118.f,distance));
     float3 haze=sceneSky(skySpec,safeUnit(float3(ray.x,.06f,ray.z)),sun,v.pad0,.6f);
     // Path radiance subtends only a fraction of the forward-scattered sky.
-    float3 air=mix(float3(.41f,.46f,.48f),haze*.415f,.44f);
+    float3 air=mix(float3(.297f,.363f,.443f),haze*.296f,.36f);
     return float4(mix(air,light,transmission),1);
 }
 
@@ -950,7 +951,7 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
     if (m!=Water && z<64.f && hit.w<.98f)
         environment=localEnvironment(environment,p,n,r,v,overhead,localColour);
     float3 radiance = mix(environment,hit.xyz,hit.w);
-    if(m==Glass || m==Facade) radiance=min(radiance,float3(.95f,.98f,1.02f));
+    if(m==Glass || m==Facade) radiance= min(radiance,float3(.865f,.982f,1.116f))*float3(.80f,.92f,.99f);
     float3 f = fresnel(reflectance(m,base),nv);
     if (m==Paint) f = coatReflection(nv);
     if (m==Glass || m==Facade) f = max(f,float3(.047f));
@@ -962,10 +963,10 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
 // when the skyline enters frame. Work in linear light through the shoulder,
 // then store perceptual brightness for the edge filter.
 float3 filmCurve(float3 c) {
-    float3 x = max(c,float3(0))*1.064f*float3(1.046f,1.013f,.978f);
+    float3 x = max(c,float3(0))*1.016f*float3(1.011f,1.03f,.993f);
     float3 y = (x*(1.99f*x+.20f))/(x*(1.88f*x+.78f)+.37f);
     float luma = dot(y,float3(.2126f,.7152f,.0722f));
-    return saturate(mix(float3(luma),y,.985f)+float3(.0025f,.0035f,.0045f));
+    return saturate(mix(float3(luma),y,.955f)+float3(.0036f,.0043f,.0051f));
 }
 
 fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(0)]],

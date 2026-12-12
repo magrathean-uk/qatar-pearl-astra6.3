@@ -7,7 +7,7 @@ namespace pearl::landmarks {
 // The grade controls are NOT the footings. In particular road 901746793
 // passes right under the northern grade control.
 constexpr float southStation=kGewanPylonS[0]-10, northStation=kGewanPylonS[1]+16;
-constexpr Color ashlar{.854f,.696f,.523f}, limestone{.93f,.802f,.624f},
+constexpr Color ashlar{.676f,.523f,.378f}, limestone{.806f,.683f,.532f},
                 joint{.576f,.413f,.285f}, mahogany{.44f,.219f,.097f};
 struct DeckPoint {
     Vec3 p,r;

@@ -2,8 +2,8 @@
 #include "LandmarksKit.hpp"
 
 namespace pearl::landmarks {
-constexpr Color buff{.886f,.733f,.538f}, gilt{.938f,.804f,.611f},
-                blue{.098f,.201f,.236f};
+constexpr Color buff{.67f,.493f,.347f}, gilt{.756f,.593f,.443f},
+                blue{.056f,.174f,.219f};
 constexpr float shoulder=17.15f, corner=14.65f, window=8.2f;
 inline float bow(float x) {return shoulder+1.46f*std::max(0.f,1-x*x/(window*window));}
 inline std::vector<Vec3> profile(float y,bool whole=true) {
