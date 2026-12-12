@@ -28,11 +28,12 @@ struct ViewData {
     RenderRow eyeTime;
     RenderRow sun;                // direction, water height relative to eye
     RenderRow viewport;           // pixels xy, reciprocal zw
+    RenderRow jitter;             // subpixel displacement in pixels
     SunMap cascades[ShadowCount]; // three sun views and a local overhead view
     RenderUInt albedos, normals, pad0, pad1; // bit masks indexed by Material
 };
 
 #ifndef __METAL_VERSION__
-static_assert(sizeof(ObjectData) == 64 && sizeof(SunMap) == 64 && sizeof(ViewData) == 368);
+static_assert(sizeof(ObjectData) == 64 && sizeof(SunMap) == 64 && sizeof(ViewData) == 384);
 } // namespace pearl::render
 #endif

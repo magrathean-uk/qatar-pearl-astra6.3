@@ -16,10 +16,13 @@ cmp "$out/a.png" "$out/b.png"
 cmp "$out/a.png" "$out/d.png"
 if cmp -s "$out/a.png" "$out/c.png"; then exit 1; fi
 [ "$(grep -c '^telemetry hits=' "$out/shots.log")" -eq 4 ]
+[ "$(grep -c '^mock temporal draw 3$' "$out/shots.log")" -eq 4 ]
+[ "$(grep -c '^mock temporal draw ' "$out/shots.log")" -eq 12 ]
 [ "$(grep -c 'vfov_deg=40.000' "$out/shots.log")" -eq 3 ]
 grep -q 'yaw_deg=50.000 pitch_deg=-8.000 vfov_deg=70.000' "$out/shots.log"
 "$out/Pearl-capture-check" --size 128 72 --shot "$out/solo.png" --eye 1 2 3 45 -10 --vfov 70 > "$out/solo.log" 2>&1
 grep -q 'vfov_deg=70.000' "$out/solo.log"
+[ "$(grep -c '^mock temporal draw ' "$out/solo.log")" -eq 3 ]
 "$out/Pearl-capture-check" --size 128 72 --benchmark 3 --tour > "$out/benchmark.log" 2>&1
 grep -q '^cpu_submit p50=' "$out/benchmark.log"
 grep -q '^gpu p50=' "$out/benchmark.log"

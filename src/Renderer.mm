@@ -6,6 +6,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
 #include <cstring>
+#include <cstdlib>
 #include <utility>
 
 namespace pearl {
@@ -86,8 +87,9 @@ static_assert(sizeof(ProbeView)==48);
 struct Targets {
     id<MTLTexture> depth, colour, surface, ambient, light, film;
     id<MTLTexture> reflection, reflectionDepth;
+    id<MTLTexture> history[2], historyDepth[2];
 
-    bool make(id<MTLDevice> device, NSUInteger w, NSUInteger h) {
+    bool make(id<MTLDevice> device, NSUInteger w, NSUInteger h, bool temporal) {
         depth = texture(device,@"Reverse depth",depthFormat,w,h);
         colour = texture(device,@"Albedo and material",albedoFormat,w,h);
         surface = texture(device,@"Normal and roughness",surfaceFormat,w,h);
@@ -96,8 +98,13 @@ struct Targets {
         film = texture(device,@"Developed image",filmFormat,w,h);
         reflection = texture(device,@"Reflected waterfront",reflectionFormat,(w+2)/3,(h+2)/3);
         reflectionDepth = texture(device,@"Mirror depth",depthFormat,(w+2)/3,(h+2)/3);
+        if (temporal) for (int i=0;i<2;++i) {
+            history[i]=texture(device,@"Temporal history",filmFormat,w,h);
+            historyDepth[i]=texture(device,@"Temporal depth and motion class",MTLPixelFormatR32Float,w,h);
+        }
         return depth && colour && surface && ambient && light && film && reflection && reflectionDepth;
     }
+    bool temporalReady() const {return history[0] && history[1] && historyDepth[0] && historyDepth[1];}
 };
 
 // Convert one image at a time. The normal map must bypass colour management.
@@ -285,7 +292,7 @@ struct Renderer::Impl {
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
     MTLPixelFormat format;
-    id<MTLRenderPipelineState> shadow, top, mirror, geometry, occlusion, lighting, develop, antialias;
+    id<MTLRenderPipelineState> shadow, top, mirror, geometry, occlusion, lighting, develop, antialias, temporal;
     id<MTLDepthStencilState> less, greater;
     id<MTLTexture> maps, overhead, localColour, grain, albedos, normals;
     uint32_t albedoMask = 0, normalMask = 0;
@@ -302,6 +309,22 @@ struct Renderer::Impl {
     Visibility visible;
     Slot slots[inFlight]{};
     size_t cursor = 0;
+    bool temporalRequested=true, historyValid=false;
+    unsigned historyIndex=0, jitterIndex=0, historyAge=0;
+    ViewData previous{};
+
+    void resetTemporal() {historyValid=false;historyIndex=0;jitterIndex=0;historyAge=0;}
+    bool temporalEnabled() const {return temporalRequested && temporal!=nil;}
+    bool cameraCut(const ViewData& current) const {
+        if (!historyValid) return true;
+        Vec3 delta=xyz(current.eyeTime)-xyz(previous.eyeTime);
+        float elapsed=current.eyeTime.w-previous.eyeTime.w;
+        const float travelLimit=std::max(.6f,45.f*std::max(elapsed,0.f)+.15f);
+        return length(delta)>travelLimit || dot(xyz(current.forward),xyz(previous.forward))<.9659f ||
+               dot(xyz(current.up),xyz(previous.up))<.9659f ||
+               std::abs(current.up.w-previous.up.w)>.01f || elapsed<-.0001f || elapsed>.25f ||
+               dot(xyz(current.sun),xyz(previous.sun))<.999f;
+    }
 
     bool load(id<MTLDevice> gpu, MTLPixelFormat target, NSString* dir) {
         device = gpu;
@@ -324,6 +347,10 @@ struct Renderer::Impl {
         lighting = pipeline(device,lib,@"fullscreen",@"lighting",lightFormat);
         develop = pipeline(device,lib,@"fullscreen",@"develop",filmFormat);
         antialias = pipeline(device,lib,@"fullscreen",@"antialias",format);
+        const char* setting=std::getenv("PEARL_TAA");
+        temporalRequested=!(setting && std::strcmp(setting,"0")==0);
+        if (temporalRequested) temporal=pipeline(device,lib,@"fullscreen",@"temporalResolve",filmFormat,MTLPixelFormatInvalid,MTLPixelFormatR32Float);
+        if (temporalRequested && !temporal) {NSLog(@"Pearl temporal pipeline unavailable; using FXAA");temporalRequested=false;}
         less = depthState(device,MTLCompareFunctionLess);
         greater = depthState(device,MTLCompareFunctionGreater);
         if (!shadow || !top || !mirror || !geometry || !occlusion || !lighting || !develop || !antialias || !less || !greater)
@@ -380,6 +407,7 @@ struct Renderer::Impl {
     }
 
     void upload(const Scene& scene) {
+        resetTemporal();
         // One vertex and index allocation for the whole catalogue. The CPU
         // retains only bounds and pretransformed placements after upload.
         ranges.clear();
@@ -499,6 +527,23 @@ struct Renderer::Impl {
         [e endEncoding];
     }
 
+    void resolveTemporal(id<MTLCommandBuffer> cmd,const ViewData& current,const ViewData& old,
+                         unsigned readIndex,unsigned writeIndex) {
+        auto pass=[MTLRenderPassDescriptor renderPassDescriptor];
+        colourTarget(pass,0,targets.history[writeIndex]);
+        colourTarget(pass,1,targets.historyDepth[writeIndex]);
+        id<MTLRenderCommandEncoder> encoder=[cmd renderCommandEncoderWithDescriptor:pass];
+        encoder.label=@"Temporal resolve";
+        [encoder setRenderPipelineState:temporal];
+        [encoder setFragmentBytes:&current length:sizeof(current) atIndex:0];
+        [encoder setFragmentBytes:&old length:sizeof(old) atIndex:1];
+        id<MTLTexture> inputs[]={targets.film,targets.depth,targets.surface,targets.colour,
+                                targets.history[readIndex],targets.historyDepth[readIndex]};
+        for (NSUInteger i=0;i<6;++i) [encoder setFragmentTexture:inputs[i] atIndex:i];
+        [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+        [encoder endEncoding];
+    }
+
     id<MTLCommandBuffer> draw(id<MTLTexture> target, const Frame& frame, id<CAMetalDrawable> drawable) {
         if (!target || target.pixelFormat!=format || target.sampleCount!=1 ||
             target.textureType!=MTLTextureType2D || target.device!=device ||
@@ -511,13 +556,29 @@ struct Renderer::Impl {
                 s.pending = nil;
             }
             targets = {};
-            if (!targets.make(device,w,h)) {
+            resetTemporal();
+            if (!targets.make(device,w,h,temporalEnabled())) {
                 targets = {};
                 NSLog(@"Pearl target allocation failed (%lu x %lu)",w,h);
                 return nil;
             }
         }
         View view(frame,uint32_t(w),uint32_t(h));
+        const bool useTemporal=temporalEnabled() && targets.temporalReady();
+        if (useTemporal) {
+            if (cameraCut(view.data)) resetTemporal();
+            const bool stationary=historyValid && length(xyz(view.data.eyeTime)-xyz(previous.eyeTime))<.00001f &&
+                length(xyz(view.data.forward)-xyz(previous.forward))<.00001f &&
+                length(xyz(view.data.up)-xyz(previous.up))<.00001f &&
+                std::abs(view.data.up.w-previous.up.w)<.000001f;
+            // Eight centred Halton(2,3) samples; the first frame is repeatable.
+            constexpr float samples[8][2]={{0.f,-1.f/6.f},{-.25f,1.f/6.f},{.25f,-7.f/18.f},
+                {-.375f,-1.f/18.f},{.125f,5.f/18.f},{-.125f,-5.f/18.f},{.375f,1.f/18.f},{-.4375f,7.f/18.f}};
+            // Re-centre the finite eight-sample cycle so its mean is zero.
+            view.data.jitter={samples[jitterIndex%8][0]+7.f/128.f,
+                              samples[jitterIndex%8][1]+1.f/18.f,float(historyAge),0};
+            view.data.pad1=(historyValid ? 1u : 0u) | (stationary ? 2u : 0u);
+        }
         view.data.albedos = albedoMask;
         view.data.normals = normalMask;
         view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u) | (hasProbes ? 4u : 0u);
@@ -539,7 +600,12 @@ struct Renderer::Impl {
         screen(cmd,view.data,occlusion,t.ambient,{t.depth,t.surface,overhead});
         screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps,sky.specular,sky.diffuse,streets});
         screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour,sky.specular,probes.atlas},&probeView);
-        screen(cmd,view.data,antialias,target,{t.film});
+        if (useTemporal) {
+            unsigned next=1-historyIndex;
+            resolveTemporal(cmd,view.data,previous,historyIndex,next);
+            screen(cmd,view.data,antialias,target,{t.history[next]});
+            previous=view.data;historyIndex=next;historyValid=true;++jitterIndex;historyAge=std::min(historyAge+1,64u);
+        } else screen(cmd,view.data,antialias,target,{t.film});
         if (drawable) [cmd presentDrawable:drawable];
         slot.pending = cmd;
         ++cursor;
@@ -563,6 +629,11 @@ bool Renderer::init(id<MTLDevice> device, MTLPixelFormat format, const std::stri
 
 void Renderer::upload(const Scene& scene) {
     if (impl) impl->upload(scene);
+}
+
+void Renderer::resetTemporalHistory() { if (impl) impl->resetTemporal(); }
+unsigned Renderer::temporalWarmupFrames() const {
+    return impl && impl->temporalEnabled() && (!impl->targets.depth || impl->targets.temporalReady()) ? 8u : 1u;
 }
 
 id<MTLCommandBuffer> Renderer::draw(id<MTLTexture> target, const Frame& frame, id<CAMetalDrawable> drawable) {

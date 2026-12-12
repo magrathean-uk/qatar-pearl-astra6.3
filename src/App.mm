@@ -561,6 +561,22 @@ public:
       fclose(file);
   }
 };
+// Resolve a still at one frozen simulation state; each output starts with
+// independent history, including equal-time and reordered manifest entries.
+static id<MTLCommandBuffer>
+renderStill(Renderer &renderer, id<MTLTexture> target, const Frame &frame) {
+  renderer.resetTemporalHistory();
+  id<MTLCommandBuffer> last = nil;
+  for (unsigned i = 0; i < renderer.temporalWarmupFrames(); ++i) {
+    last = renderer.draw(target, frame);
+    if (!last)
+      return nil;
+    [last waitUntilCompleted];
+    if (last.status != MTLCommandBufferStatusCompleted)
+      return nil;
+  }
+  return last;
+}
 static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
   MTLTextureDescriptor *td = [MTLTextureDescriptor
       texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
@@ -639,7 +655,10 @@ static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
         }
       }
       auto t = std::chrono::steady_clock::now();
-      id<MTLCommandBuffer> cb = e.renderer.draw(texture, e.frame());
+      Frame current = e.frame();
+      id<MTLCommandBuffer> cb = (!o.shot.empty() && i == 0)
+                                    ? renderStill(e.renderer, texture, current)
+                                    : e.renderer.draw(texture, current);
       if (!cb) {
         fprintf(stderr, "Render failed\n");
         return 1;
@@ -763,7 +782,8 @@ static int captureShots(Engine &e, id<MTLDevice> device,
       e.updateSound();
       fprintf(stderr, "shot %s\n", shot.shot.c_str());
       e.stats();
-      id<MTLCommandBuffer> cb = e.renderer.draw(target, e.frame());
+      Frame current = e.frame();
+      id<MTLCommandBuffer> cb = renderStill(e.renderer, target, current);
       if (!cb) {
         fprintf(stderr, "Render failed: %s\n", shot.shot.c_str());
         return 1;

@@ -17,7 +17,7 @@ struct Vertex {
     packed_float3 c;
     uint mat;
 };
-static_assert(sizeof(Vertex)==48 && sizeof(ViewData)==368, "host/shader ABI");
+static_assert(sizeof(Vertex)==48 && sizeof(ViewData)==384, "host/shader ABI");
 
 constexpr sampler tiled(coord::normalized, address::repeat, filter::linear,
                         mip_filter::linear, max_anisotropy(4));
@@ -160,6 +160,7 @@ struct Pixel {
     float2 uv;
     half3 colour;
     uint mat [[flat]];
+    uint dynamicObject [[flat]];
 };
 vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                          device const Vertex* vertices [[buffer(0)]],
@@ -177,12 +178,19 @@ vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]]
     o.uv = float2(v.u,v.v);
     o.colour = half3(linearise(saturate(float3(v.c)*m.tint.rgb)));
     o.mat = v.mat<Count ? v.mat : uint(Stucco);
+    // No motion vectors exist for dynamic instances or reflected content.
+    // Keep them and sensitive cockpit/sign surfaces unjittered and unblended.
+    o.dynamicObject = m.tint.w<.5f || o.mat==Water || o.mat==Sign ||
+        o.mat==Interior || o.mat==Cloth || o.mat==Glass || o.mat==Facade ||
+        o.mat==Paint || o.mat==Chrome || o.mat==Metal;
     float z = dot(o.p,view.forward.xyz);
     // Infinite projection, reverse floating point Z. Leave a few mm for
     // coplanar road paint without offsetting the entire road surface.
     o.position = float4(dot(o.p,view.right.xyz)/view.right.w,
                         dot(o.p,view.up.xyz)/view.up.w,view.forward.w,
                         z-(o.mat==RoadMark ? .002f : 0.f));
+    if (!o.dynamicObject)
+        o.position.xy += view.jitter.xy*view.viewport.zw*float2(2,-2)*o.position.w;
     return o;
 }
 
@@ -381,20 +389,20 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             n = safeUnit(t*ts.x+bdir*ts.y+n*max(ts.z,.03f));
         }
     }
-    return {float4(saturate(base*cavity),float(m)/255.f),float4(encodeNormal(n),rough,1)};
+    return {float4(saturate(base*cavity),float(m)/255.f),float4(encodeNormal(n),rough,i.dynamicObject ? 0.f : 1.f)};
 }
 
 vertex float4 fullscreen(uint index [[vertex_id]]) {
     return float4(index==1 ? 3.f : -1.f,index==2 ? 3.f : -1.f,0,1);
 }
 float3 rayAt(float2 uv, constant ViewData& v) {
-    float2 s = (uv-.5f)*float2(2*v.right.w,-2*v.up.w);
+    float2 s = (uv-v.jitter.xy*v.viewport.zw-.5f)*float2(2*v.right.w,-2*v.up.w);
     return v.forward.xyz + s.x*v.right.xyz + s.y*v.up.xyz;
 }
 float3 projectScreen(float3 p, constant ViewData& v) {
     float z = dot(p,v.forward.xyz);
     float2 q = float2(dot(p,v.right.xyz)/v.right.w,-dot(p,v.up.xyz)/v.up.w);
-    return float3(.5f+q*(.5f/max(.001f,z)),z);
+    return float3(.5f+q*(.5f/max(.001f,z))+v.jitter.xy*v.viewport.zw,z);
 }
 float eyeDepth(float reversed, constant ViewData& v) {
     return v.forward.w/max(reversed,1.e-8f);
@@ -437,8 +445,10 @@ fragment float4 occlusion(float4 frag [[position]], constant ViewData& v [[buffe
     float z = eyeDepth(raw,v);
     if (z>175.f) return float4(1,1,z,1);
     float2 uv = (float2(px)+.5f)*v.viewport.zw;
-    float3 p = rayAt(uv,v)*z;
-    float3 n = decodeNormal(surface.read(px).xy);
+    float4 s = surface.read(px);
+    float2 offset = s.w<.5f ? v.jitter.xy*v.viewport.zw : float2(0);
+    float3 p = rayAt(uv+offset,v)*z;
+    float3 n = decodeNormal(s.xy);
     float jitter = hashGrid(int2(frag.xy),4096).x;
     float radius = clamp(z*.19f,.14f,1.75f);
     float screenRadius = min(radius*v.viewport.y/(2*z*v.up.w),94.f);
@@ -646,6 +656,7 @@ vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instan
     q.y = 2*v.sun.w-q.y;
     o.position = float4(dot(q,v.right.xyz)/(1.12f*v.right.w),
                         dot(q,v.up.xyz)/(1.12f*v.up.w),v.forward.w,dot(q,v.forward.xyz));
+    o.position.xy += v.jitter.xy*v.viewport.zw*float2(2,-2)*o.position.w;
     float3 inv = float3(a.n)/max(float3(dot(m.x.xyz,m.x.xyz),dot(m.y.xyz,m.y.xyz),
                                           dot(m.z.xyz,m.z.xyz)),float3(1.e-12f));
     o.n = half3(safeUnit(m.x.xyz*inv.x+m.y.xyz*inv.y+m.z.xyz*inv.z));
@@ -732,14 +743,15 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
                          texture2d<float> skyDiffuse [[texture(6)]],
                          texture2d<float> streets [[texture(7)]]) {
     uint2 px = uint2(frag.xy);
-    float3 unscaled = rayAt(frag.xy*v.viewport.zw,v);
+    float raw = depth.read(px);
+    float4 s = raw>0 ? surface.read(px) : float4(0,0,0,1);
+    float2 offset = s.w<.5f ? v.jitter.xy*v.viewport.zw : float2(0);
+    float3 unscaled = rayAt(frag.xy*v.viewport.zw+offset,v);
     float3 ray = normalize(unscaled);
     float3 sun = v.sun.xyz;
-    float raw = depth.read(px);
     if (raw<=0) return float4(sceneSky(skySpec,ray,sun,v.pad0,0),1);
     float z = eyeDepth(raw,v);
     float3 p = unscaled*z;
-    float4 s = surface.read(px);
     float3 n = decodeNormal(s.xy);
     float4 paint = colour.read(px);
     uint m = uint(round(paint.a*255));
@@ -990,7 +1002,8 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
             float4 s = surface.read(px);
             float3 n = decodeNormal(s.xy);
             float z = eyeDepth(raw,v);
-            float3 p = rayAt(uv,v)*z;
+            float2 offset = s.w<.5f ? v.jitter.xy*v.viewport.zw : float2(0);
+            float3 p = rayAt(uv+offset,v)*z;
             scene += reflectionAt(normalize(p),z,p,n,s.z,m,paint.rgb,v,depth,light,
                                   surface,mirror,overhead,localColour,skySpec,probeAtlas,probeView);
         }
@@ -998,6 +1011,69 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
     float2 sensor = uv-.5f;
     scene *= 1-.14f*dot(sensor,sensor);
     return float4(sqrt(filmCurve(scene)),1);
+}
+
+struct TemporalOutput {
+    float4 colour [[color(0)]];
+    float depth [[color(1)]];
+};
+fragment TemporalOutput temporalResolve(float4 frag [[position]],
+        constant ViewData& v [[buffer(0)]], constant ViewData& previous [[buffer(1)]],
+        texture2d<float> film [[texture(0)]], depth2d<float> depth [[texture(1)]],
+        texture2d<float> surface [[texture(2)]], texture2d<float> colour [[texture(3)]],
+        texture2d<float> history [[texture(4)]], texture2d<float> oldDepth [[texture(5)]]) {
+    uint2 px=uint2(frag.xy);
+    float2 uv=frag.xy*v.viewport.zw;
+    float3 current=film.read(px).rgb;
+    float raw=depth.read(px);
+    uint m=raw>0 ? uint(round(colour.read(px).a*255)) : uint(Count);
+    float z=raw>0 ? eyeDepth(raw,v) : 0;
+    bool dynamicObject=raw>0 && surface.read(px).w<.5f;
+    // Dynamic geometry has no per-object motion vectors. Reject it and its
+    // former pixels, plus animated water and sensitive close foreground.
+    bool reject=dynamicObject || (raw>0 && (z<3.5f || m==Water || m==Sign || m==Interior || m==Cloth));
+    float encoded=reject ? -max(raw,1.e-8f) : raw;
+    if (!(v.pad1&1u) || reject) return {float4(current,1),encoded};
+    float3 ray=rayAt(uv,v);
+    float3 relative=raw>0 ? ray*z+(v.eyeTime.xyz-previous.eyeTime.xyz) : ray*10000.f;
+    float3 q=projectScreen(relative,previous);
+    bool stationary=(v.pad1&2u)!=0;
+    // In a fixed view, accumulate subpixel coverage at the same output pixel
+    // instead of repeatedly resampling history as the projection jitters.
+    if (stationary) q.xy=uv;
+    if (q.z<=previous.forward.w || any(q.xy<=0) || any(q.xy>=1)) return {float4(current,1),encoded};
+    float old=oldDepth.sample(nearest,q.xy).r;
+    // Bilinear history must never mix in moving or excluded neighbours.
+    int2 oldSize=int2(oldDepth.get_width(),oldDepth.get_height());
+    int2 corner=int2(floor(q.xy*float2(oldSize)-.5f));
+    for (int y=0;y<=1;++y) for (int x=0;x<=1;++x) {
+        float neighbour=oldDepth.read(uint2(clamp(corner+int2(x,y),int2(0),oldSize-1))).r;
+        if (neighbour<0) return {float4(current,1),encoded};
+    }
+    if (old<0) return {float4(current,1),encoded};
+    bool different=(raw<=0)!=(old<=0);
+    if (raw>0 && old>0) {
+        float oldZ=previous.forward.w/max(old,1.e-8f);
+        different=abs(oldZ-q.z)>max(.035f,.006f*q.z);
+    }
+    // At a truly stationary view, static depth differences are changing
+    // subpixel coverage. Dynamic/rejected neighbours were excluded above.
+    if (different && !stationary) return {float4(current,1),encoded};
+    float3 lo=current,hi=current;
+    int2 last=int2(film.get_width(),film.get_height())-1;
+    // Cross neighbourhood reduces bandwidth; centre is already included.
+    for (int y=-1;y<=1;++y) for (int x=-1;x<=1;++x) {
+        if (abs(x)+abs(y)!=1) continue;
+        float3 c=film.read(uint2(clamp(int2(px)+int2(x,y),int2(0),last))).rgb;
+        lo=min(lo,c);hi=max(hi,c);
+    }
+    float3 prior=history.sample(bilinear,q.xy).rgb;
+    if (!stationary || !different) prior=clamp(prior,lo,hi);
+    float motion=length((q.xy-uv)*v.viewport.xy);
+    float age=max(v.jitter.z,1.f);
+    float weight=stationary ? min(.95f,age/(age+1.f)) : mix(.86f,.48f,saturate(motion/12.f));
+    if (m==Glass || m==Facade || m==Paint || m==Chrome || m==Metal) weight=min(weight,.55f);
+    return {float4(mix(current,prior,weight),1),encoded};
 }
 
 float brightness(float3 c) { return dot(c,float3(.299f,.587f,.114f)); }

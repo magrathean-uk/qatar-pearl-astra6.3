@@ -201,11 +201,12 @@ struct Visibility {
         for (const auto& i : dynamic)
             if (i.mesh < models.size()) moving.push_back(place(i,models[i.mesh]));
         sortByMesh(moving);
-        auto emit = [&](const Placement& p) {
+        auto emit = [&](const Placement& p, bool dynamicObject) {
             Vec3 d = p.world.centre-view.eye;
             float d2 = dot(d,d);
             if (d2<p.start2 || d2>=p.end2) return;
             ObjectData gpu = p.data;
+            gpu.tint.w = dynamicObject ? 0.f : 1.f;
             gpu.x.w -= view.eye.x;
             gpu.y.w -= view.eye.y;
             gpu.z.w -= view.eye.z;
@@ -220,10 +221,10 @@ struct Visibility {
         };
         auto next = moving.begin();
         for (const auto& p : fixed) {
-            while (next!=moving.end() && next->mesh<p.mesh) emit(*next++);
-            emit(p);
+            while (next!=moving.end() && next->mesh<p.mesh) emit(*next++,true);
+            emit(p,false);
         }
-        while (next!=moving.end()) emit(*next++);
+        while (next!=moving.end()) emit(*next++,true);
         if (!seesWater) reflection.clear();
     }
 };
