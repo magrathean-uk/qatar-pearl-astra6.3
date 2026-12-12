@@ -5,6 +5,7 @@
 #include "Streets.hpp"
 #include "ProbesMetal.hpp"
 #include "GroundLightMetal.hpp"
+#include "ShoreMetal.hpp"
 #include "SignTexture.hpp"
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
@@ -418,6 +419,7 @@ struct Renderer::Impl {
     ProbeTextures probes;
     GroundLightTexture ground;
     id<MTLTexture> streets;
+    id<MTLTexture> shore; // coastal water guide (docs/Shore.md), or the 1x1 placeholder that keeps the old sea
     id<MTLTexture> golden; // golden-hour sky layer, or the 1x1 fallback
     bool hasGolden = false;
     bool hasSky = false, hasStreets = false, hasProbes = false, hasGround = false;
@@ -534,6 +536,10 @@ struct Renderer::Impl {
         const std::string resourceDir = dir.UTF8String;
         hasSky = loadSky(device,resourceDir,sky);
         hasStreets = loadStreetLighting(device,resourceDir,streets);
+        // PEARL_SHORE=0 keeps the previous uniform sea for before/after comparison.
+        const char* shoreSetting = std::getenv("PEARL_SHORE");
+        if (!(shoreSetting && std::string(shoreSetting)=="0") && !pearl::shore::load(device,resourceDir,shore))
+            NSLog(@"Pearl coastal water guide missing or invalid, using the uniform sea");
         hasGround = loadGroundLight(device,resourceDir,ground);
         hasProbes = loadProbeTextures(device,resourceDir+"/sky/probes.prb",probes);
         // The golden-hour layer only refines the image sky; PEARL_GOLDEN=0 keeps day sky for A/B.
@@ -549,6 +555,7 @@ struct Renderer::Impl {
         if (!sky.specular) sky.specular = fallback;
         if (!sky.diffuse) sky.diffuse = fallback;
         if (!streets) streets = fallback;
+        if (!shore) shore = fallback;
         if (!ground.texture) ground.texture = fallback;
         if (!probes.atlas) probes.atlas = fallback;
         if (!golden) golden = fallback;
@@ -702,6 +709,7 @@ struct Renderer::Impl {
             [e setFragmentTexture:streets atIndex:4];
             [e setFragmentTexture:rearColour ?: albedos atIndex:3];
             [e setFragmentTexture:signs atIndex:5];
+            [e setFragmentTexture:shore atIndex:6];
             [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
         }
         if (!list.batches.empty() && vertices && indices) {
