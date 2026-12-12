@@ -26,6 +26,7 @@ constexpr auto lightFormat = MTLPixelFormatRG11B10Float;
 constexpr auto filmFormat = MTLPixelFormatRGBA8Unorm;
 constexpr uint32_t collectHighlights = 1u<<7; // after the three rear-view bits in ViewData.pad0
 constexpr uint32_t goldenSkyFlag = 1u<<8;     // golden-hour sky layer bound (docs/GoldenHour.md)
+constexpr uint32_t hazeFlag = 1u<<9;          // optional marine haze, Frame.haze (docs/Haze.md)
 constexpr auto sharedWrite = MTLResourceStorageModeShared | MTLResourceCPUCacheModeWriteCombined;
 constexpr size_t inFlight = 3;
 
@@ -434,7 +435,7 @@ struct Renderer::Impl {
     Visibility visible;
     Slot slots[inFlight]{};
     size_t cursor = 0;
-    bool temporalRequested=true, historyValid=false;
+    bool temporalRequested=true, historyValid=false, lastHaze=false;
     unsigned historyIndex=0, jitterIndex=0, historyAge=0;
     ViewData previous{};
 
@@ -862,6 +863,8 @@ struct Renderer::Impl {
         }
         View view(frame,uint32_t(w),uint32_t(h));
         const bool useTemporal=temporalEnabled() && targets.temporalReady();
+        // A lighting switch invalidates the accumulated colour, not the camera.
+        if (frame.haze!=lastHaze) {resetTemporal();lastHaze=frame.haze;}
         if (useTemporal) {
             if (!historyValid || cameraCut(view.data)) resetTemporal();
             const bool stationary=historyValid && length(xyz(view.data.eyeTime)-xyz(previous.eyeTime))<.00001f &&
@@ -879,7 +882,7 @@ struct Renderer::Impl {
         view.data.albedos = albedoMask;
         view.data.normals = normalMask;
         view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u) | (hasProbes ? 4u : 0u) | (hasGround ? 8u : 0u) |
-                         (hasSky && hasGolden ? goldenSkyFlag : 0u);
+                         (hasSky && hasGolden ? goldenSkyFlag : 0u) | (frame.haze ? hazeFlag : 0u);
         if (targets.smallLight) view.data.pad0 |= collectHighlights;
         ProbeView probeView;
         if (hasProbes) {

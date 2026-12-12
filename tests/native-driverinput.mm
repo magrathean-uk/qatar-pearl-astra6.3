@@ -130,6 +130,28 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
   tap(w, mute);
   check(!output->muted && output->audio.running, "M restores output");
 
+  // H: marine haze, light only. Independent of the L sun cycle; Command-H is
+  // not a game key; the drive, camera and sun slot carry on untouched.
+  {
+    const Key hazeKey{4, @"h"}, sunKey{37, @"l"};
+    const bool before = e.haze;
+    const int slot = e.sunSlot, view = e.camera;
+    const Pose at = e.motion.player();
+    [w sendEvent:event(w, hazeKey, NSEventTypeKeyDown, false, NSEventModifierFlagCommand)];
+    check(e.haze == before && !e.keys[4], "Command-H is not a game key");
+    press(w, hazeKey);
+    [w sendEvent:event(w, hazeKey, NSEventTypeKeyDown, true)];
+    release(w, hazeKey);
+    check(e.haze != before && e.frame().haze == e.haze, "H toggles haze once");
+    check(e.sunSlot == slot && e.camera == view && length(e.motion.player().p - at.p) < .0001f,
+          "H keeps the sun, camera and drive");
+    tap(w, sunKey);
+    check(e.haze != before && e.sunSlot == (slot + 1) % film::sunPresets, "L keeps the haze");
+    for (int i = 1; i < film::sunPresets; ++i) tap(w, sunKey);
+    tap(w, hazeKey);
+    check(e.haze == before && e.sunSlot == slot && !e.frame().haze, "H restores clear light");
+  }
+
   press(w, aKey);
   [w makeFirstResponder:nil];
   check(!e.keys[0], "resigning keyboard focus releases steering");

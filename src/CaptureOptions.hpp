@@ -25,6 +25,9 @@ struct Options {
   float timeOffset = 0, lookYaw = 0, lookPitch = 0, vfov = 50;
   std::string shot, shots, video, audio, track;
   bool causeway = false;
+  // --haze: optional marine haze lighting (Frame.haze, docs/Haze.md); a
+  // manifest line inherits it from the command line or sets it for itself.
+  bool haze = false;
 
   // Called on a key press as well as on each physics tick, so a short
   // brake or reverse tap releases either script before the next step.
@@ -77,6 +80,8 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
       c.pitch *= pi / 180;
     } else if (a == "--show-car")
       o.showCar = true;
+    else if (a == "--haze")
+      o.haze = true;
     else if (a == "--look" && i + 2 < args.size()) {
       o.lens = true;
       if (!number(args[++i], o.lookYaw) || !number(args[++i], o.lookPitch))

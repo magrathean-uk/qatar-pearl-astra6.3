@@ -28,6 +28,9 @@ int main(int argc, char **argv) {
                 "--show-car"},
                car) &&
          car.eye && car.pose && car.showCar && !car.demo);
+  Options haze;
+  assert(parse({}, haze) && !haze.haze);
+  assert(parse({"--haze", "--sun", "1", "1", "0"}, haze) && haze.haze && haze.sunSet);
   Options edge;
   assert(parse({"--vfov", "15"}, edge));
   assert(parse({"--vfov", "100"}, edge));
@@ -47,6 +50,20 @@ int main(int argc, char **argv) {
   assert(!shots[0].showCar && shots[1].showCar);
   assert(shots[1].eye && shots[1].vfov == 20 &&
          std::abs(shots[1].lookYaw - pi / 36) < .00001f);
+  {
+    std::ofstream f(argv[1]);
+    f << "clear.png --pose 1 2 90\nopale.png --pose 1 2 90 --haze\n";
+  }
+  assert(manifest(argv[1], o, shots, error) && shots.size() == 2 &&
+         !shots[0].haze && shots[1].haze);
+  Options hazy = o;
+  hazy.haze = true;
+  assert(manifest(argv[1], hazy, shots, error) && shots[0].haze && shots[1].haze);
+  {
+    std::ofstream f(argv[1]);
+    f << "first.png\nsecond.png --show-car\n";
+  }
+  assert(manifest(argv[1], o, shots, error) && shots.size() == 2);
   {
     std::ofstream f(argv[1]);
     f << "one.png --size 1 2\n";
