@@ -1,58 +1,90 @@
-# Marina fleet (Porto Arabia leisure craft)
+# Porto Arabia marina fleet
 
-Owner: StreetLife layer. Files: src/MarinaFleet.hpp (private catalogue), boat meshes in src/StreetLifeModels.cpp, berths and
-mooring in src/StreetLife.cpp, checks in tests/FleetTest.cpp via `bash tests/check-fleet.sh` (lane test).
+The StreetLife layer builds the 18 designs once per level of detail and instances them at the mapped berths.
+The private catalogue is in `src/MarinaFleet.hpp`. Hulls and fittings live in the boat section of
+`src/StreetLifeModels.cpp`. Placement, lines and motion live in `src/StreetLife.cpp`.
 
-## What the survey shows and what changed
-Survey stills (porto9 v01-1806, 1842, 1908-1962, viva9 porto-arabia.jpg) show a crowded high-end marina: 25-45 m tiered
-motor yachts with two or three decks of dark wrap-round glass, flybridges under hard tops, radar arches with one or two
-radomes, aerials and ensigns, a timber dhow, and 8-13 m launches and cruisers in between. Big yachts lie both alongside the
-long pontoons and stern-to (Mediterranean mooring) with passerelles to the quay. The earlier build (filmstage9 sun-pm138,
-079, 000, preview8 porto6) had four templates of 6.5-24 m all moored alongside, 1.3-1.6 m freeboard and low houses, so at
-driver distance they read as rows of toy slabs; far LOD small craft were white cubes.
+## Shapes and references
 
-## Catalogue
-18 designs in the four public size classes (`Boat::type`, `kit::boatDim` returns the first design of each class):
-- class 0, 26-42 m: tri-deck 42, navy tri-deck 36, raised pilothouse 30, silver explorer 33, timber dhow 26.
-- class 1, 18-24 m: flybridge 24, charcoal flybridge 21, sport coupe 20 (tinted glass house), ivory flybridge 18.
-- class 2, 11-13 m: express cruiser 13, centre console 11 (twin outboards, T-top), grey walkaround 12, sport cruiser 12.5.
-- class 3, 6.5-8.5 m: launch 8 (canvas bow cover), teal bowrider 7.5 (as surveyed), grey RIB 7, open launch 6.5, navy tender 8.5.
-Hull tones vary (white, ivory, navy, charcoal, silver, teal, grey, timber); per-boat warm, cool or weathered tint and a
-0.90-1.08 uniform scale break up rows. Freeboard 2.3-2.7 m and 11-15 m air draft on the big yachts.
-Detail: hard-chined hulls with boot stripe, hull side windows, lofted tiers with raked curved glass, aft-deck overhangs,
-flybridge screens and bulwarks, hard tops on stainless posts, radar arch, open-array radar, radomes, aerials, Qatar ensign,
-stainless rails and stanchions on bow and upper decks, swim platforms, tender under canvas, sun pads, bimini canvas, cleats,
-fenders (old tyres on the dhow), RIB collars and outboards.
+The Porto Arabia survey frames `porto9/v01-1914.jpg` and `porto9/v01-1950.jpg` show how the black glazing sweeps
+back under pale overhangs. The oblique view in `viva9/porto-arabia.jpg` and the overhead view in
+`regis/aerial.jpg` show the variety of lengths, exposed stern decks and small launches between the yachts.
+The designs take their proportions and fittings from those views. Berths are procedural.
 
-## LOD and budget
-| class | near (<45 m, animated) | mid (45-130 m) | far (130 m to farD) | farD |
-|---|---|---|---|---|
-| 0 | 1.7-4.0k | 0.4-1.1k | 160-245 | 1200-1300 m |
-| 1 | 1.8-2.6k | 0.45-0.8k | 110-170 | 1000-1100 m |
-| 2-3 | 1.2-1.5k | 110-170 | 85-140 | 400-750 m |
-Far LOD keeps the stepped tier silhouette (body plus glass band per tier, hard top, mast, radome block), at least 80% of
-the near air draft. Small craft use the far silhouette at mid range on a finer hull. Porto Arabia key view: about 94k
-visible StreetLife triangles (budget 100k; previously 92k), geometry 20.8 MB (budget 30 MB).
+| Public class | Nominal length | Designs |
+| --- | --- | --- |
+| 0 | 26–42 m | Tri-deck 42, navy tri-deck 36, raised pilothouse 30, silver explorer 33, timber dhow 26 |
+| 1 | 18–24 m | Flybridge 24, charcoal flybridge 21, sport coupé 20, ivory flybridge 18 |
+| 2 | 11–13 m | Express cruiser 13, centre console 11, grey walkaround 12, sport cruiser 12.5 |
+| 3 | 6.5–8.5 m | Launch 8, teal bowrider 7.5, grey RIB 7, open launch 6.5, navy tender 8.5 |
 
-## Berths
-- Long floating pontoon edges (over 26 m, about 60% of them) take stern-to rows: hull 1.5 m off the edge, bow out, 1.0-1.6 m
-  between hulls, crossed stern lines to deck cleats and lazy lines from the bow into the water. An 11 m fairway ahead of
-  each bow is reserved in a bounded grid; no later hull may enter it.
-- Other edges and finger piers berth alongside with bow and stern lines to deck cleats; occupancy about 82-90%.
-- Every hull plus sea room is checked against land, inland water, pontoon decks, other hulls (OBB) and fairways, all through
-  the existing 96 m boat grid. Result on the real map: 840 boats (46 / 98 / 204 / 492 by class), 101 stern-to, 60
-  distinct lengths, 2 launches under way on checked lanes (18 m beside a pontoon, or 56 m outside a stern-to row).
-- Floating pontoons gained a dark rubber rubbing strip along the deck edge over the grey float.
+Each hull tapers towards a raised stem and narrows aft. The larger motor yachts vary the rake of the screens,
+setback between decks, open terraces, flybridge shade and mast. The explorer carries a tender on its lower aft deck.
+The raised pilothouse has a navy canvas extension. The dhow has a raised timber stern, projecting stem and tyre fenders.
+The launches keep their outboards, screens and distinctive bow covers, inflatable collar or T-top where fitted.
 
-## Checks (tests/check-fleet.sh)
-Every design and LOD validates, floats, fits its berth box, uses no atlas material, LOD triangles decrease and stay under
-per-class caps, far silhouette keeps its height, minimum air draft per class; kit classes map to their first design; on the
-real map no hull OBBs overlap, stern-to fairways stay clear and on water, at least 500 boats, 30 of 26 m or more and 60 of
-class 1, 40 stern-to, 30 distinct lengths, at least one launch under way that never enters a moored hull over 400 s.
-`FLEET_PPM=<dir>` writes design contact sheets per LOD and two marina views.
+## Viewing distance
 
-## Caveats
-- Moored boats keep the public `Boat` struct; the design index and scale are internal (`World::boatDesign`, `boatScale`).
-- src/StreetLifeKit.hpp still describes the old four templates in its comment; the StreetLife test labels its class counts
-  "24m 16m 9m 6.5m". Both are now the class representatives (42, 24, 13, 8 m).
-- Mooring lines stay static while near boats bob a few centimetres.
+The animated near model rides the water inside 45 m. Heave, pitch and roll ease to zero over the last 10 m.
+All four meshes of each design share their bounds centre and air draft. Each static band starts at the exact end
+of the preceding one. Both animation and static culling use the three-dimensional distance to the transformed
+bounds centre, including the eye height. The same paint tint and scale carry through the change of mesh.
+
+| Class | Mid ends | Far ends | Distant ends | Triangles per distant boat |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 425 m | 850 m | 2,100 m | 110–197 |
+| 1 | 315 m | 680 m | 1,900 m | 72–115 |
+| 2 | 175 m | 515 m | 1,700 m | 54–66 |
+| 3 | 130 m | 400 m | 1,600 m | 40–54 |
+
+Mid and far distances scale with the individual hull, from 0.90 to 1.08 times nominal. The near and outer limits
+stay fixed. This staggers changes along a row and keeps even the smallest tenders in range across the bay.
+
+Near models include rounded rails, stanchions, cleats, fenders, boot stripes and underwater hulls. Mid models
+retain boarding steps, terrace rails, window frames and radar gear on the big yachts. Far models simplify those
+details to sloped surfaces and strips. Distant models keep the tapered hull, main deck, raked glass, roofs,
+platforms and rig where fitted. Static models omit most submerged panels and use two-sided faces for thin parts.
+No texture atlas, extra render pass or runtime asset is required.
+
+## Mooring and movement
+
+- Long floating pontoon edges over 26 m can take stern-to rows. The stern sits 1.5 m off the edge. Gaps between
+  hulls are 1.0–1.6 m. The next berth avoids the previous three designs on that side before sizing and fit checks.
+- Crossed stern lines and bow lazy lines attach to the scaled design's own cleats. Alongside boats attach at
+  the bow and stern on the side facing the pontoon. The lines stay fixed while the hulls bob a few centimetres.
+- The 96 m placement grid checks water, pontoon clearances, oriented hull boxes and reserved 11 m fairways.
+  Swim platforms and engine cowls project at most 0.55 m before scaling, within the 0.60 m allowance at either end.
+  The same launch lanes run 18 m beside a pontoon or 56 m outside a stern-to row.
+- `Boat::type` remains the size class. The design and uniform scale stay private. `kit::boatDim` returns the first
+  design in each class, respectively 42, 24, 13 and 8 m. The older class labels in the StreetLife test are historical.
+
+## Reproducing the checks
+
+Run these focused scripts from the project root in the Linux test lane. The normal `tests/run.sh` also discovers them.
+
+```sh
+bash tests/check-fleet.sh
+bash tests/check-hulls.sh
+bash tests/check-streetlife.sh
+```
+
+The fleet check covers the original three triangle caps per class, hull fit, clear water ahead of bows, map
+occupancy and 400 seconds of launch paths. Set `FLEET_PPM` to an existing directory for its three contact sheets
+and two approximate marina views. The hulls check covers all four meshes, projecting gear, raked windscreens,
+sloping transoms, neighbouring yachts, handover and range. It calls the renderer's portable visibility code
+on the moored fleet within 510 m of map coordinates (−600, 60). The StreetLife check measures the entire layer
+at four camera positions and three times under the original 30 MiB and 100,000 visible-triangle limits.
+
+The supplied map produced 838 moored boats (46, 99, 202 and 491 by class), 101 stern-to berths, 59 distinct
+half-metre lengths and two launches under way. The overhead camera at 800 m collected all 614 boats in the sample,
+including 395 in the smallest class. Their meshes took 37,395 triangles in 22 batches. The check found 31 neighbouring
+pairs of large and medium yachts moored stern-to, each pair using different designs.
+
+The Linux StreetLife check measured 25.94 MiB of geometry. Its opening frames counted 91,052 visible triangles at
+Porto Arabia, 65,828 at key 1, 94,790 at key 2 and 76,760 at Qanat. These are CPU estimates for the entire layer.
+The native renderer uses a tighter frustum and measures GPU time separately.
+
+For the Metal comparison, repeat `reveal` and inspect the lower right row on pier 1056823208 near (−352, 91).
+The four adjacent sterns should have different deck heights, widths and colours. Check the opposite quay
+in `fleet`, `hotel` and `bearing`, then climb to 800 m over the centre of the bay. Compare the small launches
+between the larger craft and watch for holes or doubled boats when descending through 45 m.
