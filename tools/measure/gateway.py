@@ -73,4 +73,3 @@ for w,(o,A,P) in sorted(s.items()):
 xyz=np.load(root/'p0.npz')['pts']
 cloud=np.array([W(p) for p in xyz[:,:3]])
 np.savez_compressed('abfit.npz',points=cloud,rgb=xyz[:,3:6],track=np.array([W(o) for o in centres]))
-
