@@ -149,34 +149,34 @@ namespace {
 // so the crown reads as a mass of round fans (Q_0870, v02-1025) rather than a star of spikes. Solid Leaves (u,v in [0,1]).
 // Mid olive green, pleats shaded by alternating normals; a short trimmed skirt of spent leaves hangs below.
 void fanCrown(Geo& g, Rng& r, Vec3 T, float H, int lod) {
-  int N = lod == 0 ? 24 : lod == 1 ? 16 : 10;
+  int N = lod == 0 ? 31 : lod == 1 ? 18 : 12;
   int K = lod == 0 ? 13 : lod == 1 ? 8 : 5;   // segments per blade
   int rowsB = lod == 0 ? 3 : 2;
-  float sc = 1.55f * std::clamp(H / 11.f, 0.75f, 1.2f), a0 = r.r(0, 2 * PI);
-  float wl = lod == 0 ? 1.f : lod == 1 ? 1.25f : 1.6f;   // fewer blades at range: slightly wider plates keep the same mass
+  float sc = 1.82f * std::clamp(H / 11.f, 0.75f, 1.2f), a0 = r.r(0, 2 * PI);
+  float wl = lod == 0 ? 1.2f : lod == 1 ? 1.48f : 1.82f;   // fewer blades at range: slightly wider plates keep the same mass
   int nSpent = std::max(2, N / 8);
   for (int i = 0; i < N; i++) {
     bool spent = i < nSpent;
     float a = a0 + 2.39996f * i + r.r(-0.3f, 0.3f);
-    float e = spent ? r.r(-1.4f, -1.1f) : (i % 3 == 0 ? r.r(0.75f, 1.05f) : i % 3 == 1 ? r.r(0.3f, 0.6f) : r.r(-0.2f, 0.15f));
+    float e = spent ? r.r(-1.4f, -1.1f) : (i % 3 == 0 ? r.r(0.83f, 1.225f) : i % 3 == 1 ? r.r(0.03f, 0.48f) : r.r(-0.818f, -0.212f));
     Vec3 dir{std::cos(e) * std::cos(a), std::sin(e), std::cos(e) * std::sin(a)};
     Vec3 side{-std::sin(a), 0, std::cos(a)};
     float pl = sc * (spent ? 0.55f : r.r(0.85f, 1.25f)), Lb = sc * (spent ? 0.8f : r.r(0.95f, 1.2f)) * (lod == 2 ? 1.08f : 1.f);
     Vec3 Q = T + dir * pl;
     Color col = spent ? mulc(Color{0.46f, 0.36f, 0.23f}, r.r(0.85f, 1.05f))
-                      : mulc(i % 3 == 0 ? Color{0.35f, 0.44f, 0.22f} : Color{0.30f, 0.38f, 0.19f}, r.r(0.88f, 1.08f));
+                      : mulc(i % 3 == 0 ? Color{.294f, .354f, .173f} : Color{.218f, .29f, .132f}, r.r(0.88f, 1.08f));
     if (lod < 2) taper(g, {T, T + dir * (pl * 0.5f) + Vec3{0, 0.04f, 0}, Q}, {0.035f, 0.028f, 0.02f}, 3, Color{0.46f, 0.40f, 0.28f}, Bark, 1.f, 1.f, [](int, int) { return 1.0f; });
     // blade plane: spanned by the (raised) petiole direction and the horizontal side; it faces mostly up and outwards
     Vec3 ax = unit(dir + Vec3{0, spent ? -0.2f : 0.3f, 0});
     Vec3 nB = unit(cross(side, ax)); if (nB.y < 0 && !spent) nB = -nB;
-    float spread = spent ? 0.8f : r.r(1.0f, 1.25f);   // about 120-145 degrees of fan, not a full rosette
+    float spread = spent ? 0.94f : r.r(1.05f, 1.365f);   // about 120-145 degrees of fan, not a full rosette
     for (int k = 0; k < K; k++) {
       float th = -spread + 2 * spread * (float(k) + 0.5f) / float(K);
       Vec3 v = unit(ax * std::cos(th) + side * std::sin(th));
       Vec3 wv = unit(cross(nB, v));
       float segL = Lb * (1 - 0.16f * std::fabs(th) / spread) * r.r(0.9f, 1.05f);
       float pitch = segL * 2 * spread / float(K) * wl;   // arc spacing at the tip
-      float droop = (spent ? 0.1f : 0.5f) * segL * (0.55f + 0.6f * std::fabs(th) / spread);
+      float droop = (spent ? 0.12f : 0.81f) * segL * (0.66f + 0.48f * std::fabs(th) / spread);
       float pleat = (k % 2) ? 0.3f : -0.3f;
       uint32_t base = uint32_t(g.m.v.size());
       for (int j = 0; j <= rowsB; j++) {
@@ -184,7 +184,10 @@ void fanCrown(Geo& g, Rng& r, Vec3 T, float H, int lod) {
         Vec3 c = Q + v * (segL * t) - Vec3{0, droop * t * t * t, 0} + nB * (0.05f * std::sin(PI * t));
         float w = t <= 0.55f ? pitch * 1.12f * std::max(t, 0.12f) : pitch * 0.62f * std::max(0.06f, (1 - t) / 0.45f);
         if (j == rowsB) w = pitch * 0.05f;
-        Vec3 n = unit(nB * 0.8f + Vec3{0, 0.35f, 0} + v * (0.3f * t) + wv * pleat);
+        // The blade slopes down towards its tip. Follow the tangent so the folded
+        // face still catches the light when the tip droops below the petiole.
+        Vec3 slope = v * segL - Vec3{0, 3.f * droop * t * t, 0} + nB * (0.05f * PI * std::cos(PI * t));
+        Vec3 n = unit(unit(cross(slope, wv)) + wv * pleat);
         Color cc = mulc(col, 0.84f + 0.26f * t);
         for (int q = 0; q < 2; q++) g.vtx(c + wv * (w * (q ? 0.5f : -0.5f)), n, 0.05f + 0.9f * float(q), 0.05f + 0.9f * t, cc, Leaves);
       }

@@ -459,8 +459,8 @@ void placeKey1(Ctx& c) {
     float s0, lat0;   // the street lantern rhythm continues from the surveyed one
     if (c.k1Local(sl, s0, lat0)) for (int k = 1; k <= 3; k++) lamp(s0 + verge::kLanternStep * float(k), lat0);
   }
-  tree(9, hw + 11.5f, 9, 0.95f);   // large deep spreading tree near the approach, top right of the opening view
-  for (PA a : {PA{30, hw + 12.5f, 12, 1.0f}, PA{52, hw + 12.8f, 5, 0.95f}, PA{68, hw + 12.2f, 11, 1.1f}, PA{-4, hw + 12.5f, 12, 0.95f}})
+  tree(9, hw + 11.5f, 9, 1.16f);   // large deep spreading tree near the approach, top right of the opening view
+  for (PA a : {PA{30, hw + 12.5f, 12, 1.33f}, PA{52, hw + 12.8f, 2, 1.57f}, PA{68, hw + 12.2f, 11, 1.46f}, PA{-4, hw + 12.5f, 12, 0.95f}})
     tree(a.s, a.lat, a.var, a.sc);   // medium trees beyond the walk
   for (PA a : {PA{4, hw + 19.f, 9, 0.95f}, PA{50, hw + 19.5f, 10, 0.92f}, PA{-6, hw + 20.f, 6, 1.0f}, PA{30, hw + 21.f, 2, 0.95f}, PA{76, hw + 18.f, 12, 1.1f},
                 PA{17, hw + 19.f, 0, 0.9f}, PA{40, hw + 18.5f, 12, 1.0f}, PA{62, hw + 19.f, 3, 0.95f}})

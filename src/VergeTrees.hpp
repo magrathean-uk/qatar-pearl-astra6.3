@@ -9,10 +9,10 @@ namespace pearl::verge {
 // whitewashed foot); widen: horizontal crown scale relative to the height scale, so the trunks differ in slenderness.
 struct Stem { float x, z, top, widen; int var; };
 inline constexpr Stem kStems[4] = {
-    {-372.98f, -785.25f, 8.85f, 1.00f, 2},   // nearest fan palm, 8.77..8.89 m in Q_0870..Q_0876, junction about 7.2 m
-    {-369.51f, -798.03f, 7.95f, 1.10f, 3},   // fan palm behind the amber beacon (Q_0882), slender
-    {-366.77f, -807.22f, 8.20f, 1.00f, 6},   // palm with the pale (whitewashed) base
-    {-361.98f, -820.27f, 9.30f, 1.05f, 3},   // far trunk, mostly hidden behind the third
+    {-372.98f, -785.25f, 8.85f, 1.05f, 2},   // nearest fan palm, 8.77..8.89 m in Q_0870..Q_0876, junction about 7.2 m
+    {-369.51f, -798.03f, 7.95f, 1.204f, 3},   // fan palm behind the amber beacon (Q_0882), slender
+    {-366.77f, -807.22f, 8.20f, 1.01f, 6},   // palm with the pale (whitewashed) base
+    {-361.98f, -820.27f, 9.30f, 1.08f, 3},   // far trunk, mostly hidden behind the third
 };
 inline constexpr float kSapling[2] = {-375.11f, -776.63f};        // staked young tree
 inline constexpr float kStreetLantern[2] = {-372.66f, -794.43f};  // single street lantern on the verge
