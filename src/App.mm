@@ -1,5 +1,6 @@
 #include "AppAudio.hpp"
 #include "CaptureOptions.hpp"
+#include "Causeway.hpp"
 #include "Motion.hpp"
 #include "WorldObstacles.hpp"
 #include "Pearl.hpp"
@@ -69,6 +70,7 @@ struct Engine {
   int camera = 0;
   bool keys[256]{};
   tour::Director director;
+  causeway::Drive isola;
   size_t meshCount = 0, instanceCount = 0, vertexCount = 0, indexCount = 0;
   Controls controls{};
   bool holdAtStart = false;
@@ -108,6 +110,10 @@ struct Engine {
       fprintf(stderr, "Cannot load map: %s/pearl.map\n", res.c_str());
       return false;
     }
+    if (!isola.load(map) && o.causeway) {
+      fprintf(stderr, "Missing or disconnected Ras Saihan route\n");
+      return false;
+    }
     buildTerrain(scene, map);
     buildRoads(scene, map);
     buildDistricts(scene, map);
@@ -127,15 +133,7 @@ struct Engine {
     fprintf(stderr, "Roadside fixtures %zu\n", fixtures);
     buildParked(scene, fleet, motion.parked());
     locations = spawns(res + "/spawns.txt");
-    Pose p = o.start;
-    if (!o.pose) {
-      if (!locations.empty()) {
-        p.p = locations[0].p;
-        p.yaw = locations[0].yaw;
-      } else
-        p = motion.spawnNear({0, 0, 0}, 0);
-    }
-    motion.reset(p.p, p.yaw);
+    reset();
     if (!renderer.init(device, MTLPixelFormatBGRA8Unorm_sRGB, res)) {
       fprintf(stderr, "Renderer initialisation failed\n");
       return false;
@@ -154,10 +152,10 @@ struct Engine {
     director.centre();
   }
   void endTour() {
-    if (opt.tour)
+    if (opt.tour || opt.causeway)
       opt.demo = false;
     director.cancel();
-    opt.tour = false;
+    opt.tour = opt.causeway = false;
   }
   // Delete: stop a scripted tour, preserve an explicitly selected plain drive.
   void resetInteractive() {
@@ -168,6 +166,7 @@ struct Engine {
   }
   // T: the full tour from spawn 1, hands-free, camera centred, seamless (no HUD).
   void startTour() {
+    opt.causeway = false;
     if (!locations.empty())
       motion.reset(locations[0].p, locations[0].yaw);
     else
@@ -176,14 +175,24 @@ struct Engine {
     opt.demo = opt.tour = true;
     director.start();
   }
+  // I: start or restart on the eastbound approach to the Ras Saihan bridge.
+  void startCauseway() {
+    if (!isola.start(motion))
+      return;
+    endTour();
+    centreView();
+    opt.demo = opt.causeway = true;
+  }
   // P: simple hands-free drive on/off; ends any tour script.
   void toggleDemo() {
-    director.cancel();
-    opt.tour = false;
-    opt.demo = !opt.demo;
+    bool enable = !opt.demo;
+    endTour();
+    opt.demo = enable;
   }
   void reset() {
-    if (opt.pose)
+    if (opt.causeway)
+      isola.start(motion);
+    else if (opt.pose)
       motion.reset(opt.start.p, opt.start.yaw);
     else if (!locations.empty())
       motion.reset(locations[0].p, locations[0].yaw);
@@ -226,10 +235,8 @@ struct Engine {
     return manual;
   }
   void takeOver(const Controls &manual) {
-    if (opt.demo && tour::takeover(manual)) {
+    if (opt.takeOver(manual))
       director.cancel();
-      opt.tour = opt.demo = false;
-    }
   }
   void step(GCExtendedGamepad *g = nil) {
     Controls manual = keyboard();
@@ -254,7 +261,8 @@ struct Engine {
     stickYaw = tour::spring(stickYaw, lookX * std::abs(lookX) * 1.75f, 9.f, dt);
     stickPitch =
         tour::spring(stickPitch, lookY * std::abs(lookY) * .55f, 9.f, dt);
-    Controls pilot = opt.demo ? motion.autopilot() : manual;
+    Controls pilot = opt.causeway ? isola.step(motion, dt)
+                     : opt.demo ? motion.autopilot() : manual;
     Controls c = director.step(motion.player(), pilot, dt);
     controls = c;
     // Wait for the driver without pausing traffic or changing film playback.
@@ -509,6 +517,8 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     engine->toggleDemo();
   if (k == 17)
     engine->startTour();
+  if (k == 34)
+    engine->startCauseway();
   if (k == 37) // L: clear morning, low dawn, late afternoon; light only
     engine->sunSlot = (engine->sunSlot + 1) % film::sunPresets;
   if (k == 46) {
@@ -977,7 +987,7 @@ int main(int argc, const char **argv) {
       fprintf(stderr,
               "Usage: Pearl [--pose x z yaw-degrees] [--size W H] [--30fps | --60fps] "
               "[--shot file.png | --shots manifest] [--benchmark frames] "
-              "[--demo | --tour] [--vfov degrees] [--eye x y z yaw pitch "
+              "[--demo | --tour | --causeway] [--vfov degrees] [--eye x y z yaw pitch "
               "[--show-car]] [--video file.mp4 --seconds N --fps N] "
               "[--track file] [--sun x y z]\n");
       return 2;
