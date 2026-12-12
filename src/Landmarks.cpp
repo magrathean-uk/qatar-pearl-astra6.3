@@ -1,0 +1,31 @@
+#include "World.hpp"
+#include "LandmarksGateway.hpp"
+#include "LandmarksGewan.hpp"
+#include "LandmarksHotels.hpp"
+#include "LandmarksHilton.hpp"
+#include <optional>
+
+namespace pearl {
+void buildLandmarks(Scene& scene,const MapData& map) {
+    using namespace landmarks;
+    const Way *deck=nullptr,*exit=nullptr;
+    std::optional<Gateway> gateway;
+    for(const auto& w:map.ways) {
+        if(w.pts.size()<2) continue;
+        if(w.id==kGewanDeck) deck=&w;
+        if(w.id==kGewanExit) exit=&w;
+        if(!w.closed || w.pts.size()<3 || w.get("pearl")!="building") continue;
+        switch(w.id) {
+            case 539858476:
+            case 548147178:
+                if(!gateway) gateway.emplace(scene);
+                gateway->tower(w,w.id==548147178);
+                break;
+            case 10705010: marsa(scene,w); break;
+            case 876258916: regis(scene,w); break;
+            case 1265637402: hilton(scene,w); break;
+        }
+    }
+    if(deck) gewan(scene,*deck,exit);
+}
+} // namespace pearl
