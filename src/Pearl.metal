@@ -1,0 +1,761 @@
+#include <metal_stdlib>
+#include "RenderTypes.h"
+using namespace metal;
+
+enum Material : uint {
+    Stucco, Asphalt, Pavers, Concrete, Stone, Sand, Grass, Wood, Tile, Metal,
+    Glass, Water, Leaves, Bark, Paint, RoadMark, Tyre, Chrome, Lamp, Interior,
+    Sign, Cloth, Facade, Count
+};
+
+struct Vertex {
+    packed_float3 p, n;
+    float u, v;
+    packed_float3 c;
+    uint mat;
+};
+static_assert(sizeof(Vertex)==48 && sizeof(ViewData)==368, "host/shader ABI");
+
+constexpr sampler tiled(coord::normalized, address::repeat, filter::linear,
+                        mip_filter::linear, max_anisotropy(4));
+constexpr sampler bilinear(coord::normalized, address::clamp_to_edge, filter::linear);
+constexpr sampler nearest(coord::normalized, address::clamp_to_edge, filter::nearest);
+constexpr sampler pcf(coord::normalized, address::clamp_to_edge, filter::linear,
+                      compare_func::less_equal);
+
+float sq(float a) { return a*a; }
+float pow5(float a) { return a*a*a*a*a; }
+float3 safeUnit(float3 v) { return v*rsqrt(max(dot(v,v),1.e-16f)); }
+float3 linearise(float3 x) {
+    return select(x/12.92f,pow((x+.055f)/1.055f,2.4f),x>.04045f);
+}
+float2 octWrap(float2 v) {
+    return (1-abs(v.yx))*select(float2(-1),float2(1),v>=0);
+}
+float2 encodeNormal(float3 n) {
+    n /= max(dot(abs(n),float3(1)),1.e-8f);
+    return (n.z<0 ? octWrap(n.xy) : n.xy)*.5f+.5f;
+}
+float3 decodeNormal(float2 packed) {
+    float2 p = packed*2-1;
+    float3 n = float3(p,1-abs(p.x)-abs(p.y));
+    if (n.z<0) n.xy = octWrap(n.xy);
+    return normalize(n);
+}
+
+// Generate periodic fields once and let hardware filter their mip chains
+// at grazing angles. Fine aggregate, mineral veins and clustered pores
+// need quite different spectra on a road seen from the driver's seat.
+float2 hashGrid(int2 p, int period) {
+    uint2 u = uint2(p)&uint(period-1);
+    uint a = u.x*0x8da6b343u ^ u.y*0xd8163841u ^ 0xcb1ab31fu;
+    a ^= a>>16;
+    a *= 0x7feb352du;
+    a ^= a>>15;
+    a *= 0x846ca68bu;
+    a ^= a>>16;
+    return float2(uint2(a,a>>16)&65535u)/65535.f;
+}
+float noiseField(float2 uv, int period) {
+    float2 q = uv*float(period);
+    int2 p = int2(floor(q));
+    float2 f = fract(q);
+    f = f*f*(3-2*f);
+    return mix(mix(hashGrid(p,period).x,hashGrid(p+int2(1,0),period).x,f.x),
+               mix(hashGrid(p+int2(0,1),period).x,hashGrid(p+1,period).x,f.x),f.y);
+}
+kernel void seedNoise(texture2d<float,access::write> tile [[texture(0)]],
+                      uint2 pixel [[thread_position_in_grid]]) {
+    float2 uv = (float2(pixel)+.5f)/float2(tile.get_width(),tile.get_height());
+    float sum = .54f*noiseField(uv,8)+.26f*noiseField(uv,16)
+              + .13f*noiseField(uv,32)+.07f*noiseField(uv,64);
+    float grain = hashGrid(int2(pixel),512).y;
+    float bumps = .58f*noiseField(uv,64)+.27f*noiseField(uv,128)+.15f*noiseField(uv,256);
+    float2 q = uv*8+.66f*float2(sum,noiseField(uv+.42f,16))+.11f*bumps;
+    int2 cell = int2(floor(q));
+    float first = 4, second = 4;
+    for (int y=-1;y<=1;++y) for (int x=-1;x<=1;++x) {
+        int2 b = cell+int2(x,y);
+        float2 d = float2(b)+hashGrid(b,8)-q;
+        float r = dot(d,d);
+        second = min(second,max(first,r));
+        first = min(first,r);
+    }
+    float fissure = 1-smoothstep(.002f,.055f,sqrt(second)-sqrt(first));
+    tile.write(float4(sum,grain,fissure,bumps),pixel);
+}
+
+float3 positionOf(float3 local, device const ObjectData& m) {
+    return m.x.xyz*local.x + m.y.xyz*local.y + m.z.xyz*local.z + float3(m.x.w,m.y.w,m.z.w);
+}
+float3 inLight(float3 p, constant SunMap& map) {
+    float4 x = float4(p,1);
+    return float3(dot(map.u,x),dot(map.v,x),dot(map.z,x));
+}
+vertex float4 sunVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                        device const Vertex* vertices [[buffer(0)]],
+                        device const ObjectData* objects [[buffer(1)]],
+                        constant ViewData& view [[buffer(2)]], constant uint& layer [[buffer(3)]]) {
+    float3 p = positionOf(vertices[index].p,objects[instance]);
+    return float4(inLight(p,view.cascades[layer]),1);
+}
+
+struct Pixel {
+    float4 position [[position]];
+    float3 p;
+    float3 n;
+    float2 uv;
+    half3 colour;
+    uint mat [[flat]];
+};
+vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                         device const Vertex* vertices [[buffer(0)]],
+                         device const ObjectData* objects [[buffer(1)]],
+                         constant ViewData& view [[buffer(2)]]) {
+    device const ObjectData& m = objects[instance];
+    Vertex v = vertices[index];
+    Pixel o;
+    o.p = positionOf(v.p,m);
+    // For orthogonal columns M^-T is M with each column divided by
+    // its squared length. Non-uniform and mirrored scale both work.
+    float3 s = float3(dot(m.x.xyz,m.x.xyz),dot(m.y.xyz,m.y.xyz),dot(m.z.xyz,m.z.xyz));
+    float3 n = float3(v.n)/max(s,float3(1.e-12f));
+    o.n = safeUnit(m.x.xyz*n.x+m.y.xyz*n.y+m.z.xyz*n.z);
+    o.uv = float2(v.u,v.v);
+    o.colour = half3(linearise(saturate(float3(v.c)*m.tint.rgb)));
+    o.mat = v.mat<Count ? v.mat : uint(Stucco);
+    float z = dot(o.p,view.forward.xyz);
+    // Infinite projection, reverse floating point Z. Leave a few mm for
+    // coplanar road paint without offsetting the entire road surface.
+    o.position = float4(dot(o.p,view.right.xyz)/view.right.w,
+                        dot(o.p,view.up.xyz)/view.up.w,view.forward.w,
+                        z-(o.mat==RoadMark ? .002f : 0.f));
+    return o;
+}
+
+struct GBuffer {
+    float4 colour [[color(0)]];
+    float4 surface [[color(1)]];
+};
+
+float2 plane(float3 p, float3 n) {
+    float3 a = abs(n);
+    return a.y>=max(a.x,a.z) ? p.xz : (a.x>a.z ? p.zy : p.xy);
+}
+float2 jointMask(float2 metre, float2 spacing, float halfWidth) {
+    float2 edge = abs(fract(metre/spacing+.5f)-.5f)*spacing;
+    float2 footprint = max(fwidth(metre),float2(.00001f));
+    return saturate((halfWidth-edge)/footprint+.5f)*saturate(2*halfWidth/footprint);
+}
+float cellVariation(float2 grid) {
+    return fract(52.982f*fract(dot(floor(grid),float2(.06711056f,.00583715f))))-.5f;
+}
+float3 tangentBump(float3 n, float3 perturbation) {
+    return safeUnit(n+perturbation-n*dot(n,perturbation));
+}
+float3 waterNormal(float2 p, float t, texture2d<float> noise) {
+    // Independent wind, reflected swell and capillary bands. Advect in
+    // opposing directions to avoid a single sliding normal map.
+    float3 a = noise.sample(tiled,p*float2(.031f,.078f)+t*float2(.007f,-.016f)).rag-.5f;
+    float2 b = noise.sample(tiled,p.yx*float2(.105f,.068f)+t*float2(.019f,.008f)).ar-.5f;
+    float2 c = noise.sample(tiled,p*float2(.18f,.45f)-t*float2(.037f,.11f)).ar-.5f;
+    float2 tilt = float2(.023f,.014f)*cos(float2(dot(p,float2(1.1f,3.8f))+1.5f*t,
+                                                  dot(p,float2(-2.4f,1.2f))-.93f*t));
+    tilt += a.xy*float2(.17f,.25f)+b*.16f+c*.1f;
+    return normalize(float3(tilt.x,1,tilt.y));
+}
+
+fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer(0)]],
+                          texture2d<float> noise [[texture(0)]],
+                          texture2d_array<float> albedos [[texture(1)]],
+                          texture2d_array<float> normals [[texture(2)]]) {
+    uint m = i.mat;
+    float3 p = i.p+view.eyeTime.xyz;
+    float3 n = safeUnit(i.n);
+    if (dot(n,n)<.5f) n = safeUnit(cross(dfdy(i.p),dfdx(i.p)));
+    if (dot(n,i.p)>0) n = -n;
+    float2 st = plane(p,n);
+    float3 base = float3(i.colour);
+    float rough = .75f, cavity = 1;
+    float3 bump = 0;
+    // All fields are in metres. The larger patch and the aggregate use
+    // different projections, keeping a repeated tile out of long sightlines.
+    float2 rotated = float2(.823f*st.x-.568f*st.y,.568f*st.x+.823f*st.y);
+    float4 coarse = noise.sample(tiled,rotated*.026f);
+    float4 fine = noise.sample(tiled,st*.52f);
+    float stain = coarse.r-.5f, grain = fine.g-.5f, pores = fine.a-.5f;
+    float3 micro = float3(grain,pores,fine.r-.5f);
+    switch (m) {
+        case Asphalt: {
+            float4 patch = noise.sample(tiled,st*.119f+coarse.ra*.032f);
+            float grit = smoothstep(.79f,.99f,fine.g);
+            float repair = smoothstep(.63f,.66f,coarse.r+patch.a*.14f+pores*.08f);
+            float wear = smoothstep(.43f,.74f,patch.r+.25f*coarse.a);
+            float crack = patch.b*smoothstep(.54f,.76f,coarse.a+stain*.35f);
+            base *= 1+.28f*stain+.19f*(patch.r-.5f)+.25f*pores+.34f*grain+.24f*grit;
+            base *= mix(float3(1),float3(.79f,.81f,.84f),repair);
+            base += wear*float3(.009f,.006f,.003f);
+            cavity = 1-.53f*crack;
+            rough = .82f+.13f*pores-.085f*repair-.115f*wear;
+            bump = micro*.16f+float3(patch.a-.5f,0,patch.r-.5f)*.043f;
+            break;
+        }
+        case Pavers:
+        case Tile: {
+            float2 spacing = m==Pavers ? float2(.215f,.108f) : float2(.39f,.39f);
+            float2 q = st;
+            if (m==Pavers) q.x += fract(floor(q.y/spacing.y)*.5f)*spacing.x;
+            float2 joints = jointMask(q,spacing,m==Pavers ? .003f : .0022f);
+            float edge = max(joints.x,joints.y);
+            float tone = cellVariation(q/spacing);
+            base *= 1+tone*.18f+stain*.17f+grain*.13f;
+            cavity = 1-edge*.39f;
+            rough = (m==Tile ? .38f : .74f)+tone*.10f+edge*.14f;
+            bump = micro*.075f;
+            break;
+        }
+        case Concrete:
+        case Stone:
+        case Sand:
+        case Stucco: {
+            float variation = m==Stucco ? .08f : (m==Sand ? .24f : .16f);
+            base *= 1+variation*(stain+.62f*(fine.r-.5f)+grain*.65f);
+            if (m==Stone) {
+                float vein = noise.sample(tiled,rotated*float2(.083f,.36f)+fine.ra*.026f).b;
+                base *= 1-.095f*vein;
+            }
+            if (m==Concrete || m==Stucco)
+                base *= 1-.10f*exp(-2.8f*abs(p.y))*(1+stain);
+            rough = m==Stone ? .50f : .85f;
+            bump = micro*(m==Stucco ? .065f : .11f);
+            break;
+        }
+        case Grass: {
+            float4 blades = noise.sample(tiled,rotated*float2(1.48f,.39f));
+            float dry = smoothstep(.33f,.81f,coarse.r+.22f*pores);
+            base *= mix(float3(.77f,.88f,.75f),float3(1.43f,1.12f,.80f),dry);
+            base *= 1+grain*.45f+(blades.a-.5f)*.68f+pores*.43f;
+            rough = .93f;
+            bump = float3(grain,.1f,blades.a-.5f)*.58f;
+            break;
+        }
+        case Leaves:
+            base *= 1+.32f*stain+.16f*grain+.28f*(fine.r-.5f);
+            bump = micro*.29f;
+            rough = .57f+.24f*pores;
+            break;
+        case Wood:
+        case Bark: {
+            float4 fibres = noise.sample(tiled,st*float2(.82f,.093f)+coarse.ra*.049f);
+            float rib = fibres.a-.5f;
+            base *= 1+.32f*stain+rib*(m==Bark ? .85f : .43f)+grain*.12f;
+            rough = m==Bark ? .90f : .6f;
+            bump = float3(rib,pores*.12f,fibres.r-.5f)*(m==Bark ? .58f : .15f);
+            break;
+        }
+        case RoadMark:
+            cavity = .95f-.22f*smoothstep(.69f,.91f,fine.a+grain*.2f);
+            rough = .68f;
+            bump = micro*.07f;
+            break;
+        case Water:
+            n = waterNormal(p.xz,view.eyeTime.w,noise);
+            base = mix(base*.50f,float3(.011f,.119f,.141f),.61f);
+            rough = .117f+.04f*coarse.r;
+            break;
+        case Glass:
+            rough = .112f;
+            break;
+        case Facade:
+            // Subtle pane-to-pane variation on distant curtain walls.
+            base *= 1+.23f*cellVariation(st/float2(1.55f,3.3f));
+            rough = .205f;
+            break;
+        case Metal: rough = .32f+pores*.08f; break;
+        case Chrome: rough = .105f; break;
+        case Paint: rough = .185f; break;
+        case Tyre: rough = .82f; break;
+        case Lamp: rough = .22f; break;
+        case Sign: rough = .43f; break;
+        case Interior:
+        case Cloth:
+            // Use authored UVs on moving parts to anchor the leather grain.
+            base *= 1+(noise.sample(tiled,i.uv*3).g-.5f)*(m==Cloth ? .18f : .085f);
+            rough = m==Cloth ? .94f : .64f;
+            break;
+        default: break;
+    }
+    n = tangentBump(n,bump);
+    uint bit = 1u<<m;
+    if (view.albedos & bit) {
+        uint layer = popcount(view.albedos&(bit-1));
+        base *= albedos.sample(tiled,i.uv,layer).rgb;
+    }
+    if (view.normals & bit) {
+        float2 a = dfdx(i.uv), b = dfdy(i.uv);
+        float det = a.x*b.y-b.x*a.y;
+        float3 gx = dfdx(i.p), gy = dfdy(i.p);
+        float3 tangent = (gx*b.y-gy*a.y)*sign(det);
+        float3 bitangent = (gy*a.x-gx*b.x)*sign(det);
+        uint layer = popcount(view.normals&(bit-1));
+        float3 ts = normals.sample(tiled,i.uv,layer).xyz*2-1;
+        if (abs(det)>1.e-14f) {
+            float3 t = safeUnit(tangent-n*dot(tangent,n));
+            float3 bdir = cross(n,t)*sign(dot(cross(n,t),bitangent));
+            n = safeUnit(t*ts.x+bdir*ts.y+n*max(ts.z,.03f));
+        }
+    }
+    return {float4(saturate(base*cavity),float(m)/255.f),float4(encodeNormal(n),rough,1)};
+}
+
+vertex float4 fullscreen(uint index [[vertex_id]]) {
+    return float4(index==1 ? 3.f : -1.f,index==2 ? 3.f : -1.f,0,1);
+}
+float3 rayAt(float2 uv, constant ViewData& v) {
+    float2 s = (uv-.5f)*float2(2*v.right.w,-2*v.up.w);
+    return v.forward.xyz + s.x*v.right.xyz + s.y*v.up.xyz;
+}
+float3 projectScreen(float3 p, constant ViewData& v) {
+    float z = dot(p,v.forward.xyz);
+    float2 q = float2(dot(p,v.right.xyz)/v.right.w,-dot(p,v.up.xyz)/v.up.w);
+    return float3(.5f+q*(.5f/max(.001f,z)),z);
+}
+float eyeDepth(float reversed, constant ViewData& v) {
+    return v.forward.w/max(reversed,1.e-8f);
+}
+float interleaved(float2 p) {
+    return fract(52.982f*fract(dot(p,float2(.06711056f,.00583715f))));
+}
+
+float overhang(float3 p, float3 n, float2 direction, constant ViewData& v,
+               depth2d<float> overhead) {
+    if (n.y<.33f) return 1;
+    constant SunMap& s = v.cascades[Overhead];
+    float3 q = inLight(p,s);
+    float fade = 1-smoothstep(.76f,.99f,max(abs(q.x),abs(q.y)));
+    if (fade<=0 || q.z>=1 || q.z<=0) return 1;
+    float2 uv = q.xy*float2(.5f,-.5f)+.5f;
+    float sum = 0;
+    // Sample a cone above the receiver, compensating for sloping ground.
+    // Let a tall canopy occlude less skylight than a parked car.
+    for (int i=0;i<7;++i) {
+        float2 offset = direction*(.052f*float(i));
+        float d = overhead.sample(nearest,uv+offset/(2*s.size.x));
+        float height = (q.z-d)*s.size.w+dot(offset,n.xz)/n.y;
+        sum += smoothstep(.042f,.16f,height)/(1+.38f*max(0.f,height));
+        direction = float2(-.737369f*direction.x-.67549f*direction.y,
+                            .67549f*direction.x-.737369f*direction.y);
+    }
+    return 1-.92f*fade*smoothstep(.33f,.85f,n.y)*sum/7;
+}
+
+// Evaluate the near-field hemisphere and the last few centimetres of sun
+// visibility together. Store linear depth for edge-aware reconstruction.
+fragment float4 occlusion(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
+                          depth2d<float> depth [[texture(0)]],
+                          texture2d<float> surface [[texture(1)]],
+                          depth2d<float> overhead [[texture(2)]]) {
+    uint2 px = uint2(frag.xy)*2;
+    float raw = depth.read(px);
+    if (raw<=0) return float4(1,1,0,1);
+    float z = eyeDepth(raw,v);
+    if (z>175.f) return float4(1,1,z,1);
+    float2 uv = (float2(px)+.5f)*v.viewport.zw;
+    float3 p = rayAt(uv,v)*z;
+    float3 n = decodeNormal(surface.read(px).xy);
+    float jitter = hashGrid(int2(frag.xy),4096).x;
+    float radius = clamp(z*.19f,.14f,1.75f);
+    float screenRadius = min(radius*v.viewport.y/(2*z*v.up.w),94.f);
+    float angle = jitter*6.2831853f;
+    float2 dir = float2(cos(angle),sin(angle));
+    float occ = 0, sky = 0;
+    for (int tap=0;tap<12;++tap) {
+        float r = (float(tap)+.5f)/12;
+        float2 q = uv+dir*(1.6f+screenRadius*r*r)*v.viewport.zw;
+        dir = float2(-.737369f*dir.x-.67549f*dir.y,.67549f*dir.x-.737369f*dir.y);
+        if (any(q<0) || any(q>=1)) continue;
+        uint2 at = uint2(q*v.viewport.xy);
+        float d = eyeDepth(depth.read(at),v);
+        float3 delta = rayAt((float2(at)+.5f)*v.viewport.zw,v)*d-p;
+        float l2 = dot(delta,delta)+.00001f;
+        float3 a = delta*rsqrt(l2);
+        float horizon = saturate(dot(n,a)-.093f);
+        float w = horizon*sq(saturate(1-l2/(radius*radius)));
+        occ += w;
+        sky += w*saturate(.54f+.58f*a.y);
+    }
+    float ao = max(.22f,1-occ*.23f)*overhang(p,n,dir,v,overhead);
+    float skyOpen = max(.16f,1-sky*.32f);
+    float contact = 1;
+    float nl = dot(n,v.sun.xyz);
+    if (nl>.06f && z<48.f) {
+        float reach = clamp(z*.08f,.10f,.75f);
+        float bias = .002f+z*.00065f;
+        for (int k=0;k<8;++k) {
+            float t = (float(k)+.45f+jitter*.52f)*.125f;
+            float3 q = projectScreen(p+n*bias+v.sun.xyz*(reach*t*t),v);
+            if (any(q.xy<0) || any(q.xy>=1) || q.z<v.forward.w) break;
+            float delta = q.z-eyeDepth(depth.sample(nearest,q.xy),v);
+            if (delta>bias && delta<.029f+.16f*t+z*.0015f) {
+                contact = .12f+.88f*smoothstep(.50f,1.f,t);
+                break;
+            }
+        }
+        contact = mix(contact,1.f,smoothstep(29.f,48.f,z));
+    }
+    return float4(ao,contact,z,skyOpen);
+}
+float3 visibilityAt(float2 pixel, float z, texture2d<float> ambient) {
+    if (z>175.f) return 1;
+    float2 uv = pixel*.5f-.5f;
+    int2 corner = int2(round(uv));
+    int2 last = int2(ambient.get_width(),ambient.get_height())-1;
+    float2 f = uv-float2(corner);
+    float3 sum = .0001f;
+    float total = .0001f;
+    float scale = 1/(.022f+z*.012f);
+    for (int y=-1; y<=1; ++y) for (int x=-1; x<=1; ++x) {
+        float4 a = ambient.read(uint2(clamp(corner+int2(x,y),int2(0),last)));
+        float2 offset = float2(x,y)-f;
+        float weight = sq(saturate(1-.25f*dot(offset,offset)));
+        float w = weight*sq(saturate(1-abs(a.z-z)*scale));
+        sum += a.xyw*w;
+        total += w;
+    }
+    return mix(sum/total,float3(1),smoothstep(105.f,175.f,z));
+}
+
+// Filter a projected sun disc. A blocker estimate widens the kernel only
+// where receivers separate from casters. Correct receiver depth per tap on
+// sloped surfaces, where a constant depth bias would detach the shadow.
+float sunSlice(float3 p, float3 n, float nl, uint layer,
+               constant ViewData& view, depth2d_array<float> maps) {
+    constant SunMap& s = view.cascades[layer];
+    float texel = max(s.size.y,s.size.z);
+    float normalBias = texel*(.18f+.78f*sqrt(saturate(1-nl*nl)));
+    float3 q = inLight(p+n*normalBias,s);
+    float2 uv = q.xy*float2(.5f,-.5f)+.5f;
+    float z = q.z-(.0018f+.12f*texel)/s.size.w;
+    float2 slope = float2(dot(n,normalize(s.u.xyz)),-dot(n,normalize(s.v.xyz)))
+                 * s.size.yz/(max(nl,.22f)*s.size.w);
+    constexpr float pixel = 1.f/float(ShadowPixels);
+    float blocker = maps.sample(nearest,uv,layer);
+    float separation = saturate(z-blocker)*s.size.w;
+    float radius = clamp(.82f+.0047f*separation/texel,.82f,3.15f);
+    float light = 0;
+    for (int y=-1; y<=1; ++y) for (int x=-1; x<=1; ++x) {
+        float2 step = float2(x,y)*radius;
+        float weight = (x==0 ? 2.f : 1.f)*(y==0 ? 2.f : 1.f);
+        light += weight*maps.sample_compare(pcf,uv+step*pixel,layer,z+dot(slope,step));
+    }
+    return light*(1.f/16.f);
+}
+float sunlight(float3 p, float3 n, float nl, float z,
+               constant ViewData& v, depth2d_array<float> maps) {
+    if (nl<=0 || z>=v.cascades[CascadeCount-1].size.x) return 1;
+    uint i = z<v.cascades[0].size.x ? 0u : (z<v.cascades[1].size.x ? 1u : 2u);
+    float limit = v.cascades[i].size.x;
+    float light = sunSlice(p,n,nl,i,v,maps);
+    if (z>limit*.87f) {
+        float next = i+1<CascadeCount ? sunSlice(p,n,nl,i+1,v,maps) : 1;
+        light = mix(light,next,smoothstep(.87f*limit,limit,z));
+    }
+    return light;
+}
+
+float3 horizon(float mu) {
+    return float3(1.5f,1.426f,1.385f)+float3(.56f,.38f,.21f)*pow(saturate(mu),5.f);
+}
+float3 skyColour(float3 ray, float3 sun) {
+    float altitude = saturate(ray.y);
+    float mu = dot(ray,sun);
+    float3 tint = mix(float3(.55f,.726f,1.04f),float3(.239f,.431f,.776f),altitude);
+    float3 sky = mix(tint,horizon(mu),exp(-6.3f*altitude));
+    // A solar radius of 0.266 degrees and a forward scattering aureole.
+    float d2 = dot(ray-sun,ray-sun);
+    float disc = 1-smoothstep(.0038f*.0038f,.00545f*.00545f,d2);
+    float glow = .032f/(d2+.009f)+.003f/(d2+.00019f);
+    sky += float3(1,.807f,.53f)*(glow+disc*75)*smoothstep(-.075f,.045f,sun.y);
+    return sky;
+}
+float3 atmospheric(float3 colour, float3 ray, float dist, float3 sun) {
+    float density = .00068f+.00054f*exp(-abs(ray.y)*8.f);
+    float transmission = exp(-density*max(dist-7.f,0.f));
+    return mix(horizon(dot(ray,sun)),colour,transmission);
+}
+
+// A clipped, one-third-linear-resolution rendering of the actual waterfront.
+// Store the mirrored eye distance in alpha so ripple displacement starts
+// at zero where a quay meets the water.
+struct MirrorPixel {
+    float4 position [[position]];
+    float clip [[clip_distance]] [1];
+    float3 p;
+    half3 n;
+    half3 base;
+};
+vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                                device const Vertex* vertices [[buffer(0)]],
+                                device const ObjectData* objects [[buffer(1)]],
+                                constant ViewData& v [[buffer(2)]]) {
+    device const ObjectData& m = objects[instance];
+    Vertex a = vertices[index];
+    MirrorPixel o;
+    o.p = positionOf(a.p,m);
+    o.clip[0] = a.mat==Water ? -1.f : o.p.y-v.sun.w;
+    float3 q = o.p;
+    q.y = 2*v.sun.w-q.y;
+    o.position = float4(dot(q,v.right.xyz)/(1.12f*v.right.w),
+                        dot(q,v.up.xyz)/(1.12f*v.up.w),v.forward.w,dot(q,v.forward.xyz));
+    float3 inv = float3(a.n)/max(float3(dot(m.x.xyz,m.x.xyz),dot(m.y.xyz,m.y.xyz),
+                                          dot(m.z.xyz,m.z.xyz)),float3(1.e-12f));
+    o.n = half3(safeUnit(m.x.xyz*inv.x+m.y.xyz*inv.y+m.z.xyz*inv.z));
+    o.base = half3(linearise(saturate(float3(a.c)*m.tint.rgb)));
+    return o;
+}
+struct MirrorFragment {
+    float4 position [[position]];
+    float3 p;
+    half3 n;
+    half3 base;
+};
+fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [[buffer(0)]],
+                           depth2d_array<float> maps [[texture(0)]]) {
+    float3 n = safeUnit(float3(i.n));
+    float3 q = i.p;
+    q.y -= 2*v.sun.w;
+    if (dot(q,n)>0) n = -n;
+    float z = 1/i.position.w;
+    uint layer = z<v.cascades[0].size.x ? 0u : (z<v.cascades[1].size.x ? 1u : 2u);
+    constant SunMap& s = v.cascades[layer];
+    float3 l = inLight(i.p+n*max(s.size.y,s.size.z),s);
+    float shadow = 1;
+    if (all(abs(l.xy)<1) && l.z>0 && l.z<1)
+        shadow = maps.sample_compare(pcf,l.xy*float2(.5f,-.5f)+.5f,layer,l.z);
+    float3 indirect = float3(.45f,.51f,.61f)*(.88f+.28f*n.y);
+    float3 direct = float3(1.73f,1.44f,1.088f)*saturate(dot(n,v.sun.xyz))*shadow;
+    float3 c = float3(i.base)*(indirect+direct);
+    return float4(atmospheric(c,safeUnit(q),length(q),v.sun.xyz),z);
+}
+
+float3 reflectance(uint m, float3 c) {
+    if (m==Chrome) return mix(float3(.52f),c,.47f);
+    if (m==Metal) return mix(float3(.055f),c,.70f);
+    if (m==Water) return .0204f;
+    if (m==Paint || m==Glass || m==Facade) return .048f;
+    if (m==Tyre || m==Cloth || m==Interior) return .017f;
+    return .034f;
+}
+float3 fresnel(float3 f0, float cosine) {
+    return mix(f0,float3(1),pow5(saturate(1-cosine)));
+}
+float3 specular(float3 n, float3 v, float3 l, float nl, float nv, float rough, float3 f0) {
+    float3 h = safeUnit(v+l);
+    float nh = saturate(dot(n,h));
+    // GGX, height-correlated Smith visibility, Schlick Fresnel. Irradiance
+    // is expressed relative to a Lambertian white, cancelling the pi.
+    float a2 = max(.00048f,sq(sq(rough)));
+    float d = a2/sq(1+nh*nh*(a2-1));
+    float gv = nl*sqrt(nv*nv*(1-a2)+a2);
+    float gl = nv*sqrt(nl*nl*(1-a2)+a2);
+    return fresnel(f0,saturate(dot(v,h)))*(.5f*d/max(.0001f,gv+gl));
+}
+fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
+                         depth2d<float> depth [[texture(0)]],
+                         texture2d<float> surface [[texture(1)]],
+                         texture2d<float> colour [[texture(2)]],
+                         texture2d<float> ambient [[texture(3)]],
+                         depth2d_array<float> maps [[texture(4)]]) {
+    uint2 px = uint2(frag.xy);
+    float3 unscaled = rayAt(frag.xy*v.viewport.zw,v);
+    float3 ray = normalize(unscaled);
+    float3 sun = v.sun.xyz;
+    float raw = depth.read(px);
+    if (raw<=0) return float4(skyColour(ray,sun),1);
+    float z = eyeDepth(raw,v);
+    float3 p = unscaled*z;
+    float4 s = surface.read(px);
+    float3 n = decodeNormal(s.xy);
+    float4 paint = colour.read(px);
+    uint m = uint(round(paint.a*255));
+    float3 base = paint.rgb;
+    float3 f0 = reflectance(m,base);
+    float nv = max(.001f,dot(n,-ray));
+    float signedNL = dot(n,sun);
+    float nl = saturate(signedNL);
+    bool leaf = m==Leaves;
+    float3 visibility = visibilityAt(frag.xy,z,ambient);
+    float shadow = sunlight(p,leaf && signedNL<0 ? -n : n,leaf ? abs(signedNL) : nl,z,v,maps);
+    shadow = min(shadow,visibility.y)*smoothstep(-.025f,.08f,sun.y);
+    float3 solar = float3(1.73f,1.44f,1.088f)*shadow;
+    float3 sky = float3(.57f,.696f,.872f)*(.58f+.42f*n.y)*visibility.z;
+    float3 bounce = float3(.285f,.225f,.171f)*(.69f-.49f*n.y);
+    float3 indirect = (sky+bounce)*visibility.x;
+    float3 albedo = base;
+    if (m==Metal) albedo *= .29f;
+    if (m==Chrome) albedo *= .063f;
+    if (m==Water) albedo *= .57f;
+    if (m==Glass || m==Facade) albedo *= m==Glass ? .41f : .74f;
+    if (m==Interior) {
+        solar *= .27f;
+        indirect *= .57f;
+    }
+    float3 direct = solar*nl;
+    float3 light = albedo*(indirect+direct*(1-f0));
+    if (leaf) {
+        float scatter = saturate(-signedNL)*(.34f+.66f*pow(saturate(dot(ray,sun)),3.f));
+        light += solar*base*float3(1.03f,1,.38f)*scatter;
+    }
+    if (nl>0 && shadow>0) {
+        float3 spec = specular(n,-ray,sun,nl,nv,s.z,f0);
+        light += direct*min(spec,float3(90));
+    }
+    if (m==Lamp) light += base*1.37f;
+    // Broad sky reflection for rough dielectrics, with reduced energy in
+    // sheltered recesses. Glossy surfaces get traced reflections below.
+    float3 reflected = reflect(ray,n);
+    float3 softSky = mix(float3(.136f,.11f,.097f),float3(.43f,.54f,.69f),
+                         saturate(.5f+.5f*reflected.y));
+    float3 diffuseF = mix(f0,max(f0,float3(1-s.z)),pow5(1-nv));
+    light += softSky*diffuseF*visibility.x*(.16f+.36f*s.z)*(1-.77f*s.z);
+    return float4(atmospheric(light,ray,length(p),sun),1);
+}
+
+// Trace reflected rays against this frame's camera depth. A crossing is
+// refined in world space and checked against a thickness window so a car
+// in front of a distant wall cannot smear into the entire reflection.
+float4 traceReflection(float3 p, float3 n, float3 r, float z, float rough,
+                       constant ViewData& v, depth2d<float> depth, texture2d<float> light,
+                       texture2d<float> surface) {
+    float3 origin = p+n*(.012f+.0015f*z);
+    float t = .038f+.005f*z;
+    float previous = 0;
+    float3 q = 0;
+    bool found = false;
+    for (int j=0;j<27;++j) {
+        q = projectScreen(origin+r*t,v);
+        if (q.z<v.forward.w || any(q.xy<=0) || any(q.xy>=1)) break;
+        float delta = q.z-eyeDepth(depth.sample(nearest,q.xy),v);
+        if (delta>0) {
+            found = true;
+            break;
+        }
+        previous = t;
+        t = t*1.38f+.019f;
+    }
+    if (!found) return 0;
+    for (int k=0;k<5;++k) {
+        float middle = (t+previous)*.5f;
+        q = projectScreen(origin+r*middle,v);
+        if (q.z>eyeDepth(depth.sample(nearest,q.xy),v)) t = middle;
+        else previous = middle;
+    }
+    q = projectScreen(origin+r*t,v);
+    float delta = q.z-eyeDepth(depth.sample(nearest,q.xy),v);
+    // Check both sides of the crossing. A discontinuity at a silhouette
+    // can make the final depth plausible while the preceding sample is sky.
+    float3 before = projectScreen(origin+r*previous,v);
+    float prior = eyeDepth(depth.sample(nearest,before.xy),v)-before.z;
+    float3 hitNormal = decodeNormal(surface.sample(nearest,q.xy).xy);
+    float2 edge = min(q.xy,1-q.xy);
+    float confidence = smoothstep(0.f,.052f,min(edge.x,edge.y))*
+                       (1-smoothstep(.09f,.25f+q.z*.014f,max(prior,delta)))*
+                       smoothstep(.025f,.24f,-dot(r,hitNormal))*
+                       smoothstep(.02f,.14f,t);
+    float2 blur = v.viewport.zw*min(3.f,rough*rough*t*6.f);
+    float3 hit = light.sample(bilinear,q.xy).rgb*.5f;
+    hit += (light.sample(bilinear,q.xy+blur).rgb+light.sample(bilinear,q.xy-blur).rgb)*.25f;
+    return float4(hit,confidence);
+}
+
+float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m, float3 base,
+                    constant ViewData& v, depth2d<float> depth, texture2d<float> light,
+                    texture2d<float> surface, texture2d<float> mirror) {
+    float nv = saturate(dot(-ray,n));
+    float3 r = reflect(ray,n);
+    float3 ground = float3(.112f,.101f,.087f)*(.68f+.32f*saturate(r.y+1));
+    float3 sky = min(skyColour(r,v.sun.xyz),float3(2.2f));
+    float3 environment = mix(ground,sky,smoothstep(-.16f,.21f,r.y));
+    float4 hit = 0;
+    if (m==Water) {
+        float2 flat = .5f+(projectScreen(ray,v).xy-.5f)/1.12f;
+        float2 tilted = .5f+(projectScreen(r*float3(1,-1,1),v).xy-.5f)/1.12f;
+        float distance = mirror.sample(bilinear,flat).w;
+        float parallax = distance>0 ? saturate(1-z/distance) : 1;
+        float2 warped = mix(flat,tilted,parallax);
+        float4 sample = mirror.sample(bilinear,warped);
+        float2 edge = min(warped,1-warped);
+        float confidence = smoothstep(0.f,.035f,min(edge.x,edge.y))*
+                           smoothstep(z*.93f,z*1.01f,sample.w);
+        hit = float4(sample.xyz,confidence);
+    } else if (z<240.f) hit = traceReflection(p,n,r,z,rough,v,depth,light,surface);
+    float3 radiance = mix(environment,hit.xyz,hit.w);
+    float3 f = fresnel(reflectance(m,base),nv);
+    if (m==Glass || m==Facade) f = max(f,float3(.095f));
+    float transmission = exp(-.0013f*length(p));
+    return radiance*f*transmission*(1-.68f*rough);
+}
+
+// Fixed daylight exposure keeps the dashboard and covered parking readable
+// when the skyline enters frame. Work in linear light through the shoulder,
+// then store perceptual brightness for the edge filter.
+float3 filmCurve(float3 c) {
+    float3 x = max(c,float3(0));
+    float3 y = (x*(1.99f*x+.20f))/(x*(1.88f*x+.78f)+.37f);
+    float luma = dot(y,float3(.2126f,.7152f,.0722f));
+    return saturate(mix(float3(luma),y,1.034f)+float3(.0024f,.0027f,.0032f));
+}
+
+fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
+                        depth2d<float> depth [[texture(0)]],
+                        texture2d<float> surface [[texture(1)]],
+                        texture2d<float> colour [[texture(2)]],
+                        texture2d<float> light [[texture(3)]],
+                        texture2d<float> mirror [[texture(4)]]) {
+    uint2 px = uint2(frag.xy);
+    float2 uv = frag.xy*v.viewport.zw;
+    float3 scene = light.read(px).rgb;
+    float raw = depth.read(px);
+    if (raw>0) {
+        float4 paint = colour.read(px);
+        uint m = uint(round(paint.a*255));
+        if (m==Water || m==Glass || m==Facade || m==Metal || m==Chrome || m==Paint) {
+            float4 s = surface.read(px);
+            float3 n = decodeNormal(s.xy);
+            float z = eyeDepth(raw,v);
+            float3 p = rayAt(uv,v)*z;
+            scene += reflectionAt(normalize(p),z,p,n,s.z,m,paint.rgb,v,depth,light,surface,mirror);
+        }
+    }
+    float2 sensor = uv-.5f;
+    scene *= 1-.14f*dot(sensor,sensor);
+    return float4(sqrt(filmCurve(scene)),1);
+}
+
+float brightness(float3 c) { return dot(c,float3(.299f,.587f,.114f)); }
+fragment float4 antialias(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
+                          texture2d<float> film [[texture(0)]]) {
+    float2 step = v.viewport.zw;
+    float2 uv = frag.xy*step;
+    float3 centre = film.read(uint2(frag.xy)).rgb;
+    float m = brightness(centre);
+    float nw = brightness(film.sample(bilinear,uv+step*float2(-1,-1)).rgb);
+    float ne = brightness(film.sample(bilinear,uv+step*float2( 1,-1)).rgb);
+    float sw = brightness(film.sample(bilinear,uv+step*float2(-1, 1)).rgb);
+    float se = brightness(film.sample(bilinear,uv+step*float2( 1, 1)).rgb);
+    float lo = min(m,min(min(nw,ne),min(sw,se)));
+    float hi = max(m,max(max(nw,ne),max(sw,se)));
+    if (hi-lo>max(.033f,hi*.095f)) {
+        float2 axis = float2(sw+se-nw-ne,nw+sw-ne-se);
+        float reduce = max(.008f,(nw+ne+sw+se)*.03125f);
+        float2 d = clamp(axis/(min(abs(axis.x),abs(axis.y))+reduce),-7.f,7.f)*step;
+        float3 inner = .5f*(film.sample(bilinear,uv-d/6).rgb+film.sample(bilinear,uv+d/6).rgb);
+        float3 span = inner*.5f+.25f*(film.sample(bilinear,uv-d*.5f).rgb+
+                                       film.sample(bilinear,uv+d*.5f).rgb);
+        float luma = brightness(span);
+        centre = (luma<lo || luma>hi) ? inner : span;
+    }
+    float3 c = saturate(centre+(interleaved(frag.xy)-.5f)/255.f);
+    // The target performs the sole display transfer to sRGB.
+    return float4(c*c,1);
+}
