@@ -262,6 +262,7 @@ struct Motion::Impl {
   // autopilot memory
   struct Ap { float goal = 0; int lastPath = -1; int ringCount = 0; int ringEdge = -1; int next = -1; uint32_t passId = 0; } ap;
   std::vector<uint8_t> mainNet;  // from this path the car can keep driving through the network (no dead-end trap)
+  std::vector<uint8_t> gentleNet;  // ditto without taking a tight connector
   // Closed barriers: no lane leads through them and a boom spans the carriageway. Special case by node id, one
   // entry: the Marina Drive lift gate (node 9476461845, -280.66,-967.92) into the private enclave past Street 213,
   // built as a closed boom by the Signs layer. The other 153 mapped gates stay open (paths, staffed open drives).
@@ -445,9 +446,13 @@ struct Motion::Impl {
   }
   // Lane paths from which the car can keep driving indefinitely (Kosaraju, iterative). Dead-end spurs and the
   // lanes leading only into them fall outside it (there are no U-turn connectors), so the autopilot can look past the next junction.
-  void buildMainNet() {
+  // gentleNet is the same over the graph without tight connectors: from there the car keeps driving on bends it can
+  // follow. Marina Drive between Street 213 and the closed gate (way 1232, 12.9 m) reaches mainNet only through the
+  // 113 deg hairpin back onto Street 213, so turning into it from Street 213 is no gentler than a tight exit.
+  void buildMainNet() { mainNet = reachNet(false); gentleNet = reachNet(true); }
+  std::vector<uint8_t> reachNet(bool noTight) const {
     const int n = int(paths.size());
-    auto succ = [&](int p, std::vector<int>& o) { o.clear(); if (paths[p].conn) { if (paths[p].to >= 0) o.push_back(paths[p].to); } else o = paths[p].nexts; };
+    auto succ = [&](int p, std::vector<int>& o) { o.clear(); if (paths[p].conn) { if (paths[p].to >= 0 && !(noTight && paths[p].tight)) o.push_back(paths[p].to); } else o = paths[p].nexts; };
     std::vector<std::vector<int>> pred(n); std::vector<int> tmp;
     for (int p = 0; p < n; p++) { succ(p, tmp); for (int q : tmp) pred[q].push_back(p); }
     std::vector<int> order; order.reserve(n); std::vector<uint8_t> seen(n, 0);
@@ -471,9 +476,10 @@ struct Motion::Impl {
     // Seeds: every strongly connected part as large as a town block (or the largest one on a toy map). Then mark
     // everything that can reach a seed, so lanes that only feed the network still count.
     int big = size.empty() ? 0 : *std::max_element(size.begin(), size.end()), need = std::max(2, std::min(big, 16));
-    mainNet.assign(n, 0); stack.clear();
-    for (int p = 0; p < n; p++) if (size[comp[p]] >= need) { mainNet[p] = 1; stack.push_back(p); }
-    while (!stack.empty()) { int p = stack.back(); stack.pop_back(); for (int q : pred[p]) if (!mainNet[q]) { mainNet[q] = 1; stack.push_back(q); } }
+    std::vector<uint8_t> net(n, 0); stack.clear();
+    for (int p = 0; p < n; p++) if (size[comp[p]] >= need) { net[p] = 1; stack.push_back(p); }
+    while (!stack.empty()) { int p = stack.back(); stack.pop_back(); for (int q : pred[p]) if (!net[q]) { net[q] = 1; stack.push_back(q); } }
+    return net;
   }
 
   void makeConnector(int nd, int pin, int pout, float turn, std::vector<int>& list) {
@@ -936,9 +942,9 @@ struct Motion::Impl {
     if (forceExit) for (int c : P_.nexts) if (!paths[c].ring && !paths[c].tight) anyExit = true;
     // A tight bend is the last resort only while a gentler exit keeps the car in the connected network. When every
     // other exit dead-ends (Marina Drive at its closed gate: the public way on is the 141 deg hairpin onto Street 213)
-    // the bend is taken as before.
+    // the bend is taken as before. A gentle exit must lead on without a tight bend later (see gentleNet).
     bool gentle = false;
-    for (int c : P_.nexts) if (!paths[c].tight && (mainNet.empty() || mainNet[paths[c].to])) gentle = true;
+    for (int c : P_.nexts) if (!paths[c].tight && (gentleNet.empty() || gentleNet[paths[c].to])) gentle = true;
     for (int c : P_.nexts) {
       const Path& C = paths[c];
       if (forceExit && anyExit && C.ring) continue;
