@@ -1,6 +1,6 @@
 // Parked-car placement audit (docs/Bays.md): does each parked car stand on its bay, clear of kerbs, gardens, paths and
 // its neighbours, with wheels on the visible surface? Classifies every car from the map alone (no renderer, no Terrain
-// link) and prints counts for the whole map, the Qanat district round Street 201 and the nine starts.
+// link) and prints counts for the whole map, the Qanat district round Street 201 and the ten starts.
 // Usage: bays-test [--report]   (exit != 0 when an acceptance limit fails)
 #include "Map.hpp"
 #include "Motion.hpp"

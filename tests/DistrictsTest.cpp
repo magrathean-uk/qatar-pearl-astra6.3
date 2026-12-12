@@ -316,8 +316,8 @@ struct City {
                 ++samples;
             }
         }
-        require(samples==72,"spawn coverage");
-        std::cout<<"Districts, 4K opaque pass, 72 views, mean "<<sum/samples
+        require(samples==10*8,"eight bearings at each of ten starting points");
+        std::cout<<"Districts, 4K opaque pass, "<<samples<<" views, mean "<<sum/samples
                  <<", peak "<<peak<<" triangles, peak "<<batches<<" batches\n";
         require(peak<700000 && batches<2000,"camera budget");
         size_t streetPeak=0, segments=0;

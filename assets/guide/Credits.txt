@@ -48,6 +48,11 @@ https://polyhaven.com/a/qwantani_afternoon_puresky
 The owner supplied a film of Sutro Baths as a visual reference. PeterGPT’s Twelve Steps from the Sea informed the treatment of reflected light and motion during a turn. The Pearl has its own camera, renderer, models, audio and locations.
 https://github.com/petergpt/cpp-3d-styles/tree/main/films/twelve-steps-from-the-sea
 
+Hamad bin Jassim bin Jaber Al Thani Mosque
+https://udcqatar.com/en/Media-Room/Press-Releases/2023-27-12-Inauguration-of-Hamad-bin-Jassim-bin-Jaber-Al-Thani-Mosque-at-The-Pearl-Island
+https://thepeninsulaqatar.com/article/28/12/2023/new-mosque-at-the-pearl-island-unveils-baroque-style-architecture-in-qatar
+https://www.doha.directory/hamad-bin-jassim-bin-jaber-al-thani-mosque-stands-out-as-the-first-to-embrace-the-new-baroque-architectural-design-style/1994/n
+
 Research and computing
 
 The vision survey used public model weights on AIRR at Isambard-AI. The application runs offline. It contains the map, meshes generated at launch, surface art, light fields and sound synthesis. It does not require access to a cluster or an inference service.
