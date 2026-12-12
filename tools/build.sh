@@ -1,8 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-: "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
-out=${PEARL_OUT:-"$CLEAN_DEV_BUILDS/the-pearl-qatar"}
+out=${PEARL_OUT:-"${CLEAN_DEV_BUILDS:-$root/build}/the-pearl-qatar"}
 app="$out/The Pearl Qatar.app"
 mkdir -p "$out/obj" "$app/Contents/MacOS" "$app/Contents/Resources"
 objects=()

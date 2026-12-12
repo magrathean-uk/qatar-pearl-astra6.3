@@ -1,0 +1,68 @@
+# The Pearl, Qatar
+
+Drive a Land Cruiser 300 through a real-scale interpretation of The Pearl. You start on Street 201 in Qanat Quartier, facing the canal crossing. The engine draws the view from the car’s current position. You can stop, change direction, leave the guided route and drive back through the same streets.
+
+## First minute
+
+Open **The Pearl Qatar.app** on the Mac. It includes the map, sun and sky lighting, vehicle and environmental sound, scenery and controls. There is no account, network connection or third-party engine to start.
+
+Press **T** for a continuous drive that stops at the canal. Any steering, throttle or braking input puts you in control. To try the other approach, press **0** for Al Safliya Street and head for the twin towers.
+
+| Action | Control |
+| --- | --- |
+| Accelerate, steer, brake | W, A or D, S or use the arrow keys |
+| Reverse | Stop, then hold R and accelerate |
+| Handbrake | Space |
+| Look around or centre the view | Drag or right-click |
+| Cockpit, chase or bonnet view | C |
+| Morning, dawn or late afternoon | L |
+| Guided drive, or toggle automatic driving | T, or P |
+| Recover the car | Delete |
+| Sound | M |
+| Quit | ⌘ Q |
+
+The [driving map](assets/guide/Map.pdf) shows the ten starts. Select **1** for Qanat Quartier, **2** for Abraj Quartier, **3** for Porto Arabia, **4** for Medina Centrale, **5** for Viva Bahriya, **6** for Corso Venezia, **7** for Marsa Malaz, **8** for Fasht Al Heraif, **9** for Pearl Boulevard and **0** for the outside approach. The [controls](docs/controls.md) include a gamepad layout.
+
+## What is reconstructed
+
+The map defines the road, elevation and building layout. The 3D streets, architecture, vehicles, furniture, people and boats are built in C++ from the map and hand-authored models. The graphics code uses Metal. The supplied reference film, real drives and aerial photos informed modelling and comparison. YouTube footage is external reference material and is unnecessary to play.
+
+Street 201 and the main entrance have the closest survey coverage. The farther parts of the island use more repeated building, planting and street kits. Rooflines, unseen elevations, traffic paths, pool depths and details hidden from the road include estimates. The handling and automatic traffic are simulations of ordinary driving. The local car model and ambient audio are original interpretations.
+
+See the [credits](assets/guide/Credits.txt), [map notes](docs/map.md), [materials](docs/materials.json), [vehicle description](docs/Vehicles.md) and [lighting overview](docs/Illumination.md).
+
+## Build on a Mac
+
+The ready-to-play bundle needs no developer tools. To rebuild from source use Xcode with the C++20 and Metal compilers available through `xcrun`. From the extracted source directory run
+
+```sh
+bash tools/build.sh
+```
+
+The last line gives the signed app location. By default the script uses the configured development build directory or a local `build/the-pearl-qatar` folder. Set `PEARL_OUT` to choose a different folder. The source archive includes the portable daylight and reflection data, so a local rebuild can run offline.
+
+## Capture a drive
+
+The executable lives inside the app. These examples use an app in the current folder. A capture simulates time in fixed steps, independent of the time the computer takes to generate each frame.
+
+```sh
+pearl="./The Pearl Qatar.app/Contents/MacOS/Pearl"
+"$pearl" --tour --time 18 --shot canal.png --size 3840 2160
+"$pearl" --tour --video route.mp4 --audio route.wav --seconds 60 --fps 30 --size 3840 2160
+"$pearl" --tour --benchmark 1800 --fps 60 --size 2560 1440
+```
+
+Video and audio are written separately for editing. Read [capture options](docs/Capture.md) and [camera tracks](docs/CameraTrack.md) for custom lenses, stills, light direction, free camera paths and filming from outside the vehicle.
+
+## Portable checks
+
+With a C++20 compiler on Linux, run the portable checks from the source folder. The optional second command drives all ten starts for 20 minutes with and without traffic, recording position, impacts, road departures and the longest standstill. The last argument limits concurrent workers.
+
+```sh
+bash tests/run.sh
+bash tools/measure/endurance.sh 1200 12345 "0 1" 20
+```
+
+The normal test suite uses shorter journeys. The endurance script prints its output folder. Read `summary.txt` there and the individual trace for any location that needs attention. Successful execution means the measurements were collected, so check the actual impact counts and stop times.
+
+Daylight and reflections can be recomputed from the scene using the [ground light](docs/GroundLight.md) and [reflection probe](docs/Probes.md) tools. The Mac reads the finished files at startup and handles moving shadows, mirrors, steering, sound and rendering locally.
