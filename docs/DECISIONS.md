@@ -55,3 +55,11 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 19:28 GMT · Keep the daylight from lighting trial F. Fifteen views included the driver's seat, reverse approach, parked cars, exposed concrete, tree cover, the west canal and the entrance. Light now filters through the back of foliage, white panels hold detail in direct light and the indirect light is warmer. Keep fixed exposure so the sky cannot pump when driving into shade.
 
 12 Dec 19:28 GMT · Match the reference film's 24 frames per second over sixty seconds for the island visits. Use 30 frames per second on the continuous driver route. Film visits use ten integer-length shots so every one can be reproduced through the existing camera command without a fractional-frame splice.
+
+12 Dec 19:33 GMT · Keep the hand modelled grille, lamp clusters, aluminium wheel spokes and bumper on the Land Cruiser. The dark windshield can be seen from the chase camera and in the location film. Recheck its cabin after a glazing pass.
+
+12 Dec 19:41 GMT · The 20 minute run per start cleared 65.4 kilometres of empty roads at all ten starts. With traffic the original seed still made contact at starts 1, 3 and 7. Separate moving clearance from routing at a queue, with independent trials. Keep the existing seeds, density and test floors.
+
+12 Dec 19:48 GMT · Hold the vehicle on entry until throttle or automatic driving. The first, recovery and ten destination tests found unintended drift over ten seconds. All twelve now stay in place while the world runs. Keep the original behaviour of command line recordings.
+
+12 Dec 19:50 GMT · Mute the sharpest sounds at the tables and under the palms. Keep the original 48 kHz stereo mix at -24 LUFS before adding the engine. Use captured driving sound under the second and fourth shots. Preserve the glass and water sounds in the other shots. Master each shot from the engine and copy the video stream into the finished film.

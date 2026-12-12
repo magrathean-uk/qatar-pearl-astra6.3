@@ -66,3 +66,8 @@ GMT	task	driver	summary
 19:16	wave10b/medina	claude-3	Medina Centrale café terraces
 19:17	wave10c/shopfronts	codex2	Arabic and English shop fascias
 19:19	wave10d/waterfront	claude-1	Location sound for the island film
+19:37	wave11a/trafficgap	codex2	Stop clear of oncoming cars at pinch points
+19:38	wave11b/signtex	claude-1	Native resolution on road and shop signs
+19:40	wave11c/diners	claude-4	Animate the café patrons
+19:42	wave11d/glass	codex	Light the interior behind curved vehicle glazing
+19:50	wave11e/trafficbody	claude-3	More detail on the passing traffic
