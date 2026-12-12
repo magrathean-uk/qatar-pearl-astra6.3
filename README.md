@@ -55,6 +55,17 @@ pearl="./The Pearl Qatar.app/Contents/MacOS/Pearl"
 
 Video and audio are written separately for editing. Read [capture options](docs/Capture.md) and [camera tracks](docs/CameraTrack.md) for custom lenses, stills, light direction, free camera paths and filming from outside the vehicle.
 
+## Recreate the two films
+
+The following scripts use the same app, plus FFmpeg with ffprobe. Each takes an app and the name of a new output directory. The island film also compiles the [waterfront sound generator](docs/Waterfront.md) with a C++20 compiler.
+
+```sh
+bash tools/film/drive.sh "./The Pearl Qatar.app" canal
+bash tools/film/render.sh "./The Pearl Qatar.app" island
+```
+
+The continuous drive runs at 30 fps and saves `canal/drive-sound.mp4`. The ten shots in `island/island.mp4` play at 24 fps. Both last a minute at 3840 by 2160. Add `hd` to the second command for a 1920 by 1080 preview. Each folder retains the camera settings or log, original video, stereo sound and loudness report.
+
 ## Portable checks
 
 With a C++20 compiler on Linux, run the portable checks from the source folder. The optional second command drives all ten starts for 20 minutes with and without traffic, recording position, impacts, road departures and the longest standstill. The last argument limits concurrent workers.
