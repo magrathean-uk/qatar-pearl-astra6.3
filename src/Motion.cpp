@@ -1529,7 +1529,14 @@ struct Motion::Impl {
     const Path& C = paths[ci];
     for (const Body& b : B) {
       if (b.ghost || b.owner >= 0 || b.owner == selfOwner) continue;
-      for (size_t i = 0; i < C.pts.size(); i++) if (len(b.p - C.pts[i]) < 2.6f) return true;
+      if (std::none_of(C.pts.begin(), C.pts.end(), [&](V2 p) { return len(b.p - p) < 2.6f; })) continue;
+      // A waiting driver's centre can be within 2.6 m of the *start* of
+      // its entry connector. After both have stopped, distinguish that
+      // from occupying the crossing. The circulating car needs its whole
+      // turn clear of the real body, including the proximity margin.
+      if (selfOwner >= 0 && selfOwner < int(cars.size()) && cars[selfOwner].idle > 1.5f &&
+          std::fabs(P.u) < 0.1f && ap.path != ci && sweepClear(selfOwner, P.p, P.yaw, HL, HW, 0.45f)) continue;
+      return true;
     }
     return false;
   }
@@ -1950,6 +1957,17 @@ struct Motion::Impl {
     }
   }
 
+  // A link between driveways can be shorter than a driver update. Check
+  // storage at route selection as well as on approach, before the car can
+  // commit to a full spur and leave its tail across the through lane.
+  void avoidFullSpur(Car& c) const {
+    if (c.nextConn < 0 || !deadEndFull(int(&c - cars.data()), c.nextConn)) return;
+    int r = -1;
+    for (int n : paths[c.path].nexts)
+      if (n != c.nextConn && mainNet[paths[n].to] && (r < 0 || std::fabs(paths[n].turn) < std::fabs(paths[r].turn))) r = n;
+    if (r >= 0) c.nextConn = r;
+  }
+
   void advance(Car& c, float ds) {
     c.s += ds;
     for (int g = 0; g < 4; g++) {
@@ -1958,7 +1976,9 @@ struct Motion::Impl {
         if (c.nextConn >= 0 && c.s >= P_.len - paths[c.nextConn].inTrim) { c.s -= P_.len - paths[c.nextConn].inTrim; c.path = c.nextConn; c.nextConn = -1; c.prevConn = -1; continue; }
         if (c.nextConn < 0 && c.s > P_.len - 0.5f) c.s = P_.len - 0.5f;
       } else if (c.s >= P_.len) {
-        float left = c.s - P_.len; c.prevConn = c.path; c.path = P_.to; c.s = P_.outTrim + left; c.nextConn = chooseRandom(c.path); continue;
+        float left = c.s - P_.len; c.prevConn = c.path; c.path = P_.to; c.s = P_.outTrim + left; c.nextConn = chooseRandom(c.path);
+        avoidFullSpur(c);
+        continue;
       }
       break;
     }
@@ -1977,12 +1997,7 @@ struct Motion::Impl {
         // at speed on a short link is committed before its line: Qanat 4077, 12.9 m, into gate lane 4079). Fixed
         // choice, no random draw; the new connector is judged like any other (give-way, room, conflicts). With no way
         // on, mustYield holds the car at its line.
-        if (!paths[c.path].conn && c.nextConn >= 0 && deadEndFull(int(i), c.nextConn)) {
-          int r = -1;
-          for (int n : paths[c.path].nexts)
-            if (n != c.nextConn && mainNet[paths[n].to] && (r < 0 || std::fabs(paths[n].turn) < std::fabs(paths[r].turn))) r = n;
-          if (r >= 0) c.nextConn = r;
-        }
+        avoidFullSpur(c);
         Drv d{int(i), c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, c.lat, c.hl, c.hw, c.vScale, c.T, c.id};
         DrvOut o = evalDrv(d, B, false, 0, 0);
         if (o.yielding && blocksBox(int(i))) { boxSelf = int(i); o = evalDrv(d, B, false, 0, 0); boxSelf = -1; }
