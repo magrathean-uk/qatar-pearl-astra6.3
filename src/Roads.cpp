@@ -5,6 +5,7 @@
 #include "Geo.hpp"
 #include "MotionRoad.hpp"
 #include "GewanSplitter.hpp"
+#include "RoadFaces.hpp"
 #include "RoadsUnderpass.hpp"
 #include "TurningCircle.hpp"
 #include "ParkGrade.hpp"
@@ -73,8 +74,11 @@ inline void T(Mesh& m, uint32_t a, uint32_t b, uint32_t c) {
   m.i.push_back(a); m.i.push_back(b); m.i.push_back(c);
 }
 inline void Q(Mesh& m, uint32_t a, uint32_t b, uint32_t c, uint32_t d) { T(m, a, b, c); T(m, a, c, d); }
+// Six wall columns, in pairs: street side upwards, coping, outer side downwards.
+struct WallBand { RoadFaces faces; size_t first = 0; };
 // Rows of equal length; quads between consecutive rows where link[j] joins column j and j+1. Chunk by row midpoint.
-void strip(Sink& s, const std::vector<std::vector<Vertex>>& rows, const std::vector<char>& link, bool closed = false) {
+void strip(Sink& s, const std::vector<std::vector<Vertex>>& rows, const std::vector<char>& link, bool closed = false,
+           WallBand wall = {}) {
   size_t M = rows.size(); if (M < 2) return;
   size_t N = rows[0].size();
   Mesh* last = nullptr; uint32_t base = 0;
@@ -86,7 +90,18 @@ void strip(Sink& s, const std::vector<std::vector<Vertex>>& rows, const std::vec
     uint32_t a0;
     if (&m == last) a0 = base; else { a0 = uint32_t(m.v.size()); for (auto& v : A) m.v.push_back(v); }
     uint32_t b0 = uint32_t(m.v.size()); for (auto& v : B) m.v.push_back(v);
-    for (size_t j = 0; j + 1 < N; j++) if (link[j]) Q(m, a0 + j, a0 + j + 1, b0 + j + 1, b0 + j);
+    bool front = false;
+    for (size_t j = 0; j + 1 < N; j++) if (link[j]) {
+      size_t before = m.i.size();
+      Q(m, a0 + j, a0 + j + 1, b0 + j + 1, b0 + j);
+      // Keep only complete rendered quads. A collapsed crest must not
+      // leave a freestanding outer fence where the walk meets the ground.
+      if (!wall.faces.out || m.i.size()!=before+6) continue;
+      if (j==wall.first)
+        front = wall.faces.add(A[j+1].p,B[j+1].p,A[j].p.y,B[j].p.y);
+      if (front && j==wall.first+4)
+        wall.faces.add(A[j].p,B[j].p,A[j+1].p.y,B[j+1].p.y);
+    }
     last = &m; base = b0;
     if (closed && i + 1 == segs) last = nullptr;
   }
@@ -251,6 +266,7 @@ struct Cover {
 // ---------- builder ----------
 struct Builder {
   const MapData& map;
+  RoadFaces faces;
   std::vector<Road> roads;
   std::vector<Chain> chains;
   std::unordered_map<uint64_t, int> nodeOf;
@@ -745,7 +761,9 @@ struct Builder {
       for (size_t k = 0; k < base.size(); k++) { Vec3 b = base[k] + kUp * y0, n = nn[k]; float a = al[k];
         R.push_back({VX(b - n * w, -n, a, 0, c, mt), VX(b - n * w + kUp * hh, -n, a, hh, c, mt), VX(b - n * w + kUp * hh, kUp, a, 0, c, mt),
                      VX(b + n * w + kUp * hh, kUp, a, 2 * w, c, mt), VX(b + n * w + kUp * hh, n, a, 0, c, mt), VX(b + n * w, n, a, hh, c, mt)}); }
-      strip(detail, R, {1, 0, 1, 0, 1});
+      // Only Marsa has the plinth. Keep its two iron rails at their
+      // individual heights and widths, separate from the masonry below.
+      strip(detail, R, {1, 0, 1, 0, 1}, false, plinthH>0 ? WallBand{faces,0} : WallBand{});
     };
     if (plinthH > 0) profile(-0.02f, plinthH, 0.16f, cream, Stucco);
     float y0 = plinthH, top = y0 + h;
@@ -1228,7 +1246,9 @@ struct Builder {
             a = b;
           }
         }
-      } else strip(detail, R, link);
+      } else if (kind==1 || kind==4) strip(detail, R, link, false, {faces,6});
+      else if (kind==2) strip(detail, R, link, false, {faces,0});
+      else strip(detail, R, link);
       if (kind == 0) {
         // end caps: no open kerb or pavement section (black walls) where a run stops at a throat or a gore
         for (int endI = 0; endI < 2; endI++) {
@@ -1268,7 +1288,9 @@ struct Builder {
             if (q == 6) p.y = (*rw)[11].p.y;
             V(m,p,-splitter::tangent,dot(p-splitter::origin,splitter::normal),p.y,cream,Stucco);
           }
+          size_t before = m.i.size();
           Q(m,b,b+1,b+2,b+3);
+          if (m.i.size()==before+6) faces.add(m.v[b+1].p,m.v[b+2].p,m.v[b].p.y,m.v[b+3].p.y);
         }
       }
       if (kind == 1) {
@@ -1282,7 +1304,9 @@ struct Builder {
           Mesh& m = detail.at(a);
           const Color cream{0.93f, 0.90f, 0.82f};
           uint32_t q0 = V(m, a, tn, 0, 0, cream, Stucco), q1 = V(m, b, tn, 0, 0.92f, cream, Stucco), q2 = V(m, c2, tn, 0.32f, 0.92f, cream, Stucco), q3 = V(m, d, tn, 0.32f, 0, cream, Stucco);
+          size_t before = m.i.size();
           Q(m, q0, q1, q2, q3);
+          if (m.i.size()==before+6) faces.add(b,c2,a.y,d.y);
         }
         std::vector<std::vector<Vertex>> rail; Color white{0.95f, 0.95f, 0.93f};
         float lastPost = -1e9f;
@@ -1888,7 +1912,7 @@ struct Builder {
         if (hv && v.p.y < underpass::kYOpen) for (int k = 0; k < 2; k++) for (float o : {0.03f, 0.15f, 0.45f, 0.9f}) u.open[k] = u.open[k] || cover.covered(v.p + v.r * ((k ? 1.f : -1.f) * (v.hw + o)), 0.0f);
         us.push_back(u);
       }
-      if (any) for (const auto& run : underpass::runs(us)) underpass::build(detail, marks, run, uint32_t(ci));
+      if (any) for (const auto& run : underpass::runs(us)) underpass::build(detail, marks, run, uint32_t(ci), faces);
     }
     // tunnel roof (cut and cover) and portal headwalls of the plain (car park and service) tunnels
     {
@@ -2600,7 +2624,7 @@ struct Builder {
         rails[k].push_back({VX(q-kUp*.022f,n,x,0,white,Metal),VX(q+kUp*.022f,n,x,1,white,Metal)});
       }
     }
-    strip(detail,wall,{1,0,1,0,1});
+    strip(detail,wall,{1,0,1,0,1},false,{faces,0});
     for (const auto& tube : rails) strip(detail,tube,{1});
 
     // Seat the two Landmarks portals on the new datum. Only the feet get
@@ -2835,6 +2859,7 @@ struct Builder {
   }
 
   void run(Scene& scene) {
+    faces.out = &scene.barriers;
     collectRoads();
     buildChains();
     groupRoundabouts();
