@@ -60,6 +60,10 @@ struct Engine {
   std::vector<Spawn> locations;
   Options opt;
   float time = 0, lookYaw = 0, lookPitch = 0;
+  // Film camera (--track): sampled at absolute film time, not the physics tick.
+  film::Track track;
+  double filmTime = 0;
+  int sunSlot = 0; // interactive L cycle, src/CameraTrack.hpp
   // Interactive chase orbit (mouse drag) and controller right-stick look; both centre on reset.
   float orbitYaw = 0, orbitPitch = 0, stickYaw = 0, stickPitch = 0;
   int camera = 0;
@@ -92,7 +96,10 @@ struct Engine {
             "vfov_deg=%.3f\n",
             c.p.x, c.p.y, c.p.z, c.yaw * 180 / pearlPi, c.pitch * 180 / pearlPi,
             c.fov * 180 / pearlPi);
+    if (tracked())
+      fprintf(stderr, "track time=%.4f\n", filmTime);
   }
+  bool tracked() const { return !opt.track.empty() && !track.empty(); }
   bool init(id<MTLDevice> device, const std::string &res, Options o) {
     opt = o;
     map = loadMap(res + "/pearl.map");
@@ -111,6 +118,7 @@ struct Engine {
     camera = o.camera;
     lookYaw = o.lookYaw;
     lookPitch = o.lookPitch;
+    filmTime = o.timeOffset;
     if (o.tour)
       director.start();
     motion.init(map);
@@ -188,6 +196,7 @@ struct Engine {
     lookYaw = o.lookYaw;
     lookPitch = o.lookPitch;
     time = 0;
+    filmTime = o.timeOffset;
     orbitYaw = orbitPitch = stickYaw = stickPitch = 0;
     director = {};
     if (o.tour)
@@ -291,11 +300,20 @@ struct Engine {
       f.camera.pitch += lookPitch;
       f.camera.fov = opt.vfov * pearlPi / 180.f;
     }
+    // The track replaces the camera after physics and before vehicle and
+    // street-life culling; never the cockpit view, so no dashboard.
+    const bool filmed = tracked();
+    if (filmed)
+      f.camera = track.sample(filmTime);
+    if (sunSlot)
+      f.sun = film::sunPreset(sunSlot);
+    else if (opt.sunSet)
+      f.sun = opt.sun;
     vehicles::setPlayerBraking(controls.brake > .05f || controls.handbrake);
-    if (opt.eye && opt.showCar)
+    if ((opt.eye || filmed) && opt.showCar)
       // Frame the real player at its pose from the independent eye.
       drawVehicles(f, fleet, p, motion.traffic(), false);
-    else if (opt.eye) {
+    else if (opt.eye || filmed) {
       // Request the fleet with an out-of-sight player while retaining traffic.
       Pose hidden = p;
       hidden.p = {1e8f, 1e8f, 1e8f};
@@ -485,6 +503,8 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     engine->toggleDemo();
   if (k == 17)
     engine->startTour();
+  if (k == 37) // L: clear morning, low dawn, late afternoon; light only
+    engine->sunSlot = (engine->sunSlot + 1) % film::sunPresets;
   if (k == 46) {
     sound->muted = !sound->muted;
     [sound setActive:active];
@@ -744,6 +764,7 @@ static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
         }
       }
       auto t = std::chrono::steady_clock::now();
+      e.filmTime = film::frameTime(o.timeOffset, i, o.fps);
       Frame current = e.frame();
       id<MTLCommandBuffer> cb = ((writer || !o.shot.empty()) && i == 0)
                                     ? renderStill(e.renderer, texture, current)
@@ -937,13 +958,22 @@ int main(int argc, const char **argv) {
               "Usage: Pearl [--pose x z yaw-degrees] [--size W H] [--30fps | --60fps] "
               "[--shot file.png | --shots manifest] [--benchmark frames] "
               "[--demo | --tour] [--vfov degrees] [--eye x y z yaw pitch "
-              "[--show-car]] [--video file.mp4 --seconds N --fps N]\n");
+              "[--show-car]] [--video file.mp4 --seconds N --fps N] "
+              "[--track file] [--sun x y z]\n");
       return 2;
     }
     std::vector<Options> shots;
     if (!o.shots.empty()) {
       std::string error;
       if (!capture::manifest(o.shots, o, shots, error)) {
+        fprintf(stderr, "%s\n", error.c_str());
+        return 2;
+      }
+    }
+    film::Track track;
+    if (!o.track.empty()) {
+      std::string error;
+      if (!film::loadTrack(o.track, track, error)) {
         fprintf(stderr, "%s\n", error.c_str());
         return 2;
       }
@@ -955,6 +985,7 @@ int main(int argc, const char **argv) {
     }
     std::string resources = NSBundle.mainBundle.resourcePath.UTF8String;
     Engine e;
+    e.track = std::move(track);
     if (!e.init(device, resources, o))
       return 1;
     if (!shots.empty())

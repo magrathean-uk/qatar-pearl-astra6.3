@@ -1,4 +1,5 @@
 #pragma once
+#include "CameraTrack.hpp"
 #include "Pearl.hpp"
 #include <algorithm>
 #include <cmath>
@@ -15,10 +16,13 @@ struct Options {
   int width = 1280, height = 720, frames = 0, fps = 30, seconds = 10,
       liveFps = 60, camera = 0;
   bool demo = false, tour = false, pose = false, eye = false, showCar = false;
+  // lens: --eye, --look, --vfov or --camera given (these conflict with --track).
+  bool lens = false, sunSet = false;
+  Vec3 sun{}; // normalised direction towards the sun when sunSet
   Pose start;
   Camera freeCamera;
   float timeOffset = 0, lookYaw = 0, lookPitch = 0, vfov = 50;
-  std::string shot, shots, video, audio;
+  std::string shot, shots, video, audio, track;
 };
 inline bool number(const std::string &s, float &v) {
   char *end = nullptr;
@@ -49,7 +53,7 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
         return false;
       o.start.yaw *= pi / 180;
     } else if (a == "--eye" && i + 5 < args.size()) {
-      o.eye = true;
+      o.eye = o.lens = true;
       auto &c = o.freeCamera;
       if (!number(args[++i], c.p.x) || !number(args[++i], c.p.y) ||
           !number(args[++i], c.p.z) || !number(args[++i], c.yaw) ||
@@ -60,14 +64,17 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
     } else if (a == "--show-car")
       o.showCar = true;
     else if (a == "--look" && i + 2 < args.size()) {
+      o.lens = true;
       if (!number(args[++i], o.lookYaw) || !number(args[++i], o.lookPitch))
         return false;
       o.lookYaw *= pi / 180;
       o.lookPitch *= pi / 180;
     } else if (a == "--vfov" && i + 1 < args.size()) {
+      o.lens = true;
       if (!number(args[++i], o.vfov) || o.vfov < 15 || o.vfov > 100)
         return false;
     } else if (a == "--camera" && i + 1 < args.size()) {
+      o.lens = true;
       const auto &c = args[++i];
       if (c == "cockpit")
         o.camera = 0;
@@ -80,6 +87,16 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
     } else if (a == "--time" && i + 1 < args.size()) {
       if (!number(args[++i], o.timeOffset) || o.timeOffset < 0 ||
           o.timeOffset > 600)
+        return false;
+    } else if (a == "--sun" && i + 3 < args.size()) {
+      Vec3 s;
+      if (!number(args[++i], s.x) || !number(args[++i], s.y) ||
+          !number(args[++i], s.z) || !film::sunDirection(s, o.sun))
+        return false;
+      o.sunSet = true;
+    } else if (!line && a == "--track" && i + 1 < args.size()) {
+      o.track = args[++i];
+      if (o.track.empty())
         return false;
     } else if (!line && a == "--size" && i + 2 < args.size()) {
       if (!integer(args[++i], o.width) || !integer(args[++i], o.height))
@@ -120,6 +137,11 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
                 (!o.shots.empty() && (!o.shot.empty() || !o.video.empty() ||
                                       !o.audio.empty() || o.frames))))
     return false;
+  // A track drives an offline capture only and owns the lens entirely.
+  if (!line && !o.track.empty() &&
+      (o.lens || (o.shot.empty() && o.shots.empty() && o.video.empty() &&
+                  !o.frames)))
+    return false;
   return true;
 }
 inline bool manifest(const std::string &path, const Options &base,
@@ -148,7 +170,8 @@ inline bool manifest(const std::string &path, const Options &base,
     o.shots.clear();
     o.shot = tokens[0];
     if (o.shot.empty() || o.shot[0] == '-' ||
-        !parse({tokens.begin() + 1, tokens.end()}, o, true)) {
+        !parse({tokens.begin() + 1, tokens.end()}, o, true) ||
+        (!o.track.empty() && o.lens)) {
       error = "invalid manifest line " + std::to_string(lineNo);
       return false;
     }
