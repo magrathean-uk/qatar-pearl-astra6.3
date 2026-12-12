@@ -130,8 +130,10 @@ int main(int argc, char** argv) {
     bool ok = true;
     // Opposing turns, two late roundabout exits and adjoining tight bends.
     // Check every car regardless of player range, including a stationary nose swing.
+    // On the realigned Gewan approach the near van turns off. Include the
+    // roundabout, where the through car actually meets another vehicle.
     for (Journey j : {Journey{8, 12345, 225, 1200}, {5, 12345, 85, 550},
-                      {5, 3201, 50, 400}, {2, 12345, 40, 500}, {0, 12345, 30, 250}})
+                      {5, 3201, 50, 400}, {2, 12345, 40, 500}, {0, 12345, 90, 840}})
       ok &= drive(m, j, true, true);
     return ok ? 0 : 1;
   }

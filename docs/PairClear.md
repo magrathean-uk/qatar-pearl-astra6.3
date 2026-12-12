@@ -73,3 +73,7 @@ bash tests/check-queue-recovery.sh --long
 ```
 
 The default check runs five short drives. It also samples interpolated midpoints for close pairs and checks distance, moving traffic, braking and displacement by stable vehicle ID. All five reproduced overlaps against stock. The optional matrix builds once with the world's fixture providers. The original default queue recovery checks, long checks and single-drive fleet diagnostic remain available.
+
+### After the Gewan junction survey
+
+The through driver on key 0 was accompanied by a van that now uses the earlier exit at the fork. The original 30 second regression required another car to pass within 12 metres. With the new layout the first 287.8 m still exercises the two turning cars and their 30 mm minimum gap, but there is no such encounter with the driver. Probes through 35, 40, 45, 55, 60 and 65 seconds confirmed it. The 90 second run includes the roundabout. It covered 952.8 m, checked a vehicle 1.995 m away at the closest approach, also retained the original 30 mm pair, and recorded no overlaps. The test now drives the extra minute, requires 840 m instead of 250 m and keeps all five original movement, distance and overlap checks active from the first tick.
