@@ -64,12 +64,14 @@ static NSEvent *button(NSWindow *w, NSEventType type) {
 
 @interface QuitProbe : NSObject
 @property(nonatomic) BOOL called;
+@property(nonatomic, strong) NSURL *mapURL;
 @end
 @implementation QuitProbe
 - (void)terminate:(id)sender { self.called = YES; }
+- (void)openDrivingGuide:(NSMenuItem *)sender { self.mapURL = sender.representedObject; }
 @end
 
-static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output) {
+static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output, NSString *resources) {
   PearlView *v = delegate.view;
   Engine &e = *v->engine;
   check(!w.visible && w.firstResponder == v && v.paused, "hidden, paused, first responder");
@@ -178,8 +180,17 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output)
   check(!e.director.active() && !e.opt.demo && e.controls.turn == -1, "steering takes tour");
   release(w, left);
 
-  NSMenu *menu = applicationMenu();
+  NSMenu *menu = applicationMenu(delegate, resources);
   QuitProbe *quit = [QuitProbe new];
+  NSMenuItem *map = [menu itemAtIndex:1].submenu.itemArray.firstObject;
+  check(map.target == delegate && [delegate respondsToSelector:map.action] &&
+            map.action == @selector(openDrivingGuide:), "Help menu targets the driving guide");
+  map.target = quit;
+  check([menu performKeyEquivalent:event(w, {44, @"/"}, NSEventTypeKeyDown, false,
+                                        NSEventModifierFlagCommand)] &&
+            quit.mapURL.isFileURL && [quit.mapURL.path.lastPathComponent isEqualToString:@"Map.pdf"] &&
+            [NSFileManager.defaultManager isReadableFileAtPath:quit.mapURL.path],
+        "Command-/ resolves the bundled, readable driving map");
   [menu itemAtIndex:0].submenu.itemArray.firstObject.target = quit;
   check([menu performKeyEquivalent:event(w, {12, @"q"}, NSEventTypeKeyDown, false,
                                         NSEventModifierFlagCommand)] && quit.called &&
@@ -395,7 +406,7 @@ int main(int argc, const char **argv) {
     SoundOutput *output = [SoundOutput new];
     output->audio = (AVAudioEngine *)(id)[QuietEngine new];
     NSWindow *w = gameWindow(e, device, delegate, output);
-    inputChecks(w, delegate, output);
+    inputChecks(w, delegate, output, [NSString stringWithUTF8String:argv[1]]);
     liveDraw(delegate.view, {});
     Options slow;
     check(capture::parse({"--30fps"}, slow), "parse override");

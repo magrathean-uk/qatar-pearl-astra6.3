@@ -19,6 +19,7 @@ Press **T** for a continuous drive that stops at the canal. Any steering, thrott
 | Guided drive, or toggle automatic driving | T, or P |
 | Recover the car | Delete |
 | Sound | M |
+| Open the driving map and controls | ⌘ / or Help → Driving Map and Controls |
 | Quit | ⌘ Q |
 
 The [driving map](assets/guide/Map.pdf) shows the ten starts. Select **1** for Qanat Quartier, **2** for Abraj Quartier, **3** for Porto Arabia, **4** for Medina Centrale, **5** for Viva Bahriya, **6** for Corso Venezia, **7** for Marsa Malaz, **8** for Fasht Al Heraif, **9** for Pearl Boulevard and **0** for the outside approach. The [controls](docs/controls.md) include a gamepad layout.

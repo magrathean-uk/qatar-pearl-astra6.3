@@ -565,6 +565,11 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
 @property(nonatomic, strong) PearlView *view;
 @end
 @implementation AppDelegate
+- (void)openDrivingGuide:(NSMenuItem *)sender {
+  NSURL *url = sender.representedObject;
+  if (!url.isFileURL || ![NSWorkspace.sharedWorkspace openURL:url])
+    NSBeep();
+}
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app {
   (void)app;
   return YES;
@@ -908,7 +913,7 @@ static int captureShots(Engine &e, id<MTLDevice> device,
   }
   return 0;
 }
-static NSMenu *applicationMenu() {
+static NSMenu *applicationMenu(AppDelegate *delegate, NSString *resources) {
   NSMenu *menubar = [NSMenu new];
   NSMenuItem *appItem = [NSMenuItem new];
   [menubar addItem:appItem];
@@ -917,6 +922,14 @@ static NSMenu *applicationMenu() {
                      action:@selector(terminate:)
               keyEquivalent:@"q"];
   appItem.submenu = appMenu;
+  NSMenuItem *help = [menubar addItemWithTitle:@"Help" action:nil keyEquivalent:@""];
+  help.submenu = [[NSMenu alloc] initWithTitle:@"Help"];
+  NSMenuItem *guide = [help.submenu addItemWithTitle:@"Driving Map and Controls"
+                                              action:@selector(openDrivingGuide:)
+                                       keyEquivalent:@"/"];
+  guide.target = delegate;
+  guide.representedObject = [NSURL fileURLWithPath:
+      [resources stringByAppendingPathComponent:@"guide/Map.pdf"]];
   return menubar;
 }
 
@@ -1002,7 +1015,7 @@ int main(int argc, const char **argv) {
         [AppDelegate new];
     NSApp.delegate = delegate;
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-    NSApp.mainMenu = applicationMenu();
+    NSApp.mainMenu = applicationMenu(delegate, NSBundle.mainBundle.resourcePath);
     SoundOutput *output = [[SoundOutput alloc] initWithParameters:&e.sound];
     __attribute__((objc_precise_lifetime)) NSWindow *window =
         gameWindow(e, device, delegate, output);
