@@ -91,8 +91,8 @@ struct Curve {
 // Ten shots. Each cut is a raised-cosine crossfade; offsets give the J and L cuts.
 // 0 lagoon at first light, 1 bridge gate, 2 aerial mosque, 3 LC300 tracking, 4 Qanat at water level,
 // 5 shop fronts and cafe, 6 Marsa Malaz beach, 7 marina yachts, 8 Venetian quay at dusk, 9 sunset rise.
-constexpr double CUTS[9][2] = {{5.3, 6.5}, {10.2, 11.2}, {15.3, 16.3}, {21.1, 22.5}, {29.3, 30.5}, {34.6, 35.9}, {40.3, 41.4}, {45.9, 47.1}, {51.5, 52.9}};
-constexpr double SHOT[11] = {0, 6, 10.5, 16, 22, 30, 35, 41, 46.5, 52, 60};
+constexpr double CUTS[9][2] = {{5.3, 6.5}, {10.55, 11.8}, {15.3, 16.3}, {21.1, 22.5}, {29.3, 30.5}, {34.6, 35.9}, {40.3, 41.4}, {46.3, 47.56}, {51.5, 52.9}};
+constexpr double SHOT[11] = {0, 6, 11, 16, 22, 30, 35, 41, 47, 52, 60};
 using Table = std::array<double, 10>;
 std::array<double, 10> weights(double t) {
   std::array<double, 10> w{};
@@ -320,9 +320,9 @@ double gust(uint64_t seed, double t) {
 }
 
 void renderAir(Stem& s, uint64_t seed) {
-  static const Table WIND = {-20.8, -23, -20, -26.4, -28, -28.4, -24, -22.2, -26.6, -18.8};
+  static const Table WIND = {-21.3, -25, -21, -27.4, -27, -24.5, -20.6, -22.2, -25.1, -19.8};
   static const Table BRIGHT = {1.0, 0.92, 1.08, 0.85, 0.6, 0.65, 1.0, 0.8, 0.62, 1.05};
-  static const Table LEAVES = {-99, -33, -32, -30, -44, -34, -27, -42, -38, -99};
+  static const Table LEAVES = {-99, -51, -48, -47, -54, -50, -49, -54, -50, -99};
   Curve level([](double t) { return 1.4 * blendDb(WIND, t) * (1 - 0.55 * underBridge(t)) * db(4.5 * rise(t)); });
   Curve bright([](double t) { return blend(BRIGHT, t) * (1 - 0.3 * underBridge(t)) * (1 + 0.2 * rise(t)); });
   Curve leaves([](double t) { return blendDb(LEAVES, t); });
@@ -376,13 +376,13 @@ void renderAir(Stem& s, uint64_t seed) {
 }
 
 void renderWater(Stem& s, uint64_t seed) {
-  static const Table LAGOON = {-14, -21.5, -26, -99, -99, -99, -22, -99, -99, -22};
+  static const Table LAGOON = {-19, -29, -27, -99, -99, -99, -26, -99, -99, -21};
   static const Table BED = {-99, -26, -99, -99, -16, -99, -99, -15.5, -20.5, -32};
   static const Table LAPRATE = {0, 0.55, 0, 0, 3.6, 0, 0, 1.6, 2.1, 0.35};
-  static const Table LAPDB = {-99, -21, -99, -99, -13.5, -99, -99, -9, -14, -26};
+  static const Table LAPDB = {-99, -21, -99, -99, -16.5, -99, -99, -14, -18, -26};
   static const Table BUBBLES = {0, 0.4, 0, 0, 6, 0, 0, 3, 4, 0.3};
   static const Table HULLRATE = {0, 0, 0, 0, 0, 0, 0, 0.75, 0.12, 0.12};
-  static const Table HULLDB = {-99, -99, -99, -99, -99, -99, -99, -9, -18, -28};
+  static const Table HULLDB = {-99, -99, -99, -99, -99, -99, -99, -17, -23, -31};
   static const Table LAPLP = {3000, 1800, 3000, 3000, 5200, 3000, 3000, 4200, 4200, 2000};
   Curve lagoon([&](double t) { return blendDb(LAGOON, t); });
   Curve bed([&](double t) { return blendDb(BED, t) * (1 + 0.4 * underBridge(t)); });
@@ -407,7 +407,7 @@ void renderWater(Stem& s, uint64_t seed) {
       if (r.uni() < 22.0 / SR) e += r.range(0.2, 1.0);
       e *= k;
       double swell = 0.72 + 0.28 * drift(cs ^ 2, t, 0.12);
-      double v = lg * (lp.run(p) * 2.4 * swell + sparkle.run(w) * e * 0.35) + bd * bedf.run(p) * 1.8 * (0.7 + 0.3 * drift(cs ^ 3, t, 0.45));
+      double v = lg * (lp.run(p) * 2.4 * swell + sparkle.run(w) * e * 0.014) + bd * bedf.run(p) * 1.8 * (0.7 + 0.3 * drift(cs ^ 3, t, 0.45));
       if (ch == 0) { s.dry.l[size_t(n)] += float(v); s.send.l[size_t(n)] += float(v * send.at(n)); }
       else { s.dry.r[size_t(n)] += float(v); s.send.r[size_t(n)] += float(v * send.at(n)); }
     }
@@ -428,7 +428,7 @@ void renderWater(Stem& s, uint64_t seed) {
   // Small shore break at the Marsa Malaz beach, seen from the drone.
   Rng rw(seed ^ 0x4D2);
   for (double tb = 33.6 + rw.range(0, 0.8); tb < 43.5; tb += rw.range(5.4, 7.6)) {
-    double a = db(-5) * rw.range(0.75, 1.05);
+    double a = db(-10) * rw.range(0.75, 1.05);
     for (int ch = 0; ch < 2; ch++) {
       Pink pk; Biquad ap(LP, 400, 0.6), brk(LP, rw.range(2400, 3400), 0.6), wash(HP, 1300, 0.7), wlp(LP, 6500, 0.7), back(LP, 520, 0.7);
       double e = 0, k = std::exp(-1.0 / (0.004 * SR));
@@ -442,7 +442,7 @@ void renderWater(Stem& s, uint64_t seed) {
         double rate = x < 0.1 ? 0 : 380 * std::exp(-(x - 0.1) / 0.9) + 12;
         if (rw.uni() < rate / SR) e += rw.range(0.2, 1.0);
         e *= k;
-        v += wlp.run(wash.run(w) * (0.25 + e)) * 0.55 * (x < 0.1 ? 0 : smooth(0.1, 0.4, x) * std::exp(-(x - 0.1) / 1.2));
+        v += wlp.run(wash.run(w) * (0.45 + e * 0.12)) * 0.17 * (x < 0.1 ? 0 : smooth(0.1, 0.4, x) * std::exp(-(x - 0.1) / 1.2));
         v += back.run(p) * 0.9 * smooth(1.4, 2.4, x) * (1 - smooth(2.6, 4.3, x));
         v *= a * beach.at(n);
         if (n < 0 || n >= N) continue;
@@ -473,20 +473,20 @@ void underBridgeColour(Stem& s) {
 
 void renderLife(Stem& s, uint64_t seed) {
   // Distant water birds: a call and a soft reply at first light, over the beach and at sunset.
-  gull(s, seed ^ 0x101, 2.15, 2, 860, -0.55, db(-23), 3600, 0.35);
-  gull(s, seed ^ 0x102, 3.45, 2, 790, 0.6, db(-27), 2900, 0.45);
+  gull(s, seed ^ 0x101, 2.15, 2, 860, -0.55, db(-28), 2650, 0.35);
+  gull(s, seed ^ 0x102, 3.45, 2, 790, 0.6, db(-31), 2250, 0.45);
   gull(s, seed ^ 0x103, 37.1, 1, 900, 0.45, db(-26.5), 3300, 0.35);
   gull(s, seed ^ 0x104, 38.25, 2, 820, -0.35, db(-30.5), 2700, 0.45);
   gull(s, seed ^ 0x105, 43.6, 1, 880, -0.7, db(-32), 2500, 0.5);
-  gull(s, seed ^ 0x106, 54.7, 2, 840, 0.4, db(-26), 3000, 0.4);
+  gull(s, seed ^ 0x106, 54.7, 2, 840, 0.4, db(-30), 2400, 0.4);
   gull(s, seed ^ 0x107, 55.95, 2, 770, -0.5, db(-30), 2500, 0.5);
 
   static const Table CLINK = {0, 0, 0, 0, 0, 1.0, 0.05, 0, 0.6, 0};
-  static const Table CLINKDB = {-99, -99, -99, -99, -99, -23, -33, -99, -23.5, -99};
+  static const Table CLINKDB = {-99, -99, -99, -99, -99, -27, -36, -99, -27.5, -99};
   static const Table CREAK = {0, 0, 0, 0, 0.05, 0, 0, 0.45, 0.13, 0.05};
   static const Table CREAKDB = {-99, -99, -99, -99, -32, -99, -99, -16, -21, -30};
   static const Table TINK = {0, 0.3, 0, 0, 0, 0, 0, 0.32, 0.05, 0.12};
-  static const Table TINKDB = {-99, -30, -99, -99, -99, -99, -99, -22, -30, -30};
+  static const Table TINKDB = {-99, -42, -99, -99, -99, -99, -99, -31, -36, -42};
   Curve clink([&](double t) { return blend(CLINK, t); });
   Curve clinkDb([&](double t) { return blendDb(CLINKDB, t); });
   Curve creak([&](double t) { return blend(CREAK, t) * (1 - 0.7 * rise(t)); });
@@ -501,18 +501,18 @@ void renderLife(Stem& s, uint64_t seed) {
   const double glassR[] = {1, 2.32, 4.1}, glassG[] = {1, 0.4, 0.15};
   const double spoonR[] = {1, 2.76, 5.4}, spoonG[] = {1, 0.45, 0.2};
   poisson(rc, 1.5, clink, [&](double t) {
-    double a = clinkDb.t(t) * std::min(1.4, std::exp(0.35 * rc.gauss())), p = rc.range(-0.75, 0.75), sd = send.t(t) + 0.06, lp = rc.range(4500, 6000), c = rc.uni();
+    double a = db(-7.0) * clinkDb.t(t) * std::min(1.4, std::exp(0.35 * rc.gauss())), p = rc.range(-0.75, 0.75), sd = send.t(t) + 0.06, lp = rc.range(4500, 6000), c = rc.uni();
     if (c < 0.55) {
-      double f0 = rc.range(2100, 3000);
-      double tau = rc.range(0.03, 0.07);
+      double f0 = rc.range(1010, 2350);
+      double tau = rc.range(0.021, 0.046);
       struck(s, rc, t, a, p, sd, f0, cupR, cupG, 4, tau, lp);
       if (rc.uni() < 0.5) { double t2 = t + rc.range(0.04, 0.09), a2 = a * rc.range(0.3, 0.6), f2 = f0 * rc.range(0.96, 1.04); struck(s, rc, t2, a2, p, sd, f2, cupR, cupG, 4, 0.03, lp); }
     } else if (c < 0.8) {
-      double f0 = rc.range(1500, 2100), tau = rc.range(0.1, 0.2);
+      double f0 = rc.range(1320, 2420), tau = rc.range(0.06, 0.135);
       struck(s, rc, t, a * 0.7, p, sd, f0, glassR, glassG, 3, tau, lp);
     } else {
       int k = 2 + int(rc.range(0, 2.99));
-      double f0 = rc.range(3000, 3900);
+      double f0 = rc.range(2160, 3450);
       for (int i = 0; i < k; i++) { double ti = t + i * rc.range(0.09, 0.13), ai = a * rc.range(0.25, 0.45), tau = rc.range(0.012, 0.025); struck(s, rc, ti, ai, p, sd, f0, spoonR, spoonG, 3, tau, lp); }
     }
   });
@@ -562,7 +562,7 @@ void renderTown(Stem& s, uint64_t seed) {
   static const Table HUM = {-27, -22.5, -21, -24, -26, -15, -28, -25, -17, -18};
   static const Table TRAFFIC = {0.06, 0.25, 0.9, 0.15, 0.05, 0.3, 0.05, 0.1, 0.12, 0.35};
   static const Table TRAFFICDB = {-30, -23, -19, -22, -30, -23, -33, -29, -27, -21};
-  static const Table MURMUR = {-99, -99, -99, -99, -99, -24, -40, -99, -25, -99};
+  static const Table MURMUR = {-99, -99, -99, -99, -99, -33, -47, -99, -32, -99};
   Curve hum([&](double t) { return blendDb(HUM, t) * (1 - 0.5 * shotWeight(3, t)); });
   Curve rate([&](double t) { return blend(TRAFFIC, t); });
   Curve tdb([&](double t) { return blendDb(TRAFFICDB, t); });
@@ -739,7 +739,9 @@ int main(int argc, char** argv) {
     if (n < fin) g *= 0.5 - 0.5 * std::cos(PI * double(n) / fin);
     long k = N - 1 - n;
     if (k < fout) g *= 0.5 - 0.5 * std::cos(PI * double(k) / fout);
-    fade[size_t(n)] = g;
+    // Leave room for the synchronised in-engine bridge and acceleration tracks.
+    const double t = double(n) / SR;
+    fade[size_t(n)] = g * db(-1.5 * shotWeight(1, t) - 2.65 * shotWeight(3, t));
   }
   std::vector<double> L(static_cast<size_t>(N), 0.0), R(static_cast<size_t>(N), 0.0);
   for (auto& s : st) for (long n = 0; n < N; n++) { L[size_t(n)] += s.dry.l[size_t(n)] * fade[size_t(n)]; R[size_t(n)] += s.dry.r[size_t(n)] * fade[size_t(n)]; }

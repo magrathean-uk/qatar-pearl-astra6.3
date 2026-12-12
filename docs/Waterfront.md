@@ -27,26 +27,25 @@ Each cut is a raised-cosine crossfade of 1 to 1.4 s, offset for J and L cuts; ev
 | s | shot | bed |
 |---|---|---|
 | 0-6 | lagoon at first light, flying in | wide lagoon wash, intermittent gusts, a gull call at 2.2 s and a softer reply from the other side at 3.5 s, faint town |
-| 6-10.5 | bridge gate (engine: lead) | about 4 LU under its neighbours: lighter wind, water below, flagpole halyard tinks, distant traffic |
-| 10.5-16 | aerial past the entrance mosque | wind, distant traffic passes and city hum, palms |
-| 16-22 | tracking the LC300 (engine: lead) | about 4 LU under its neighbours; low end below 220 Hz cleared in the town bed; air rush and palms passing on the right rise with speed |
+| 6-11 | bridge gate (engine: lead) | 6 to 8 LU below adjoining shots, lighter wind, water below, flagpole halyard tinks, distant traffic |
+| 11-16 | aerial past the entrance mosque | wind, distant traffic passes and city hum, palms |
+| 16-22 | tracking the LC300 (engine: lead) | about 10 LU below adjoining shots, low end below 220 Hz cleared in the town bed; air rush and palms passing on the right rise with speed |
 | 22-30 | Qanat at water level | dense laps and bubbles, more reflection; 25 to 29.3 s under the bridge: wind sheltered, early reflections at 17 to 33 ms and one slight deck resonance at 63/66.5 Hz, a car crossing overhead at 27.05 s |
 | 30-35 | shop fronts and cafe | a close walker crossing left to right, a further one the other way, cups and glasses, a chair at 32.45 s, far voices, town |
 | 35-41 | Marsa Malaz beach drone | small shore breaks every 5.4 to 7.6 s with wash fizz, a call and reply at 37.1 and 38.3 s, palms |
-| 41-46.5 | moored marina yachts | hull slaps, lapping, rope creaks, fender rubs, halyard tinks, one far gull at 43.6 s |
-| 46.5-52 | Venetian quay at low light | gentle canal laps, cafe clinks, a walker on the quay, a far chair, voices |
+| 41-47 | moored marina yachts | hull slaps, lapping, rope creaks, fender rubs, halyard tinks, one far gull at 43.6 s |
+| 47-52 | Venetian quay at low light | gentle canal laps, cafe clinks, a walker on the quay, a far chair, voices |
 | 52-60 | rising 90 to 146 m at sunset | wind rising and brightening with height, marina detail thinning, a call and reply at 54.7 and 56 s, fade to digital silence over the last 1.4 s |
 
-## Measured (12 Dec 2026, Hostman Linux lane and Mac, identical bytes)
-- Integrated -24.0 LUFS (ffmpeg ebur128 agrees), LRA 5.2 LU, true peak -5.9 dBFS, sample peak -5.87 dBFS, ceiling never engaged, DC 0.
-- L/R RMS -25.51 / -25.56 dB, correlation 0.30 (wide, not mono, not out of phase).
-- Largest 100 ms step of 400 ms momentary loudness: 4.3 dB (a hull slap at 41 s); no breathing.
-- High-frequency tone check (8192-point frames, 4 to 16 kHz, peak against local median): worst 24 dB, 4 of 343 frames over 20 dB, all single cafe clinks; no sustained tone or whistle.
-- Per shot (LUFS): 1 -22.8, 2 -27.4, 3 -23.5, 4 -27.3, 5 -23.2, 6 -25.6, 7 -22.3, 8 -23.1, 9 -25.4, 10 -23.4.
-- PCM hash `e6436a7446721c85` on both hosts.
 
-## Caveats
-- Synthesised, tuned by measurement and spectrogram, not by ear on monitors; the lead should listen before locking the mix. Gull calls are the riskiest element; they are in the life stem and can be ducked or dropped.
-- The far voices are formant-shaped noise and buzz, unintelligible by construction; they are in the town stem if the lead wants none.
-- Determinism across hosts relies on `-ffp-contract=off` and on the platform maths library; a different libm may change low bits (the hash would then differ, the levels not).
-- Shot timing is fixed in the source (`CUTS`, `SHOT`); a re-edit means changing those arrays and re-rendering.
+## Hostman measurement, 12 December 2026
+
+The soundtrack leaves space below the two live engine recordings. A second pass softened the tableware and foliage and moved the shore sounds to the final cuts.
+
+- Integrated loudness of -24.0 LUFS, loudness range 8.8 LU, true peak -6.6 dBFS. FFmpeg measured the stereo master before the engine tracks were added.
+- Channel RMS -24.87 and -25.13 dB, correlation 0.306.
+- Largest momentary change measured 1.79 dB at 16.3 s. None of the 343 high frequency windows exceeded the 20 dB limit.
+- The ten shots measured -24.2, -30.2, -22.5, -32.5, -22.8, -25.0, -23.7, -23.2, -24.6 and -22.1 LUFS.
+- With contraction disabled the two renders produced the same PCM, FNV-1a `3f4aeda47c48bc1c`. Different host maths libraries can change the lowest bits.
+
+Voices are synthetic and carry no words. The gull calls and tableware are in the life stem. Change CUTS and SHOT in the source if the edit changes.
