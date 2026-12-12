@@ -7,6 +7,7 @@
 #include "Landscape.hpp"
 #include "Motion.hpp"
 #include "Signs.hpp"
+#include "VeneziaPosts.hpp"
 #include <string>
 #include <vector>
 namespace pearl {
@@ -37,6 +38,10 @@ inline std::vector<Fixture> worldFixtures(const MapData& map) {
   std::vector<Fixture> out;
   for (const LandscapeSolid& s : landscapeSolids()) out.push_back(fixtureOf(s));
   for (const signs::Obstacle& o : signs::obstacles(signs::planSigns(map))) out.push_back({o.p, o.radius, o.height, fixtureKindOf(o.key)});
+  if (venezia::present(map)) {
+    for (Vec3 p : venezia::posts) out.push_back({p, venezia::postRadius, 5.44f, FixtureKind::Gate});
+    for (Vec3 p : venezia::lowPiers) out.push_back({p, venezia::lowPierRadius, 2.46f, FixtureKind::Gate});
+  }
   return out;
 }
 

@@ -54,3 +54,7 @@ Contact data for the core: `src/VeneziaPosts.hpp`.
 `tests/check-lions.sh` (VeneziaLionsTest): presence gating, mesh health, under 4 MB, band hand-over, instancing,
 crown height and position within 0.55 m, cap height, facing, grade, carriageway and slip clearance, obstacle radius,
 silhouette agreement between bands. `tests/check-landmarks.sh` stays green with the pair added.
+
+## In the driving scene
+
+The [arrival survey](ArrivalSurvey.md) supplies the pair of pier centres. The four stone bases have contact bodies in the same fixture set as the signs and lamps. The two tall piers have a 1.0 m contact radius and the two outboard posts have 0.65 m. The lane filter retains all four. The leaves of the iron gates are folded away from the street. The garden planting has its own contact bodies.

@@ -4,6 +4,7 @@
 #include "Map.hpp"
 #include "Motion.hpp"
 #include "Tour.hpp"
+#include "VeneziaPosts.hpp"
 #include "World.hpp"
 #include "WorldObstacles.hpp"
 #include <algorithm>
@@ -74,6 +75,15 @@ int main(int argc, char** argv) {
   std::vector<Fixture> all = worldFixtures(map);
   size_t kept = m.setFixtures(all);
   const FixtureStats st = m.fixtureStats();
+  check(venezia::present(map), "missing Corso Venezia posts");
+  for (const auto& pair : {venezia::posts, venezia::lowPiers}) {
+    for (Vec3 p : pair) {
+      int count = 0;
+      for (const auto& f : m.fixtures())
+        if (f.kind == FixtureKind::Gate && length(f.p - p) < .005f) ++count;
+      check(count == 1, "Venezia pier missing from driving scene");
+    }
+  }
   double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
   int byKind[10][2] = {};
   for (const Fixture& f : all) byKind[int(f.kind)][0]++;
