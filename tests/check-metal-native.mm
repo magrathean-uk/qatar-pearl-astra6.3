@@ -2,10 +2,13 @@
 // Link with Renderer.mm, the frameworks in Renderer.hpp and -Isrc.
 // This deliberately has no dependency on the Cocoa app or world generator.
 #include "Renderer.hpp"
+#include "Probes.hpp"
 #import <ImageIO/ImageIO.h>
 #include <array>
 #include <cassert>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 
 using namespace pearl;
 
@@ -282,6 +285,120 @@ int skyProbe(id<MTLDevice> device, const char* resources, const char* image) {
     std::printf("sky RGB %u %u %u\n",centre[2],centre[1],centre[0]);
     return 0;
 }
+// A complete, deliberately artificial 5-probe field with the current sun.
+// All output is written to the caller's isolated build directory.
+bool makeProbeFixture(const std::string& root, const std::string& library, int variant) {
+    namespace fs=std::filesystem;
+    std::error_code ec;
+    fs::create_directories(root+"/sky",ec);if(ec)return false;
+    fs::copy_file(library,root+"/Pearl.metallib",fs::copy_options::overwrite_existing,ec);if(ec)return false;
+    if(variant==0)return true; // Missing: ordinary fallback.
+    std::ofstream f(root+"/sky/probes.prb",std::ios::binary);
+    if(!f)return false;
+    if(variant==3){f.write("bad",3);return bool(f);}
+    ProbeHeader h{};std::memcpy(h.magic,"PEARLPRB",8);
+    h.version=2;h.count=5;h.columns=32;h.rows=1;h.tileWidth=130;h.tileHeight=66;h.width=4160;h.height=66;
+    Vec3 sun=unit(Vec3{-.812f,.399f,.428f});h.sun[0]=sun.x;h.sun[1]=sun.y;h.sun[2]=sun.z;
+    h.range=4;h.layers=variant==2?126:127;h.flags=variant==2?1:0;
+    const ProbePoint points[]={{-20,1.65f,0},{-10,1.65f,0},{0,1.65f,0},{10,1.65f,0},{20,1.65f,0}};
+    std::vector<uint8_t> pixels(size_t(h.width)*h.height*4);
+    const uint8_t colours[5][4]={{62,2,2,255},{2,55,2,255},{48,4,48,255},{2,2,60,255},{2,55,55,255}};
+    for(unsigned y=0;y<h.height;++y)for(unsigned tile=0;tile<5;++tile)for(unsigned x=0;x<h.tileWidth;++x)
+        std::memcpy(&pixels[(size_t(y)*h.width+tile*h.tileWidth+x)*4],colours[tile],4);
+    f.write(reinterpret_cast<const char*>(&h),sizeof(h));f.write(reinterpret_cast<const char*>(points),sizeof(points));
+    f.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());return bool(f);
+}
+Scene probeScene(Material material,float z,float cameraX,float cameraY=1.65f) {
+    Scene scene; auto mesh=scene.add(cube(material));
+    float scale=std::abs(z)/5.f;
+    scene.objects.push_back({mesh,{cameraX,cameraY,z},0,{2.4f*scale,2.4f*scale,.12f}, {.45f,.45f,.45f}});
+    return scene;
+}
+Scene reflectedMovingFixture() {
+    Scene scene;
+    Vec3 centre{0,1.65f,-5}, u{.92388f,0,-.38268f}, v{0,1,0};
+    auto pane=scene.add(quad(Chrome,centre-u*2+v*2,centre+u*2+v*2,
+                             centre+u*2-v*2,centre-u*2-v*2,{.38268f,0,.92388f},0,1,0,1));
+    scene.objects.push_back({pane});
+    scene.add(cube(Paint)); // dynamic instance, not in the baked field
+    return scene;
+}
+int reflectionProbe(id<MTLDevice> device,const char* resources,const char* output) {
+    namespace fs=std::filesystem;
+    std::string root=output;
+    const std::string library=std::string(resources)+"/Pearl.metallib";
+    const char* names[]={"missing","valid","partial","invalid"};
+    for(int i=0;i<4;++i)if(!makeProbeFixture(root+"/"+names[i],library,i))return 10;
+    constexpr int cases=9;
+    std::array<std::array<Pixel,cases>,4> samples{};
+    for(int variant=0;variant<4;++variant) {
+        Renderer renderer;
+        if(!renderer.init(device,format,root+"/"+names[variant]))return 11;
+        id<MTLTexture> canvas=target(device,320,180);
+        for(int c=0;c<cases;++c) {
+            Material material=c==1?Paint:c==2?Glass:(c==3||c==6)?Facade:c==4?Asphalt:c==5?Water:Chrome;
+            float z=c==6?-60.f:-5.f;
+            float y=c==8?20.f:1.65f;
+            renderer.upload(probeScene(material,z,0,y));
+            Frame f;f.camera={{0,y,0},0,0,0,.94f};
+            if(c==7)f.sun=-f.sun;
+            complete(renderer.draw(canvas,f));samples[variant][c]=pixel(canvas,160,90);
+            if(c==0 && (variant==0||variant==1))save(canvas,(root+"/"+names[variant]+".png").c_str());
+        }
+        if(variant<2) {
+            renderer.upload(probeScene(Chrome,-5,0));Frame f;f.camera={{0,1.65f,0},0,0,0,.94f};
+            double gpu=0;
+            for(int j=0;j<4;++j){auto cb=renderer.draw(canvas,f);complete(cb);if(j)gpu+=cb.GPUEndTime-cb.GPUStartTime;}
+            std::printf("probe %s 320x180 GPU mean %.3f ms (three frames)\n",names[variant],gpu*1000/3);
+        }
+    }
+    auto diff=[](Pixel a,Pixel b){int d=0;for(int k=0;k<3;++k)d+=std::abs(int(a[k])-int(b[k]));return d;};
+    for(int c=0;c<cases;++c) {
+        int change=diff(samples[0][c],samples[1][c]);
+        std::printf("probe case=%d change=%d partial=%d invalid=%d\n",c,change,
+                    diff(samples[0][c],samples[2][c]),diff(samples[0][c],samples[3][c]));
+        if(diff(samples[0][c],samples[2][c])||diff(samples[0][c],samples[3][c]))return 12;
+        if(c<4 && change<2)return 13;
+        if(c>=4 && change!=0)return 14;
+    }
+    // Across an equal-distance fourth/fifth handover, move the panel with the
+    // camera to keep projected geometry fixed and isolate the selection change.
+    Renderer renderer;if(!renderer.init(device,format,root+"/valid"))return 15;
+    id<MTLTexture> canvas=target(device,320,180);
+    Pixel previous{};int maxStep=0;
+    for(int i=-10;i<=10;++i){
+        float x=i*.01f;renderer.upload(probeScene(Chrome,-5,x));
+        Frame f;f.camera={{x,1.65f,0},0,0,0,.94f};complete(renderer.draw(canvas,f));
+        Pixel current=pixel(canvas,160,90);if(i!=-10)maxStep=std::max(maxStep,diff(previous,current));previous=current;
+    }
+    std::printf("probe handover max RGB step=%d\n",maxStep);
+    if(maxStep>6)return 16;
+    std::array<std::array<Pixel,2>,2> moving{};
+    std::array<std::array<std::vector<uint8_t>,2>,2> movingImages;
+    for(int variant=0;variant<2;++variant) {
+        Renderer r;if(!r.init(device,format,root+"/"+names[variant]))return 17;
+        r.upload(reflectedMovingFixture());id<MTLTexture> t=target(device,320,180);
+        for(int state=0;state<2;++state) {
+            Frame f;f.camera={{0,1.65f,0},0,0,0,.94f};
+            f.dynamic.push_back({1,{state ? -1.5f : 1.5f,1.65f,-3.5f},0,{.65f,.65f,.65f},{.03f,.95f,.03f}});
+            complete(r.draw(t,f));moving[variant][state]=pixel(t,160,90);
+            auto& image=movingImages[variant][state];image.resize(320*180*4);
+            [t getBytes:image.data() bytesPerRow:320*4 fromRegion:MTLRegionMake2D(0,0,320,180) mipmapLevel:0];
+        }
+    }
+    for(int variant=0;variant<2;++variant) {
+        unsigned changed=0;int maximum=0;
+        for(int y=60;y<120;++y)for(int x=140;x<180;++x) {
+            size_t i=(size_t(y)*320+x)*4;int delta=0;
+            for(int c=0;c<3;++c)delta+=std::abs(int(movingImages[variant][0][i+c])-int(movingImages[variant][1][i+c]));
+            changed+=delta>6;maximum=std::max(maximum,delta);
+        }
+        std::printf("moving panel %s changed=%u max_rgb_delta=%d\n",names[variant],changed,maximum);
+    }
+    std::printf("moving reflection RGB delta missing=%d valid=%d\n",diff(moving[0][0],moving[0][1]),diff(moving[1][0],moving[1][1]));
+    if(diff(moving[0][0],moving[0][1])<3 || diff(moving[1][0],moving[1][1])<3)return 18;
+    return 0;
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -289,6 +406,8 @@ int main(int argc, char** argv) {
         if (argc<2) return 2;
         id<MTLDevice> device = MTLCreateSystemDefaultDevice();
         if (!device) return 3;
+        if (argc>=4 && std::string(argv[2])=="--probe-field-test")
+            return reflectionProbe(device,argv[1],argv[3]);
         if (argc>=4 && std::string(argv[2])=="--field-test")
             return fieldProbe(device,argv[1],argv[3],argc>=5 ? argv[4] : nullptr);
         if (argc>=3 && std::string(argv[2])=="--mirror-test")

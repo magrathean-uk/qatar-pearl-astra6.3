@@ -2,6 +2,7 @@
 #include "RenderScene.hpp"
 #include "Sky.hpp"
 #include "Streets.hpp"
+#include "ProbesMetal.hpp"
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
 #include <cstring>
@@ -41,6 +42,46 @@ id<MTLTexture> texture(id<MTLDevice> device, NSString* name, MTLPixelFormat form
     result.label = name;
     return result;
 }
+
+// Smooth the fourth-neighbour handover against the fifth candidate. A hard
+// nearest-four cut switches a finite weight instantaneously at equal distances.
+ProbeSelection selectStableProbes(const std::vector<ProbePoint>& points, Vec3 p) {
+    std::array<float,5> d{INFINITY,INFINITY,INFINITY,INFINITY,INFINITY};
+    std::array<uint32_t,5> ids{};
+    for (uint32_t i=0;i<points.size();++i) {
+        float x=points[i].x-p.x, y=points[i].y-p.y, z=points[i].z-p.z;
+        float q=x*x+y*y+z*z;
+        if (!std::isfinite(q)) continue;
+        for (int j=0;j<5;++j) if (q<d[j]) {
+            for (int k=4;k>j;--k) {d[k]=d[k-1];ids[k]=ids[k-1];}
+            d[j]=q;ids[j]=i;break;
+        }
+    }
+    ProbeSelection selection;
+    if (d[0]>=140.f*140.f) return selection;
+    auto smooth=[](float t){t=std::clamp(t,0.f,1.f);return t*t*(3-2*t);};
+    float sum=0, baseline=0;
+    for (int i=0;i<4;++i) {
+        selection.ids[i]=ids[i];
+        if (d[i]>=140.f*140.f) continue;
+        const float raw=1.f/(d[i]+25.f);
+        baseline+=raw;
+        const float handover=std::isfinite(d[4]) ? smooth((std::sqrt(d[4])-std::sqrt(d[i]))/16.f) : 1.f;
+        selection.weights[i]=raw*handover;sum+=selection.weights[i];
+    }
+    const float fade=smooth((140.f-std::sqrt(d[0]))/60.f);
+    if (sum>0 && baseline>0) {
+        const float confidence=std::min(1.f,sum/(baseline*.2f));
+        for (int i=0;i<4;++i) {
+            const float height=std::abs(points[selection.ids[i]].y-p.y);
+            const float gradeFade=1.f-smooth((height-3.f)/8.f);
+            selection.weights[i]*=fade*confidence*gradeFade/sum;
+        }
+    }
+    return selection;
+}
+struct ProbeView { ProbeSelection selection{}; RenderRow bakeSun{}; };
+static_assert(sizeof(ProbeView)==48);
 
 struct Targets {
     id<MTLTexture> depth, colour, surface, ambient, light, film;
@@ -250,8 +291,9 @@ struct Renderer::Impl {
     uint32_t albedoMask = 0, normalMask = 0;
     TileData tileData{};
     SkyTextures sky;
+    ProbeTextures probes;
     id<MTLTexture> streets;
-    bool hasSky = false, hasStreets = false;
+    bool hasSky = false, hasStreets = false, hasProbes = false;
     Targets targets;
     id<MTLBuffer> vertices, indices;
     std::vector<Range> ranges;
@@ -296,13 +338,17 @@ struct Renderer::Impl {
         const std::string resourceDir = dir.UTF8String;
         hasSky = loadSky(device,resourceDir,sky);
         hasStreets = loadStreetLighting(device,resourceDir,streets);
+        hasProbes = loadProbeTextures(device,resourceDir+"/sky/probes.prb",probes);
         // A real texture is always bound, including on missing-asset paths.
         auto fallback = [device newTextureWithDescriptor:[MTLTextureDescriptor
             texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:1 height:1 mipmapped:NO]];
         if (!fallback) return false;
+        const uint32_t transparent=0;
+        [fallback replaceRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0 withBytes:&transparent bytesPerRow:4];
         if (!sky.specular) sky.specular = fallback;
         if (!sky.diffuse) sky.diffuse = fallback;
         if (!streets) streets = fallback;
+        if (!probes.atlas) probes.atlas = fallback;
         auto d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                   width:512 height:512 mipmapped:YES];
         d.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
@@ -438,13 +484,15 @@ struct Renderer::Impl {
     }
 
     void screen(id<MTLCommandBuffer> cmd, const ViewData& view, id<MTLRenderPipelineState> pipeline,
-                id<MTLTexture> target, std::initializer_list<id<MTLTexture>> inputs) {
+                id<MTLTexture> target, std::initializer_list<id<MTLTexture>> inputs,
+                const ProbeView* probeView = nullptr) {
         auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
         colourTarget(pass,0,target);
         id<MTLRenderCommandEncoder> e = [cmd renderCommandEncoderWithDescriptor:pass];
         e.label = pipeline.label;
         [e setRenderPipelineState:pipeline];
         [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
+        if (probeView) [e setFragmentBytes:probeView length:sizeof(*probeView) atIndex:1];
         NSUInteger index = 0;
         for (id<MTLTexture> t : inputs) [e setFragmentTexture:t atIndex:index++];
         [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
@@ -472,7 +520,13 @@ struct Renderer::Impl {
         View view(frame,uint32_t(w),uint32_t(h));
         view.data.albedos = albedoMask;
         view.data.normals = normalMask;
-        view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u);
+        view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u) | (hasProbes ? 4u : 0u);
+        ProbeView probeView;
+        if (hasProbes) {
+            probeView.selection=selectStableProbes(probes.file.points,view.eye);
+            const auto& sun=probes.file.header.sun;
+            probeView.bakeSun={sun[0],sun[1],sun[2],0};
+        }
         visible.collect(view,fixed,frame.dynamic,models);
         Slot& slot = slots[cursor%inFlight];
         [slot.pending waitUntilCompleted];
@@ -484,7 +538,7 @@ struct Renderer::Impl {
         auto& t = targets;
         screen(cmd,view.data,occlusion,t.ambient,{t.depth,t.surface,overhead});
         screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps,sky.specular,sky.diffuse,streets});
-        screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour,sky.specular});
+        screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour,sky.specular,probes.atlas},&probeView);
         screen(cmd,view.data,antialias,target,{t.film});
         if (drawable) [cmd presentDrawable:drawable];
         slot.pending = cmd;
