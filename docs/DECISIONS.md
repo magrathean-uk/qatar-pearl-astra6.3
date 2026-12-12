@@ -75,3 +75,13 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 20:26 GMT · Use the low-sun panorama for early and late views. The material was chosen against identical positions under six candidate skies. All 47 portable checks passed on Hostman before extending the map. The larger street-lighting field keeps 2.1484375 m spacing and adds transfer to the eastern causeway. Use the same lighting for play and export.
 
 12 Dec 20:30 GMT · Tests from an elevated eastern camera exposed a false white band between the sea and West Bay. Compare atmosphere on the same views, then fill the missing distant shoreline from the outer survey. Keep the on-road look and the shape of the bay.
+
+12 Dec 20:36 GMT · Deliver the first minute-long 24 fps island film and 30 fps continuous drive as separate cuts with actual in-engine sound. Keep the original reviewed cuts available alongside later masters.
+
+12 Dec 20:52 GMT · Recheck the same sixteen camera pairs against the same SegFormer model on Hostman. Median road overlap is now 78.0% at Qanat and 91.1% at Abraj. This measures frame alignment and segmentation, not image realism.
+
+12 Dec 20:56 GMT · In the Qatar Centre for GIS image the first access road does not move the main centreline. Omit only the non-junction coordinate shared with a plot boundary. Hold the same line follower to its normal 1.5 m limit on the entire drive. Error at the junction is 0.27 m, down from 2.45 m. No road departures or impacts over 2,224 m.
+
+12 Dec 20:57 GMT · Respect the actual mainland under West Bay and Lusail. The native A/B renders exposed a crack mask where the coastal guide wanted soft sediment. Use two scales of low-frequency noise and track the broad underwater banks against the public aerial photographs.
+
+12 Dec 20:58 GMT · Keep Qanat as the default. A dedicated I shortcut can now use the completed eastern causeway without modifying the canal tour. A light breeze should affect plant tips only. Test both through the existing engine.

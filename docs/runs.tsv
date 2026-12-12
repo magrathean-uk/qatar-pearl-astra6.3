@@ -76,3 +76,8 @@ GMT	task	driver	summary
 20:19	wave12b/isola	claude-4	Complete Isola Dana and Ras Saihan in the survey
 20:21	wave12c/queuerecovery	codex2	Prevent blocked junctions on long cruises
 20:22	wave12d/faces	claude-3	Contour and clothe pedestrians and cafe guests
+20:34	wave12e/shoals	claude-1	Water colour by coast and depth
+20:38	wave12f/farcoast	codex	Model West Bay, Katara and Lusail beyond the road survey
+20:49	wave13a/isolagarden	claude-4	Landscape the occupied islets
+20:58	wave13b/breeze	claude-3	Animate foliage in a light onshore breeze
+20:58	wave13b/causeway	codex	Drive to Isola Dana using normal steering and brakes
