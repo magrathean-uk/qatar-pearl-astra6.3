@@ -4,6 +4,7 @@
 // footprints, so the pedestrian sweep and the clear walks are untouched); streetlife's animateStreetLife calls
 // quays::guests::animate for the near, gesturing upper bodies. Lower bodies, tableware and the far bands are static.
 #include "Quays.hpp"
+#include "PersonHead.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -166,7 +167,8 @@ inline Mesh torso(const Persona& P, int q) {
   Geo::Mark mk = g.mark();
   g.lathe({0, 0, 0}, {0, 1, 0}, pr, D.top, Cloth, S(q, 14), false, 50);
   g.transform(mk, {0, 0, 0.012f}, 0, 0, 0, {1, 1, 0.64f});
-  for (int sd = -1; sd <= 1; sd += 2) g.sphere(shoulderL(P, sd) + Vec3{-sd * 0.01f, 0.005f, 0}, {0.06f, 0.058f, 0.06f}, D.sleeve, Cloth, S(q, 8), q ? 2 : 4);
+  // rounded deltoids, set a little in and down so the line from the neck falls to the arm instead of a square corner
+  for (int sd = -1; sd <= 1; sd += 2) g.sphere(shoulderL(P, sd) + Vec3{-sd * 0.014f, -0.004f, 0.002f}, {0.062f, 0.05f, 0.058f}, D.sleeve, Cloth, S(q, 8), q ? 2 : 4);
   float fz = -0.181f * 0.64f + 0.012f;   // chest front
   if (q == 1) { if (D.blazer) g.tri({-0.075f, 0.47f * s, fz - 0.006f}, {0, 0.25f * s, fz - 0.012f}, {0.075f, 0.47f * s, fz - 0.006f}, {0.95f, 0.95f, 0.94f}, Cloth); }
   else if (D.blazer) {   // white shirt V and lapels
@@ -187,44 +189,27 @@ inline Mesh torso(const Persona& P, int q) {
   }
   return g.m;
 }
-// head in its own frame: origin at the neck base, faces -z
-inline Mesh head(const Persona& P, int q) {
-  Geo g; Dress D = dress(P.dress); Color sk = skin(P.skin), hr = hair(P.hair); float s = std::sqrt(P.stature);
-  Vec3 hc{0, 0.15f * s, -0.008f};
-  g.tube({0, -0.03f, 0.005f}, {0, 0.1f * s, 0.0f}, P.female ? 0.044f : 0.05f, D.head == 2 ? D.cover : sk, Cloth, S(q, 8));
-  g.sphere(hc, {0.077f * s, 0.108f * s, 0.096f * s}, sk, Cloth, S(q, 12), S(q, 8));
-  if (q == 0) {
-    g.sphere(hc + Vec3{0, -0.058f, -0.022f} * s, {0.06f * s, 0.048f * s, 0.07f * s}, sk, Cloth, S(q, 10), S(q, 5));   // jaw
-    g.obox(hc + Vec3{0, -0.004f, -0.097f} * s, {0.022f, 0.044f, 0.03f}, sk * 0.97f, Cloth, 0, 0.25f, 0);              // nose
-    for (int sd = -1; sd <= 1; sd += 2) {
-      g.box(hc + Vec3{sd * 0.031f, 0.017f, -0.086f} * s, {0.02f, 0.011f, 0.008f}, {0.06f, 0.05f, 0.045f}, Cloth);
-      g.box(hc + Vec3{sd * 0.032f, 0.041f, -0.09f} * s, {0.033f, 0.008f, 0.012f}, P.face == 2 ? hair(2) : hr * 0.9f, Cloth);
-      if (D.head == 0) g.sphere(hc + Vec3{sd * 0.077f, 0.0f, 0.008f} * s, {0.012f, 0.03f, 0.02f}, sk * 0.95f, Cloth, 6, 3);
-    }
-    g.box(hc + Vec3{0, -0.052f, -0.088f} * s, {0.036f, 0.007f, 0.01f}, sk * 0.72f, Cloth);   // lips
-  }
-  if (q == 0 && (P.face == 1 || P.face == 2)) {   // trimmed beard round the jaw, moustache
-    Color b = P.face == 2 ? hair(2) : hr;
-    g.dome(hc + Vec3{0, -0.06f, -0.024f} * s, {0.066f * s, -0.052f * s, 0.075f * s}, b, Cloth, S(q, 10), S(q, 3), false);
-    g.box(hc + Vec3{0, -0.035f, -0.092f} * s, {0.046f, 0.012f, 0.014f}, b, Cloth);
-  } else if (q == 0 && P.face == 3) g.box(hc + Vec3{0, -0.035f, -0.092f} * s, {0.05f, 0.013f, 0.015f}, hr, Cloth);
-  if (P.face == 4 && q == 0) {   // sunglasses
-    g.box(hc + Vec3{0, 0.017f, -0.095f} * s, {0.135f, 0.03f, 0.012f}, {0.04f, 0.04f, 0.045f}, Glass);
-    for (int sd = -1; sd <= 1; sd += 2) g.box(hc + Vec3{sd * 0.074f, 0.022f, -0.045f} * s, {0.006f, 0.008f, 0.09f}, {0.05f, 0.05f, 0.05f}, Metal);
-  }
-  if (D.head == 0) {   // hair: short for men, a low bun for the visitor
-    { Geo::Mark mk = g.mark(); g.dome({0, 0, 0}, {0.083f * s, 0.105f * s, 0.102f * s}, hr, Cloth, S(q, 12), S(q, 4), false);
-      g.transform(mk, hc + Vec3{0, 0.012f, 0.006f} * s, 0, 0.42f, 0); }   // hairline high at the brow, low at the nape
-    if (P.female && q == 0) { g.sphere(hc + Vec3{0, -0.03f, 0.1f} * s, {0.045f, 0.04f, 0.04f}, hr, Cloth, S(q, 8), S(q, 5)); g.dome(hc + Vec3{0, -0.02f, 0.02f} * s, {0.085f * s, 0.06f, 0.095f * s}, hr, Cloth, S(q, 12), 3, false); }
-  } else if (D.head == 1) {   // ghutra over the crown, open at the face, falling behind the ears to the shoulders; double black agal
-    g.dome(hc + Vec3{0, 0.008f, 0.006f} * s, {0.091f * s, 0.122f * s, 0.108f * s}, D.cover, Cloth, S(q, 14), S(q, 5), false);
-    drape(g, hc + Vec3{0, 0, 0.012f}, 0.0f, -0.205f * s, {0.092f * s, 0, 0.106f * s}, {0.185f * s, 0, 0.15f * s}, 0.72f, 1.05f, 0.045f, D.cover, S(q, 16), q ? 1 : 3);
-    for (int k = 0; k < (q ? 1 : 2); k++) g.torus(hc + Vec3{0, 0.072f + 0.016f * k, 0.012f} * s, unit(Vec3{0, 1, 0.12f}), 0.094f * s, q ? 0.014f : 0.0085f, D.band, Cloth, S(q, 14), q ? 3 : 4);
-  } else {   // shayla / hijab: close round the face, wrapped under the chin
-    g.dome(hc + Vec3{0, 0.004f, 0.008f} * s, {0.09f * s, 0.124f * s, 0.106f * s}, D.cover, Cloth, S(q, 14), S(q, 5), false);
-    drape(g, hc + Vec3{0, 0, 0.01f}, 0.0f, -0.105f * s, {0.09f * s, 0, 0.105f * s}, {0.083f * s, 0, 0.1f * s}, 0.58f, 0.42f, 0.0f, D.cover, S(q, 16), q ? 1 : 2);
-    if (q == 0) g.cone(hc + Vec3{0, -0.1f, 0.0f} * s, {0, -0.01f, 0.004f}, 0.074f, 0.088f, D.cover, Cloth, S(q, 12));
-  }
+// head in its own frame: origin at the neck base, faces -z. The head itself is src/PersonHead.hpp (docs/Faces.md); the centre,
+// radii (0.077 x 0.108 x 0.096 scaled by the root of the stature) and the neck are the anchors the poses were tuned on.
+inline Vec3 headCentre(const Persona& P) { float s = std::sqrt(P.stature); return {0, 0.15f * s, -0.008f}; }
+inline personhead::Spec headSpec(const Persona& P, int q) {
+  Dress D = dress(P.dress); float s = std::sqrt(P.stature); personhead::Spec h;
+  h.skin = skin(P.skin); h.hair = hair(P.hair); h.beardC = P.face == 2 ? hair(2) : hair(P.hair); h.cover = D.cover; h.band = D.band;
+  h.female = P.female; h.q = q; h.size = {s, s, s};
+  h.wear = D.head == 1 ? 1 : D.head == 2 ? 2 : 0;
+  h.hair_ = D.head ? 0 : P.female ? 3 : (P.dress + P.skin) % 2 ? 2 : 1;
+  h.beard = P.female ? 0 : P.face == 1 ? 1 : P.face == 2 ? 2 : P.face == 3 ? 5 : D.robe ? 4 : (P.skin % 2 ? 4 : 0);
+  h.glasses = P.face == 4;
+  if (D.head == 1) { h.drop = 0.205f * s; h.dropR = {0.185f * s, 0, 0.15f * s}; }   // ghutra to the shoulders
+  else { h.drop = 0.15f * s - 0.005f; h.dropR = {0.088f * s, 0, 0.082f * s}; }      // shayla to the neck, over the torso's drape
+  return h;
+}
+inline Mesh head(const Persona& P, int q, personhead::Built* out = nullptr) {
+  Geo g; Dress D = dress(P.dress); Color sk = skin(P.skin); float s = std::sqrt(P.stature);
+  float r = P.female ? 0.044f : 0.05f;   // neck: a little wider where it meets the shoulders, into the jaw above
+  g.cone({0, -0.03f, 0.006f}, {0, 0.1f * s, -0.002f}, r * 1.1f, r * 0.9f, D.head == 2 ? D.cover : sk * 0.95f, Cloth, q ? 4 : 6);
+  personhead::Built b = personhead::build(g, headSpec(P, q), headCentre(P));
+  if (out) *out = b;
   return g.m;
 }
 // upper arm along -z from the shoulder joint (origin)
