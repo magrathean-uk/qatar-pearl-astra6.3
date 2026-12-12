@@ -1,0 +1,6 @@
+GMT	task	driver	summary
+14:26	wave1/metal	codex2	Metal renderer, offscreen and Linux checks
+14:26	wave1/map	claude-4	Geographic extract and C++ map reader
+14:26	wave1/motion	claude-3	Land Cruiser and traffic
+14:28	wave1/geometry	claude-1	Geometry toolkit
+14:49	integrate1/bridgefix	claude-3	Real-map clearance integration
