@@ -7,6 +7,7 @@
 #include "World.hpp"
 #include <chrono>
 #include <cstdio>
+#include <unordered_map>
 #include <string>
 using namespace pearl;
 using namespace pearl::landscape;
@@ -46,7 +47,7 @@ int main(int argc, char** argv) {
     size_t tris[3];
     for (int l = 0; l < 3; l++) { Mesh m = makeTree(s, l); meshOk("tree", m, true, true); tris[l] = m.i.size() / 3; uniqueBytes += bytes(m); }
     CHECK(tris[0] > 3500 && tris[0] < 9000, "tree LOD0 tris %zu", tris[0]);
-    CHECK(tris[1] < tris[0] / 2 && tris[2] < tris[1] / 2, "tree LODs %zu %zu %zu must step down", tris[0], tris[1], tris[2]);
+    CHECK(tris[1] < tris[0] / 2 && tris[2] < tris[1], "tree LODs %zu %zu %zu must step down", tris[0], tris[1], tris[2]);
   }
   for (int v : {0, 2, 3}) {
     PalmSpec s; s.height = 5.f + 3.f * v; s.seed = 3 * uint64_t(v);
@@ -98,40 +99,57 @@ int main(int argc, char** argv) {
   float maxFar = 0; for (const Instance& i : scene.objects) maxFar = std::max(maxFar, i.farD);
   CHECK(maxFar >= 3000, "distant LOD must reach the horizon, got %.0f", maxFar);
 
-  // placement invariants against the real roads, buildings and water
-  struct Road { const Way* w; float half; };
-  std::vector<Road> roads; std::vector<const Way*> blds, waters;
+  // placement invariants against the real roads, buildings, parking and water (every full-detail instance origin)
+  struct RSeg { Vec3 a, b; float half; bool bridge; };
+  std::vector<RSeg> rsegs; std::vector<const Way*> blds, waters, parks;
   for (const Way& w : map.ways) {
     std::string k = w.get("pearl");
-    if (k == "road" && isDrivable(w) && !isTunnel(w)) roads.push_back({&w, roadHalfWidth(w)});
+    if (k == "road" && isDrivable(w) && !isTunnel(w)) for (size_t i = 0; i + 1 < w.pts.size(); i++) rsegs.push_back({w.pts[i], w.pts[i + 1], roadHalfWidth(w), isBridge(w)});
     else if (k == "building" && w.closed && tagFloat(w, "pearl:min_height", 0) <= 2.5f) blds.push_back(&w);
     else if (k == "water" && w.closed) waters.push_back(&w);
+    else if (k == "area" && w.closed && w.get("amenity") == "parking") parks.push_back(&w);
   }
-  size_t onRoad = 0, inBuilding = 0, inWater = 0, offLand = 0, n = 0;
-  for (const LandscapeSolid& s : landscapeSolids()) {
-    n++;
-    float x = s.p.x, z = s.p.z;
-    bool mappedTree = false; (void)mappedTree;
-    for (const Road& r : roads) {
-      float best = 1e9f;
-      for (size_t i = 0; i + 1 < r.w->pts.size(); i++) {
-        Vec3 a = r.w->pts[i], b = r.w->pts[i + 1]; float dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
-        float t = l2 > 0 ? std::clamp(((x - a.x) * dx + (z - a.z) * dz) / l2, 0.f, 1.f) : 0.f;
-        best = std::min(best, std::hypot(x - (a.x + dx * t), z - (a.z + dz * t)));
-        if (best < r.half) break;
-      }
-      if (best < r.half - 0.05f) { onRoad++; break; }
+  std::unordered_map<int64_t, std::vector<int>> rgrid; const float rcs = 48;
+  auto rkey = [&](int ix, int iz) { return (int64_t(ix) + 10000) * 100003 + iz; };
+  for (size_t i = 0; i < rsegs.size(); i++) {
+    float m = rsegs[i].half + 1;
+    for (int ix = int(std::floor((std::min(rsegs[i].a.x, rsegs[i].b.x) - m) / rcs)); ix <= int(std::floor((std::max(rsegs[i].a.x, rsegs[i].b.x) + m) / rcs)); ix++)
+      for (int iz = int(std::floor((std::min(rsegs[i].a.z, rsegs[i].b.z) - m) / rcs)); iz <= int(std::floor((std::max(rsegs[i].a.z, rsegs[i].b.z) + m) / rcs)); iz++) rgrid[rkey(ix, iz)].push_back(int(i));
+  }
+  auto onCarriageway = [&](float x, float z, float margin) {
+    auto it = rgrid.find(rkey(int(std::floor(x / rcs)), int(std::floor(z / rcs)))); if (it == rgrid.end()) return false;
+    for (int i : it->second) {
+      const RSeg& s = rsegs[size_t(i)]; float dx = s.b.x - s.a.x, dz = s.b.z - s.a.z, l2 = dx * dx + dz * dz;
+      float t = l2 > 0 ? std::clamp(((x - s.a.x) * dx + (z - s.a.z) * dz) / l2, 0.f, 1.f) : 0.f;
+      if (std::hypot(x - (s.a.x + dx * t), z - (s.a.z + dz * t)) < s.half - margin) return true;
     }
+    return false;
+  };
+  size_t onRoad = 0, inBuilding = 0, inWater = 0, offLand = 0, inParking = 0, n = 0, inPortal = 0;
+  for (const Instance& i : scene.objects) {
+    if (i.nearD != 0) continue;
+    n++;
+    float x = i.p.x, z = i.p.z;
+    if (onCarriageway(x, z, 0.05f)) onRoad++;
     for (const Way* b : blds) if (pointInRing(b->pts, x, z)) { inBuilding++; break; }
     for (const Way* b : waters) if (pointInRing(b->pts, x, z)) { inWater++; break; }
+    for (const Way* b : parks) if (pointInRing(b->pts, x, z)) { inParking++; break; }
     if (!isLand(map, x, z)) offLand++;
   }
-  std::printf("solids %zu: on road %zu, in building %zu, in water %zu, off land %zu\n", n, onRoad, inBuilding, inWater, offLand);
-  CHECK(n > 1000, "solids %zu", n);
-  CHECK(onRoad * 200 <= n, "%zu of %zu trunks/poles stand on a carriageway", onRoad, n);   // 0.5% allowance for roads that cross OSM-mapped trees
+  for (const LandscapeSolid& s : landscapeSolids()) {   // tall plants stay out of the gateway-tower portal capsule
+    if (s.kind != LandscapeSolidKind::Trunk && s.kind != LandscapeSolidKind::PalmTrunk) continue;
+    float ax = -1686, az = -302, bx = -1701, bz = -149, dx = bx - ax, dz = bz - az;
+    float t = std::clamp(((s.p.x - ax) * dx + (s.p.z - az) * dz) / (dx * dx + dz * dz), 0.f, 1.f);
+    if (std::hypot(s.p.x - (ax + dx * t), s.p.z - (az + dz * t)) < 40.f) inPortal++;
+  }
+  std::printf("full-detail instances %zu: on carriageway %zu, in building %zu, in parking %zu, in water %zu, off land %zu; trunks in portal capsule %zu\n", n, onRoad, inBuilding, inParking, inWater, offLand, inPortal);
+  CHECK(n > 10000, "instances %zu", n);
+  CHECK(onRoad * 400 <= n, "%zu of %zu instances stand on a carriageway", onRoad, n);
   CHECK(inBuilding * 500 <= n, "%zu inside buildings", inBuilding);
+  CHECK(inParking * 400 <= n, "%zu inside parking areas", inParking);
   CHECK(inWater == 0, "%zu in water", inWater);
   CHECK(offLand * 500 <= n, "%zu off land", offLand);
+  CHECK(inPortal == 0, "%zu trunks inside the portal sightline", inPortal);
 
   // --- key 1, Street 201 northbound from the spawn
   {

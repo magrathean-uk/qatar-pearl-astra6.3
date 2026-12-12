@@ -33,6 +33,7 @@ uint32_t hash32(uint64_t a, uint64_t b = 0) {
   uint64_t z = a * 0x9E3779B97F4A7C15ull ^ (b + 0x7F4A7C15ull) * 0xBF58476D1CE4E5B9ull;
   z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull; z = (z ^ (z >> 27)) * 0x94D049BB133111EBull; return uint32_t((z ^ (z >> 31)) >> 16);
 }
+inline uint64_t uq(float v) { return uint64_t(int64_t(std::llround(v))); }
 float hf(uint64_t a, uint64_t b = 0) { return float(hash32(a, b) & 0xFFFF) / 65536.f; }
 
 struct Grid {
@@ -121,16 +122,16 @@ struct Plc { Kind kind; uint8_t variant; Vec3 p; float yaw; Vec3 scale; Color ti
 
 struct Kit {
   static constexpr int kTreeV = 11, kPalmV = 6, kHedgeV = 6, kShrubV = 8, kBedV = 4, kTuftV = 5;
-  uint32_t tree[kTreeV][3], palm[kPalmV][3], hedge[kHedgeV][3], shrub[kShrubV][2], bed[kBedV][2], tuft[kTuftV], lamp[3][2], bench[2];
+  uint32_t tree[kTreeV][3], palm[kPalmV][3], hedge[kHedgeV][2], shrub[kShrubV][2], bed[kBedV][2], tuft[kTuftV], lamp[3][2], bench[2];
   TreeSpec treeSpec[kTreeV]; PalmSpec palmSpec[kPalmV];
   float hedgeH[kHedgeV] = {0.75f, 0.75f, 1.1f, 1.1f, 1.5f, 1.5f};
 };
 TreeSpec familySpec(int v) {
   TreeSpec s; s.seed = 100 + uint64_t(v) * 77;
-  if (v < 4) { s.trunkH = 2.9f + 0.25f * v; s.trunkR = 0.21f; s.crownR = 4.9f + 0.3f * float(v % 2); s.crownH = 4.5f; s.lean = 0.34f; s.asym = 0.55f; s.cards = 470; s.cardSize = 2.0f; s.leaf = Leaf::Ficus; s.tintR = 0.80f; s.tintG = 0.93f; s.tintB = 0.64f; }
-  else if (v < 7) { s.trunkH = 2.0f + 0.2f * float(v - 4); s.trunkR = 0.19f; s.crownR = 3.3f + 0.2f * float(v - 4); s.crownH = 3.9f; s.lean = 0.18f; s.asym = 0.28f; s.cards = 390; s.cardSize = 1.7f; s.leaf = Leaf::Ficus; s.tintR = 0.66f; s.tintG = 0.84f; s.tintB = 0.52f; }
-  else if (v < 9) { s.trunkH = 1.8f + 0.3f * float(v - 7); s.trunkR = 0.15f; s.crownR = 3.0f + 0.3f * float(v - 7); s.crownH = 3.3f; s.lean = 0.45f; s.asym = 0.5f; s.cards = 360; s.cardSize = 1.6f; s.leaf = Leaf::Sidra; s.tintR = 0.88f; s.tintG = 0.93f; s.tintB = 0.74f; }
-  else { s.trunkH = 3.9f + 0.4f * float(v - 9); s.trunkR = 0.27f; s.crownR = 6.0f + 0.5f * float(v - 9); s.crownH = 5.4f; s.lean = 0.28f; s.asym = 0.62f; s.cards = 540; s.cardSize = 2.1f; s.leaf = Leaf::Ficus; s.tintR = 0.78f; s.tintG = 0.92f; s.tintB = 0.60f; }
+  if (v < 4) { s.trunkH = 2.9f + 0.25f * v; s.trunkR = 0.27f; s.crownR = 5.1f + 0.3f * float(v % 2); s.crownH = 4.5f; s.lean = 0.2f; s.asym = 0.55f; s.cards = 470; s.cardSize = 2.0f; s.leaf = Leaf::Ficus; s.tintR = 0.80f; s.tintG = 0.93f; s.tintB = 0.64f; }
+  else if (v < 7) { s.trunkH = 2.0f + 0.2f * float(v - 4); s.trunkR = 0.23f; s.crownR = 3.5f + 0.2f * float(v - 4); s.crownH = 3.9f; s.lean = 0.18f; s.asym = 0.28f; s.cards = 390; s.cardSize = 1.7f; s.leaf = Leaf::Ficus; s.tintR = 0.66f; s.tintG = 0.84f; s.tintB = 0.52f; }
+  else if (v < 9) { s.trunkH = 1.8f + 0.3f * float(v - 7); s.trunkR = 0.19f; s.crownR = 3.1f + 0.3f * float(v - 7); s.crownH = 3.3f; s.lean = 0.45f; s.asym = 0.5f; s.cards = 360; s.cardSize = 1.6f; s.leaf = Leaf::Sidra; s.tintR = 0.88f; s.tintG = 0.93f; s.tintB = 0.74f; }
+  else { s.trunkH = 3.9f + 0.4f * float(v - 9); s.trunkR = 0.33f; s.crownR = 6.2f + 0.5f * float(v - 9); s.crownH = 5.4f; s.lean = 0.28f; s.asym = 0.62f; s.cards = 540; s.cardSize = 2.1f; s.leaf = Leaf::Ficus; s.tintR = 0.78f; s.tintG = 0.92f; s.tintB = 0.60f; }
   return s;
 }
 PalmSpec palmSpecOf(int v) {
@@ -204,7 +205,7 @@ struct Ctx {
       if (inPortalZone(p)) return false;
       if (w.water.clear(p, 7.f) < 5.5f) return false;
       float s, lat; if (!key1 && k1Local(p, s, lat) && lat < 0 && s > -8 && s < 100) return false;   // keep the blue palazzo clear
-    } else if (!w.onLand(p) || w.inWater(p) || w.buildings.containing(p) >= 0 || w.roadClear(p, -1) < 0.3f) return false;
+    } else if (!w.onLand(p) || w.inWater(p) || w.buildings.containing(p) >= 0 || w.roadClear(p, -1) < 0.3f || inPortalZone(p)) return false;
     if (bc < crown + 0.5f) { float lim = (bc - 0.5f) / sp.crownR; if (lim < 0.55f) return false; scale = std::min(scale, lim); crown = sp.crownR * scale; }
     if (!spacingOk(p, std::min(crown, 3.4f), 0)) { st.rejected++; return false; }
     float sy = scale * (0.92f + 0.16f * hf(id, 3));
@@ -223,7 +224,7 @@ struct Ctx {
       if (w.water.clear(p, 5.f) < 2.5f) return false;
       float bc = w.buildings.clear(p, 4.f); if (bc < 2.2f) return false;
       float s, lat; if (!key1 && k1Local(p, s, lat) && lat < 0 && s > -8 && s < 100) return false;
-    } else if (!w.onLand(p) || w.inWater(p) || w.buildings.containing(p) >= 0 || w.roadClear(p, -1) < 0.3f) return false;
+    } else if (!w.onLand(p) || w.inWater(p) || w.buildings.containing(p) >= 0 || w.roadClear(p, -1) < 0.3f || inPortalZone(p)) return false;
     if (!spacingOk(p, crown, 1)) { st.rejected++; return false; }
     Color tint{0.95f + 0.1f * hf(id, 5), 0.95f + 0.08f * hf(id, 6), 0.93f + 0.1f * hf(id, 7)};
     add(KPalm, uint8_t(var), p, y, 2 * PI * hf(id, 1), {scale, scale * (0.95f + 0.1f * hf(id, 2)), scale}, tint);
@@ -232,12 +233,12 @@ struct Ctx {
     st.palms++; return true;
   }
   bool tryLamp(V2 p, float y, int kind, float yaw, uint64_t id, int exclWay, bool key1 = false) {
-    (void)id;
+    (void)id; float crossM = key1 ? 1.4f : 3.2f;
     if (!w.onLand(p) || w.inWater(p) || w.parking.containing(p) >= 0) return false;
     if (w.roadClear(p, exclWay) < 0.9f) return false;
     if (w.buildings.clear(p, 2.f) < 0.5f) return false;
     if (w.pathClear(p, 8.f, true) < 0.3f) return false;
-    if (w.crossDist(p) < 3.2f) return false;
+    if (w.crossDist(p) < crossM) return false;
     if (!spacingOk(p, 0.2f, 2)) { st.rejected++; return false; }
     (void)key1;
     add(KLamp, uint8_t(kind), p, y, yaw, {1, 1, 1}, {1, 1, 1});
@@ -489,7 +490,8 @@ void placeRoadside(Ctx& c) {
   for (int wi : c.w.roadWays) {
     const Way& way = c.w.map.ways[size_t(wi)];
     int rank = roadRank(way);
-    if (rank < 2 || rank > 6 || isBridge(way) || isTunnel(way) || isRoundabout(way) || way.pts.size() < 2) continue;
+    if (rank < 2 || rank > 7 || isBridge(way) || isTunnel(way) || isRoundabout(way) || way.pts.size() < 2) continue;
+    if (rank == 7 && (roadWidth(way) < 5.5f || way.get("service") == "alley")) continue;   // wide service streets (Qanat lanes) get lanterns and a few trees
     std::string hwy = way.get("highway"); if (hwy.size() > 5 && hwy.substr(hwy.size() - 5) == "_link") continue;
     if (way.get("access") == "private" || way.get("service") == "parking_aisle" || way.get("service") == "driveway") continue;
     Walker wk(way); if (wk.L < 16) continue;
@@ -508,7 +510,7 @@ void placeRoadside(Ctx& c) {
         if (!median && !inKey1Window(c, p)) c.tryLamp(p + n * (hw + 0.95f), 0.10f, 1, yawOf(d), id, wi);
         s += lampStep * (0.92f + 0.16f * hf(id, 1));
       }
-      float step = blvd ? 10.5f : 12.5f;
+      float step = blvd ? 10.5f : rank >= 6 ? 15.f : 13.f;
       s = 4.f + step * hf(way.id, uint64_t(side + 9));
       while (s < wk.L - 4) {
         V2 p, d; wk.at(s, p, d);
@@ -521,7 +523,7 @@ void placeRoadside(Ctx& c) {
           float off = hw + (blvd ? 3.4f : 2.7f) + 0.8f * hf(id, 3);
           V2 tp = p + n * off;
           if (blvd) { if (r < 0.78f) c.tryPalm(tp, 0.10f, int(hash32(id, 4) % 6), 0.9f + 0.3f * hf(id, 5), id, false, wi); }
-          else if (r < 0.62f) c.tryTree(tp, 0.10f, pickTreeFamily(hf(id, 6)), 0.85f + 0.3f * hf(id, 7), id, false, wi);
+          else if (r < (rank == 7 ? 0.34f : 0.62f)) c.tryTree(tp, 0.10f, pickTreeFamily(hf(id, 6)), 0.85f + 0.3f * hf(id, 7), id, false, wi);
           else if (r < 0.74f) c.tryPalm(tp, 0.10f, int(hash32(id, 4) % 6), 0.9f + 0.3f * hf(id, 5), id, false, wi);
           else if (r < 0.84f) c.tryShrub(p + n * (hw + 1.9f), 0.10f, hash32(id, 8) % 3 == 0 ? 3 : 0, id, 0.9f + 0.3f * hf(id, 9), wi);
           if (hf(id, 10) < 0.22f) c.tryTuft(p + n * (hw + 1.5f + hf(id, 11)), 0.10f, 0, id, wi);
@@ -552,15 +554,15 @@ void placeAreas(Ctx& c) {
     bool k1near = false; for (const V2& v : poly.p) if (inKey1Window(c, v)) { k1near = true; break; }
     if (type == 4) {
       for (float x = poly.x0 + 0.8f; x < poly.x1; x += 2.1f) for (float z = poly.z0 + 0.6f; z < poly.z1; z += 1.1f) {
-        V2 p{x + 0.3f * (hf(id, uint64_t(x * 7 + z)) - 0.5f), z}; if (inRing(poly.p, p) && green.edgeDist(p, 1.0f) > 0.5f) c.tryBed(p, -0.02f, 0.f, int(hash32(id) & 3), id + uint64_t(x * 3 + z));
+        V2 p{x + 0.3f * (hf(id, uq(x * 7 + z)) - 0.5f), z}; if (inRing(poly.p, p) && green.edgeDist(p, 1.0f) > 0.5f) c.tryBed(p, -0.02f, 0.f, int(hash32(id) & 3), id + uq(x * 3 + z));
       }
       continue;
     }
     float sp = type == 0 ? 11.5f : type == 1 ? 9.f : type == 2 ? 15.f : type == 3 ? 6.2f : 4.0f;
     float prob = type == 0 ? 0.72f : type == 1 ? 0.55f : type == 2 ? 0.32f : type == 3 ? 0.85f : 0.8f;
-    if (type == 5) { for (float x = poly.x0; x < poly.x1; x += 3.4f) for (float z = poly.z0; z < poly.z1; z += 3.4f) { V2 p{x + 1.6f * hf(id, uint64_t(x * 13 + z)), z + 1.6f * hf(id, uint64_t(x + z * 29))}; if (hf(id, uint64_t(x * 5 + z * 3)) < 0.6f && inRing(poly.p, p)) c.tryShrub(p, -0.04f, 0, id + uint64_t(x + z), 0.8f + 0.4f * hf(id, uint64_t(x + 2 * z)), -1); } continue; }
+    if (type == 5) { for (float x = poly.x0; x < poly.x1; x += 3.4f) for (float z = poly.z0; z < poly.z1; z += 3.4f) { V2 p{x + 1.6f * hf(id, uq(x * 13 + z)), z + 1.6f * hf(id, uq(x + z * 29))}; if (hf(id, uq(x * 5 + z * 3)) < 0.6f && inRing(poly.p, p)) c.tryShrub(p, -0.04f, 0, id + uq(x + z), 0.8f + 0.4f * hf(id, uq(x + 2 * z)), -1); } continue; }
     for (float x = poly.x0 + sp * 0.4f; x < poly.x1; x += sp) for (float z = poly.z0 + sp * 0.4f; z < poly.z1; z += sp) {
-      uint64_t pid = id * 31 + uint64_t(x * 0.37f) * 977 + uint64_t(z * 0.37f);
+      uint64_t pid = id * 31 + uq(x * 0.37f) * 977 + uq(z * 0.37f);
       if (hf(pid, 1) > prob) continue;
       V2 p{x + (hf(pid, 2) - 0.5f) * sp * 0.8f, z + (hf(pid, 3) - 0.5f) * sp * 0.8f};
       if (!inRing(poly.p, p) || green.edgeDist(p, 1.4f) < 1.2f) continue;
@@ -578,7 +580,7 @@ void placeAreas(Ctx& c) {
       if (!inRing(poly.p, mid + nrm * 0.6f)) continue;
       float rc = c.w.roadClear(mid, -1, 7.f), bc = c.w.buildings.clear(mid, 6.f);
       uint64_t eid = id * 53 + i;
-      if (rc > 0.3f && rc < 5.5f && hf(id, 77) < 0.55f && type <= 1) c.hedgeLine({a + nrm * 0.6f, b + nrm * 0.6f}, hf(id, 78) < 0.5f ? 0 : 2, 0.62f, eid, -1);
+      if (rc > 0.3f && rc < 5.5f && hf(id, 77) < 0.40f && type <= 1) c.hedgeLine({a + nrm * 0.6f, b + nrm * 0.6f}, hf(id, 78) < 0.5f ? 0 : 2, 0.62f, eid, -1);
       else if (bc > 0.f && bc < 4.f && type <= 1) for (float s = 2.f; s < L - 1.f; s += 4.5f + 3 * hf(eid, uint64_t(s))) { uint64_t sid = eid * 7 + uint64_t(s); c.tryShrub(a + d * s + nrm * 1.2f, -0.02f, hf(sid, 1) < 0.4f ? 3 : int(hash32(sid) % 3), sid, 0.9f + 0.3f * hf(sid, 2), -1); }
       else if (hf(eid, 5) < 0.25f) c.tryTuft(a + d * (L * 0.5f) + nrm * 0.8f, -0.03f, 0, eid, -1);
     }
@@ -613,7 +615,7 @@ void placeAreas(Ctx& c) {
 void buildKit(Scene& sc, Kit& k) {
   for (int v = 0; v < Kit::kTreeV; v++) { k.treeSpec[v] = familySpec(v); for (int l = 0; l < 3; l++) k.tree[v][l] = sc.add(makeTree(k.treeSpec[v], l)); }
   for (int v = 0; v < Kit::kPalmV; v++) { k.palmSpec[v] = palmSpecOf(v); for (int l = 0; l < 3; l++) k.palm[v][l] = sc.add(makePalm(k.palmSpec[v], l)); }
-  for (int v = 0; v < Kit::kHedgeV; v++) for (int l = 0; l < 3; l++) k.hedge[v][l] = sc.add(makeHedge(2.0f, k.hedgeH[v], 0.60f + 0.06f * float(v / 2) + 0.03f * float(v % 2), 900 + uint64_t(v), l));
+  for (int v = 0; v < Kit::kHedgeV; v++) for (int l = 0; l < 2; l++) k.hedge[v][l] = sc.add(makeHedge(2.0f, k.hedgeH[v], 0.60f + 0.06f * float(v / 2) + 0.03f * float(v % 2), 900 + uint64_t(v), l));
   for (int v = 0; v < Kit::kShrubV; v++) for (int l = 0; l < 2; l++) k.shrub[v][l] = sc.add(makeShrub(v / 2, uint64_t(v % 2) + 1, l));
   for (int v = 0; v < Kit::kBedV; v++) for (int l = 0; l < 2; l++) k.bed[v][l] = sc.add(makeBed(v, 7 + uint64_t(v), l));
   k.tuft[0] = sc.add(makeTuft(0, 1)); k.tuft[1] = sc.add(makeTuft(2, 2)); k.tuft[2] = sc.add(makeTuft(0, 5)); k.tuft[3] = sc.add(makeTuft(1, 1)); k.tuft[4] = sc.add(makeTuft(1, 2));
@@ -621,7 +623,26 @@ void buildKit(Scene& sc, Kit& k) {
   for (int v = 0; v < 2; v++) k.bench[v] = sc.add(makeBench(v));
 }
 
+void thin(Ctx& c) {
+  // keep the instance budget: every placement costs 1..3 instances; shed the least important decoration first (deterministic)
+  const long cap = 61500;
+  static const int mult[8] = {3, 3, 2, 2, 2, 1, 2, 1};
+  long total = 0; for (const Plc& p : c.out) total += mult[p.kind];
+  if (total <= cap) return;
+  for (Kind kind : {KTuft, KHedge, KShrub, KBed}) {
+    for (int pass = 0; pass < 3 && total > cap; pass++) {
+      std::vector<Plc> keep; keep.reserve(c.out.size()); size_t seen = 0;
+      for (const Plc& p : c.out) {
+        if (p.kind == kind && ++seen > 400 && hash32(uint64_t(std::fabs(p.p.x) * 10) + 977 * uint64_t(std::fabs(p.p.z) * 10), pass) % 4 == 0 && total > cap) { total -= mult[kind]; continue; }
+        keep.push_back(p);
+      }
+      c.out.swap(keep);
+    }
+  }
+}
+
 void emit(Ctx& c, Scene& sc) {
+  thin(c);
   const Kit& k = c.kit;
   auto inst = [&](uint32_t mesh, const Plc& p, Vec3 scale, float nearD, float farD) {
     Instance i; i.mesh = mesh; i.p = p.p; i.yaw = p.yaw; i.scale = scale; i.tint = p.tint; i.nearD = nearD; i.farD = farD; sc.objects.push_back(i);
@@ -645,7 +666,7 @@ void emit(Ctx& c, Scene& sc) {
         appendFarPalm(cell.m, {p.p.x - cell.centre.x, p.p.y, p.p.z - cell.centre.z}, k.palmSpec[p.variant].height * p.scale.y, p.yaw, p.tint);
         break;
       }
-      case KHedge: inst(k.hedge[p.variant][0], p, p.scale, 0, 42); inst(k.hedge[p.variant][1], p, p.scale, 36, 160); inst(k.hedge[p.variant][2], p, p.scale, 150, 520); break;
+      case KHedge: inst(k.hedge[p.variant][0], p, p.scale, 0, 46); inst(k.hedge[p.variant][1], p, p.scale, 40, 420); break;
       case KShrub: inst(k.shrub[p.variant][0], p, p.scale, 0, 40); inst(k.shrub[p.variant][1], p, p.scale, 34, 280); break;
       case KBed: inst(k.bed[p.variant][0], p, p.scale, 0, 34); inst(k.bed[p.variant][1], p, p.scale, 30, 210); break;
       case KTuft: inst(k.tuft[p.variant], p, p.scale, 0, 85); break;
@@ -655,7 +676,7 @@ void emit(Ctx& c, Scene& sc) {
   }
   for (auto& kv : chunks) {
     Cell& cell = kv.second; if (cell.m.i.empty()) continue;
-    uint32_t id = sc.add(std::move(cell.m)); Instance i; i.mesh = id; i.p = {cell.centre.x, 0, cell.centre.z}; i.nearD = 640; i.farD = 3600; sc.objects.push_back(i); c.st.chunkMeshes++;
+    uint32_t id = sc.add(std::move(cell.m)); Instance i; i.mesh = id; i.p = {cell.centre.x, 0, cell.centre.z}; i.nearD = 640; i.farD = 6500; sc.objects.push_back(i); c.st.chunkMeshes++;
   }
 }
 

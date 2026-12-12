@@ -4,8 +4,8 @@ namespace pearl::landscape {
 using namespace kit;
 Mesh makeTree(const TreeSpec& s, int lod) {
   Geo g; Rng r(s.seed);
-  int cards = lod == 0 ? s.cards : lod == 1 ? std::max(50, s.cards / 4) : std::max(18, s.cards / 14);
-  float csz = s.cardSize * (lod == 0 ? 1.f : lod == 1 ? 1.9f : 3.4f);
+  int cards = lod == 0 ? s.cards : lod == 1 ? std::max(60, s.cards / 4) : std::max(26, s.cards / 9);
+  float csz = s.cardSize * (lod == 0 ? 1.f : lod == 1 ? 1.65f : 2.5f);
   int rows = lod == 0 ? 2 : 1;
   int trunkSides = lod == 0 ? 11 : lod == 1 ? 7 : 5;
   g.reserve(size_t(cards) * (rows == 2 ? 9 : 6) + 2400, size_t(cards) * (rows == 2 ? 8 : 4) + 2600);
@@ -46,9 +46,9 @@ Mesh makeTree(const TreeSpec& s, int lod) {
   // dark core lumps: natural under-canopy shade seen through the gaps
   int nl = lod == 0 ? 3 : 2;
   for (int i = 0; i < nl; i++) {
-    Vec3 off{r.s() * s.crownR * 0.28f, r.s() * s.crownH * 0.12f - 0.1f * s.crownH, r.s() * s.crownR * 0.28f};
-    float lr = lod == 0 ? 0.40f : 0.58f;
-    lump(g, C + off, {s.crownR * r.r(lr - 0.06f, lr + 0.06f), s.crownH * r.r(lr * 0.55f, lr * 0.7f), s.crownR * r.r(lr - 0.06f, lr + 0.06f)}, lod == 0 ? Color{0.13f, 0.22f, 0.08f} : Color{0.20f, 0.31f, 0.11f}, r, lod == 0 ? 10 : 7, lod == 0 ? 6 : 4, 0.16f);
+    Vec3 off{r.s() * s.crownR * 0.22f, r.s() * s.crownH * 0.10f + 0.04f * s.crownH, r.s() * s.crownR * 0.22f};
+    float lr = lod == 0 ? 0.36f : 0.46f;
+    lump(g, C + off, {s.crownR * r.r(lr - 0.06f, lr + 0.06f), s.crownH * r.r(lr * 0.55f, lr * 0.7f), s.crownR * r.r(lr - 0.06f, lr + 0.06f)}, lod == 0 ? Color{0.13f, 0.22f, 0.08f} : Color{0.20f, 0.31f, 0.11f}, r, lod == 0 ? 10 : 9, lod == 0 ? 6 : 6, 0.16f);
   }
   auto place = [&](Vec3 p, Vec3 growth, float size, float rho) {
     Vec3 out = unit(p - C);
