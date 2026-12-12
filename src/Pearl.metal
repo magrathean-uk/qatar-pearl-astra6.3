@@ -6,6 +6,7 @@
 #include "Probes.metal.h"
 #include "GroundLight.metal.h"
 #include "Shore.metal.h"
+#include "Haze.metal.h"
 using namespace metal;
 #include "Breeze.metal.h"
 
@@ -762,6 +763,12 @@ float3 sceneSky(texture2d<float> sky, texture2d<float> golden, float3 ray, float
         skyL=mix(skyL,horizonL*mix(1.16f,mix(.38f,.89f,lobe),amber),(.285f+.51f*amber)*veil)+amber*veil*float3(.117f,.067f,.029f);
     }
     float scattering=.053f/(1.016f-cosS);
+    float dust=pearlHazeDust(flags,sun);
+    if (dust>0) {
+        // Marine haze: forward-scattered sunlight spreads into a pearl veil.
+        skyL=mix(skyL,pearlHazeVeil(horizonL,alt,amber),dust);
+        scattering*=1.f-.79f*dust;
+    }
     // Golden hour: the photographed cloud deck as real radiance, warmed and
     // capped below its own sun so the single procedural disc stays the sun.
     float g=goldenWeight(flags,sun);
@@ -772,6 +779,11 @@ float3 sceneSky(texture2d<float> sky, texture2d<float> golden, float3 ray, float
         float3 amberSky=mix(cloud,horizonL,.60f*exp(-alt*13.9f));
         skyL=mix(skyL,amberSky,.795f*g);
         scattering*=mix(1.f,.41f,g);
+        if (dust>0) {
+            // Soften the photographed deck the way the dust softens the veil.
+            float grey=dot(skyL,float3(.2126f,.7152f,.0722f));
+            skyL=mix(skyL,grey*float3(1.07f,.99f,.90f),.30f*dust*g);
+        }
     }
     float disc=smoothstep(.999980f,.999995f,cosS);
     return skyL+mix(float3(1,.815f,.53f),float3(.797f,.411f,.142f),amber)*(scattering+disc*33.f);
@@ -821,7 +833,17 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
     if(m==Leaves)light+=base*float3(.2f,.18f,.08f)*saturate(-dot(n,view.sun.xyz));
     if(m==Lamp)light+=base;
     if(m==Water)light=base*float3(.45f,.8f,.85f);
-    return float4(atmospheric(light,safeUnit(i.p),length(i.p),view.sun.xyz),1);
+    float3 seen=atmospheric(light,safeUnit(i.p),length(i.p),view.sun.xyz);
+    float dust=pearlHazeDust(view.pad0,view.sun.xyz);
+    if (dust>0) {
+        // Same dust as the main pass, so distant cues in the mirror soften alike.
+        bool own=m==Interior || m==Cloth || m==Tyre || m==Sign || m==Lamp;
+        float3 tint=pearlHazeSolar(dust)*.5f+pearlHazeIndirect(dust)*.5f;
+        float lowSun=1.f-smoothstep(.04f,.33f,view.sun.y);
+        float fog=1.f-exp(-.00063f*dust*max(length(i.p)-9.f,0.f));
+        seen=mix(seen*(own ? pearlHazeNeutral(tint) : tint),pearlHazeMirrorAir(lowSun),fog);
+    }
+    return float4(seen,1);
 }
 
 // A clipped, one-third-linear-resolution rendering of the actual waterfront.
@@ -900,9 +922,15 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
     } else if (i.room) {
         base*=shopAlbedo(albedos,v.albedos,i.room,i.uv,q,n);
     }
+    float dust=pearlHazeDust(v.pad0,v.sun.xyz);
+    if (dust>0) {
+        indirect*=pearlHazeIndirect(dust);
+        direct*=pearlHazeSolar(dust);
+    }
     float3 c = base*(indirect+direct);
     float3 haze=sceneSky(skySpec,golden,safeUnit(float3(q.x,.06f,q.z)),v.sun.xyz,v.pad0,.6f);
     float transmission=exp(-.0009f*max(length(q)-7.f,0.f));
+    if (dust>0) transmission=pow(transmission,pearlHazeExtinction(dust));
     float aureole=pow(saturate(dot(safeUnit(q),v.sun.xyz)),8.f);
     transmission=pow(transmission,1.f+lowSun*(.46f+1.51f*aureole));
     haze=mix(haze,mix(float3(.401f,.309f,.252f),float3(1.7f,.883f,.36f),aureole),lowSun);
@@ -975,6 +1003,10 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     shadow = min(shadow,visibility.y)*smoothstep(-.025f,.08f,sun.y);
     float lowSun=1.f-smoothstep(.04f,.33f,sun.y);
     float3 solar = mix(float3(1.64f,1.416f,1.04f),float3(1.761f,.932f,.425f),lowSun)*mix(.024f,1.f,shadow)*1.86f;
+    float dust=pearlHazeDust(v.pad0,sun);
+    // Cabin, signs and lamps take the haze as brightness only, never as a hue.
+    bool ownColour=m==Interior || m==Cloth || m==Tyre || m==Sign || m==Lamp;
+    if (dust>0) solar*=ownColour ? pearlHazeNeutral(pearlHazeSolar(dust)) : pearlHazeSolar(dust);
     float3 sky = (v.pad0&1u) ? min(diffuseSkyWithoutSun(skyDiffuse,n,sun),float3(.16f))*5.f
                             : float3(.57f,.696f,.872f)*(.58f+.42f*n.y);
     float3 streetFactor=float3(1);
@@ -988,6 +1020,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     sky=mix(sky,float3(.661f,.772f,.817f)*(.72f+.28f*n.y),.52f);
     float3 bounce = float3(.345f,.285f,.211f)*(.64f-.46f*n.y);
     float3 indirect = (sky*streetFactor*visibility.z+bounce)*visibility.x;
+    if (dust>0) indirect*=ownColour ? pearlHazeNeutral(pearlHazeIndirect(dust)) : pearlHazeIndirect(dust);
     float3 albedo = base;
     if (m==Pavers) albedo *= float3(.791f,.851f,.921f);
     // Keep reflectance independent of the sun. Otherwise dappled shade and lit asphalt converge.
@@ -998,6 +1031,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         // The aggregate scatters the sky over a broad lobe even in tree cover.
         indirect+=(.385f+float3(.307f,.416f,.463f)*grazing)*visibility.x;
         solar*=mix(.56f,.941f,lowSun);
+        if (dust>0) albedo*=mix(1.f,.925f,dust);
     }
     if(m==Grass){
         float value = dot(albedo, float3(.3f,.57f,.13f));
@@ -1007,11 +1041,15 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         float mowing=cos(dot(turfPoint.xz,float2(.92f,2.63f)))*.051f*(1.f-smoothstep(46.f,125.f,z));
         float vertical=smoothstep(.05f,.26f,nv);
         albedo *= mix(0.79f,1.f,vertical)*(1.f+mowing);
+        // Diffuse haze light lifts the turf out of its clear-sky saturation.
+        if (dust>0) albedo*=mix(float3(1.f),float3(1.37f,1.23f,1.04f),dust);
     }
     if(m==Leaves) {
         float lum=dot(albedo,float3(.3f,.57f,.13f));
         albedo=mix(albedo,float3(lum),0.178f);
         indirect+=float3(.490f,.531f,.291f);
+        // Softer deep foliage: the multiply-scattered canopy under a veiled sky.
+        if (dust>0) albedo*=mix(float3(1),float3(1.48f,1.30f,1.09f),dust);
     }
     // The field covers outdoor receivers. Keep it off glass, the car
     // and people even if they pass very close to the recorded ground.
@@ -1020,7 +1058,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         indirect *= pearlGroundIndirectFactor(groundField, contactField,
                                               p+v.eyeTime.xyz, n, .79f);
     }
-    if (m==Paint) albedo *= .656f*(1-coatReflection(nv));
+    if (m==Paint) albedo *= .656f*(1-coatReflection(nv))*(dust>0 ? mix(1.f,1.24f,dust) : 1.f);
     if (m==Metal) albedo *= .29f;
     if (m==Chrome) albedo *= .063f;
     if (m==Water) albedo *= mix(.335f,0.754f,smoothstep(.05f,.14f,s.z));
@@ -1067,6 +1105,10 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 haze=sceneSky(skySpec,golden,safeUnit(float3(ray.x,.06f,ray.z)),sun,v.pad0,.6f);
     // Path radiance subtends only a fraction of the forward-scattered sky.
     float3 air=mix(float3(.297f,.363f,.443f),haze*.296f,.36f)*mix(1.f,0.690f,smoothstep(80.f,330.f,v.eyeTime.y));
+    if (dust>0) {
+        transmission=pow(transmission,pearlHazeExtinction(dust));
+        air=mix(air,pearlHazeAir,dust*.53f);
+    }
     float aureole=pow(saturate(dot(ray,sun)),8.f);
     air=mix(air,mix(float3(.401f,.309f,.252f),float3(1.7f,.883f,.36f),aureole),lowSun);
     transmission=pow(transmission,1.f+lowSun*(.46f+1.51f*aureole));
@@ -1222,6 +1264,8 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
         f=mix(max(f,float3(.047f)),float3(.137f)+.842f*f,coating);
     }
     float transmission = exp(-.0013f*length(p));
+    float dust=pearlHazeDust(v.pad0,v.sun.xyz);
+    if (dust>0) transmission=pow(transmission,pearlHazeExtinction(dust));
     return radiance*f*transmission*(1-.68f*rough);
 }
 
