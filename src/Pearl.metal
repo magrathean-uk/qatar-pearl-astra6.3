@@ -2,6 +2,7 @@
 #include "RenderTypes.h"
 #include "Sky.metal.h"
 #include "Streets.metal.h"
+#include "Probes.metal.h"
 using namespace metal;
 
 enum Material : uint {
@@ -905,10 +906,12 @@ float3 localEnvironment(float3 fallback, float3 p, float3 n, float3 r, constant 
     return fallback;
 }
 
+struct ProbeView { PearlProbeSelection selection; float4 bakeSun; };
 float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m, float3 base,
                     constant ViewData& v, depth2d<float> depth, texture2d<float> light,
                     texture2d<float> surface, texture2d<float> mirror,
-                    depth2d<float> overhead, texture2d<float> localColour, texture2d<float> skySpec) {
+                    depth2d<float> overhead, texture2d<float> localColour, texture2d<float> skySpec,
+                    texture2d<float> probeAtlas, constant ProbeView& probeView) {
     float nv = saturate(dot(-ray,n));
     float3 r = reflect(ray,n);
     float3 ground = float3(.112f,.101f,.087f)*(.68f+.32f*saturate(r.y+1));
@@ -928,9 +931,24 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
         hit = float4(sample.xyz,confidence);
     } else if (z<240.f) {
         hit = traceReflection(p,n,r,z,rough,v,depth,light,surface);
-        if (hit.w<.98f && z<64.f)
-            environment = localEnvironment(environment,p,n,r,v,overhead,localColour);
     }
+    if ((v.pad0&4u) && (m==Paint || m==Glass || m==Facade || m==Chrome) && hit.w<1.f) {
+        // Selection is centred on the camera, so limit its use to nearby,
+        // similarly elevated surfaces. Distant windows keep their own fallback.
+        float influence=(1-smoothstep(12.f,32.f,length(p))) *
+                        (1-smoothstep(3.f,8.f,abs(p.y))) *
+                        (1-smoothstep(.25f,.65f,rough));
+        if (influence>0) {
+            PearlProbeSelection selection=probeView.selection;
+            selection.weights*=influence;
+            environment=pearlProbeRadiance(probeAtlas,selection,r,rough,environment,
+                                           probeView.bakeSun.xyz,v.sun.xyz);
+        }
+    }
+    // Dynamic nearby geometry in the overhead field takes precedence over a
+    // static probe, just as a confirmed screen-space hit does.
+    if (m!=Water && z<64.f && hit.w<.98f)
+        environment=localEnvironment(environment,p,n,r,v,overhead,localColour);
     float3 radiance = mix(environment,hit.xyz,hit.w);
     if(m==Glass || m==Facade) radiance=min(radiance,float3(.95f,.98f,1.02f));
     float3 f = fresnel(reflectance(m,base),nv);
@@ -958,7 +976,9 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
                         texture2d<float> mirror [[texture(4)]],
                         depth2d<float> overhead [[texture(5)]],
                         texture2d<float> localColour [[texture(6)]],
-                        texture2d<float> skySpec [[texture(7)]]) {
+                        texture2d<float> skySpec [[texture(7)]],
+                        texture2d<float> probeAtlas [[texture(8)]],
+                        constant ProbeView& probeView [[buffer(1)]]) {
     uint2 px = uint2(frag.xy);
     float2 uv = frag.xy*v.viewport.zw;
     float3 scene = light.read(px).rgb;
@@ -972,7 +992,7 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
             float z = eyeDepth(raw,v);
             float3 p = rayAt(uv,v)*z;
             scene += reflectionAt(normalize(p),z,p,n,s.z,m,paint.rgb,v,depth,light,
-                                  surface,mirror,overhead,localColour,skySpec);
+                                  surface,mirror,overhead,localColour,skySpec,probeAtlas,probeView);
         }
     }
     float2 sensor = uv-.5f;
