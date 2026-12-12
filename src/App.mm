@@ -71,6 +71,7 @@ struct Engine {
   tour::Director director;
   size_t meshCount = 0, instanceCount = 0, vertexCount = 0, indexCount = 0;
   Controls controls{};
+  bool holdAtStart = false;
   SoundParameters sound;
   SoundScene soundScene;
   int soundUpdate = 0;
@@ -162,6 +163,7 @@ struct Engine {
   void resetInteractive() {
     endTour();
     reset();
+    holdAtStart = true;
     centreView();
   }
   // T: the full tour from spawn 1, hands-free, camera centred, seamless (no HUD).
@@ -210,6 +212,7 @@ struct Engine {
     if (n >= 0 && n < (int)locations.size()) {
       endTour();
       motion.reset(locations[n].p, locations[n].yaw);
+      holdAtStart = true;
       centreView();
     }
   }
@@ -254,6 +257,9 @@ struct Engine {
     Controls pilot = opt.demo ? motion.autopilot() : manual;
     Controls c = director.step(motion.player(), pilot, dt);
     controls = c;
+    // Wait for the driver without pausing traffic or changing film playback.
+    if (opt.demo || c.throttle > 0) holdAtStart = false;
+    if (holdAtStart) c.handbrake = true;
     motion.step(dt, c);
     time += dt;
     ++soundUpdate;
@@ -944,6 +950,7 @@ static NSWindow *gameWindow(Engine &e, id<MTLDevice> device,
                   backing:NSBackingStoreBuffered
                     defer:NO];
   window.releasedWhenClosed = NO;
+  e.holdAtStart = true;
   window.title = @"The Pearl Qatar";
   window.contentAspectRatio = NSMakeSize(16, 9);
   PearlView *view = [[PearlView alloc] initWithFrame:window.contentView.bounds

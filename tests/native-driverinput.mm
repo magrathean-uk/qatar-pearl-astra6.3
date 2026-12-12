@@ -82,6 +82,22 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
   [v updateCadence:NSProcessInfo.processInfo.thermalState];
   [v setGameActive:YES];
 
+  // A destination key should leave the driver a moment to look around.
+  auto parkedAtStart = [&]() {
+    Pose a = e.motion.player();
+    float began = e.time;
+    for (int i = 0; i < 1200; ++i) e.step();
+    Pose b = e.motion.player();
+    check(std::hypot(a.p.x-b.p.x, a.p.z-b.p.z) < .02f && !b.speed &&
+          e.time-began > 9.9f, "parked until throttle while street life continues");
+  };
+  parkedAtStart();
+  press(w, wKey);
+  for (int i = 0; i < 120; ++i) e.step();
+  check(e.motion.player().speed > .25f, "accelerator releases start hold");
+  release(w, wKey);
+  tap(w, resetKey);
+  parkedAtStart();
   tap(w, demo);
   check(e.opt.demo, "P starts drive");
   press(w, wKey);
@@ -144,6 +160,7 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
               std::abs(std::remainder(p.yaw - start.yaw, 2 * pearlPi)) < .001f &&
               !p.speed && !e.lookYaw && !e.opt.demo && !e.director.active(),
           "number key jumps to correct start, centred and out of tour");
+    parkedAtStart();
   }
   tap(w, resetKey);
   check(std::abs(e.motion.player().p.x - tour::startX) < .02f, "Delete restores start");

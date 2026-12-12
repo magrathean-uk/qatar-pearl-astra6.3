@@ -6,7 +6,7 @@ Drive a Land Cruiser 300 through a real-scale interpretation of The Pearl. You s
 
 Open **The Pearl Qatar.app** on the Mac. It includes the map, sun and sky lighting, vehicle and environmental sound, scenery and controls. There is no account, network connection or third-party engine to start.
 
-Press **T** for a continuous drive that stops at the canal. Any steering, throttle or braking input puts you in control. To try the other approach, press **0** for Al Safliya Street and head for the twin towers.
+The Land Cruiser waits with the parking brake on. Accelerate to move away, or press **T** for a continuous drive that stops at the canal. Any steering, throttle or braking input puts you in control. To try the other approach, press **0** for Al Safliya Street and head for the twin towers.
 
 | Action | Control |
 | --- | --- |
