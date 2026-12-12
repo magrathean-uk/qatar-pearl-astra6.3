@@ -232,6 +232,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                           texture2d<float> noise [[texture(0)]],
                           texture2d_array<float> albedos [[texture(1)]],
                           texture2d_array<float> normals [[texture(2)]],
+                          texture2d_array<float> rearViews [[texture(3)]],
                           constant TileData& stats [[buffer(1)]]) {
     uint m = i.mat;
     clipBranch(m,i.uv,view.albedos,albedos);
@@ -239,6 +240,18 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
     float3 n = safeUnit(i.n);
     if (dot(n,n)<.5f) n = safeUnit(cross(dfdy(i.p),dfdx(i.p)));
     if (dot(n,i.p)>0) n = -n;
+    if (m==Chrome && i.uv.x>=2048.f && i.uv.x<=2053.f) {
+        uint which=uint((i.uv.x-2048.f)*.5f);
+        if (which<3 && (view.pad0&(16u<<which))) {
+            float u=i.uv.x-(2048.f+2.f*float(which));
+            if (u>=0.f && u<=1.f && i.uv.y>=0.f && i.uv.y<=1.f) {
+                // The UV contract is left-to-right from the driver's seat;
+                // the rear-facing camera's screen x runs in the other direction.
+                float3 image=rearViews.sample(bilinear,float2(1.f-u,i.uv.y),which).rgb;
+                return {float4(image,float(Count)/255.f),float4(encodeNormal(n),.2f,0)};
+            }
+        }
+    }
     float2 st = plane(p,n);
     float3 base = float3(i.colour);
     float rough = .75f, cavity = 1;
@@ -632,6 +645,43 @@ float3 atmospheric(float3 colour, float3 ray, float dist, float3 sun) {
     return mix(horizon(dot(ray,sun)),colour,transmission);
 }
 
+// Compact forward pass for a rear-view surface. It sees the real static and
+// dynamic scene but does not recursively render mirrors or water reflections.
+fragment float4 rearSky(float4 frag [[position]], constant ViewData& view [[buffer(0)]],
+                        texture2d<float> sky [[texture(0)]]) {
+    float3 ray=normalize(rayAt(frag.xy*view.viewport.zw,view));
+    return float4(sceneSky(sky,ray,view.sun.xyz,view.pad0,0),1);
+}
+fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buffer(0)]],
+                             constant TileData& stats [[buffer(1)]],
+                             texture2d_array<float> albedos [[texture(0)]],
+                             texture2d<float> skyDiffuse [[texture(1)]]) {
+    uint m=i.mat;clipBranch(m,i.uv,view.albedos,albedos);
+    float3 n=safeUnit(i.n);if(dot(n,i.p)>0)n=-n;
+    float3 base=float3(i.colour);uint bit=1u<<m;
+    if (branchAtlas(m,i.uv,view.albedos)) {
+        float4 leaf=atlasSample(albedos,view.albedos,m,i.uv-float2(2,0));
+        base*=leaf.rgb/max(leaf.a,.001f);
+    } else if ((m==Sign && i.uv.x>=2 && i.uv.x<=3 && (view.albedos&bit)) ||
+               (m==Facade && i.uv.x>=0 && i.uv.x<=1 && i.uv.y>=0 && i.uv.y<=1 && (view.albedos&bit))) {
+        float2 uv=m==Sign ? i.uv-float2(2,0) : i.uv;
+        base*=atlasSample(albedos,view.albedos,m,uv).rgb;
+    } else if ((view.albedos&bit) && (m==Stucco || m==Asphalt || m==Pavers || m==Concrete || m==Stone ||
+               m==Sand || m==Grass || m==Wood || m==Tile || m==Bark)) {
+        uint layer=popcount(view.albedos&(bit-1));
+        float3 ratio=albedos.sample(tiled,i.uv,layer).rgb/max(stats.means[m].rgb,float3(.001f));
+        base*=mix(float3(1),clamp(ratio,float3(.35f),float3(2.f)),.48f)/max(stats.modulation[m].rgb,float3(.01f));
+    }
+    float nl=saturate(dot(n,view.sun.xyz));
+    float3 sky=(view.pad0&1u)?min(diffuseSkyWithoutSun(skyDiffuse,n,view.sun.xyz),float3(.16f))*5.f
+                             : float3(.57f,.696f,.872f)*(.58f+.42f*n.y);
+    float3 light=base*(sky+float3(.25f,.21f,.17f)+float3(1.56f,1.36f,1.043f)*nl);
+    if(m==Leaves)light+=base*float3(.2f,.18f,.08f)*saturate(-dot(n,view.sun.xyz));
+    if(m==Lamp)light+=base;
+    if(m==Water)light=base*float3(.45f,.8f,.85f);
+    return float4(atmospheric(light,safeUnit(i.p),length(i.p),view.sun.xyz),1);
+}
+
 // A clipped, one-third-linear-resolution rendering of the actual waterfront.
 // Store the mirrored eye distance in alpha so ripple displacement starts
 // at zero where a quay meets the water.
@@ -759,6 +809,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float4 paint = colour.read(px);
     uint m = uint(round(paint.a*255));
     float3 base = paint.rgb;
+    if (m==Count) return float4(base,1); // already-lit mirror image
     float3 f0 = reflectance(m,base);
     float nv = max(.001f,dot(n,-ray));
     float signedNL = dot(n,sun);
