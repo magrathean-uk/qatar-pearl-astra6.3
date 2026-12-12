@@ -4,6 +4,7 @@
 #include "LandmarksHotels.hpp"
 #include "LandmarksHilton.hpp"
 #include "RubbiVillas.hpp"
+#include "VeneziaLions.hpp"
 #include <optional>
 
 namespace pearl {
@@ -29,5 +30,6 @@ void buildLandmarks(Scene& scene,const MapData& map) {
     }
     if(deck) gewan(scene,*deck,exit);
     rubbi::build(scene,map);
+    venezia::build(scene,map);
 }
 } // namespace pearl
