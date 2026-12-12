@@ -429,6 +429,10 @@ Bay entrance(const Site& s,const Segment& wall,Bay upper,int j,int count,uint32_
         case Style::Qanat:
             if (s.shopping) return edge%3==0?Bay::Cafe:Bay::Shop;
             if (s.levels<=3) return centre || (j+edge)%3==0 ? Bay::Porch : Bay::ShutterDoor;
+            // The southbound approach to the roundabout in 02 at 1172 s
+            // shows two adjoining mouths to the right of the service lobby.
+            if (s.id==912649427 && wall.out.x>.95f && wall.length>40 && j==count/2+1)
+                return Bay::Garage;
             return centre?Bay::Garage:Bay::Grille;
         case Style::Medina: return edge%4<2 ? Bay::Arcade : (edge%4==2 ? Bay::Cafe : Bay::Lobby);
         case Style::Marina: return edge%4==0 ? Bay::Shop : Bay::Arcade;
@@ -439,7 +443,44 @@ Bay entrance(const Site& s,const Segment& wall,Bay upper,int j,int count,uint32_
     }
 }
 
-void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge) {
+// Leave short returns and courtyard cuts solid. A disc about the mouth
+// containing both rear corners must clear every other edge of the plot.
+bool roomForDoor(const Ring& ring,const Segment& wall,Vec3 centre,float width,float depth) {
+    if (width<4.7f) return false;
+    float radius=std::hypot(width*.5f,depth);
+    for (size_t i=0;i<ring.size();++i) {
+        Vec3 a=ring[i], d=ring[(i+1)%ring.size()]-a;
+        if (length(a-wall.a)<.001f) continue;
+        float t=std::clamp(dot(centre-a,d)/std::max(.00001f,dot(d,d)),0.f,1.f);
+        if (length(centre-a-d*t)<radius) return false;
+    }
+    return true;
+}
+
+// Cut the plaster itself. The back, threshold, ceiling and returns are
+// permanent so there is still a closed volume beyond the final bay LOD.
+void recessedWall(Geo& g,const Site& s,const Segment& wall,float mid,float width,
+                  float low,Color colour,Bay door) {
+    float half=width*parking::halfSpan/widthOf(door);
+    float scale=(s.ground-s.base)/basePitch;
+    float sill=s.base+parking::sill*scale, head=s.base+parking::head*scale;
+    Vec3 a=wall.at(mid-half), b=wall.at(mid+half), d=-wall.out*parking::depth(door);
+    plaster(g,wall.at(mid-width*.5f),a,low,s.ground,colour,Stucco,.815f,.974f);
+    plaster(g,b,wall.at(mid+width*.5f),low,s.ground,colour,Stucco,.815f,.974f);
+    plaster(g,a,b,low,sill,limestone,Stone);
+    plaster(g,a,b,head,s.ground,ivory,Stucco);
+    plaster(g,a,a+d,sill,head,limestone,Stucco);
+    plaster(g,b+d,b,sill,head,limestone,Stucco);
+    plaster(g,a+d,b+d,sill,head,door==Bay::Parking?parking::shadow:lemon,Stucco,.81f,.54f);
+    Vec3 p=a+up*sill, q=b+up*sill, u=a+up*head, v=b+up*head;
+    size_t floor=g.m.v.size();
+    g.quad(p,q,q+d,p+d,limestone,Concrete);
+    Color shade=limestone*(door==Bay::Parking?.38f:.7f);
+    g.m.v[floor+2].c=g.m.v[floor+3].c=shade;
+    g.quad(u+d,v+d,v,u,limestone*.77f,Stucco);
+}
+
+void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,const Ring& ring) {
     float length=wall.length;
     auto modules=s.street201() || s.corso()?reference(s,wall):Pattern{};
     if (modules.empty()) {
@@ -449,6 +490,8 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge) {
     float sum=0;
     for (const auto& module:modules) sum+=module.weight;
     int n=int(modules.size());
+    bool parkingFront=s.style==Style::Qanat &&
+        entrance(s,wall,modules[n/2].kind,n/2,n,edge)==Bay::Garage;
     float cursor=0;
     int rows=s.levels-1;
     float pitch=rows?(s.top-s.ground)/rows:0;
@@ -465,7 +508,13 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge) {
         Color ground=door==Bay::Porch || door==Bay::Plinth ? mod.paint :
                      s.street201() || s.corso() ? lemon : qanat && rows>2 && !s.shopping ? sunflower :
                      stone ? limestone : s.shopping?ivory:mod.paint;
-        plaster(g,a,b,groundBase,s.ground,ground,stone?Stone:Stucco,.815f,.974f);
+        if (parkingFront && (door==Bay::Garage || (door==Bay::Grille && j+1==n/2))) {
+            Bay kit=door==Bay::Garage?Bay::Parking:Bay::Access;
+            door=roomForDoor(ring,wall,wall.at(mid),width,parking::depth(kit))?kit:Bay::Service;
+        }
+        if (door==Bay::Parking || door==Bay::Access)
+            recessedWall(g,s,wall,mid,width,groundBase,ground,door);
+        else plaster(g,a,b,groundBase,s.ground,ground,stone?Stone:Stucco,.815f,.974f);
         if (rows) {
             float band=mod.salmonBand?s.top-pitch:s.top;
             Vec3 d=wall.out*mod.projection;
@@ -521,9 +570,9 @@ Ring northWing(Library& lib,const Site& s,const Ring& ring) {
     Segment street(ring[1],ring[2]);
     Vec3 joint=street.at(dot(ring[4]-ring[1],street.along));
     Ring terrace{joint,ring[2],ring[3],ring[4]};
-    streetWall(lib,s,Segment(ring[1],joint),mix(s.seed+1));
+    streetWall(lib,s,Segment(ring[1],joint),mix(s.seed+1),ring);
     for (int i=0;i<3;++i)
-        streetWall(lib,low,Segment(terrace[i],terrace[i+1]),mix(s.seed+2+i));
+        streetWall(lib,low,Segment(terrace[i],terrace[i+1]),mix(s.seed+2+i),ring);
     Geo& g=lib.block(joint);
     roofSlab(g,terrace,low.top,limestone,Stone);
     plaster(g,joint,ring[4],low.top,s.top,blush,Stucco);
@@ -1043,7 +1092,7 @@ void populate(Scene& scene,const MapData& map) {
                 plaster(lib.block((a+b)*.5f),a,b,site.base,site.top,ivory,Stone);
             else if (site.residence) marinaBase(lib,site,e,hiddenTo,group.count>1);
             else if (site.tower()) towerWall(lib,site,e,Segment(upper[j],upper[(j+1)%ring.size()]),seed,hiddenTo);
-            else streetWall(lib,site,e,seed);
+            else streetWall(lib,site,e,seed,ring);
         }
         if (!covered && site.residence) {
             roofSlab(lib.block(centre),ring,podiumTop(site),limestone,Stone);

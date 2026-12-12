@@ -19,7 +19,7 @@ enum class Bay {
     Medina, Loggia, Marina, Villa, Shutters, Gewan, Ribbon, // other low rise
     GateEye, GatePortal, GateWindow, Panels, Service, ArcDoors, Plinth,
     Pair, RosePair, Shade, HighSill, Petal, Juliet, Venetian, Timber, Recessed, GardenPair, Garden,
-    CanalDeck, CanalIron, Planter, // fitted Qanat elevations and attachments
+    CanalDeck, CanalIron, Planter, Parking, Access, // fitted Qanat elevations and attachments
     Porto, Terrace, Viva, Recess, BayView, Curtain, Crown, Lancet, Colonnade // towers
 };
 enum class Lod { Near, Middle, Far };
@@ -31,7 +31,8 @@ constexpr float widthOf(Bay b) {
     return 6.6f;
 }
 constexpr float pitchOf(Bay b) {
-    return b<=Bay::Plant || (b>=Bay::GateEye && b<=Bay::Plinth) ? basePitch : floorPitch;
+    return b<=Bay::Plant || (b>=Bay::GateEye && b<=Bay::Plinth) ||
+           b==Bay::Parking || b==Bay::Access ? basePitch : floorPitch;
 }
 
 struct Elevation {
@@ -425,6 +426,7 @@ struct Elevation {
                 face(0,.101f+.46f*j,5.279f,.018f,.069f,limestone*.612f,Metal);
             break;
         case Bay::Garage:
+            // Surface doors on utility buildings. Qanat has a cut in its shell.
             face(0,.052f,5.42f,2.98f,.032f,{.119f,.15f,.137f},Interior);
             for (float x : {-2.79f,2.79f}) relief(x,.031f,.20f,3.21f,.31f,ivory,Stone);
             relief(0,3.03f,5.83f,.20f,.338f,ivory);
