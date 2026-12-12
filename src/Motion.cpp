@@ -271,11 +271,56 @@ struct Motion::Impl {
 
   std::vector<int> qbuf;
 
+  // ---- roadside fixtures (player contact only) ----
+  // Same deck: a fixture base within kDeck of the car's own ground under it (kerbs, verges, a graded ramp beside the
+  // carriageway). Anything further up or down stands on another deck: overpass, underpass, tunnel or a lot below.
+  static constexpr float kDeck = 1.2f;
+  std::vector<Fixture> fixtures; Grid fixGrid{8}; float fixMaxR = 0; FixtureStats fixStats;
+  float laneHalf(const Path& P_) const { return P_.edge >= 0 ? clampf(0.5f * edges[P_.edge].lw, 1.3f, 1.9f) : 1.5f; }
+  // How far a fixture reaches into the nearest lane or connector corridor at its own deck (> 0: it stands in a lane).
+  float laneIntrusion(const Fixture& f) {
+    V2 c = xz(f.p); float worst = -1e9f;
+    pathGrid.query(c, f.radius + 2.5f, qbuf);
+    for (int id : qbuf) {
+      const SegRef& sr = segRefs[id]; const Path& P_ = paths[sr.path]; float t;
+      float d = segDist(c, P_.pts[sr.i], P_.pts[sr.i + 1], &t), h = P_.h[sr.i] + (P_.h[sr.i + 1] - P_.h[sr.i]) * t;
+      if (std::fabs(f.p.y - h) <= kDeck) worst = std::max(worst, laneHalf(P_) + f.radius - d);
+    }
+    return worst;
+  }
+  size_t setFixtures(const std::vector<Fixture>& in, bool keepInLane) {
+    fixtures.clear(); fixGrid.clear(); fixMaxR = 0; fixStats = FixtureStats(); fixStats.offered = in.size();
+    for (const Fixture& f : in) {
+      if (!std::isfinite(f.p.x + f.p.y + f.p.z + f.radius + f.height) || f.radius <= 0.01f || f.radius > 3.0f || f.height <= 0.1f) { fixStats.invalid++; continue; }
+      if (!keepInLane && laneIntrusion(f) > 0) { fixStats.inLane++; continue; }
+      fixGrid.add(int(fixtures.size()), xz(f.p)); fixtures.push_back(f); fixMaxR = std::max(fixMaxR, f.radius);
+    }
+    fixStats.kept = fixtures.size();
+    return fixtures.size();
+  }
+  // Car ground height at a planar point, following the body pitch (the car's own deck and grade).
+  float groundAt(V2 q) const { return P.y + std::tan(P.slope) * dot(q - P.p, fwd2(P.yaw)); }
+  // Player body against one round fixture. n pushes the car away, cp is the touching point on the body.
+  bool fixtureHit(const Obb& o, const Fixture& f, V2& n, float& depth, V2& cp) const {
+    V2 c = xz(f.p), d = c - o.c; float lx = dot(d, o.f), lz = dot(d, o.r);
+    if (std::fabs(lx) > o.hl + f.radius || std::fabs(lz) > o.hw + f.radius) return false;
+    cp = o.c + o.f * clampf(lx, -o.hl, o.hl) + o.r * clampf(lz, -o.hw, o.hw);
+    V2 g = c - cp; float dist = len(g);
+    if (dist >= f.radius) return false;
+    float ground = P.y + std::tan(P.slope) * lx, dy = f.p.y - ground;
+    if (dy > kDeck || dy < -kDeck || f.p.y + f.height < ground + 0.2f) return false;  // another deck, or too low to reach the body
+    if (dist > 1e-5f) { n = -(g / dist); depth = f.radius - dist; return true; }
+    float ex = o.hl - std::fabs(lx), ez = o.hw - std::fabs(lz);  // centre inside the footprint: out through the nearest face
+    if (ex < ez) { n = o.f * (lx > 0 ? -1.0f : 1.0f); depth = ex + f.radius; } else { n = o.r * (lz > 0 ? -1.0f : 1.0f); depth = ez + f.radius; }
+    return true;
+  }
+
   // ===========================================================================================
   void init(const MapData& map) {
     edges.clear(); paths.clear(); segRefs.clear(); pathGrid.clear(); rsegs.clear(); roadGrid.clear(); solids.clear(); solidGrid.clear();
     parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear();
     buildRoads(map); buildSolids(map); buildParked(map);
+    fixtures.clear(); fixGrid.clear(); fixMaxR = 0; fixStats = FixtureStats();
     ready = true;
   }
 
@@ -915,16 +960,19 @@ struct Motion::Impl {
   static float sq(float v) { return v * v; }
 
   // ---- collisions ----
-  void contact(V2 n, float depth, const Obb& o, V2 vOther, float e, float strength) {
+  // Returns true when the contact registered as a hit. at: the touching point when known (round fixtures), else the
+  // deepest body corner along n.
+  bool contact(V2 n, float depth, const Obb& o, V2 vOther, float e, float strength, const V2* at = nullptr) {
     Player& p = P;
     p.p = p.p + n * (depth + 0.002f);
     V2 cs[4]; corners(o, cs); V2 cp = cs[0]; float md = dot(cs[0], n);
     for (int i = 1; i < 4; i++) { float d = dot(cs[i], n); if (d < md) { md = d; cp = cs[i]; } }
+    if (at) cp = *at + n * (depth + 0.002f);
     V2 rc = cp - p.p, f = fwd2(p.yaw), rg = rgt2(p.yaw);
     V2 V = f * p.u + rg * p.v;
     V2 vc = (V + perp(rc) * p.r) - vOther;
     float vn = dot(vc, n);
-    if (vn >= 0) return;
+    if (vn >= 0) return false;
     float invM = 1 / M, rn = cross(rc, n), den = invM + rn * rn / IZ;
     float j = -(1 + e) * vn / den;
     V = V + n * (j * invM); p.r += rn * j / IZ;
@@ -936,7 +984,9 @@ struct Motion::Impl {
     if (impact > 0.5f) {
       tel.collided = true; tel.impact = std::max(tel.impact, impact); tel.hits++;
       p.pitchV += 0.02f * impact; p.rollV += (dot(rc, rg) >= 0 ? 1.0f : -1.0f) * 0.015f * impact;
+      return true;
     }
+    return false;
   }
   void collide(float dtSub) {
     (void)dtSub;
@@ -948,20 +998,31 @@ struct Motion::Impl {
         solidGrid.query(p.p, 4.0f, qbuf);
         for (int i : qbuf) { V2 n; float d; if (satSeg(o, solids[i], n, d) && d > best) { best = d; bn = n; vo = {}; e = 0.12f; } }
       }
+      // parked and moving cars on another deck (a lot under a ramp, traffic below a bridge) are out of reach
       parkGrid.query(p.p, 6.0f, qbuf);
-      for (int i : qbuf) { V2 n; float d; if (satObb(o, parkedObb[i], n, d) && d > best) { best = d; bn = n; vo = {}; e = 0.15f; } }
+      for (int i : qbuf) {
+        if (std::fabs(groundAt(parkedObb[i].c) - parkedPub[i].pose.p.y) > 1.3f) continue;
+        V2 n; float d; if (satObb(o, parkedObb[i], n, d) && d > best) { best = d; bn = n; vo = {}; e = 0.15f; }
+      }
       for (const Car& c : cars) {
-        if (std::fabs(c.p.x - p.p.x) > 7 || std::fabs(c.p.z - p.p.z) > 7) continue;
+        if (std::fabs(c.p.x - p.p.x) > 7 || std::fabs(c.p.z - p.p.z) > 7 || std::fabs(groundAt(c.p) - c.h) > 1.3f) continue;
         Obb co = mkObb(c.p, c.yaw, c.hl, c.hw); V2 n; float d;
         if (satObb(o, co, n, d) && d > best) { best = d; bn = n; vo = fwd2(c.yaw) * c.speed; e = 0.1f; }
       }
+      bool fix = false; V2 at{};
+      if (!fixtures.empty()) {
+        fixGrid.query(p.p, HL + fixMaxR, qbuf);
+        fixStats.passes++; fixStats.pairTests += qbuf.size(); fixStats.maxPairs = std::max(fixStats.maxPairs, uint32_t(qbuf.size()));
+        for (int i : qbuf) { V2 n, cp; float d; if (fixtureHit(o, fixtures[i], n, d, cp) && d > best) { best = d; bn = n; vo = {}; e = 0.1f; fix = true; at = cp; } }
+      }
       if (best <= 0) break;
-      contact(bn, best, o, vo, e, 1.0f);
+      if (fix) fixStats.contacts++;
+      if (contact(bn, best, o, vo, e, 1.0f, fix ? &at : nullptr) && fix) fixStats.hits++;
     }
     // cars touched by the player stop
     Obb o = mkObb(p.p, p.yaw, HL + 0.25f, HW + 0.25f);
     for (Car& c : cars) {
-      if (std::fabs(c.p.x - p.p.x) > 7 || std::fabs(c.p.z - p.p.z) > 7) continue;
+      if (std::fabs(c.p.x - p.p.x) > 7 || std::fabs(c.p.z - p.p.z) > 7 || std::fabs(groundAt(c.p) - c.h) > 1.3f) continue;
       V2 n; float d; if (satObb(o, mkObb(c.p, c.yaw, c.hl, c.hw), n, d)) c.stun = 1.0f;
     }
   }
@@ -1486,6 +1547,7 @@ void Motion::init(const MapData& map) { m->init(map); }
 void Motion::reset(Vec3 position, float yaw) {
   m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->spawnT = 0;
   m->ap = Impl::Ap(); m->ap.goal = yaw; m->resetPlayer({position.x, position.z}, yaw, position.y);
+  { FixtureStats& f = m->fixStats; f.passes = f.pairTests = f.contacts = f.hits = 0; f.maxPairs = 0; }
   m->populate(true); m->publish();
 }
 void Motion::step(float dt, const Controls& c) {
@@ -1504,4 +1566,7 @@ void Motion::setTrafficDensity(float d) { m->density = std::clamp(d, 0.0f, 2.0f)
 void Motion::setSeed(uint32_t s) { m->seed = s; m->rng = Rng(); m->rng.s ^= uint64_t(s) * 0x2545F4914F6CDD1Dull; }
 size_t Motion::roadSegmentCount() const { return m->rsegs.size(); }
 const std::vector<uint32_t>& Motion::trafficIds() const { return m->pubIds; }
+size_t Motion::setFixtures(const std::vector<Fixture>& f, bool keepInLane) { return m->setFixtures(f, keepInLane); }
+const std::vector<Fixture>& Motion::fixtures() const { return m->fixtures; }
+const FixtureStats& Motion::fixtureStats() const { return m->fixStats; }
 }  // namespace pearl
