@@ -103,6 +103,35 @@ static void testCockpit(const Scene& sc, const Fleet& fl) {
   }
 }
 
+// Bodywork: LC300 tailgate dressing, brake groups, plates on both ends, glazing variation, arch flares above the sill.
+static void testBodywork(const Scene& sc, const Fleet& fl) {
+  const Spec& S = spec(1); const float zR = S.L * 0.5f;
+  const Mesh& trim = sc.meshes[fl.extra[kTrim + 1]]; const Mesh& brake = sc.meshes[fl.extra[kBrake + 1]]; const Mesh& body = sc.meshes[fl.body[1]];
+  int badge = 0; for (const Vertex& v : trim.v) if (v.mat == Chrome && v.p.z > zR - 0.005f && std::fabs(v.p.x) < 0.36f && v.p.y > S.belt - 0.45f && v.p.y < S.belt - 0.05f) badge++;
+  CHECK(badge > 400, "LC300 tailgate carries the Toyota mark and LAND CRUISER letters (%d chrome vertices)", badge);
+  float stopY = 0, wrapX = 0; for (const Vertex& v : brake.v) { stopY = std::max(stopY, v.p.y); if (v.p.z < zR - 0.05f) wrapX = std::max(wrapX, std::fabs(v.p.x)); }
+  CHECK(stopY > S.belt + 0.5f, "centre high stop lamp under the spoiler lights with the brakes (top %.2f)", stopY);
+  CHECK(wrapX > S.W * 0.5f * 0.9f, "brake lamps wrap round the rear quarters (|x| %.2f)", wrapX);
+  float shoulder = 0; for (const Vertex& v : body.v) if (v.mat == Paint && v.p.z > zR - 0.08f && std::fabs(v.p.x) > 0.6f) shoulder = std::max(shoulder, v.p.y);
+  CHECK(shoulder > S.belt - 0.07f, "square tailgate shoulder, no pickup-bed step (%.2f vs belt %.2f)", shoulder, S.belt);
+  for (uint32_t s = 0; s < 8; s++)
+    std::printf("  bodywork %u (%s): body %zu trim %zu brake %zu lod %zu wheel %zu triangles\n", s, spec(s).name, sc.meshes[fl.body[s]].i.size() / 3, sc.meshes[fl.extra[kTrim + s]].i.size() / 3,
+                sc.meshes[fl.extra[kBrake + s]].i.size() / 3, sc.meshes[fl.extra[kLod + s]].i.size() / 3, sc.meshes[fl.wheels[s]].i.size() / 3);
+  for (uint32_t s = 0; s < 8; s++) {
+    const Spec& Q = spec(s); const Mesh& tm = sc.meshes[fl.extra[kTrim + s]];
+    int front = 0, rear = 0; std::set<uint32_t> glass;
+    for (const Vertex& v : tm.v) {
+      if (v.mat == Sign && std::fabs(v.c.x - 0.40f) < 1e-3f && std::fabs(v.c.z - 0.12f) < 1e-3f) (v.p.z < 0 ? front : rear)++;
+      if (v.mat == Glass) glass.insert(uint32_t(v.c.x * 1000) << 10 | uint32_t(v.c.z * 1000));
+      CHECK(v.mat != Sign || (v.u >= 0 && v.u <= 1), "untextured Sign keeps u in [0,1] (style %u u %.2f)", s, v.u);
+    }
+    CHECK(front > 0 && rear > 0, "style %u: Qatar plates with the maroon band front and rear (%d %d)", s, front, rear);
+    CHECK(glass.size() >= 6, "style %u: glazing varies (%zu tints)", s, glass.size());
+    float lowFlare = 9; for (const Vertex& v : sc.meshes[fl.body[s]].v) if (v.mat == Paint && std::fabs(v.p.x) > Q.W * 0.5f + 0.01f && std::fabs(v.p.y - Q.belt) > 0.2f) lowFlare = std::min(lowFlare, v.p.y);
+    CHECK(lowFlare > Q.clear + 0.10f, "style %u: paint flares stop at the sill (lowest %.2f)", s, lowFlare);
+  }
+}
+
 static Frame draw(const Fleet& fl, const Pose& p, const std::vector<TrafficCar>& t, bool cockpit, float time = 0, Vec3 cam = {0, 1.6f, 0}) {
   Frame f; f.time = time; f.camera.p = cam; drawVehicles(f, fl, p, t, cockpit); return f;
 }
@@ -186,7 +215,7 @@ int main() {
   CHECK(std::fabs(rhs.y + .5f) < 1e-5f, "right-hand wheel centre follows the body, y %.3f", rhs.y);
   CHECK(std::fabs(vehview::basis(0, 0, lean.roll).x.y + .5f) < 1e-5f, "inspection view uses the same roll sign");
   Scene sc; Fleet fl; buildVehicles(sc, fl);
-  testMeshes(sc, fl); testSizes(sc, fl); testCockpit(sc, fl); testDraw(fl); testPaint(); testParked(sc, fl);
+  testMeshes(sc, fl); testSizes(sc, fl); testBodywork(sc, fl); testCockpit(sc, fl); testDraw(fl); testPaint(); testParked(sc, fl);
   std::printf("check-vehicles: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }
