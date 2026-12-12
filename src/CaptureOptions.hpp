@@ -13,7 +13,7 @@ namespace pearl::capture {
 constexpr float pi = 3.14159265358979323846f;
 struct Options {
   int width = 1280, height = 720, frames = 0, fps = 30, seconds = 10,
-      liveFps = 30, camera = 0;
+      liveFps = 60, camera = 0;
   bool demo = false, tour = false, pose = false, eye = false, showCar = false;
   Pose start;
   Camera freeCamera;
@@ -93,7 +93,9 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
     } else if (!line && a == "--fps" && i + 1 < args.size()) {
       if (!integer(args[++i], o.fps) || o.fps > 120)
         return false;
-    } else if (!line && a == "--60fps")
+    } else if (!line && a == "--30fps")
+      o.liveFps = 30;
+    else if (!line && a == "--60fps")
       o.liveFps = 60;
     else if (!line && a == "--shot" && i + 1 < args.size()) {
       o.shot = args[++i];

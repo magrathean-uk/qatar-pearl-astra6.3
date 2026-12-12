@@ -63,7 +63,7 @@ struct Engine {
   // Interactive chase orbit (mouse drag) and controller right-stick look; both centre on reset.
   float orbitYaw = 0, orbitPitch = 0, stickYaw = 0, stickPitch = 0;
   int camera = 0;
-  bool keys[256]{}, interactive = false;
+  bool keys[256]{};
   tour::Director director;
   size_t meshCount = 0, instanceCount = 0, vertexCount = 0, indexCount = 0;
   Controls controls{};
@@ -144,10 +144,15 @@ struct Engine {
     lookYaw = lookPitch = orbitYaw = orbitPitch = stickYaw = stickPitch = 0;
     director.centre();
   }
-  // Delete: back to the start, view centred; a running tour script ends, hands-free stays as set.
-  void resetInteractive() {
+  void endTour() {
+    if (opt.tour)
+      opt.demo = false;
     director.cancel();
     opt.tour = false;
+  }
+  // Delete: stop a scripted tour, preserve an explicitly selected plain drive.
+  void resetInteractive() {
+    endTour();
     reset();
     centreView();
   }
@@ -194,46 +199,45 @@ struct Engine {
   }
   void jump(int n) {
     if (n >= 0 && n < (int)locations.size()) {
-      director.cancel();
-      opt.tour = false;
+      endTour();
       motion.reset(locations[n].p, locations[n].yaw);
       centreView();
     }
   }
-  void step() {
+  Controls keyboard() const {
     Controls manual{};
     manual.throttle = keys[13] || keys[126];
     manual.brake = keys[1] || keys[125];
     manual.turn = float(keys[2] || keys[124]) - float(keys[0] || keys[123]);
     manual.handbrake = keys[49];
     manual.reverse = keys[15];
-    float lookX = 0, lookY = 0;
-    if (interactive) {
-      GCExtendedGamepad *g =
-          GCController.controllers.firstObject.extendedGamepad;
-      if (g) {
-        // Dead zones remove resting stick and trigger drift, so an idle pad
-        // neither steers nor cancels hands-free driving.
-        manual.turn = std::clamp(
-            manual.turn + tour::deadZone(g.leftThumbstick.xAxis.value, .12f),
-            -1.f, 1.f);
-        manual.throttle = std::max(manual.throttle,
-                                   tour::deadZone(g.rightTrigger.value, .06f));
-        manual.brake =
-            std::max(manual.brake, tour::deadZone(g.leftTrigger.value, .06f));
-        manual.handbrake |= g.buttonA.pressed;
-        manual.reverse |= g.buttonB.pressed;
-        lookX = g.rightThumbstick.xAxis.value;
-        lookY = g.rightThumbstick.yAxis.value;
-        tour::deadZone(lookX, lookY, .18f);
-      }
-      if (director.active() && tour::takeover(manual)) {
-        director.cancel();
-        opt.tour = opt.demo = false;
-      }
-      if (opt.demo && capture::manualOverride(manual))
-        opt.demo = false;
+    return manual;
+  }
+  void takeOver(const Controls &manual) {
+    if (opt.demo && tour::takeover(manual)) {
+      director.cancel();
+      opt.tour = opt.demo = false;
     }
+  }
+  void step(GCExtendedGamepad *g = nil) {
+    Controls manual = keyboard();
+    float lookX = 0, lookY = 0;
+    if (g) {
+      // Dead zones remove resting stick and trigger drift.
+      manual.turn = std::clamp(
+          manual.turn + tour::deadZone(g.leftThumbstick.xAxis.value, .12f),
+          -1.f, 1.f);
+      manual.throttle = std::max(manual.throttle,
+                                 tour::deadZone(g.rightTrigger.value, .06f));
+      manual.brake =
+          std::max(manual.brake, tour::deadZone(g.leftTrigger.value, .06f));
+      manual.handbrake |= g.buttonA.pressed;
+      manual.reverse |= g.buttonB.pressed;
+      lookX = g.rightThumbstick.xAxis.value;
+      lookY = g.rightThumbstick.yAxis.value;
+      tour::deadZone(lookX, lookY, .18f);
+    }
+    takeOver(manual);
     // Right stick: a held look that springs back to centre on release.
     stickYaw = tour::spring(stickYaw, lookX * std::abs(lookX) * 1.75f, 9.f, dt);
     stickPitch =
@@ -427,28 +431,56 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
   BOOL active;
 }
 - (void)setGameActive:(BOOL)value;
+- (void)updateCadence:(NSProcessInfoThermalState)state;
 @end
 @implementation PearlView
 - (BOOL)acceptsFirstResponder {
   return YES;
 }
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+  return YES;
+}
+- (void)mouseDown:(NSEvent *)event {
+  [self.window makeFirstResponder:self];
+}
+- (void)releaseKeys {
+  std::fill(std::begin(engine->keys), std::end(engine->keys), false);
+}
+- (BOOL)resignFirstResponder {
+  [self releaseKeys];
+  return [super resignFirstResponder];
+}
+- (void)flagsChanged:(NSEvent *)e {
+  // Command shortcuts can consume the corresponding key-up.
+  if (e.modifierFlags & NSEventModifierFlagCommand)
+    [self releaseKeys];
+}
+- (void)updateCadence:(NSProcessInfoThermalState)state {
+  self.preferredFramesPerSecond =
+      state >= NSProcessInfoThermalStateSerious ? 30 : engine->opt.liveFps;
+}
 - (void)setGameActive:(BOOL)value {
   active = value;
+  self.paused = !value;
   if (!value) {
-    std::fill(std::begin(engine->keys), std::end(engine->keys), false);
+    [self releaseKeys];
     last = 0;
     accumulated = 0;
   }
   [sound setActive:value];
 }
 - (void)keyDown:(NSEvent *)e {
+  // Ignore repeats even after focus returns. Only a fresh press may latch a key.
+  if (!active || e.isARepeat || (e.modifierFlags & NSEventModifierFlagCommand))
+    return;
   unsigned k = e.keyCode;
   if (k < 256)
     engine->keys[k] = true;
-  if (e.isARepeat)
-    return;
-  if (k == 8)
+  engine->takeOver(engine->keyboard()); // also catch taps between physics ticks
+  if (k == 8) {
     engine->camera = (engine->camera + 1) % 3;
+    engine->centreView();
+  }
   if (k == 35)
     engine->toggleDemo();
   if (k == 17)
@@ -457,7 +489,7 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     sound->muted = !sound->muted;
     [sound setActive:active];
   }
-  if (k == 51)
+  if (k == 51 || k == 117)
     engine->resetInteractive();
   const unsigned jumps[] = {18, 19, 20, 21, 23, 22, 26, 28, 25};
   for (int i = 0; i < 9; ++i)
@@ -469,6 +501,8 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     engine->keys[e.keyCode] = false;
 }
 - (void)mouseDragged:(NSEvent *)e {
+  if (!active)
+    return;
   if (engine->camera == 1) {
     engine->orbitYaw =
         std::remainder(engine->orbitYaw + float(e.deltaX) * .006f, 2 * pearlPi);
@@ -481,9 +515,9 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
       std::clamp(engine->lookPitch - float(e.deltaY) * .004f, -1.3f, 1.3f);
 }
 - (void)rightMouseDown:(NSEvent *)e {
-  (void)e;
-  engine->lookYaw = engine->lookPitch = engine->orbitYaw =
-      engine->orbitPitch = 0;
+  [self.window makeFirstResponder:self];
+  if (active)
+    engine->centreView();
 }
 - (void)mtkView:(MTKView *)view drawableSizeWillChange:(CGSize)size {
   (void)view;
@@ -497,8 +531,9 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     last = now;
   accumulated += std::min(now - last, .1);
   last = now;
+  GCExtendedGamepad *pad = GCController.controllers.firstObject.extendedGamepad;
   while (accumulated >= dt) {
-    engine->step();
+    engine->step(pad);
     accumulated -= dt;
   }
   id<CAMetalDrawable> d = view.currentDrawable;
@@ -514,22 +549,22 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
   (void)app;
   return YES;
 }
-- (void)windowDidBecomeKey:(NSNotification *)n {
-  (void)n;
-  [self.view setGameActive:YES];
-}
-- (void)windowDidResignKey:(NSNotification *)n {
-  (void)n;
-  [self.view setGameActive:NO];
-}
-- (void)windowDidChangeOcclusionState:(NSNotification *)n {
-  NSWindow *w = n.object;
+- (void)refreshActivity {
+  NSWindow *w = self.view.window;
   BOOL visible = (w.occlusionState & NSWindowOcclusionStateVisible) != 0;
-  self.view.paused = !visible;
-  if (!visible)
-    [self.view setGameActive:NO];
-  else if (w.isKeyWindow)
-    [self.view setGameActive:YES];
+  [self.view setGameActive:NSApp.isActive && w.isKeyWindow && visible && !w.miniaturized];
+}
+- (void)applicationDidBecomeActive:(NSNotification *)n { [self refreshActivity]; }
+- (void)applicationWillResignActive:(NSNotification *)n { [self.view setGameActive:NO]; }
+- (void)applicationWillTerminate:(NSNotification *)n { [self.view setGameActive:NO]; }
+- (void)windowDidBecomeKey:(NSNotification *)n { [self refreshActivity]; }
+- (void)windowDidResignKey:(NSNotification *)n { [self.view setGameActive:NO]; }
+- (void)windowWillMiniaturize:(NSNotification *)n { [self.view setGameActive:NO]; }
+- (void)windowDidDeminiaturize:(NSNotification *)n { [self refreshActivity]; }
+- (void)windowDidChangeOcclusionState:(NSNotification *)n { [self refreshActivity]; }
+- (void)windowWillClose:(NSNotification *)n {
+  [self.view setGameActive:NO];
+  self.view.delegate = nil;
 }
 @end
 class WavFile {
@@ -852,13 +887,54 @@ static int captureShots(Engine &e, id<MTLDevice> device,
   }
   return 0;
 }
+static NSMenu *applicationMenu() {
+  NSMenu *menubar = [NSMenu new];
+  NSMenuItem *appItem = [NSMenuItem new];
+  [menubar addItem:appItem];
+  NSMenu *appMenu = [NSMenu new];
+  [appMenu addItemWithTitle:@"Quit The Pearl Qatar"
+                     action:@selector(terminate:)
+              keyEquivalent:@"q"];
+  appItem.submenu = appMenu;
+  return menubar;
+}
+
+static NSWindow *gameWindow(Engine &e, id<MTLDevice> device,
+                            AppDelegate *delegate, SoundOutput *output) {
+  NSWindow *window = [[NSWindow alloc]
+      initWithContentRect:NSMakeRect(0, 0, e.opt.width, e.opt.height)
+                styleMask:NSWindowStyleMaskTitled |
+                          NSWindowStyleMaskClosable |
+                          NSWindowStyleMaskResizable |
+                          NSWindowStyleMaskMiniaturizable
+                  backing:NSBackingStoreBuffered
+                    defer:NO];
+  window.releasedWhenClosed = NO;
+  window.title = @"The Pearl Qatar";
+  window.contentAspectRatio = NSMakeSize(16, 9);
+  PearlView *view = [[PearlView alloc] initWithFrame:window.contentView.bounds
+                                              device:device];
+  view.paused = YES;
+  view.colorPixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
+  view.framebufferOnly = YES;
+  view->engine = &e;
+  view->sound = output;
+  view.delegate = view;
+  [view updateCadence:NSProcessInfo.processInfo.thermalState];
+  delegate.view = view;
+  window.delegate = delegate;
+  window.contentView = view;
+  [window makeFirstResponder:view];
+  return window;
+}
+
 int main(int argc, const char **argv) {
   @autoreleasepool {
     Options o;
     std::vector<std::string> arguments(argv + 1, argv + argc);
     if (!capture::parse(arguments, o)) {
       fprintf(stderr,
-              "Usage: Pearl [--pose x z yaw-degrees] [--size W H] "
+              "Usage: Pearl [--pose x z yaw-degrees] [--size W H] [--30fps | --60fps] "
               "[--shot file.png | --shots manifest] [--benchmark frames] "
               "[--demo | --tour] [--vfov degrees] [--eye x y z yaw pitch "
               "[--show-car]] [--video file.mp4 --seconds N --fps N]\n");
@@ -890,48 +966,27 @@ int main(int argc, const char **argv) {
       e.stats();
       return offline(e, device, o);
     }
-    e.interactive = true;
     [NSApplication sharedApplication];
     __attribute__((objc_precise_lifetime)) AppDelegate *delegate =
         [AppDelegate new];
     NSApp.delegate = delegate;
-    NSMenu *menubar = [NSMenu new];
-    NSMenuItem *appItem = [NSMenuItem new];
-    [menubar addItem:appItem];
-    NSApp.mainMenu = menubar;
-    NSMenu *appMenu = [NSMenu new];
-    [appMenu addItemWithTitle:@"Quit The Pearl Qatar"
-                       action:@selector(terminate:)
-                keyEquivalent:@"q"];
-    appItem.submenu = appMenu;
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-    NSWindow *window = [[NSWindow alloc]
-        initWithContentRect:NSMakeRect(0, 0, o.width, o.height)
-                  styleMask:NSWindowStyleMaskTitled |
-                            NSWindowStyleMaskClosable |
-                            NSWindowStyleMaskResizable |
-                            NSWindowStyleMaskMiniaturizable
-                    backing:NSBackingStoreBuffered
-                      defer:NO];
-    window.title = @"The Pearl Qatar";
-    window.contentAspectRatio = NSMakeSize(16, 9);
-    PearlView *view = [[PearlView alloc] initWithFrame:window.contentView.bounds
-                                                device:device];
-    view.colorPixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
-    view.framebufferOnly = NO;
-    view->engine = &e;
-    view.delegate = view;
-    view.preferredFramesPerSecond = o.liveFps;
-    view->sound = [[SoundOutput alloc] initWithParameters:&e.sound];
-    delegate.view = view;
-    window.delegate = delegate;
-    window.contentView = view;
-    [window makeFirstResponder:view];
+    NSApp.mainMenu = applicationMenu();
+    SoundOutput *output = [[SoundOutput alloc] initWithParameters:&e.sound];
+    __attribute__((objc_precise_lifetime)) NSWindow *window =
+        gameWindow(e, device, delegate, output);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    id thermal = [center addObserverForName:NSProcessInfoThermalStateDidChangeNotification
+                                     object:nil queue:NSOperationQueue.mainQueue
+                                 usingBlock:^(NSNotification *) {
+      [delegate.view updateCadence:NSProcessInfo.processInfo.thermalState];
+    }];
     [window center];
     [window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
     [NSApp run];
-    [view->sound setActive:NO];
+    [center removeObserver:thermal];
+    [delegate.view setGameActive:NO];
     return 0;
   }
 }
