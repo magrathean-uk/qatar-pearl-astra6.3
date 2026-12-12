@@ -4,6 +4,7 @@
 #include "Geo.hpp"
 #include "Map.hpp"
 #include "MotionRoad.hpp"
+#include "QanatGardens.hpp"
 #include "Roads.hpp"
 #include <algorithm>
 #include <array>
@@ -518,15 +519,30 @@ struct Builder {
       uint32_t h = hash3(int(w.id & 0xffffff), 3, 9);
       float v = 0.9f + 0.2f * float(h & 255) / 255.f;
       switch (a) {
-        case 1: groundRing(w.pts, kGrass, Paint{{0.50f * v, 0.70f * v, 0.32f}, Grass, 0.5f, 0.14f, 31, 0.05f}); break;
+        case 1:
+          if (qanat::garden(w)) {
+            // The irrigated strips end at the compound line. Keep the slight mottling
+            // local to the two gardens rather than subdividing every lawn on the island.
+            groundRing(w.pts, kGrass, Paint{{.405f, .565f, .235f}, Grass, .5f, .18f, 61, .092f}, true, 5.f);
+          } else groundRing(w.pts, kGrass, Paint{{0.50f * v, 0.70f * v, 0.32f}, Grass, 0.5f, 0.14f, 31, 0.05f});
+          break;
         case 6: groundRing(w.pts, kGrass + 0.004f, Paint{{0.42f, 0.66f, 0.30f}, Grass, 0.5f, 0.05f, 32}); break;
         case 2: groundRing(w.pts, kPlaza, Paint{{0.74f * v, 0.70f * v, 0.65f * v}, Pavers, 0.5f, 0.04f, 33}); break;
         case 3: groundRing(w.pts, kPlaza, Paint{{0.44f, 0.44f, 0.45f}, Asphalt, 0.25f, 0.05f, 34}); break;
-        case 4: {  // construction and brownfield: bare sand on the mainland, landscaped lawn in the city (no developer flats)
-          Vec3 c = w.pts[0]; for (const Vec3& q : w.pts) c = c + q * (1.f / float(w.pts.size())); c = c - w.pts[0] * (1.f / float(w.pts.size()));
-          int li = W.land.which(c.x, c.z); bool mainland = li >= 0 && W.land.tag[li];
-          if (mainland || w.get("leisure") == "playground") groundRing(w.pts, kLand + 0.02f, Paint{{0.80f, 0.71f, 0.55f}, Sand, 0.25f, 0.1f, 35});
-          else groundRing(w.pts, kGrass - 0.004f, Paint{{0.48f * v, 0.69f * v, 0.31f}, Grass, 0.5f, 0.16f, 37, 0.04f});
+        case 4: {
+          Vec3 c{};
+          for (const Vec3& q : w.pts) c += q;
+          c = c / float(w.pts.size());
+          int li = W.land.which(c.x, c.z);
+          // Retain the existing lawn on the one unrelated mainland site whose
+          // classification would change with the corrected vertex mean.
+          bool bare = li >= 0 && W.land.tag[li] && w.id != 1033914365;
+          if (qanat::plot(w)) {
+            Color fill = w.id == 1081750227 ? Color{.79f, .692f, .55f} : Color{.815f, .732f, .614f};
+            groundRing(w.pts, kLand + .02f, Paint{fill, Sand, .32f, .105f, 73, .053f}, true, 9.f);
+          } else if (bare || w.get("leisure") == "playground") {
+            groundRing(w.pts, kLand + 0.02f, Paint{{0.80f, 0.71f, 0.55f}, Sand, 0.25f, 0.1f, 35});
+          } else groundRing(w.pts, kGrass - 0.004f, Paint{{0.48f * v, 0.69f * v, 0.31f}, Grass, 0.5f, 0.16f, 37, 0.04f});
           break;
         }
         case 5: groundRing(w.pts, kGrass + 0.006f, Paint{{0.36f, 0.27f, 0.20f}, Sand, 0.5f, 0.1f, 36}, false); break;
@@ -999,13 +1015,9 @@ struct Builder {
       float l = A[i] - A[i - 1]; Vec3 d = unit(flat(P[i] - P[i - 1])); Vec3 p = lerp(P[i - 1], P[i], l > 0 ? (s - A[i - 1]) / l : 0.f);
       Vec3 q = p + rightOf(d) * lat; q.y = 0; return q;
     };
-    Paint lawn{{0.47f, 0.70f, 0.30f}, Grass, 0.5f, 0.16f, 61, 0.06f};
-    const float s0 = -30, s1 = 62, cell = 3;
-    for (float s = s0; s < s1; s += cell) for (float lat = hw + 0.4f; lat < hw + 36.f; lat += cell) {
-      Vec3 c = pos(s + cell / 2, lat + cell / 2);
-      if (W.roadOver(c.x, c.z) || W.buildings.inside(c.x, c.z) || !W.isLand(c.x, c.z)) continue;
-      ground({pos(s, lat), pos(s + cell, lat), pos(s + cell, lat + cell), pos(s, lat + cell)}, kGrass + 0.003f, lawn, false);
-    }
+    // Lawn comes from 1035999941 in buildLand. The former 36 m blanket
+    // crossed the wall, brightening the first 14 m of the private plots.
+    const float s0 = -30, s1 = 62;
     Paint rose{{0.86f, 0.58f, 0.52f}, Pavers, 0.6f, 0.06f, 62};
     std::vector<Vec3> walk;
     auto walkLat = [&](float s) { return hw + 11.0f + 0.75f * std::sin(2 * kPi * (s + 5) / 38.f); };
@@ -1066,6 +1078,7 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   b.buildBreakwaters();
   b.buildPaths();
   b.buildKey1Park();
+  qanat::build(scene, map);
   b.finish(m0);
   b.st.instances = scene.objects.size() - o0;
   return b.st;
