@@ -12,6 +12,7 @@ $out/c.png --eye 1 2 3 45 -10 --look 5 2 --vfov 70
 $out/d.png --pose 0 0 0 --demo --time 2 --vfov 40
 MANIFEST
 "$out/Pearl-capture-check" --size 128 72 --shots "$out/shots.txt" > "$out/shots.log" 2>&1
+grep -q '^Roadside fixtures 1$' "$out/shots.log"
 cmp "$out/a.png" "$out/b.png"
 cmp "$out/a.png" "$out/d.png"
 if cmp -s "$out/a.png" "$out/c.png"; then exit 1; fi

@@ -1,6 +1,7 @@
 #include "AppAudio.hpp"
 #include "CaptureOptions.hpp"
 #include "Motion.hpp"
+#include "WorldObstacles.hpp"
 #include "Pearl.hpp"
 #include "RenderScene.hpp"
 #include "Renderer.hpp"
@@ -166,6 +167,8 @@ struct Engine {
     if (o.tour)
       director.start();
     motion.init(map);
+    const size_t fixtures = applyWorldFixtures(motion, map);
+    fprintf(stderr, "Roadside fixtures %zu\n", fixtures);
     buildParked(scene, fleet, motion.parked());
     locations = spawns(res + "/spawns.txt");
     Pose p = o.start;

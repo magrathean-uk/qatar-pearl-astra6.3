@@ -2,9 +2,18 @@
 // the real application, motion clock and capture paths run without the city.
 #include "Renderer.hpp"
 #include "World.hpp"
+#include "WorldObstacles.hpp"
 #import <Metal/Metal.h>
 #include <memory>
 namespace pearl {
+const std::vector<LandscapeSolid>& landscapeSolids() {
+  static const std::vector<LandscapeSolid> objects = {{{8,0,20},0.15f,LandscapeSolidKind::Lamp}};
+  return objects;
+}
+namespace signs {
+std::vector<Placement> planSigns(const MapData&) { return {}; }
+std::vector<Obstacle> obstacles(const std::vector<Placement>&) { return {}; }
+} // namespace signs
 namespace vehicles {
 void setPlayerBraking(bool) {}
 } // namespace vehicles
