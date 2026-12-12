@@ -168,6 +168,7 @@ struct Pixel {
     uint dynamicObject [[flat]];
     uint room [[flat]];
 };
+#include "PassengerGlass.metal.h"
 vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                          device const Vertex* vertices [[buffer(0)]],
                          device const ObjectData* objects [[buffer(1)]],
@@ -199,6 +200,7 @@ vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]]
                         z-(o.mat==RoadMark ? .002f : 0.f));
     if (!o.dynamicObject)
         o.position.xy += view.jitter.xy*view.viewport.zw*float2(2,-2)*o.position.w;
+    passenger::encode(o,v,m,s);
     return o;
 }
 
@@ -258,6 +260,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                           texture2d<float> streets [[texture(4)]],
                           texture2d<float> signs [[texture(5)]],
                           constant TileData& stats [[buffer(1)]]) {
+    if (i.mat==passenger::marked) passenger::decode(i,view);
     uint m = i.mat;
     clipBranch(m,i.uv,view.albedos,albedos);
     float3 p = i.p+view.eyeTime.xyz;
@@ -728,6 +731,7 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
                              texture2d_array<float> albedos [[texture(0)]],
                              texture2d<float> skyDiffuse [[texture(1)]],
                              texture2d<float> signs [[texture(2)]]) {
+    if (i.mat==passenger::marked) passenger::decode(i,view);
     uint m=i.mat;clipBranch(m,i.uv,view.albedos,albedos);
     float3 n=safeUnit(i.n);if(dot(n,i.p)>0)n=-n;
     float3 base=float3(i.colour);uint bit=1u<<m;
