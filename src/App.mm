@@ -1,77 +1,825 @@
-#import <Cocoa/Cocoa.h>
-#import <MetalKit/MetalKit.h>
+#include "AppAudio.hpp"
+#include "Motion.hpp"
+#include "Pearl.hpp"
+#include "Renderer.hpp"
+#include "World.hpp"
 #import <AVFoundation/AVFoundation.h>
+#import <Cocoa/Cocoa.h>
 #import <GameController/GameController.h>
 #import <ImageIO/ImageIO.h>
-#include "Pearl.hpp"
-#include "World.hpp"
-#include "Motion.hpp"
-#include "Renderer.hpp"
+#import <MetalKit/MetalKit.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
 using namespace pearl;
 namespace {
-constexpr float pearlPi=3.14159265358979323846f, dt=1.f/120.f;
-struct Spawn { Vec3 p; float yaw; std::string label; };
-struct Options { int width=1280,height=720,frames=0,fps=30,seconds=10; bool demo=false,pose=false; Pose start; std::string shot,video; };
-std::vector<Spawn> spawns(const std::string& path) {
- std::ifstream f(path); std::vector<Spawn> out; std::string line;
- while(std::getline(f,line)){ auto hash=line.find('#'); if(hash!=std::string::npos)line.resize(hash); std::istringstream s(line); Spawn p{}; float degrees; if(s>>p.p.x>>p.p.z>>degrees){p.yaw=degrees*pearlPi/180; std::getline(s,p.label); out.push_back(p);} } return out;
-}
-struct Engine {
- Scene scene; Fleet fleet; MapData map; Motion motion; Renderer renderer; std::vector<Spawn> locations; Options opt; float time=0,lookYaw=0,lookPitch=0; int camera=0; bool keys[256]{};
- bool init(id<MTLDevice> device,const std::string& res,Options o){ opt=o; map=loadMap(res+"/pearl.map"); if(map.ways.empty()){fprintf(stderr,"Cannot load map: %s/pearl.map\n",res.c_str());return false;}
-  buildTerrain(scene,map); buildRoads(scene,map); buildDistricts(scene,map); buildLandmarks(scene,map); buildLandscape(scene,map); buildStreetLife(scene,map); buildVehicles(scene,fleet);
-  motion.init(map); locations=spawns(res+"/spawns.txt"); Pose p=o.start; if(!o.pose){if(!locations.empty()){p.p=locations[0].p;p.yaw=locations[0].yaw;}else p=motion.spawnNear({0,0,0},0);} motion.reset(p.p,p.yaw);
-  if(!renderer.init(device,MTLPixelFormatBGRA8Unorm_sRGB,res)){fprintf(stderr,"Renderer initialisation failed\n");return false;} renderer.upload(scene); return true;
- }
- void reset(){if(opt.pose)motion.reset(opt.start.p,opt.start.yaw);else if(!locations.empty())motion.reset(locations[0].p,locations[0].yaw);else {auto p=motion.spawnNear({0,0,0},0);motion.reset(p.p,p.yaw);}}
- void jump(int n){if(n>=0 && n<(int)locations.size())motion.reset(locations[n].p,locations[n].yaw);}
- void step(){ Controls c{}; if(opt.demo)c=motion.autopilot(); else {c.throttle=keys[13]||keys[126]; c.brake=keys[1]||keys[125]; c.turn=float(keys[2]||keys[124])-float(keys[0]||keys[123]); c.handbrake=keys[49]; c.reverse=keys[15];
-  GCExtendedGamepad *g=GCController.controllers.firstObject.extendedGamepad; if(g){c.turn=std::clamp(c.turn+g.leftThumbstick.xAxis.value,-1.f,1.f); c.throttle=std::max(c.throttle,g.rightTrigger.value); c.brake=std::max(c.brake,g.leftTrigger.value); c.handbrake|=g.buttonA.pressed; c.reverse|=g.buttonB.pressed;}}
-  motion.step(dt,c);time+=dt; }
- Frame frame(){ auto p=motion.player(); Frame f; f.time=time; float cy=std::cos(p.yaw),sy=std::sin(p.yaw); auto local=[&](Vec3 v){ // roll, pitch, yaw about vehicle axes
-   float cr=std::cos(p.roll),sr=std::sin(p.roll),cp=std::cos(p.pitch),sp=std::sin(p.pitch);
-   Vec3 r{v.x*cr-v.y*sr,v.x*sr+v.y*cr,v.z}; Vec3 q{r.x,r.y*cp-r.z*sp,r.y*sp+r.z*cp}; return Vec3{q.x*cy-q.z*sy,q.y,q.x*sy+q.z*cy}; };
-  Vec3 offset=camera==0?Vec3{-.365f,1.635f,.08f}:camera==1?Vec3{0,3.4f,8.f}:Vec3{0,1.55f,-2.5f}; f.camera.p=p.p+local(offset);f.camera.yaw=p.yaw+lookYaw;f.camera.pitch=p.pitch+lookPitch+(camera==1?-.12f:0);f.camera.roll=p.roll;
-  drawVehicles(f,fleet,p,motion.traffic(),camera==0); animateStreetLife(f,f.camera,time); return f; }
+constexpr float pearlPi = 3.14159265358979323846f, dt = 1.f / 120.f;
+struct Spawn {
+  Vec3 p;
+  float yaw;
+  std::string label;
 };
-bool savePNG(id<MTLTexture> tex,const std::string& path){NSUInteger w=tex.width,h=tex.height;std::vector<uint8_t> bytes(w*h*4);[tex getBytes:bytes.data() bytesPerRow:w*4 fromRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0]; CGColorSpaceRef cs=CGColorSpaceCreateWithName(kCGColorSpaceSRGB); CGContextRef ctx=CGBitmapContextCreate(bytes.data(),w,h,8,w*4,cs,CGBitmapInfo(kCGBitmapByteOrder32Little)|CGBitmapInfo(kCGImageAlphaPremultipliedFirst)); CGImageRef image=ctx?CGBitmapContextCreateImage(ctx):nullptr; NSURL *url=[NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]]; CGImageDestinationRef dest=CGImageDestinationCreateWithURL((__bridge CFURLRef)url,CFSTR("public.png"),1,nullptr); bool ok=dest&&image; if(ok){CGImageDestinationAddImage(dest,image,nullptr);ok=CGImageDestinationFinalize(dest);} if(dest)CFRelease(dest);if(image)CGImageRelease(image);if(ctx)CGContextRelease(ctx);CGColorSpaceRelease(cs);return ok;}
+struct Options {
+  int width = 1280, height = 720, frames = 0, fps = 30, seconds = 10,
+      liveFps = 30, camera = 0;
+  bool demo = false, pose = false, eye = false;
+  Pose start;
+  Camera freeCamera;
+  float timeOffset = 0, lookYaw = 0, lookPitch = 0;
+  std::string shot, video, audio;
+};
+std::vector<Spawn> spawns(const std::string &path) {
+  std::ifstream f(path);
+  std::vector<Spawn> out;
+  std::string line;
+  while (std::getline(f, line)) {
+    auto hash = line.find('#');
+    if (hash != std::string::npos)
+      line.resize(hash);
+    std::istringstream s(line);
+    Spawn p{};
+    float degrees;
+    if (s >> p.p.x >> p.p.z >> degrees) {
+      p.yaw = degrees * pearlPi / 180;
+      std::getline(s, p.label);
+      out.push_back(p);
+    }
+  }
+  return out;
 }
-@interface AppDelegate : NSObject<NSApplicationDelegate>
+struct RoadSegment {
+  Vec3 a, b;
+  float surface;
+};
+struct Engine {
+  Scene scene;
+  Fleet fleet;
+  MapData map;
+  Motion motion;
+  Renderer renderer;
+  std::vector<Spawn> locations;
+  Options opt;
+  float time = 0, lookYaw = 0, lookPitch = 0;
+  int camera = 0;
+  bool keys[256]{};
+  Controls controls{};
+  SoundParameters sound;
+  std::vector<RoadSegment> roads;
+  int soundUpdate = 0;
+  void updateSound() {
+    Pose p = motion.player();
+    bool onRoad = motion.onRoad(p.p);
+    float surface = onRoad ? 0.f : 1.f;
+    float nearest = 100.f;
+    if (onRoad)
+      for (const auto &r : roads) {
+        Vec3 d = r.b - r.a;
+        float l = dot(d, d);
+        float t = l > 0 ? std::clamp(dot(p.p - r.a, d) / l, 0.f, 1.f) : 0;
+        Vec3 delta = p.p - (r.a + d * t);
+        float dist = dot(delta, delta);
+        if (dist < nearest) {
+          nearest = dist;
+          surface = r.surface;
+        }
+      }
+    float best = 0, pan = 0, pitch = 1;
+    for (const auto &car : motion.traffic()) {
+      Vec3 delta = car.pose.p - p.p;
+      float dist = length(delta);
+      if (dist < 1 || dist > 65)
+        continue;
+      float amount = (1 - dist / 65.f) * (1 - dist / 65.f);
+      if (amount > best) {
+        best = amount;
+        pan = std::clamp(dot(unit(delta), right(p.yaw)), -1.f, 1.f);
+        Vec3 relative =
+            forward(car.pose.yaw) * car.pose.speed - forward(p.yaw) * p.speed;
+        pitch =
+            std::clamp(1.f - dot(relative, unit(delta)) / 343.f, .75f, 1.25f);
+      }
+    }
+    sound.speed.store(p.speed, std::memory_order_relaxed);
+    sound.throttle.store(controls.throttle, std::memory_order_relaxed);
+    sound.surface.store(surface, std::memory_order_relaxed);
+    sound.passing.store(best, std::memory_order_relaxed);
+    sound.pitch.store(pitch, std::memory_order_relaxed);
+    sound.pan.store(pan, std::memory_order_relaxed);
+  }
+  void stats() {
+    size_t vertices = 0, indices = 0;
+    for (const auto &mesh : scene.meshes) {
+      vertices += mesh.v.size();
+      indices += mesh.i.size();
+    }
+    fprintf(stderr,
+            "scene meshes=%zu instances=%zu vertices=%zu indices=%zu "
+            "mesh_bytes=%zu\n",
+            scene.meshes.size(), scene.objects.size(), vertices, indices,
+            vertices * sizeof(Vertex) + indices * sizeof(uint32_t));
+    Pose p = motion.player();
+    fprintf(stderr,
+            "player x=%.3f y=%.3f z=%.3f yaw_deg=%.3f speed=%.3f time=%.3f\n",
+            p.p.x, p.p.y, p.p.z, p.yaw * 180 / pearlPi, p.speed, time);
+    Camera c = frame().camera;
+    fprintf(stderr, "camera x=%.3f y=%.3f z=%.3f yaw_deg=%.3f pitch_deg=%.3f\n",
+            c.p.x, c.p.y, c.p.z, c.yaw * 180 / pearlPi,
+            c.pitch * 180 / pearlPi);
+  }
+  bool init(id<MTLDevice> device, const std::string &res, Options o) {
+    opt = o;
+    map = loadMap(res + "/pearl.map");
+    if (map.ways.empty()) {
+      fprintf(stderr, "Cannot load map: %s/pearl.map\n", res.c_str());
+      return false;
+    }
+    buildTerrain(scene, map);
+    buildRoads(scene, map);
+    buildDistricts(scene, map);
+    buildLandmarks(scene, map);
+    buildLandscape(scene, map);
+    buildStreetLife(scene, map);
+    buildVehicles(scene, fleet);
+    for (const auto &way : map.ways)
+      if (!way.get("highway").empty()) {
+        std::string surface = way.get("surface");
+        float rough = (surface == "paving_stones" || surface == "cobblestone" ||
+                       surface == "sett")
+                          ? .55f
+                      : (surface == "unpaved" || surface == "gravel" ||
+                         surface == "dirt" || surface == "sand")
+                          ? 1.f
+                          : 0.f;
+        for (size_t i = 1; i < way.pts.size(); ++i)
+          roads.push_back({way.pts[i - 1], way.pts[i], rough});
+      }
+    camera = o.camera;
+    lookYaw = o.lookYaw;
+    lookPitch = o.lookPitch;
+    motion.init(map);
+    locations = spawns(res + "/spawns.txt");
+    Pose p = o.start;
+    if (!o.pose) {
+      if (!locations.empty()) {
+        p.p = locations[0].p;
+        p.yaw = locations[0].yaw;
+      } else
+        p = motion.spawnNear({0, 0, 0}, 0);
+    }
+    motion.reset(p.p, p.yaw);
+    if (!renderer.init(device, MTLPixelFormatBGRA8Unorm_sRGB, res)) {
+      fprintf(stderr, "Renderer initialisation failed\n");
+      return false;
+    }
+    renderer.upload(scene);
+    return true;
+  }
+  void reset() {
+    if (opt.pose)
+      motion.reset(opt.start.p, opt.start.yaw);
+    else if (!locations.empty())
+      motion.reset(locations[0].p, locations[0].yaw);
+    else {
+      auto p = motion.spawnNear({0, 0, 0}, 0);
+      motion.reset(p.p, p.yaw);
+    }
+  }
+  void jump(int n) {
+    if (n >= 0 && n < (int)locations.size())
+      motion.reset(locations[n].p, locations[n].yaw);
+  }
+  void step() {
+    Controls c{};
+    if (opt.demo)
+      c = motion.autopilot();
+    else {
+      c.throttle = keys[13] || keys[126];
+      c.brake = keys[1] || keys[125];
+      c.turn = float(keys[2] || keys[124]) - float(keys[0] || keys[123]);
+      c.handbrake = keys[49];
+      c.reverse = keys[15];
+      GCExtendedGamepad *g =
+          GCController.controllers.firstObject.extendedGamepad;
+      if (g) {
+        c.turn = std::clamp(c.turn + g.leftThumbstick.xAxis.value, -1.f, 1.f);
+        c.throttle = std::max(c.throttle, g.rightTrigger.value);
+        c.brake = std::max(c.brake, g.leftTrigger.value);
+        c.handbrake |= g.buttonA.pressed;
+        c.reverse |= g.buttonB.pressed;
+      }
+    }
+    controls = c;
+    motion.step(dt, c);
+    time += dt;
+    if (++soundUpdate >= 6) {
+      soundUpdate = 0;
+      updateSound();
+    }
+  }
+  Frame frame() {
+    auto p = motion.player();
+    Frame f;
+    f.time = time;
+    float cy = std::cos(p.yaw), sy = std::sin(p.yaw);
+    auto local = [&](Vec3 v) { // roll, pitch, yaw about vehicle axes
+      float cr = std::cos(p.roll), sr = std::sin(p.roll),
+            cp = std::cos(p.pitch), sp = std::sin(p.pitch);
+      Vec3 r{v.x * cr - v.y * sr, v.x * sr + v.y * cr, v.z};
+      Vec3 q{r.x, r.y * cp - r.z * sp, r.y * sp + r.z * cp};
+      return Vec3{q.x * cy - q.z * sy, q.y, q.x * sy + q.z * cy};
+    };
+    Vec3 offset = camera == 0   ? Vec3{-.365f, 1.635f, .08f}
+                  : camera == 1 ? Vec3{0, 3.4f, 8.f}
+                                : Vec3{0, 1.55f, -2.5f};
+    f.camera.p = p.p + local(offset);
+    f.camera.yaw = p.yaw + lookYaw;
+    f.camera.pitch = p.pitch + lookPitch + (camera == 1 ? -.12f : 0);
+    f.camera.roll = p.roll;
+    f.camera.fov = 54.f * pearlPi / 180.f;
+    if (opt.eye)
+      f.camera = opt.freeCamera;
+    if (opt.eye) {
+      // Request the fleet with an out-of-sight player while retaining traffic.
+      Pose hidden = p;
+      hidden.p = {1e8f, 1e8f, 1e8f};
+      drawVehicles(f, fleet, hidden, motion.traffic(), false);
+    } else
+      drawVehicles(f, fleet, p, motion.traffic(), camera == 0);
+    animateStreetLife(f, f.camera, time);
+    return f;
+  }
+};
+bool savePNG(id<MTLTexture> tex, const std::string &path) {
+  NSUInteger w = tex.width, h = tex.height;
+  std::vector<uint8_t> bytes(w * h * 4);
+  [tex getBytes:bytes.data()
+      bytesPerRow:w * 4
+       fromRegion:MTLRegionMake2D(0, 0, w, h)
+      mipmapLevel:0];
+  CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGContextRef ctx =
+      CGBitmapContextCreate(bytes.data(), w, h, 8, w * 4, cs,
+                            CGBitmapInfo(kCGBitmapByteOrder32Little) |
+                                CGBitmapInfo(kCGImageAlphaPremultipliedFirst));
+  CGImageRef image = ctx ? CGBitmapContextCreateImage(ctx) : nullptr;
+  NSURL *url =
+      [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]];
+  CGImageDestinationRef dest = CGImageDestinationCreateWithURL(
+      (__bridge CFURLRef)url, CFSTR("public.png"), 1, nullptr);
+  bool ok = dest && image;
+  if (ok) {
+    CGImageDestinationAddImage(dest, image, nullptr);
+    ok = CGImageDestinationFinalize(dest);
+  }
+  if (dest)
+    CFRelease(dest);
+  if (image)
+    CGImageRelease(image);
+  if (ctx)
+    CGContextRelease(ctx);
+  CGColorSpaceRelease(cs);
+  return ok;
+}
+} // namespace
+@interface SoundOutput : NSObject {
+@public
+  AVAudioEngine *audio;
+  AVAudioSourceNode *source;
+  SoundGenerator generator;
+  SoundParameters *parameters;
+  BOOL muted;
+}
+- (instancetype)initWithParameters:(SoundParameters *)p;
+- (void)setActive:(BOOL)active;
 @end
-@implementation AppDelegate
--(BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)app {(void)app;return YES;}
+@implementation SoundOutput
+- (instancetype)initWithParameters:(SoundParameters *)p {
+  if ((self = [super init])) {
+    parameters = p;
+    audio = [AVAudioEngine new];
+    SoundGenerator *synth = &generator;
+    SoundParameters *state = p;
+    AVAudioFormat *format =
+        [[AVAudioFormat alloc] initStandardFormatWithSampleRate:48000
+                                                       channels:2];
+    source = [[AVAudioSourceNode alloc]
+        initWithFormat:format
+           renderBlock:^OSStatus(BOOL *silence, const AudioTimeStamp *timestamp,
+                                 AVAudioFrameCount count,
+                                 AudioBufferList *buffers) {
+             (void)silence;
+             (void)timestamp;
+             float speed = state->speed.load(std::memory_order_relaxed),
+                   throttle = state->throttle.load(std::memory_order_relaxed);
+             float surface = state->surface.load(std::memory_order_relaxed),
+                   passing = state->passing.load(std::memory_order_relaxed);
+             float pitch = state->pitch.load(std::memory_order_relaxed),
+                   pan = state->pan.load(std::memory_order_relaxed);
+             float *left = (float *)buffers->mBuffers[0].mData,
+                   *right = (float *)buffers->mBuffers[1].mData;
+             for (AVAudioFrameCount i = 0; i < count; ++i)
+               synth->sample(speed, throttle, surface, passing, pitch, pan,
+                             left[i], right[i]);
+             return noErr;
+           }];
+    [audio attachNode:source];
+    [audio connect:source to:audio.mainMixerNode format:format];
+  }
+  return self;
+}
+- (void)setActive:(BOOL)active {
+  if (active && !muted && !audio.running) {
+    NSError *error = nil;
+    if (![audio startAndReturnError:&error])
+      fprintf(stderr, "Audio unavailable: %s\n",
+              error.localizedDescription.UTF8String);
+  } else if ((!active || muted) && audio.running)
+    [audio stop];
+}
 @end
-@interface PearlView : MTKView<MTKViewDelegate> { @public Engine *engine; double accumulated; CFTimeInterval last; }
+@interface PearlView : MTKView <MTKViewDelegate> {
+@public
+  Engine *engine;
+  SoundOutput *sound;
+  double accumulated;
+  CFTimeInterval last;
+  BOOL active;
+}
+- (void)setGameActive:(BOOL)value;
 @end
 @implementation PearlView
--(BOOL)acceptsFirstResponder{return YES;}
--(void)keyDown:(NSEvent*)e {unsigned k=e.keyCode;if(k<256)engine->keys[k]=true;if(e.isARepeat)return; if(k==8)engine->camera=(engine->camera+1)%3; if(k==51)engine->reset(); if(k==18)engine->jump(0);if(k==19)engine->jump(1);if(k==20)engine->jump(2);if(k==21)engine->jump(3);if(k==23)engine->jump(4);if(k==22)engine->jump(5);if(k==26)engine->jump(6);if(k==28)engine->jump(7);if(k==25)engine->jump(8);}
--(void)keyUp:(NSEvent*)e {if(e.keyCode<256)engine->keys[e.keyCode]=false;}
--(void)mouseDragged:(NSEvent*)e {engine->lookYaw+=e.deltaX*.004f;engine->lookPitch=std::clamp(engine->lookPitch-float(e.deltaY)*.004f,-1.3f,1.3f);}
--(void)rightMouseDown:(NSEvent*)e {(void)e;engine->lookYaw=engine->lookPitch=0;}
--(void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {(void)view;(void)size;}
--(void)drawInMTKView:(MTKView*)view { CFTimeInterval now=CACurrentMediaTime(); if(last==0)last=now; accumulated+=std::min(now-last,.1);last=now;while(accumulated>=dt){engine->step();accumulated-=dt;} id<CAMetalDrawable> d=view.currentDrawable;if(d)engine->renderer.draw(d.texture,engine->frame(),d); }
+- (BOOL)acceptsFirstResponder {
+  return YES;
+}
+- (void)setGameActive:(BOOL)value {
+  active = value;
+  if (!value) {
+    std::fill(std::begin(engine->keys), std::end(engine->keys), false);
+    last = 0;
+    accumulated = 0;
+  }
+  [sound setActive:value];
+}
+- (void)keyDown:(NSEvent *)e {
+  unsigned k = e.keyCode;
+  if (k < 256)
+    engine->keys[k] = true;
+  if (e.isARepeat)
+    return;
+  if (k == 8)
+    engine->camera = (engine->camera + 1) % 3;
+  if (k == 35)
+    engine->opt.demo = !engine->opt.demo;
+  if (k == 46) {
+    sound->muted = !sound->muted;
+    [sound setActive:active];
+  }
+  if (k == 51)
+    engine->reset();
+  const unsigned jumps[] = {18, 19, 20, 21, 23, 22, 26, 28, 25};
+  for (int i = 0; i < 9; ++i)
+    if (k == jumps[i])
+      engine->jump(i);
+}
+- (void)keyUp:(NSEvent *)e {
+  if (e.keyCode < 256)
+    engine->keys[e.keyCode] = false;
+}
+- (void)mouseDragged:(NSEvent *)e {
+  engine->lookYaw += e.deltaX * .004f;
+  engine->lookPitch =
+      std::clamp(engine->lookPitch - float(e.deltaY) * .004f, -1.3f, 1.3f);
+}
+- (void)rightMouseDown:(NSEvent *)e {
+  (void)e;
+  engine->lookYaw = engine->lookPitch = 0;
+}
+- (void)mtkView:(MTKView *)view drawableSizeWillChange:(CGSize)size {
+  (void)view;
+  (void)size;
+}
+- (void)drawInMTKView:(MTKView *)view {
+  if (!active)
+    return;
+  CFTimeInterval now = CACurrentMediaTime();
+  if (last == 0)
+    last = now;
+  accumulated += std::min(now - last, .1);
+  last = now;
+  while (accumulated >= dt) {
+    engine->step();
+    accumulated -= dt;
+  }
+  id<CAMetalDrawable> d = view.currentDrawable;
+  if (d)
+    engine->renderer.draw(d.texture, engine->frame(), d);
+}
 @end
-static bool integer(const char *s,int &v){char *e;long n=strtol(s,&e,10);if(!*s||*e||n<=0||n>16384)return false;v=(int)n;return true;}
-static bool number(const char*s,float&v){char*e;v=strtof(s,&e);return *s&&!*e&&std::isfinite(v);}
-static bool parse(int argc,const char **argv,Options &o){for(int i=1;i<argc;i++){std::string a=argv[i];if(a=="--demo")o.demo=true;else if(a=="--pose"&&i+3<argc){o.pose=true;if(!number(argv[++i],o.start.p.x)||!number(argv[++i],o.start.p.z)||!number(argv[++i],o.start.yaw))return false;o.start.yaw*=pearlPi/180;}else if(a=="--size"&&i+2<argc){if(!integer(argv[++i],o.width)||!integer(argv[++i],o.height))return false;}else if(a=="--benchmark"&&i+1<argc){if(!integer(argv[++i],o.frames))return false;}else if(a=="--seconds"&&i+1<argc){if(!integer(argv[++i],o.seconds))return false;}else if(a=="--fps"&&i+1<argc){if(!integer(argv[++i],o.fps)||o.fps>120)return false;}else if(a=="--shot"&&i+1<argc)o.shot=argv[++i];else if(a=="--video"&&i+1<argc)o.video=argv[++i];else return false;}return true;}
-static int offline(Engine& e,id<MTLDevice> device,const Options&o){
- MTLTextureDescriptor *td=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB width:o.width height:o.height mipmapped:NO];td.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;td.storageMode=MTLStorageModeShared;id<MTLTexture> texture=[device newTextureWithDescriptor:td];if(!texture){fprintf(stderr,"Cannot create capture texture\n");return 1;}
- AVAssetWriter *writer=nil;AVAssetWriterInput *input=nil;AVAssetWriterInputPixelBufferAdaptor *adaptor=nil;NSError *error=nil;
- if(!o.video.empty()){NSURL *url=[NSURL fileURLWithPath:[NSString stringWithUTF8String:o.video.c_str()]];writer=[[AVAssetWriter alloc] initWithURL:url fileType:AVFileTypeMPEG4 error:&error];if(!writer){fprintf(stderr,"Video writer: %s\n",error.localizedDescription.UTF8String);return 1;} NSDictionary *settings=@{AVVideoCodecKey:AVVideoCodecTypeH264,AVVideoWidthKey:@(o.width),AVVideoHeightKey:@(o.height)};input=[AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:settings];input.expectsMediaDataInRealTime=NO;adaptor=[AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:input sourcePixelBufferAttributes:@{(__bridge NSString*)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_32BGRA),(__bridge NSString*)kCVPixelBufferWidthKey:@(o.width),(__bridge NSString*)kCVPixelBufferHeightKey:@(o.height)}];if(![writer canAddInput:input]){fprintf(stderr,"Cannot configure video encoder\n");return 1;}[writer addInput:input];if(![writer startWriting]){fprintf(stderr,"Cannot start video encoder\n");return 1;}[writer startSessionAtSourceTime:kCMTimeZero]; }
- int total=writer?o.seconds*o.fps:(o.frames?o.frames:1);double sim=0;auto begin=std::chrono::steady_clock::now();
- for(int i=0;i<total;i++){ @autoreleasepool {while(sim+1e-9 < double(i)/o.fps){e.step();sim+=dt;}auto t=std::chrono::steady_clock::now();id<MTLCommandBuffer> cb=e.renderer.draw(texture,e.frame());if(!cb){fprintf(stderr,"Render failed\n");return 1;}[cb waitUntilCompleted];if(cb.status==MTLCommandBufferStatusError){fprintf(stderr,"GPU render failed\n");return 1;}if(!o.shot.empty()&&i==0&&!savePNG(texture,o.shot)){fprintf(stderr,"Cannot write screenshot\n");return 1;}
- if(writer){while(!input.readyForMoreMediaData && writer.status==AVAssetWriterStatusWriting)[NSThread sleepForTimeInterval:.002];if(writer.status!=AVAssetWriterStatusWriting){fprintf(stderr,"Video encoder failed\n");return 1;}CVPixelBufferRef pb=nullptr;if(CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault,adaptor.pixelBufferPool,&pb)!=kCVReturnSuccess){fprintf(stderr,"Cannot allocate video frame\n");return 1;}CVPixelBufferLockBaseAddress(pb,0);[texture getBytes:CVPixelBufferGetBaseAddress(pb) bytesPerRow:CVPixelBufferGetBytesPerRow(pb) fromRegion:MTLRegionMake2D(0,0,o.width,o.height) mipmapLevel:0];CVPixelBufferUnlockBaseAddress(pb,0);BOOL ok=[adaptor appendPixelBuffer:pb withPresentationTime:CMTimeMake(i,o.fps)];CVPixelBufferRelease(pb);if(!ok){fprintf(stderr,"Cannot encode frame\n");return 1;}}
- if(o.frames)fprintf(stderr,"frame %d %.3f ms\n",i,std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count()); }}
- if(writer){[input markAsFinished];dispatch_semaphore_t done=dispatch_semaphore_create(0);[writer finishWritingWithCompletionHandler:^{dispatch_semaphore_signal(done);}];dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);if(writer.status!=AVAssetWriterStatusCompleted){fprintf(stderr,"Video finalisation failed: %s\n",writer.error.localizedDescription.UTF8String);return 1;}} if(o.frames)fprintf(stderr,"total %.3f seconds\n",std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count());return 0;}
-int main(int argc,const char **argv){@autoreleasepool {Options o;if(!parse(argc,argv,o)){fprintf(stderr,"Usage: Pearl [--pose x z yaw-degrees] [--size W H] [--shot file.png] [--benchmark frames] [--demo] [--video file.mp4 --seconds N --fps N]\n");return 2;}id<MTLDevice> device=MTLCreateSystemDefaultDevice();if(!device){fprintf(stderr,"Metal unavailable\n");return 1;}std::string resources=NSBundle.mainBundle.resourcePath.UTF8String;Engine e;if(!e.init(device,resources,o))return 1;if(!o.shot.empty()||!o.video.empty()||o.frames)return offline(e,device,o);
- [NSApplication sharedApplication];AppDelegate *delegate=[AppDelegate new];NSApp.delegate=delegate;[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];NSWindow *window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,o.width,o.height) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable|NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO];window.title=@"The Pearl Qatar";window.contentAspectRatio=NSMakeSize(16,9);PearlView *view=[[PearlView alloc] initWithFrame:window.contentView.bounds device:device];view.colorPixelFormat=MTLPixelFormatBGRA8Unorm_sRGB;view.framebufferOnly=NO;view->engine=&e;view.delegate=view;view.preferredFramesPerSecond=60;window.contentView=view;[window makeFirstResponder:view];[window center];[window makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];[NSApp run];return 0;}}
+@interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
+@property(nonatomic, strong) PearlView *view;
+@end
+@implementation AppDelegate
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app {
+  (void)app;
+  return YES;
+}
+- (void)windowDidBecomeKey:(NSNotification *)n {
+  (void)n;
+  [self.view setGameActive:YES];
+}
+- (void)windowDidResignKey:(NSNotification *)n {
+  (void)n;
+  [self.view setGameActive:NO];
+}
+- (void)windowDidChangeOcclusionState:(NSNotification *)n {
+  NSWindow *w = n.object;
+  BOOL visible = (w.occlusionState & NSWindowOcclusionStateVisible) != 0;
+  self.view.paused = !visible;
+  if (!visible)
+    [self.view setGameActive:NO];
+  else if (w.isKeyWindow)
+    [self.view setGameActive:YES];
+}
+@end
+static bool integer(const char *s, int &v) {
+  char *end;
+  long n = strtol(s, &end, 10);
+  if (!*s || *end || n <= 0 || n > 16384)
+    return false;
+  v = (int)n;
+  return true;
+}
+static bool number(const char *s, float &v) {
+  char *end;
+  v = strtof(s, &end);
+  return *s && !*end && std::isfinite(v);
+}
+static bool parse(int argc, const char **argv, Options &o) {
+  for (int i = 1; i < argc; i++) {
+    std::string a = argv[i];
+    if (a == "--demo")
+      o.demo = true;
+    else if (a == "--pose" && i + 3 < argc) {
+      o.pose = true;
+      if (!number(argv[++i], o.start.p.x) || !number(argv[++i], o.start.p.z) ||
+          !number(argv[++i], o.start.yaw))
+        return false;
+      o.start.yaw *= pearlPi / 180;
+    } else if (a == "--eye" && i + 5 < argc) {
+      o.eye = true;
+      Camera &c = o.freeCamera;
+      if (!number(argv[++i], c.p.x) || !number(argv[++i], c.p.y) ||
+          !number(argv[++i], c.p.z) || !number(argv[++i], c.yaw) ||
+          !number(argv[++i], c.pitch))
+        return false;
+      c.yaw *= pearlPi / 180;
+      c.pitch *= pearlPi / 180;
+      c.fov = 54 * pearlPi / 180;
+    } else if (a == "--look" && i + 2 < argc) {
+      if (!number(argv[++i], o.lookYaw) || !number(argv[++i], o.lookPitch))
+        return false;
+      o.lookYaw *= pearlPi / 180;
+      o.lookPitch *= pearlPi / 180;
+    } else if (a == "--camera" && i + 1 < argc) {
+      std::string camera = argv[++i];
+      if (camera == "cockpit")
+        o.camera = 0;
+      else if (camera == "chase")
+        o.camera = 1;
+      else if (camera == "bonnet")
+        o.camera = 2;
+      else
+        return false;
+    } else if (a == "--time" && i + 1 < argc) {
+      if (!number(argv[++i], o.timeOffset) || o.timeOffset < 0 ||
+          o.timeOffset > 600)
+        return false;
+    } else if (a == "--size" && i + 2 < argc) {
+      if (!integer(argv[++i], o.width) || !integer(argv[++i], o.height))
+        return false;
+    } else if (a == "--benchmark" && i + 1 < argc) {
+      if (!integer(argv[++i], o.frames))
+        return false;
+    } else if (a == "--seconds" && i + 1 < argc) {
+      if (!integer(argv[++i], o.seconds) || o.seconds > 600)
+        return false;
+    } else if (a == "--fps" && i + 1 < argc) {
+      if (!integer(argv[++i], o.fps) || o.fps > 120)
+        return false;
+    } else if (a == "--60fps")
+      o.liveFps = 60;
+    else if (a == "--shot" && i + 1 < argc)
+      o.shot = argv[++i];
+    else if (a == "--video" && i + 1 < argc)
+      o.video = argv[++i];
+    else if (a == "--audio" && i + 1 < argc)
+      o.audio = argv[++i];
+    else
+      return false;
+  }
+  return o.audio.empty() || !o.video.empty();
+}
+class WavFile {
+  FILE *file = nullptr;
+  uint32_t frames = 0;
+  SoundGenerator synth;
+  void u16(uint16_t v) {
+    fputc(v & 255, file);
+    fputc((v >> 8) & 255, file);
+  }
+  void u32(uint32_t v) {
+    u16(v & 65535);
+    u16(v >> 16);
+  }
+  void header() {
+    fwrite("RIFF", 1, 4, file);
+    u32(36 + frames * 4);
+    fwrite("WAVEfmt ", 1, 8, file);
+    u32(16);
+    u16(1);
+    u16(2);
+    u32(48000);
+    u32(192000);
+    u16(4);
+    u16(16);
+    fwrite("data", 1, 4, file);
+    u32(frames * 4);
+  }
+
+public:
+  bool open(const std::string &path) {
+    file = fopen(path.c_str(), "wbx");
+    if (!file)
+      return false;
+    header();
+    return !ferror(file);
+  }
+  bool generate(Engine &e, uint64_t &sample, uint64_t end) {
+    while (sample < end) {
+      if (sample % 400 == 0)
+        e.step();
+      uint64_t count = std::min<uint64_t>(end - sample, 400 - sample % 400);
+      float speed = e.sound.speed.load(), throttle = e.sound.throttle.load(),
+            surface = e.sound.surface.load();
+      float passing = e.sound.passing.load(), pitch = e.sound.pitch.load(),
+            pan = e.sound.pan.load();
+      for (uint64_t i = 0; i < count; i++) {
+        float l, r;
+        synth.sample(speed, throttle, surface, passing, pitch, pan, l, r);
+        u16(uint16_t(int16_t(std::clamp(l, -1.f, 1.f) * 32767)));
+        u16(uint16_t(int16_t(std::clamp(r, -1.f, 1.f) * 32767)));
+      }
+      sample += count;
+      frames += uint32_t(count);
+    }
+    return !ferror(file);
+  }
+  bool close() {
+    if (!file)
+      return true;
+    bool ok = !ferror(file) && fseek(file, 0, SEEK_SET) == 0;
+    if (ok) {
+      header();
+      ok = !ferror(file);
+    }
+    ok = fclose(file) == 0 && ok;
+    file = nullptr;
+    return ok;
+  }
+  ~WavFile() {
+    if (file)
+      fclose(file);
+  }
+};
+static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
+  MTLTextureDescriptor *td = [MTLTextureDescriptor
+      texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+                                   width:o.width
+                                  height:o.height
+                               mipmapped:NO];
+  td.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+  td.storageMode = MTLStorageModeShared;
+  id<MTLTexture> texture = [device newTextureWithDescriptor:td];
+  if (!texture) {
+    fprintf(stderr, "Cannot create capture texture\n");
+    return 1;
+  }
+  AVAssetWriter *writer = nil;
+  AVAssetWriterInput *input = nil;
+  AVAssetWriterInputPixelBufferAdaptor *adaptor = nil;
+  NSError *error = nil;
+  if (!o.video.empty()) {
+    NSURL *url =
+        [NSURL fileURLWithPath:[NSString stringWithUTF8String:o.video.c_str()]];
+    writer = [[AVAssetWriter alloc] initWithURL:url
+                                       fileType:AVFileTypeMPEG4
+                                          error:&error];
+    if (!writer) {
+      fprintf(stderr, "Video writer: %s\n",
+              error.localizedDescription.UTF8String);
+      return 1;
+    }
+    NSDictionary *settings = @{
+      AVVideoCodecKey : AVVideoCodecTypeH264,
+      AVVideoWidthKey : @(o.width),
+      AVVideoHeightKey : @(o.height)
+    };
+    input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo
+                                               outputSettings:settings];
+    input.expectsMediaDataInRealTime = NO;
+    adaptor = [AVAssetWriterInputPixelBufferAdaptor
+        assetWriterInputPixelBufferAdaptorWithAssetWriterInput:input
+                                   sourcePixelBufferAttributes:@{
+                                     (__bridge NSString *)
+                                     kCVPixelBufferPixelFormatTypeKey :
+                                         @(kCVPixelFormatType_32BGRA),
+                                     (__bridge NSString *)
+                                     kCVPixelBufferWidthKey : @(o.width),
+                                     (__bridge NSString *)
+                                     kCVPixelBufferHeightKey : @(o.height)
+                                   }];
+    if (![writer canAddInput:input]) {
+      fprintf(stderr, "Cannot configure video encoder\n");
+      return 1;
+    }
+    [writer addInput:input];
+    if (![writer startWriting]) {
+      fprintf(stderr, "Cannot start video encoder\n");
+      return 1;
+    }
+    [writer startSessionAtSourceTime:kCMTimeZero];
+  }
+  WavFile wav;
+  uint64_t samples = 0;
+  int ticks = 0;
+  if (!o.audio.empty() && !wav.open(o.audio)) {
+    fprintf(stderr, "Cannot create audio file\n");
+    return 1;
+  }
+  int total = writer ? o.seconds * o.fps : (o.frames ? o.frames : 1);
+  auto begin = std::chrono::steady_clock::now();
+  for (int i = 0; i < total; i++) {
+    @autoreleasepool {
+      if (o.audio.empty()) {
+        int target = (i * 120 + o.fps - 1) / o.fps;
+        while (ticks < target) {
+          e.step();
+          ++ticks;
+        }
+      }
+      auto t = std::chrono::steady_clock::now();
+      id<MTLCommandBuffer> cb = e.renderer.draw(texture, e.frame());
+      if (!cb) {
+        fprintf(stderr, "Render failed\n");
+        return 1;
+      }
+      [cb waitUntilCompleted];
+      if (cb.status == MTLCommandBufferStatusError) {
+        fprintf(stderr, "GPU render failed\n");
+        return 1;
+      }
+      if (!o.shot.empty() && i == 0 && !savePNG(texture, o.shot)) {
+        fprintf(stderr, "Cannot write screenshot\n");
+        return 1;
+      }
+      if (writer) {
+        while (!input.readyForMoreMediaData &&
+               writer.status == AVAssetWriterStatusWriting)
+          [NSThread sleepForTimeInterval:.002];
+        if (writer.status != AVAssetWriterStatusWriting) {
+          fprintf(stderr, "Video encoder failed\n");
+          return 1;
+        }
+        CVPixelBufferRef pb = nullptr;
+        if (CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault,
+                                               adaptor.pixelBufferPool,
+                                               &pb) != kCVReturnSuccess) {
+          fprintf(stderr, "Cannot allocate video frame\n");
+          return 1;
+        }
+        CVPixelBufferLockBaseAddress(pb, 0);
+        [texture getBytes:CVPixelBufferGetBaseAddress(pb)
+              bytesPerRow:CVPixelBufferGetBytesPerRow(pb)
+               fromRegion:MTLRegionMake2D(0, 0, o.width, o.height)
+              mipmapLevel:0];
+        CVPixelBufferUnlockBaseAddress(pb, 0);
+        BOOL ok = [adaptor appendPixelBuffer:pb
+                        withPresentationTime:CMTimeMake(i, o.fps)];
+        CVPixelBufferRelease(pb);
+        if (!ok) {
+          fprintf(stderr, "Cannot encode frame\n");
+          return 1;
+        }
+      }
+      if (o.frames)
+        fprintf(stderr, "frame %d %.3f ms\n", i,
+                std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - t)
+                    .count());
+      if (!o.audio.empty() &&
+          !wav.generate(e, samples, uint64_t(i + 1) * 48000 / o.fps)) {
+        fprintf(stderr, "Cannot write audio\n");
+        return 1;
+      }
+    }
+  }
+  if (!wav.close()) {
+    fprintf(stderr, "Cannot finish audio\n");
+    return 1;
+  }
+  if (writer) {
+    [input markAsFinished];
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    [writer finishWritingWithCompletionHandler:^{
+      dispatch_semaphore_signal(done);
+    }];
+    dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+    if (writer.status != AVAssetWriterStatusCompleted) {
+      fprintf(stderr, "Video finalisation failed: %s\n",
+              writer.error.localizedDescription.UTF8String);
+      return 1;
+    }
+  }
+  if (o.frames)
+    fprintf(
+        stderr, "total %.3f seconds\n",
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - begin)
+            .count());
+  return 0;
+}
+int main(int argc, const char **argv) {
+  @autoreleasepool {
+    Options o;
+    if (!parse(argc, argv, o)) {
+      fprintf(stderr, "Usage: Pearl [--pose x z yaw-degrees] [--size W H] "
+                      "[--shot file.png] [--benchmark frames] [--demo] "
+                      "[--video file.mp4 --seconds N --fps N]\n");
+      return 2;
+    }
+    id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+    if (!device) {
+      fprintf(stderr, "Metal unavailable\n");
+      return 1;
+    }
+    std::string resources = NSBundle.mainBundle.resourcePath.UTF8String;
+    Engine e;
+    if (!e.init(device, resources, o))
+      return 1;
+    for (int i = 0; i < int(o.timeOffset * 120); ++i)
+      e.step();
+    e.updateSound();
+    if (!o.shot.empty() || !o.video.empty() || o.frames) {
+      e.stats();
+      return offline(e, device, o);
+    }
+    [NSApplication sharedApplication];
+    __attribute__((objc_precise_lifetime)) AppDelegate *delegate =
+        [AppDelegate new];
+    NSApp.delegate = delegate;
+    NSMenu *menubar = [NSMenu new];
+    NSMenuItem *appItem = [NSMenuItem new];
+    [menubar addItem:appItem];
+    NSApp.mainMenu = menubar;
+    NSMenu *appMenu = [NSMenu new];
+    [appMenu addItemWithTitle:@"Quit The Pearl Qatar"
+                       action:@selector(terminate:)
+                keyEquivalent:@"q"];
+    appItem.submenu = appMenu;
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+    NSWindow *window = [[NSWindow alloc]
+        initWithContentRect:NSMakeRect(0, 0, o.width, o.height)
+                  styleMask:NSWindowStyleMaskTitled |
+                            NSWindowStyleMaskClosable |
+                            NSWindowStyleMaskResizable |
+                            NSWindowStyleMaskMiniaturizable
+                    backing:NSBackingStoreBuffered
+                      defer:NO];
+    window.title = @"The Pearl Qatar";
+    window.contentAspectRatio = NSMakeSize(16, 9);
+    PearlView *view = [[PearlView alloc] initWithFrame:window.contentView.bounds
+                                                device:device];
+    view.colorPixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
+    view.framebufferOnly = NO;
+    view->engine = &e;
+    view.delegate = view;
+    view.preferredFramesPerSecond = o.liveFps;
+    view->sound = [[SoundOutput alloc] initWithParameters:&e.sound];
+    delegate.view = view;
+    window.delegate = delegate;
+    window.contentView = view;
+    [window makeFirstResponder:view];
+    [window center];
+    [window makeKeyAndOrderFront:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+    [NSApp run];
+    [view->sound setActive:NO];
+    return 0;
+  }
+}

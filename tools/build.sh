@@ -8,10 +8,13 @@ mkdir -p "$out/obj" "$app/Contents/MacOS" "$app/Contents/Resources"
 objects=()
 for src in "$root"/src/*.cpp "$root"/src/*.mm; do
   [[ -f "$src" ]] || continue
-  name=$(basename "$src"); flags=()
-  [[ "$src" == *.mm ]] && flags+=(-fobjc-arc)
+  name=$(basename "$src")
   objects+=("$out/obj/${name%.*}.o")
-  xcrun clang++ -std=c++20 -O2 "${flags[@]}" -I"$root/src" -c "$src" -o "$out/obj/${name%.*}.o"
+  if [[ "$src" == *.mm ]]; then
+    xcrun clang++ -std=c++20 -O2 -fobjc-arc -I"$root/src" -c "$src" -o "$out/obj/${name%.*}.o"
+  else
+    xcrun clang++ -std=c++20 -O2 -I"$root/src" -c "$src" -o "$out/obj/${name%.*}.o"
+  fi
 done
 xcrun -sdk macosx metal -c "$root/src/Pearl.metal" -o "$out/Pearl.air"
 xcrun -sdk macosx metallib "$out/Pearl.air" -o "$app/Contents/Resources/Pearl.metallib"
