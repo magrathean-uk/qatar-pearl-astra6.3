@@ -1,6 +1,7 @@
 #pragma once
 #include "LandmarksKit.hpp"
 #include "LandmarksResort.hpp"
+#include "LandmarksRegis.hpp"
 
 namespace pearl::landmarks {
 constexpr Color coral{.904f,.643f,.497f}, peach{.963f,.751f,.592f},
@@ -512,8 +513,9 @@ inline void regis(Scene& s,const Way& w) {
         put(s,drum,where,angle(d),2800);
         domes.emplace_back(where+up*3.781f,.721f);
     }
-    // Set back the pergolas and ridge lights from the two terrace edges.
-    for(int i:{1,4,10,12,16,25}) {
+    // The opposite returns 10 and 12 share one narrow terrace. Placing
+    // both pairs puts the east pergola through the same glazed ridge.
+    for(int i:{1,4,10,16,25}) {
         Vec3 a=w.pts[i],b=w.pts[i+1],d=unit(b-a);
         float inward=i==25?7.8f:9.34f;
         Vec3 where=(a+b)*.5f-cross(d,up)*inward+up*h;
@@ -526,5 +528,6 @@ inline void regis(Scene& s,const Way& w) {
         put(s,terrace.gallery,(a+b)*.5f-cross(d,up)*8.24f+up*h,angle(d),1850);
     }
     cupola(s,domes,false);
+    arabia::build(s,w,h);
 }
 } // namespace pearl::landmarks
