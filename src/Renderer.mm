@@ -206,9 +206,9 @@ struct Renderer::Impl {
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
     MTLPixelFormat format;
-    id<MTLRenderPipelineState> shadow, mirror, geometry, occlusion, lighting, develop, antialias;
+    id<MTLRenderPipelineState> shadow, top, mirror, geometry, occlusion, lighting, develop, antialias;
     id<MTLDepthStencilState> less, greater;
-    id<MTLTexture> maps, overhead, grain, albedos, normals;
+    id<MTLTexture> maps, overhead, localColour, grain, albedos, normals;
     uint32_t albedoMask = 0, normalMask = 0;
     Targets targets;
     id<MTLBuffer> vertices, indices;
@@ -233,6 +233,7 @@ struct Renderer::Impl {
             return false;
         }
         shadow = pipeline(device,lib,@"sunVertex",nil,MTLPixelFormatInvalid,depthFormat);
+        top = pipeline(device,lib,@"topVertex",@"topColour",albedoFormat,depthFormat);
         mirror = pipeline(device,lib,@"mirrorVertex",@"waterfront",reflectionFormat,depthFormat);
         geometry = pipeline(device,lib,@"sceneVertex",@"material",albedoFormat,depthFormat,surfaceFormat);
         occlusion = pipeline(device,lib,@"fullscreen",@"occlusion",ambientFormat);
@@ -241,11 +242,12 @@ struct Renderer::Impl {
         antialias = pipeline(device,lib,@"fullscreen",@"antialias",format);
         less = depthState(device,MTLCompareFunctionLess);
         greater = depthState(device,MTLCompareFunctionGreater);
-        if (!shadow || !mirror || !geometry || !occlusion || !lighting || !develop || !antialias || !less || !greater)
+        if (!shadow || !top || !mirror || !geometry || !occlusion || !lighting || !develop || !antialias || !less || !greater)
             return false;
 
         maps = texture(device,@"Sun cascades",depthFormat,ShadowPixels,ShadowPixels,CascadeCount);
         overhead = texture(device,@"Local overhangs",depthFormat,OverheadPixels,OverheadPixels);
+        localColour = texture(device,@"Local reflected colour",albedoFormat,OverheadPixels,OverheadPixels);
         NSString* tilesDir = [dir stringByAppendingPathComponent:@"textures"];
         albedos = tiles(device,tilesDir,false,albedoMask);
         normals = tiles(device,tilesDir,true,normalMask);
@@ -256,7 +258,7 @@ struct Renderer::Impl {
         grain = [device newTextureWithDescriptor:d];
         grain.label = @"Seamless multiscale noise";
         id<MTLFunction> kernel = [lib newFunctionWithName:@"seedNoise"];
-        if (!maps || !overhead || !albedos || !normals || !grain || !kernel) return false;
+        if (!maps || !overhead || !localColour || !albedos || !normals || !grain || !kernel) return false;
         id<MTLComputePipelineState> seed = [device newComputePipelineStateWithFunction:kernel error:&error];
         if (!seed) {
             NSLog(@"Pearl noise pipeline failed: %@",error);
@@ -333,7 +335,9 @@ struct Renderer::Impl {
         pass.depthAttachment.loadAction = MTLLoadActionClear;
         pass.depthAttachment.clearDepth = caster ? 1 : 0;
         pass.depthAttachment.storeAction = reflected ? MTLStoreActionDontCare : MTLStoreActionStore;
-        if (reflected) {
+        if (passIndex==Overhead) {
+            colourTarget(pass,0,localColour);
+        } else if (reflected) {
             colourTarget(pass,0,targets.reflection);
             pass.colorAttachments[0].loadAction = MTLLoadActionClear;
             pass.colorAttachments[0].clearColor = MTLClearColorMake(0,0,0,0);
@@ -342,7 +346,8 @@ struct Renderer::Impl {
             colourTarget(pass,1,targets.surface);
         }
         id<MTLRenderCommandEncoder> e = [cmd renderCommandEncoderWithDescriptor:pass];
-        id<MTLRenderPipelineState> state = caster ? shadow : (reflected ? mirror : geometry);
+        id<MTLRenderPipelineState> state = caster ? (passIndex==Overhead ? top : shadow)
+                                                 : (reflected ? mirror : geometry);
         e.label = passIndex==Overhead ? @"Overhangs" : state.label;
         [e setRenderPipelineState:state];
         [e setDepthStencilState:caster ? less : greater];
@@ -420,7 +425,7 @@ struct Renderer::Impl {
         auto& t = targets;
         screen(cmd,view.data,occlusion,t.ambient,{t.depth,t.surface,overhead});
         screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps});
-        screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection});
+        screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour});
         screen(cmd,view.data,antialias,target,{t.film});
         if (drawable) [cmd presentDrawable:drawable];
         slot.pending = cmd;

@@ -100,6 +100,25 @@ vertex float4 sunVertex(uint index [[vertex_id]], uint instance [[instance_id]],
     return float4(inLight(p,view.cascades[layer]),1);
 }
 
+struct TopPixel {
+    float4 position [[position]];
+    half3 colour;
+    uint mat [[flat]];
+};
+vertex TopPixel topVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                          device const Vertex* vertices [[buffer(0)]],
+                          device const ObjectData* objects [[buffer(1)]],
+                          constant ViewData& view [[buffer(2)]]) {
+    device const ObjectData& m = objects[instance];
+    Vertex a = vertices[index];
+    float3 p = positionOf(a.p,m);
+    return {float4(inLight(p,view.cascades[Overhead]),1),
+            half3(linearise(saturate(float3(a.c)*m.tint.rgb))),a.mat};
+}
+fragment half4 topColour(TopPixel i [[stage_in]]) {
+    return half4(i.colour,half(i.mat)/255.h);
+}
+
 struct Pixel {
     float4 position [[position]];
     float3 p;
@@ -549,6 +568,13 @@ float3 reflectance(uint m, float3 c) {
 float3 fresnel(float3 f0, float cosine) {
     return mix(f0,float3(1),pow5(saturate(1-cosine)));
 }
+float coatReflection(float cosine) {
+    // Two dielectric interfaces, including internal bounces. Reserve that
+    // energy before lighting the pigmented base so a pale bonnet still
+    // picks up dark window frames and trees at grazing angles.
+    float f = .048f+.952f*pow5(saturate(1-cosine));
+    return 2*f/(1+f);
+}
 float3 specular(float3 n, float3 v, float3 l, float nl, float nv, float rough, float3 f0) {
     float3 h = safeUnit(v+l);
     float nh = saturate(dot(n,h));
@@ -592,6 +618,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 bounce = float3(.285f,.225f,.171f)*(.69f-.49f*n.y);
     float3 indirect = (sky+bounce)*visibility.x;
     float3 albedo = base;
+    if (m==Paint) albedo *= 1-coatReflection(nv);
     if (m==Metal) albedo *= .29f;
     if (m==Chrome) albedo *= .063f;
     if (m==Water) albedo *= .57f;
@@ -668,9 +695,41 @@ float4 traceReflection(float3 p, float3 n, float3 r, float z, float rough,
     return float4(hit,confidence);
 }
 
+// In the blind spots of the screen-space trace, the local overhead pass
+// provides a short-range height field with colour. Use this only as a
+// low-frequency proxy. The eye-depth trace takes priority where available.
+float3 localEnvironment(float3 fallback, float3 p, float3 n, float3 r, constant ViewData& v,
+                        depth2d<float> overhead, texture2d<float> localColour) {
+    constant SunMap& s = v.cascades[Overhead];
+    float3 origin = inLight(p+n*.19f,s);
+    if (any(abs(origin.xy)>.99f) || origin.z<0 || origin.z>1) return fallback;
+    float3 step = float3(dot(s.u.xyz,r),dot(s.v.xyz,r),dot(s.z.xyz,r));
+    float t = .34f;
+    for (int j=0; j<15; ++j) {
+        float3 q = origin+step*t;
+        if (any(abs(q.xy)>=1) || q.z<0 || q.z>1) break;
+        float2 uv = q.xy*float2(.5f,-.5f)+.5f;
+        float h = (q.z-overhead.sample(nearest,uv))*s.size.w;
+        if (h>.04f) {
+            float4 c = localColour.sample(nearest,uv);
+            uint material = uint(round(c.a*255));
+            if (material==Water || material==Interior) return fallback;
+            float fade = 1-smoothstep(.77f,1.f,max(abs(q.x),abs(q.y)));
+            fade *= smoothstep(.34f,1.5f,t)*(1-smoothstep(24.f,40.f,t));
+            fade *= smoothstep(.04f,.38f,h);
+            if (material==Leaves) fade *= 1-smoothstep(2.8f,5.f,h);
+            float3 incident = float3(.41f,.46f,.54f)+float3(1.08f,.90f,.70f)*saturate(-dot(r,v.sun.xyz));
+            return mix(fallback,incident*c.rgb,.79f*fade);
+        }
+        t = t*1.305f+.15f;
+    }
+    return fallback;
+}
+
 float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m, float3 base,
                     constant ViewData& v, depth2d<float> depth, texture2d<float> light,
-                    texture2d<float> surface, texture2d<float> mirror) {
+                    texture2d<float> surface, texture2d<float> mirror,
+                    depth2d<float> overhead, texture2d<float> localColour) {
     float nv = saturate(dot(-ray,n));
     float3 r = reflect(ray,n);
     float3 ground = float3(.112f,.101f,.087f)*(.68f+.32f*saturate(r.y+1));
@@ -688,9 +747,14 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
         float confidence = smoothstep(0.f,.035f,min(edge.x,edge.y))*
                            smoothstep(z*.93f,z*1.01f,sample.w);
         hit = float4(sample.xyz,confidence);
-    } else if (z<240.f) hit = traceReflection(p,n,r,z,rough,v,depth,light,surface);
+    } else if (z<240.f) {
+        hit = traceReflection(p,n,r,z,rough,v,depth,light,surface);
+        if (hit.w<.98f && z<64.f)
+            environment = localEnvironment(environment,p,n,r,v,overhead,localColour);
+    }
     float3 radiance = mix(environment,hit.xyz,hit.w);
     float3 f = fresnel(reflectance(m,base),nv);
+    if (m==Paint) f = coatReflection(nv);
     if (m==Glass || m==Facade) f = max(f,float3(.095f));
     float transmission = exp(-.0013f*length(p));
     return radiance*f*transmission*(1-.68f*rough);
@@ -711,7 +775,9 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
                         texture2d<float> surface [[texture(1)]],
                         texture2d<float> colour [[texture(2)]],
                         texture2d<float> light [[texture(3)]],
-                        texture2d<float> mirror [[texture(4)]]) {
+                        texture2d<float> mirror [[texture(4)]],
+                        depth2d<float> overhead [[texture(5)]],
+                        texture2d<float> localColour [[texture(6)]]) {
     uint2 px = uint2(frag.xy);
     float2 uv = frag.xy*v.viewport.zw;
     float3 scene = light.read(px).rgb;
@@ -724,7 +790,8 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
             float3 n = decodeNormal(s.xy);
             float z = eyeDepth(raw,v);
             float3 p = rayAt(uv,v)*z;
-            scene += reflectionAt(normalize(p),z,p,n,s.z,m,paint.rgb,v,depth,light,surface,mirror);
+            scene += reflectionAt(normalize(p),z,p,n,s.z,m,paint.rgb,v,depth,light,
+                                  surface,mirror,overhead,localColour);
         }
     }
     float2 sensor = uv-.5f;
