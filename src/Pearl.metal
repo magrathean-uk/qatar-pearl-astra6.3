@@ -26,6 +26,7 @@ constexpr sampler atlas(coord::normalized, address::clamp_to_edge, filter::linea
                         mip_filter::linear, max_anisotropy(4));
 constexpr sampler bilinear(coord::normalized, address::clamp_to_edge, filter::linear);
 constexpr sampler nearest(coord::normalized, address::clamp_to_edge, filter::nearest);
+constant uint collectHighlights = 1u<<7;
 constexpr sampler pcf(coord::normalized, address::clamp_to_edge, filter::linear,
                       compare_func::less_equal);
 
@@ -181,9 +182,10 @@ vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]]
     o.mat = v.mat<Count ? v.mat : uint(Stucco);
     // No motion vectors exist for dynamic instances or reflected content.
     // Keep them and sensitive cockpit/sign surfaces unjittered and unblended.
-    o.dynamicObject = m.tint.w<.5f || o.mat==Water || o.mat==Sign ||
-        o.mat==Interior || o.mat==Cloth || o.mat==Glass || o.mat==Facade ||
-        o.mat==Paint || o.mat==Chrome || o.mat==Metal;
+    bool protectedObject=m.tint.w<.5f || o.mat==Sign || o.mat==Interior || o.mat==Cloth;
+    bool reflective=o.mat==Water || o.mat==Glass || o.mat==Facade ||
+                    o.mat==Paint || o.mat==Chrome || o.mat==Metal;
+    o.dynamicObject=protectedObject ? 1u : (reflective ? 2u : 0u);
     float z = dot(o.p,view.forward.xyz);
     // Infinite projection, reverse floating point Z. Leave a few mm for
     // coplanar road paint without offsetting the entire road surface.
@@ -439,7 +441,11 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             n = safeUnit(t*ts.x+bdir*ts.y+n*max(ts.z,.03f));
         }
     }
-    return {float4(saturate(base*cavity),float(m)/255.f),float4(encodeNormal(n),rough,i.dynamicObject ? 0.f : 1.f)};
+    // One spare code in the two-bit alpha distinguishes static reflectors
+    // from the car. Both stay below the existing .5 temporal exclusion.
+    float motionClass=i.dynamicObject ? 0.f : 1.f;
+    if ((view.pad0&collectHighlights) && i.dynamicObject==2u) motionClass=1.f/3.f;
+    return {float4(saturate(base*cavity),float(m)/255.f),float4(encodeNormal(n),rough,motionClass)};
 }
 
 vertex float4 fullscreen(uint index [[vertex_id]]) {
@@ -1120,9 +1126,21 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
                                   surface,mirror,overhead,localColour,skySpec,probeAtlas,probeView);
         }
     }
+    // Keep a scalar from actual scene radiance (including traced highlights)
+    // in the otherwise unused film alpha. It never enters temporal history.
+    float energy=1;
+    if (v.pad0&collectHighlights) {
+        float l=dot(scene,float3(.2126f,.7152f,.0722f));
+        if (raw<=0) energy=.62f*smoothstep(.56f,2.1f,l)+.38f*smoothstep(2.f,7.f,l);
+        else if (l>.72f && raw<=v.forward.w/3.5f) {
+            float source=surface.read(px).w;
+            energy=source<.5f ? smoothstep(.72f,2.25f,l) : smoothstep(1.42f,3.6f,l);
+            if (source<.1f) energy=0;
+        } else energy=0;
+    }
     float2 sensor = uv-.5f;
     scene *= 1-.26f*dot(sensor,sensor);
-    return float4(sqrt(filmCurve(scene)),1);
+    return float4(sqrt(filmCurve(scene)),energy);
 }
 
 struct TemporalOutput {
@@ -1189,8 +1207,9 @@ fragment TemporalOutput temporalResolve(float4 frag [[position]],
 }
 
 float brightness(float3 c) { return dot(c,float3(.299f,.587f,.114f)); }
-fragment float4 antialias(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
-                          texture2d<float> film [[texture(0)]]) {
+// Keep identical arithmetic at high-contrast edges across both output PSOs.
+// Inlining into the shutter path can change the final rounding by one code.
+__attribute__((noinline)) float3 edgeFilter(float4 frag, constant ViewData& v, texture2d<float> film) {
     float2 step = v.viewport.zw;
     float2 uv = frag.xy*step;
     float3 centre = film.read(uint2(frag.xy)).rgb;
@@ -1211,7 +1230,17 @@ fragment float4 antialias(float4 frag [[position]], constant ViewData& v [[buffe
         float luma = brightness(span);
         centre = (luma<lo || luma>hi) ? inner : span;
     }
-    float3 c = saturate(centre+(interleaved(frag.xy)-.5f)/255.f);
+    return centre;
+}
+float4 displayColour(float3 centre, float2 pixel) {
+    float3 c = saturate(centre+(interleaved(pixel)-.5f)/255.f);
     // The target performs the sole display transfer to sRGB.
     return float4(c*c,1);
 }
+
+fragment float4 antialias(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
+                          texture2d<float> film [[texture(0)]]) {
+    return displayColour(edgeFilter(frag,v,film),frag.xy);
+}
+
+#include "Optics.metal.h"
