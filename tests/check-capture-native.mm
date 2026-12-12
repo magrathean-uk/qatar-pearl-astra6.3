@@ -1,0 +1,60 @@
+// Link only into the capture integration test: a tiny world and renderer let
+// the real application, motion clock and capture paths run without the city.
+#include "Renderer.hpp"
+#include "World.hpp"
+#import <Metal/Metal.h>
+#include <memory>
+namespace pearl {
+MapData loadMap(const std::string &) {
+  Way road;
+  road.tags["highway"] = "residential";
+  road.pts = {{0, 0, 100}, {0, 0, -1000}};
+  MapData m;
+  m.ways.push_back(road);
+  return m;
+}
+void buildTerrain(Scene &s, const MapData &) {
+  Mesh m;
+  m.v.push_back({});
+  m.i = {0, 0, 0};
+  auto id = s.add(std::move(m));
+  s.objects.push_back({id});
+}
+void buildRoads(Scene &, const MapData &) {}
+void buildDistricts(Scene &, const MapData &) {}
+void buildLandmarks(Scene &, const MapData &) {}
+void buildLandscape(Scene &, const MapData &) {}
+void buildSigns(Scene &, const MapData &) {}
+void buildStreetLife(Scene &, const MapData &) {}
+void buildVehicles(Scene &, Fleet &) {}
+void buildParked(Scene &, const Fleet &, const std::vector<TrafficCar> &) {}
+void drawVehicles(Frame &, const Fleet &, const Pose &,
+                  const std::vector<TrafficCar> &, bool) {}
+void animateStreetLife(Frame &, const Camera &, float) {}
+struct Renderer::Impl {
+  id<MTLCommandQueue> queue;
+};
+Renderer::Renderer() = default;
+Renderer::~Renderer() = default;
+bool Renderer::init(id<MTLDevice> d, MTLPixelFormat, const std::string &) {
+  impl = std::make_unique<Impl>();
+  impl->queue = [d newCommandQueue];
+  return impl->queue != nil;
+}
+void Renderer::upload(const Scene &) {}
+id<MTLCommandBuffer> Renderer::draw(id<MTLTexture> target, const Frame &f,
+                                    id<CAMetalDrawable>) {
+  auto cmd = [impl->queue commandBuffer];
+  auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
+  pass.colorAttachments[0].texture = target;
+  pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+  pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+  pass.colorAttachments[0].clearColor = MTLClearColorMake(
+      f.camera.fov / 2.f, std::fmod(std::abs(f.camera.p.z) * .01f, 1.f),
+      std::fmod(f.time * .1f, 1.f), 1);
+  auto enc = [cmd renderCommandEncoderWithDescriptor:pass];
+  [enc endEncoding];
+  [cmd commit];
+  return cmd;
+}
+} // namespace pearl

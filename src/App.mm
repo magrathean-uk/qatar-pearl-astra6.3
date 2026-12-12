@@ -1,8 +1,9 @@
 #include "AppAudio.hpp"
+#include "CaptureOptions.hpp"
 #include "Motion.hpp"
 #include "Pearl.hpp"
-#include "Renderer.hpp"
 #include "RenderScene.hpp"
+#include "Renderer.hpp"
 #include "World.hpp"
 #import <AVFoundation/AVFoundation.h>
 #import <Cocoa/Cocoa.h>
@@ -27,15 +28,7 @@ struct Spawn {
   float yaw;
   std::string label;
 };
-struct Options {
-  int width = 1280, height = 720, frames = 0, fps = 30, seconds = 10,
-      liveFps = 30, camera = 0;
-  bool demo = false, pose = false, eye = false;
-  Pose start;
-  Camera freeCamera;
-  float timeOffset = 0, lookYaw = 0, lookPitch = 0;
-  std::string shot, video, audio;
-};
+using capture::Options;
 std::vector<Spawn> spawns(const std::string &path) {
   std::ifstream f(path);
   std::vector<Spawn> out;
@@ -69,7 +62,9 @@ struct Engine {
   Options opt;
   float time = 0, lookYaw = 0, lookPitch = 0;
   int camera = 0;
-  bool keys[256]{};
+  bool keys[256]{}, interactive = false;
+  float tourGlance = 0;
+  size_t meshCount = 0, instanceCount = 0, vertexCount = 0, indexCount = 0;
   Controls controls{};
   SoundParameters sound;
   std::vector<RoadSegment> roads;
@@ -115,24 +110,24 @@ struct Engine {
     sound.pan.store(pan, std::memory_order_relaxed);
   }
   void stats() {
-    size_t vertices = 0, indices = 0;
-    for (const auto &mesh : scene.meshes) {
-      vertices += mesh.v.size();
-      indices += mesh.i.size();
-    }
     fprintf(stderr,
             "scene meshes=%zu instances=%zu vertices=%zu indices=%zu "
             "mesh_bytes=%zu\n",
-            scene.meshes.size(), scene.objects.size(), vertices, indices,
-            vertices * sizeof(Vertex) + indices * sizeof(uint32_t));
+            meshCount, instanceCount, vertexCount, indexCount,
+            vertexCount * sizeof(Vertex) + indexCount * sizeof(uint32_t));
     Pose p = motion.player();
     fprintf(stderr,
             "player x=%.3f y=%.3f z=%.3f yaw_deg=%.3f speed=%.3f time=%.3f\n",
             p.p.x, p.p.y, p.p.z, p.yaw * 180 / pearlPi, p.speed, time);
+    const auto &telemetry = motion.telemetry();
+    fprintf(stderr, "telemetry hits=%d metres=%.3f speed_kph=%.3f\n",
+            telemetry.hits, telemetry.odometer, telemetry.speedKph);
     Camera c = frame().camera;
-    fprintf(stderr, "camera x=%.3f y=%.3f z=%.3f yaw_deg=%.3f pitch_deg=%.3f\n",
-            c.p.x, c.p.y, c.p.z, c.yaw * 180 / pearlPi,
-            c.pitch * 180 / pearlPi);
+    fprintf(stderr,
+            "camera x=%.3f y=%.3f z=%.3f yaw_deg=%.3f pitch_deg=%.3f "
+            "vfov_deg=%.3f\n",
+            c.p.x, c.p.y, c.p.z, c.yaw * 180 / pearlPi, c.pitch * 180 / pearlPi,
+            c.fov * 180 / pearlPi);
   }
   bool init(id<MTLDevice> device, const std::string &res, Options o) {
     opt = o;
@@ -180,6 +175,12 @@ struct Engine {
       fprintf(stderr, "Renderer initialisation failed\n");
       return false;
     }
+    meshCount = scene.meshes.size();
+    instanceCount = scene.objects.size();
+    for (const auto &mesh : scene.meshes) {
+      vertexCount += mesh.v.size();
+      indexCount += mesh.i.size();
+    }
     renderer.upload(scene);
     return true;
   }
@@ -193,30 +194,48 @@ struct Engine {
       motion.reset(p.p, p.yaw);
     }
   }
+  void prepare(const Options &o) {
+    opt = o;
+    camera = o.camera;
+    lookYaw = o.lookYaw;
+    lookPitch = o.lookPitch;
+    time = 0;
+    tourGlance = 0;
+    soundUpdate = 0;
+    controls = {};
+    std::fill(std::begin(keys), std::end(keys), false);
+    reset();
+  }
   void jump(int n) {
     if (n >= 0 && n < (int)locations.size())
       motion.reset(locations[n].p, locations[n].yaw);
   }
   void step() {
-    Controls c{};
-    if (opt.demo)
-      c = motion.autopilot();
-    else {
-      c.throttle = keys[13] || keys[126];
-      c.brake = keys[1] || keys[125];
-      c.turn = float(keys[2] || keys[124]) - float(keys[0] || keys[123]);
-      c.handbrake = keys[49];
-      c.reverse = keys[15];
+    Controls manual{};
+    manual.throttle = keys[13] || keys[126];
+    manual.brake = keys[1] || keys[125];
+    manual.turn = float(keys[2] || keys[124]) - float(keys[0] || keys[123]);
+    manual.handbrake = keys[49];
+    manual.reverse = keys[15];
+    if (interactive) {
       GCExtendedGamepad *g =
           GCController.controllers.firstObject.extendedGamepad;
       if (g) {
-        c.turn = std::clamp(c.turn + g.leftThumbstick.xAxis.value, -1.f, 1.f);
-        c.throttle = std::max(c.throttle, g.rightTrigger.value);
-        c.brake = std::max(c.brake, g.leftTrigger.value);
-        c.handbrake |= g.buttonA.pressed;
-        c.reverse |= g.buttonB.pressed;
+        manual.turn =
+            std::clamp(manual.turn + g.leftThumbstick.xAxis.value, -1.f, 1.f);
+        manual.throttle = std::max(manual.throttle, g.rightTrigger.value);
+        manual.brake = std::max(manual.brake, g.leftTrigger.value);
+        manual.handbrake |= g.buttonA.pressed;
+        manual.reverse |= g.buttonB.pressed;
       }
+      if (opt.demo && capture::manualOverride(manual))
+        opt.demo = false;
     }
+    Controls c = opt.demo ? motion.autopilot() : manual;
+    float glance = (opt.tour && opt.demo)
+                       ? capture::tourTarget(motion.player(), c.turn)
+                       : 0.f;
+    tourGlance = capture::advanceGlance(tourGlance, glance, dt);
     controls = c;
     motion.step(dt, c);
     time += dt;
@@ -234,12 +253,16 @@ struct Engine {
                   : camera == 1 ? Vec3{0, 3.4f, 8.f}
                                 : Vec3{0, 1.55f, -2.5f};
     f.camera.p = p.p + basis * offset;
-    f.camera.yaw = p.yaw + lookYaw;
+    f.camera.yaw = p.yaw + lookYaw + tourGlance;
     f.camera.pitch = p.pitch + lookPitch + (camera == 1 ? -.12f : 0);
     f.camera.roll = p.roll;
-    f.camera.fov = 54.f * pearlPi / 180.f;
-    if (opt.eye)
+    f.camera.fov = opt.vfov * pearlPi / 180.f;
+    if (opt.eye) {
       f.camera = opt.freeCamera;
+      f.camera.yaw += lookYaw;
+      f.camera.pitch += lookPitch;
+      f.camera.fov = opt.vfov * pearlPi / 180.f;
+    }
     if (opt.eye) {
       // Request the fleet with an out-of-sight player while retaining traffic.
       Pose hidden = p;
@@ -325,11 +348,32 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
              return noErr;
            }];
     [audio attachNode:source];
-    [audio connect:source to:audio.mainMixerNode format:format];
+#if defined(__MAC_27_0) && __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_27_0
+    if (@available(macOS 27.0, *)) {
+      NSError *error = nil;
+      if (![audio connect:source
+                       to:audio.mainMixerNode
+                   format:format
+                    error:&error]) {
+        fprintf(stderr, "Audio connection unavailable: %s\n",
+                error ? error.localizedDescription.UTF8String
+                      : "unknown error");
+        audio = nil;
+      }
+    } else
+#endif
+    {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+      [audio connect:source to:audio.mainMixerNode format:format];
+#pragma clang diagnostic pop
+    }
   }
   return self;
 }
 - (void)setActive:(BOOL)active {
+  if (!audio)
+    return;
   if (active && !muted && !audio.running) {
     NSError *error = nil;
     if (![audio startAndReturnError:&error])
@@ -443,84 +487,6 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     [self.view setGameActive:YES];
 }
 @end
-static bool integer(const char *s, int &v) {
-  char *end;
-  long n = strtol(s, &end, 10);
-  if (!*s || *end || n <= 0 || n > 16384)
-    return false;
-  v = (int)n;
-  return true;
-}
-static bool number(const char *s, float &v) {
-  char *end;
-  v = strtof(s, &end);
-  return *s && !*end && std::isfinite(v);
-}
-static bool parse(int argc, const char **argv, Options &o) {
-  for (int i = 1; i < argc; i++) {
-    std::string a = argv[i];
-    if (a == "--demo")
-      o.demo = true;
-    else if (a == "--pose" && i + 3 < argc) {
-      o.pose = true;
-      if (!number(argv[++i], o.start.p.x) || !number(argv[++i], o.start.p.z) ||
-          !number(argv[++i], o.start.yaw))
-        return false;
-      o.start.yaw *= pearlPi / 180;
-    } else if (a == "--eye" && i + 5 < argc) {
-      o.eye = true;
-      Camera &c = o.freeCamera;
-      if (!number(argv[++i], c.p.x) || !number(argv[++i], c.p.y) ||
-          !number(argv[++i], c.p.z) || !number(argv[++i], c.yaw) ||
-          !number(argv[++i], c.pitch))
-        return false;
-      c.yaw *= pearlPi / 180;
-      c.pitch *= pearlPi / 180;
-      c.fov = 54 * pearlPi / 180;
-    } else if (a == "--look" && i + 2 < argc) {
-      if (!number(argv[++i], o.lookYaw) || !number(argv[++i], o.lookPitch))
-        return false;
-      o.lookYaw *= pearlPi / 180;
-      o.lookPitch *= pearlPi / 180;
-    } else if (a == "--camera" && i + 1 < argc) {
-      std::string camera = argv[++i];
-      if (camera == "cockpit")
-        o.camera = 0;
-      else if (camera == "chase")
-        o.camera = 1;
-      else if (camera == "bonnet")
-        o.camera = 2;
-      else
-        return false;
-    } else if (a == "--time" && i + 1 < argc) {
-      if (!number(argv[++i], o.timeOffset) || o.timeOffset < 0 ||
-          o.timeOffset > 600)
-        return false;
-    } else if (a == "--size" && i + 2 < argc) {
-      if (!integer(argv[++i], o.width) || !integer(argv[++i], o.height))
-        return false;
-    } else if (a == "--benchmark" && i + 1 < argc) {
-      if (!integer(argv[++i], o.frames))
-        return false;
-    } else if (a == "--seconds" && i + 1 < argc) {
-      if (!integer(argv[++i], o.seconds) || o.seconds > 600)
-        return false;
-    } else if (a == "--fps" && i + 1 < argc) {
-      if (!integer(argv[++i], o.fps) || o.fps > 120)
-        return false;
-    } else if (a == "--60fps")
-      o.liveFps = 60;
-    else if (a == "--shot" && i + 1 < argc)
-      o.shot = argv[++i];
-    else if (a == "--video" && i + 1 < argc)
-      o.video = argv[++i];
-    else if (a == "--audio" && i + 1 < argc)
-      o.audio = argv[++i];
-    else
-      return false;
-  }
-  return o.audio.empty() || !o.video.empty();
-}
 class WavFile {
   FILE *file = nullptr;
   uint32_t frames = 0;
@@ -659,6 +625,7 @@ static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
     return 1;
   }
   int total = writer ? o.seconds * o.fps : (o.frames ? o.frames : 1);
+  std::vector<double> cpuMs, gpuMs;
   auto begin = std::chrono::steady_clock::now();
   for (int i = 0; i < total; i++) {
     @autoreleasepool {
@@ -675,7 +642,14 @@ static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
         fprintf(stderr, "Render failed\n");
         return 1;
       }
+      auto submitted = std::chrono::steady_clock::now();
       [cb waitUntilCompleted];
+      if (o.frames) {
+        cpuMs.push_back(
+            std::chrono::duration<double, std::milli>(submitted - t).count());
+        if (cb.GPUEndTime > cb.GPUStartTime)
+          gpuMs.push_back(1000 * (cb.GPUEndTime - cb.GPUStartTime));
+      }
       if (cb.status == MTLCommandBufferStatusError) {
         fprintf(stderr, "GPU render failed\n");
         return 1;
@@ -742,21 +716,85 @@ static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
       return 1;
     }
   }
-  if (o.frames)
+  if (o.frames) {
+    auto report = [](const char *name, std::vector<double> &v) {
+      if (v.empty()) {
+        fprintf(stderr, "%s timing unavailable\n", name);
+        return;
+      }
+      std::sort(v.begin(), v.end());
+      auto percentile = [&](double p) {
+        return v[std::max(size_t(1), size_t(std::ceil(p * v.size()))) - 1];
+      };
+      fprintf(stderr, "%s p50=%.3f ms p95=%.3f ms samples=%zu\n", name,
+              percentile(.50), percentile(.95), v.size());
+    };
+    report("cpu_submit", cpuMs);
+    report("gpu", gpuMs);
     fprintf(
         stderr, "total %.3f seconds\n",
         std::chrono::duration<double>(std::chrono::steady_clock::now() - begin)
             .count());
+  }
+  return 0;
+}
+static int captureShots(Engine &e, id<MTLDevice> device,
+                        const std::vector<Options> &shots) {
+  const auto &base = shots.front();
+  MTLTextureDescriptor *td = [MTLTextureDescriptor
+      texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
+                                   width:base.width
+                                  height:base.height
+                               mipmapped:NO];
+  td.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+  td.storageMode = MTLStorageModeShared;
+  id<MTLTexture> target = [device newTextureWithDescriptor:td];
+  if (!target) {
+    fprintf(stderr, "Cannot create capture texture\n");
+    return 1;
+  }
+  for (const auto &shot : shots) {
+    @autoreleasepool {
+      e.prepare(shot);
+      for (int i = 0; i < int(shot.timeOffset * 120); ++i)
+        e.step();
+      e.updateSound();
+      fprintf(stderr, "shot %s\n", shot.shot.c_str());
+      e.stats();
+      id<MTLCommandBuffer> cb = e.renderer.draw(target, e.frame());
+      if (!cb) {
+        fprintf(stderr, "Render failed: %s\n", shot.shot.c_str());
+        return 1;
+      }
+      [cb waitUntilCompleted];
+      if (cb.status != MTLCommandBufferStatusCompleted ||
+          !savePNG(target, shot.shot)) {
+        fprintf(stderr, "Cannot render or write: %s\n", shot.shot.c_str());
+        return 1;
+      }
+    }
+  }
   return 0;
 }
 int main(int argc, const char **argv) {
   @autoreleasepool {
     Options o;
-    if (!parse(argc, argv, o)) {
-      fprintf(stderr, "Usage: Pearl [--pose x z yaw-degrees] [--size W H] "
-                      "[--shot file.png] [--benchmark frames] [--demo] "
-                      "[--video file.mp4 --seconds N --fps N]\n");
+    std::vector<std::string> arguments(argv + 1, argv + argc);
+    if (!capture::parse(arguments, o)) {
+      fprintf(stderr,
+              "Usage: Pearl [--pose x z yaw-degrees] [--size W H] "
+              "[--shot file.png | --shots manifest] [--benchmark frames] "
+              "[--demo | --tour] [--vfov degrees] [--video file.mp4 --seconds "
+              "N --fps N]\n");
       return 2;
+    }
+    std::vector<Options> shots;
+    if (!o.shots.empty()) {
+      std::string error;
+      if (!capture::manifest(o.shots, o, shots, error)) {
+        fprintf(stderr, "%s\n", error.c_str());
+        return 2;
+      }
     }
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     if (!device) {
@@ -767,6 +805,8 @@ int main(int argc, const char **argv) {
     Engine e;
     if (!e.init(device, resources, o))
       return 1;
+    if (!shots.empty())
+      return captureShots(e, device, shots);
     for (int i = 0; i < int(o.timeOffset * 120); ++i)
       e.step();
     e.updateSound();
@@ -774,6 +814,7 @@ int main(int argc, const char **argv) {
       e.stats();
       return offline(e, device, o);
     }
+    e.interactive = true;
     [NSApplication sharedApplication];
     __attribute__((objc_precise_lifetime)) AppDelegate *delegate =
         [AppDelegate new];

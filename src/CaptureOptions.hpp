@@ -1,0 +1,181 @@
+#pragma once
+#include "Pearl.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace pearl::capture {
+constexpr float pi = 3.14159265358979323846f;
+struct Options {
+  int width = 1280, height = 720, frames = 0, fps = 30, seconds = 10,
+      liveFps = 30, camera = 0;
+  bool demo = false, tour = false, pose = false, eye = false;
+  Pose start;
+  Camera freeCamera;
+  float timeOffset = 0, lookYaw = 0, lookPitch = 0, vfov = 54;
+  std::string shot, shots, video, audio;
+};
+inline bool number(const std::string &s, float &v) {
+  char *end = nullptr;
+  v = std::strtof(s.c_str(), &end);
+  return !s.empty() && end && *end == '\0' && std::isfinite(v);
+}
+inline bool integer(const std::string &s, int &v) {
+  char *end = nullptr;
+  long n = std::strtol(s.c_str(), &end, 10);
+  if (s.empty() || !end || *end || n <= 0 || n > 16384)
+    return false;
+  v = int(n);
+  return true;
+}
+inline bool parse(const std::vector<std::string> &args, Options &o,
+                  bool line = false) {
+  for (size_t i = 0; i < args.size(); ++i) {
+    const auto &a = args[i];
+    if (a == "--demo")
+      o.demo = true;
+    else if (a == "--tour" && !line) {
+      o.tour = true;
+      o.demo = true;
+    } else if (a == "--pose" && i + 3 < args.size()) {
+      o.pose = true;
+      if (!number(args[++i], o.start.p.x) || !number(args[++i], o.start.p.z) ||
+          !number(args[++i], o.start.yaw))
+        return false;
+      o.start.yaw *= pi / 180;
+    } else if (a == "--eye" && i + 5 < args.size()) {
+      o.eye = true;
+      auto &c = o.freeCamera;
+      if (!number(args[++i], c.p.x) || !number(args[++i], c.p.y) ||
+          !number(args[++i], c.p.z) || !number(args[++i], c.yaw) ||
+          !number(args[++i], c.pitch))
+        return false;
+      c.yaw *= pi / 180;
+      c.pitch *= pi / 180;
+    } else if (a == "--look" && i + 2 < args.size()) {
+      if (!number(args[++i], o.lookYaw) || !number(args[++i], o.lookPitch))
+        return false;
+      o.lookYaw *= pi / 180;
+      o.lookPitch *= pi / 180;
+    } else if (a == "--vfov" && i + 1 < args.size()) {
+      if (!number(args[++i], o.vfov) || o.vfov < 15 || o.vfov > 100)
+        return false;
+    } else if (a == "--camera" && i + 1 < args.size()) {
+      const auto &c = args[++i];
+      if (c == "cockpit")
+        o.camera = 0;
+      else if (c == "chase")
+        o.camera = 1;
+      else if (c == "bonnet")
+        o.camera = 2;
+      else
+        return false;
+    } else if (a == "--time" && i + 1 < args.size()) {
+      if (!number(args[++i], o.timeOffset) || o.timeOffset < 0 ||
+          o.timeOffset > 600)
+        return false;
+    } else if (!line && a == "--size" && i + 2 < args.size()) {
+      if (!integer(args[++i], o.width) || !integer(args[++i], o.height))
+        return false;
+    } else if (!line && a == "--benchmark" && i + 1 < args.size()) {
+      if (!integer(args[++i], o.frames))
+        return false;
+    } else if (!line && a == "--seconds" && i + 1 < args.size()) {
+      if (!integer(args[++i], o.seconds) || o.seconds > 600)
+        return false;
+    } else if (!line && a == "--fps" && i + 1 < args.size()) {
+      if (!integer(args[++i], o.fps) || o.fps > 120)
+        return false;
+    } else if (!line && a == "--60fps")
+      o.liveFps = 60;
+    else if (!line && a == "--shot" && i + 1 < args.size()) {
+      o.shot = args[++i];
+      if (o.shot.empty())
+        return false;
+    } else if (!line && a == "--shots" && i + 1 < args.size()) {
+      o.shots = args[++i];
+      if (o.shots.empty())
+        return false;
+    } else if (!line && a == "--video" && i + 1 < args.size()) {
+      o.video = args[++i];
+      if (o.video.empty())
+        return false;
+    } else if (!line && a == "--audio" && i + 1 < args.size()) {
+      o.audio = args[++i];
+      if (o.audio.empty())
+        return false;
+    } else
+      return false;
+  }
+  if (!line && ((!o.audio.empty() && o.video.empty()) ||
+                (!o.shots.empty() && (!o.shot.empty() || !o.video.empty() ||
+                                      !o.audio.empty() || o.frames))))
+    return false;
+  return true;
+}
+inline bool manifest(const std::string &path, const Options &base,
+                     std::vector<Options> &shots, std::string &error) {
+  std::ifstream in(path);
+  if (!in) {
+    error = "cannot open manifest: " + path;
+    return false;
+  }
+  std::vector<Options> pending;
+  std::string line;
+  unsigned lineNo = 0;
+  while (std::getline(in, line)) {
+    ++lineNo;
+    auto hash = line.find('#');
+    if (hash != std::string::npos)
+      line.resize(hash);
+    std::istringstream s(line);
+    std::vector<std::string> tokens;
+    std::string word;
+    while (s >> word)
+      tokens.push_back(word);
+    if (tokens.empty())
+      continue;
+    Options o = base;
+    o.shots.clear();
+    o.shot = tokens[0];
+    if (o.shot.empty() || o.shot[0] == '-' ||
+        !parse({tokens.begin() + 1, tokens.end()}, o, true)) {
+      error = "invalid manifest line " + std::to_string(lineNo);
+      return false;
+    }
+    pending.push_back(o);
+  }
+  if (in.bad() || pending.empty()) {
+    error = "manifest is empty or unreadable: " + path;
+    return false;
+  }
+  shots = std::move(pending);
+  return true;
+}
+inline bool manualOverride(const Controls &manual) {
+  return manual.brake > .1f || std::abs(manual.turn) > .15f || manual.handbrake;
+}
+// Camera-only cues. Bounded, position-dependent and exponentially returned to
+// centre; they never alter the vehicle controls or accumulate angular drift.
+inline float tourTarget(const Pose &p, float steering) {
+  auto cue = [&](float centreX, float centreZ, float lookX, float lookZ,
+                 float radius, float limit) {
+    float dx = p.p.x - centreX, dz = p.p.z - centreZ;
+    float weight = std::exp(-2.f * (dx * dx + dz * dz) / (radius * radius));
+    float bearing = std::atan2(lookX - p.p.x, -(lookZ - p.p.z));
+    float relative = std::remainder(bearing - p.yaw, 2 * pi);
+    return weight * std::clamp(relative, -limit, limit);
+  };
+  return .04f * std::clamp(steering, -1.f, 1.f) +
+         cue(-352, -855, -337, -856, 38, .055f) +
+         cue(-292, -950, -316, -952, 40, .075f);
+}
+inline float advanceGlance(float current, float target, float dt) {
+  return current + (target - current) * (1 - std::exp(-2.2f * dt));
+}
+} // namespace pearl::capture
