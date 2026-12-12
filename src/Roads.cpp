@@ -274,7 +274,7 @@ struct Builder {
       for (size_t k = 0; k + 1 < raw.size(); k++) {
         const CV &A = raw[k], &B = raw[k + 1];
         float d = dist2d(A.p, B.p); if (d < 1e-4f) continue;
-        bool graded = roads[B.r].bridge || roads[B.r].tunnel;
+        bool graded = roads[B.r].bridge || roads[B.r].tunnel || hasGradeProfile(*roads[B.r].w);
         int nseg = std::max(1, int(std::ceil(d / (graded ? 3.0f : 6.5f))));
         float sA = A.s; if (A.r != B.r) sA = B.fwd ? B.s - d : B.s + d;  // piece boundary
         for (int j = 0; j < nseg; j++) {
@@ -626,7 +626,7 @@ struct Builder {
                  VX(w3, -kUp, a, 0, conc, Concrete), VX(c0, -kUp, a, dist2d(w3, c0), conc, Concrete)}) row.push_back(v);
             link = {1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1};
           } else {
-            Vec3 d0 = p1, d1 = Vec3{p1.x, E.y - 0.25f, p1.z};
+            Vec3 d0 = p1, d1 = Vec3{p1.x, std::min(E.y, 0.f) - 0.25f, p1.z};  // raised grade: face down to ground, no air
             row.push_back(VX(d0, n, a * 0.5f, 0, pav, Pavers)); row.push_back(VX(d1, n, a * 0.5f, 0.3f, pav, Pavers));
             link = {1, 0, 1, 0, 1, 0, 1};
           }
@@ -719,6 +719,8 @@ struct Builder {
         float pave = (wayRight ? r.paveR : r.paveL) ? r.pave : 0.f;
         int kind = r.tunnel && v.p.y < -0.2f ? 2 : (r.bridge ? 1 : 0);
         bool kerb = true;
+        // Street 201 crest: cream wall on the west verge between the crossings; park side stays open (q294, q310)
+        if (kind == 0 && isQanatCrest(*r.w) && v.p.y > 0.12f && n.x < 0) { kind = 1; pave = 0; }
         if (r.round) { Vec3 cen = roundCentre(v.road); if (dot(n, flat(cen - v.p)) > 0) kind = 3; }
         if (kind == 0) {
           Vec3 probe = e + n * 0.12f + kUp * 0.0f;
