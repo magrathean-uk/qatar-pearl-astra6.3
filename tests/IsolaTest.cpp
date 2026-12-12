@@ -232,13 +232,24 @@ int main(int argc, char** argv) {
     for (float bearing : {200.f, 20.f}) {   // outbound towards the causeway, inbound towards the turning circle
       Pose s0 = m.spawnNear({2900.f, 0, 300.f}, bearing * 3.14159265f / 180.f);
       CHECK(s0.p.x > 2700 && m.onRoad(s0.p), "spawnNear on Isola landed at %.1f %.1f", s0.p.x, s0.p.z);
+      // docs/SpawnRoad.md: the start faces within 45 deg of the bearing and the ordinary autopilot drives away along it
+      // (5fa4724 put bearing 200 at the dead end of a 56 m stub, 84 deg off, and the car never moved)
+      float turned = std::fabs(std::remainder(s0.yaw - bearing * 3.14159265f / 180.f, 2 * 3.14159265f)) * 180.f / 3.14159265f;
+      float bx = std::sin(bearing * 3.14159265f / 180.f), bz = -std::cos(bearing * 3.14159265f / 180.f);
       m.reset(s0.p, s0.yaw);
-      int offA = 0; float minX = 1e9f;
-      for (int i = 0; i < 90 * 120; i++) { m.step(1.f / 120.f, m.autopilot()); if (!m.onRoad(m.player().p)) offA++; minX = std::min(minX, m.player().p.x); }
+      int offA = 0; float minX = 1e9f, along = 0;
+      for (int i = 0; i < 90 * 120; i++) {
+        m.step(1.f / 120.f, m.autopilot()); if (!m.onRoad(m.player().p)) offA++; minX = std::min(minX, m.player().p.x);
+        along = std::max(along, (m.player().p.x - s0.p.x) * bx + (m.player().p.z - s0.p.z) * bz);
+      }
       Pose p = m.player();
-      std::printf("autopilot on Isola, bearing %.0f: %.0f m in 90 s to (%.1f, %.1f), west to x %.0f, %d hits, %.2f s off road\n", bearing,
-                  m.telemetry().odometer, p.p.x, p.p.z, minX, m.telemetry().hits, offA / 120.f);
+      std::printf("autopilot on Isola, bearing %.0f: start (%.1f, %.1f) yaw %.1f (%.0f deg off), %.0f m in 90 s to (%.1f, %.1f), %.0f m along the bearing, "
+                  "west to x %.0f, %d hits, %.2f s off road\n", bearing, s0.p.x, s0.p.z, s0.yaw * 180.f / 3.14159265f, turned, m.telemetry().odometer, p.p.x,
+                  p.p.z, along, minX, m.telemetry().hits, offA / 120.f);
       CHECK(m.telemetry().hits == 0 && offA < 120, "autopilot hit or left the road on Isola");
+      CHECK(turned < 45.f, "spawnNear on Isola turned the start %.0f deg from bearing %.0f", turned, bearing);
+      CHECK(m.telemetry().odometer > 300.f && along > 150.f, "autopilot from the Isola start: %.0f m, %.0f m along bearing %.0f", m.telemetry().odometer, along, bearing);
+      if (bearing > 90.f) CHECK(minX < 2700.f, "outbound start never reached the causeway: west to x %.0f", minX);
     }
   }
   std::printf(fails ? "isola: %d failures\n" : "isola: ok\n", fails);

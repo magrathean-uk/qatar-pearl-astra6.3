@@ -2724,10 +2724,71 @@ struct Motion::Impl {
     return c;
   }
 
+  // Start placement (docs/SpawnRoad.md). A start must let the car drive off: the lane has at least kSpawnRoom metres
+  // of road ahead before a dead end, or reaches the through network, and the body is clear of solids. Among such lanes the old cost holds (distance
+  // plus 12 m per radian of turn), searched in tiers: aligned (within 45 deg of the bearing) within 60 m, then
+  // aligned within 120 m, then any lane within 90 deg within 60 m, then within 220 m. Only when none qualifies (a
+  // sparse map, a lone short dead end) does the unrestricted nearest-lane pick apply, as before. A start is never
+  // turned more than 90 deg from the facing asked for while any qualifying lane is in reach.
+  static constexpr float kSpawnAligned = 0.7853982f, kSpawnMaxAng = 1.5707964f, kSpawnRoom = 40.0f;
+  // Metres a car can drive forward from (path, s) before a dead end stops it, capped at need. A lane that reaches the
+  // through network (mainNet) counts as unbounded; otherwise the walk follows connectors a few links deep.
+  float roomAhead(int path, float s, float need) const {
+    struct N { int p; float acc; int depth; };
+    std::vector<N> st{{path, paths[path].len - s, 0}}; float best = 0;
+    while (!st.empty()) {
+      N n = st.back(); st.pop_back();
+      if (!mainNet.empty() && mainNet[n.p]) return need;
+      best = std::max(best, n.acc); if (best >= need) return need;
+      if (n.depth >= 6) continue;
+      for (int c : paths[n.p].nexts) {
+        const Path& C = paths[c]; if (C.to < 0) continue;
+        st.push_back({C.to, n.acc + C.len + paths[C.to].len, n.depth + 1});
+      }
+    }
+    return best;
+  }
+  // The car body stands clear of walls and kerbs (ground solids) at the start and for 12 m along the lane: a lane
+  // drawn through a gate, a building arch or a fenced compound would otherwise start the car pinned against a solid.
+  bool startClear(const Path& P_, float s) const {
+    std::vector<int> q;
+    for (float ds = 0; ds <= 12.0f; ds += 2.0f) {
+      Smp sm = sampleAt(P_, s + ds); Obb o = mkObb(sm.p, yawOf(sm.t), HL + 0.1f, HW + 0.1f);
+      solidGrid.query(sm.p, HL + 1.5f, q);
+      for (int i : q) { V2 n; float d; if (satSeg(o, solids[i], n, d)) return false; }
+    }
+    return true;
+  }
+  Loc locateStart(V2 p, float yaw, float radius, float maxAng) {
+    pathGrid.query(p, radius, qbuf);
+    std::unordered_map<int, float> room;  // per path at its far end, memoised: room ahead of s is (len - s) + that
+    Loc best; float bc = 1e9f;
+    for (int id : qbuf) {
+      const SegRef& r = segRefs[id]; const Path& P_ = paths[r.path]; if (P_.conn) continue;
+      V2 a = P_.pts[r.i], b = P_.pts[r.i + 1]; float t; float d = segDist(p, a, b, &t);
+      if (d > radius) continue;
+      float ang = std::fabs(wrap(yawOf(b - a) - yaw)); if (ang > maxAng) continue;
+      float c = d + 12.0f * ang; if (c >= bc) continue;
+      float s = P_.cum[r.i] + t * (P_.cum[r.i + 1] - P_.cum[r.i]);
+      auto it = room.find(r.path); if (it == room.end()) it = room.emplace(r.path, roomAhead(r.path, P_.len, kSpawnRoom)).first;
+      float sMax = P_.len + it->second - kSpawnRoom;  // latest point on the lane that still leaves kSpawnRoom ahead
+      if (s > sMax) {  // too near a dead end: back down this segment to where the room starts, if it reaches
+        if (sMax < P_.cum[r.i]) continue;
+        s = sMax; d = len(sampleAt(P_, s).p - p); c = d + 12.0f * ang;
+        if (d > radius || c >= bc) continue;
+      }
+      if (!startClear(P_, s)) continue;
+      bc = c; best.path = r.path; best.s = s; best.dist = d;
+    }
+    return best;
+  }
   Pose spawnNear(Vec3 a, float bearing) {
     Pose out; out.p = a; out.yaw = bearing;
     if (!ready) return out;
-    Loc l = locate(xz(a), bearing, true, 60.0f, 3.2f, 12.0f);
+    Loc l;
+    for (auto [radius, maxAng] : {std::pair{60.0f, kSpawnAligned}, {120.0f, kSpawnAligned}, {60.0f, kSpawnMaxAng}, {220.0f, kSpawnMaxAng}})
+      if (l.path < 0) l = locateStart(xz(a), bearing, radius, maxAng);
+    if (l.path < 0) l = locate(xz(a), bearing, true, 60.0f, 3.2f, 12.0f);
     if (l.path < 0) l = locate(xz(a), bearing, true, 220.0f, 3.2f, 12.0f);
     if (l.path < 0) return out;
     const Path& P_ = paths[l.path]; Smp sm = sampleAt(P_, l.s);
