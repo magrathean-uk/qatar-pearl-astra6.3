@@ -32,6 +32,15 @@ video="$out/video-$$.mp4"
 audio="$out/audio-$$.wav"
 "$out/Pearl-capture-check" --size 128 72 --video "$video" --audio "$audio" --seconds 1 --fps 10 --tour > "$out/video.log" 2>&1
 [ -s "$video" ]
+# First encoded frame is temporally resolved without advancing the game clock.
+[ "$(grep -c '^mock temporal draw ' "$out/video.log")" -eq 12 ]
+if command -v ffprobe >/dev/null; then
+  ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames,color_space,color_transfer,color_primaries -of default=nw=1 "$video" > "$out/video-properties.txt"
+  grep -qx 'nb_frames=10' "$out/video-properties.txt"
+  for property in color_space color_transfer color_primaries; do
+    grep -qx "$property=bt709" "$out/video-properties.txt"
+  done
+fi
 [ "$(stat -f %z "$audio")" -eq 192044 ]
 printf '%s\n' 'Native video and audio capture passed'
 printf '%s\n' "$out/invalid.png --vfov 101" > "$out/bad-shots.txt"

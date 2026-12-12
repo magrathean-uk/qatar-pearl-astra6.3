@@ -696,8 +696,22 @@ static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
               error.localizedDescription.UTF8String);
       return 1;
     }
+    // Busy waterfronts and fine railings need more detail than a default movie preset.
+    int64_t bits = std::clamp<int64_t>(int64_t(o.width) * o.height * o.fps / 3, 500000, 125000000);
+    writer.shouldOptimizeForNetworkUse = YES;
     NSDictionary *settings = @{
       AVVideoCodecKey : AVVideoCodecTypeH264,
+      AVVideoCompressionPropertiesKey : @{
+        AVVideoAverageBitRateKey : @(bits),
+        AVVideoExpectedSourceFrameRateKey : @(o.fps),
+        AVVideoMaxKeyFrameIntervalKey : @(o.fps * 2),
+        AVVideoProfileLevelKey : AVVideoProfileLevelH264HighAutoLevel
+      },
+      AVVideoColorPropertiesKey : @{
+        AVVideoColorPrimariesKey : AVVideoColorPrimaries_ITU_R_709_2,
+        AVVideoTransferFunctionKey : AVVideoTransferFunction_ITU_R_709_2,
+        AVVideoYCbCrMatrixKey : AVVideoYCbCrMatrix_ITU_R_709_2
+      },
       AVVideoWidthKey : @(o.width),
       AVVideoHeightKey : @(o.height)
     };
@@ -747,7 +761,7 @@ static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
       }
       auto t = std::chrono::steady_clock::now();
       Frame current = e.frame();
-      id<MTLCommandBuffer> cb = (!o.shot.empty() && i == 0)
+      id<MTLCommandBuffer> cb = ((writer || !o.shot.empty()) && i == 0)
                                     ? renderStill(e.renderer, texture, current)
                                     : e.renderer.draw(texture, current);
       if (!cb) {
