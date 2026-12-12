@@ -153,20 +153,7 @@ void archTunnel(Geo& g, float x0, float x1, float zc, float yc, float r, float c
   }
 }
 
-void plate(Geo& g, Vec3 c, float w, float h, float zdir) {
-  // Qatar plate: pale body with a maroon strip along the top. Untextured Sign keeps u,v inside [0,1].
-  float s = zdir;   // +1 faces +z (rear), -1 faces -z (front)
-  auto Q = [&](float x0, float x1, float y0, float y1, Color col) {
-    Vec3 a{c.x + x0, c.y + y0, c.z}, b{c.x + x1, c.y + y0, c.z}, cc{c.x + x1, c.y + y1, c.z}, d{c.x + x0, c.y + y1, c.z};
-    if (s > 0) g.quadUV(a, b, cc, d, col, Sign, 0, 1, 1, 0); else g.quadUV(b, a, d, cc, col, Sign, 0, 1, 1, 0);
-  };
-  Q(-w / 2 - 0.006f, w / 2 + 0.006f, -h / 2 - 0.006f, h / 2 + 0.006f, {0.05f, 0.05f, 0.05f});
-  c.z += 0.0015f * s;
-  Q(-w / 2, w / 2, -h / 2, h / 2, {0.90f, 0.89f, 0.84f});
-  c.z += 0.0015f * s;
-  Q(-w / 2, w / 2, h * 0.30f, h / 2, {0.36f, 0.04f, 0.12f});
-  for (int i = 0; i < 6; i++) { float x = -w * 0.34f + i * w * 0.136f; Q(x, x + w * 0.065f, -h * 0.38f, h * 0.16f, {0.06f, 0.06f, 0.07f}); }   // characters read as dark glyph blocks
-}
+#include "VehiclesBody.inl"
 }  // namespace
 
 // ---------------------------------------------------------------- exterior body
@@ -183,6 +170,7 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
   std::vector<std::pair<float, float>> yk{{0, S.lip - .07f}, {0.06f, S.lip - .02f}, {0.20f, S.lip}, {tCowl * 0.55f, S.hoodMid}, {tCowl, S.hoodEnd}, {tCowl + 0.12f, belt - .015f}};
   if (sedan) { yk.push_back({tR1, belt - .02f}); yk.push_back({L - 0.12f, belt - .04f}); yk.push_back({L, belt - .13f}); }
   else if (pick) { yk.push_back({tR1, belt - .02f}); yk.push_back({tR1 + 0.3f, belt - .02f}); }
+  else if (suv) { yk.push_back({L - 0.5f, belt - .015f}); yk.push_back({L - 0.06f, belt - .02f}); yk.push_back({L, belt - .04f}); }   // square tailgate shoulder
   else { yk.push_back({L - 0.5f, belt - .015f}); yk.push_back({L - 0.08f, belt - .03f}); yk.push_back({L, belt - .10f}); }
   Curve ytC; ytC.k = yk;
   Curve roofC{{tCowl, S.hoodEnd - .03f}, {lerp(tCowl, tHdr, 0.5f), lerp(S.hoodEnd, H, 0.5f)}, {tHdr, H - .025f}, {lerp(tHdr, tR0, 0.18f), H - .003f}, {lerp(tHdr, tR0, 0.5f), H}, {tR0, H - .02f},
@@ -248,7 +236,10 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
       for (int w = 0; w < 4; w++) {
         Vec3 wc = wheelCentre(S, w); float sx = wc.x > 0 ? 1.f : -1.f, x = sx * (hw0 + 0.004f), zc = wc.z;
         float clipY = c + 0.012f;
-        archFan(P, x, zc, S.wr, Ra * 0.80f, Ra * 1.09f, clipY, suv || pick ? kBlack : Color{0.02f, 0.02f, 0.02f}, Tyre, sx);
+        const bool clad = pick || S.style == 4;
+        archFan(P, x, zc, S.wr, Ra * 0.80f, Ra * 0.975f, clipY, Color{0.02f, 0.02f, 0.02f}, Tyre, sx);   // liner edge hides the stepped cut
+        archFan(P, x, zc, S.wr, Ra * 0.975f, Ra * 1.06f, c + 0.17f, clad ? kBlack : kWhite, clad ? Tyre : Paint, sx);
+        archLip(P, TT, x, sx, zc, S.wr, Ra, c + 0.17f, clad);
         archFan(TT, sx * (hw0 - 0.36f), zc, S.wr, 0, Ra * 0.97f, clipY, {0.015f, 0.015f, 0.015f}, Tyre, -sx);
         archTunnel(TT, sx * (hw0 - 0.36f), sx * (hw0 + 0.001f), zc, S.wr, Ra * 0.968f, clipY, {0.02f, 0.02f, 0.02f});
       }
@@ -261,7 +252,7 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
     std::vector<Station> st;
     for (float t : ts) {
       float hwB = hw0 * hwC(t) * 0.935f;
-      float tap = t <= tHdr ? 0.07f * smooth01((t - tCowl) / std::max(0.05f, tHdr - tCowl)) : (t < tR0 ? 0.07f : 0.07f + 0.10f * smooth01((t - tR0) / std::max(0.05f, tR1 - tR0)));
+      float tap = t <= tHdr ? 0.07f * smooth01((t - tCowl) / std::max(0.05f, tHdr - tCowl)) : (t < tR0 ? 0.07f : 0.07f + (suv ? 0.035f : 0.10f) * smooth01((t - tR0) / std::max(0.05f, tR1 - tR0)));
       float hwG = hwB * (0.935f - tap);
       float yb = ytC(t) - 0.03f, yR = std::max(yb + 0.004f, roofC(t)), hh = yR - yb;
       Station s; s.z = Z(t);
@@ -310,7 +301,10 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
 
   // ---- front fascia
   const float yb0 = c + 0.22f, ytop0 = S.lip - 0.07f, zF = Z(0);
-  {
+  static const char* kPlates[kCarStyles] = {"416302", "73519", "281064", "10947", "635280", "58213", "90371", "724136"};
+  const char* num = kPlates[S.style % kCarStyles];
+  if (suv) { suvFront(P, TT, zF, hw0, yb0, ytop0, S.style == 1); plate(TT, {0, yb0 + 0.05f, zF - 0.014f}, 0.52f, 0.11f, -1.f, num); }
+  else {
     float gx = (suv ? 0.50f : van ? 0.40f : 0.42f) * hw0, gy0 = yb0 + (suv ? 0.16f : 0.12f), gy1 = ytop0 - (suv ? 0.05f : 0.08f);
     if (sedan || hatch) { gy0 = yb0 + 0.10f; gy1 = yb0 + 0.26f; }
     float gym = 0.5f * (gy0 + gy1);
@@ -332,25 +326,30 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
     }
     P.roundedBox({0, yb0 + 0.02f, zF + 0.05f}, {W * (suv ? 0.74f : 0.70f), 0.12f, 0.13f}, 0.04f, kBlack, Tyre);   // lower valance
     TT.roundedBox({0, yb0 + 0.015f, zF + 0.0f}, {0.60f, 0.07f, 0.03f}, 0.010f, {0.18f, 0.18f, 0.19f}, Metal);   // skid plate
-    plate(TT, {0, yb0 + 0.13f - 0.0f, zF - 0.006f}, 0.52f, 0.11f, -1.f);
+    plate(TT, {0, yb0 + 0.13f - 0.0f, zF - 0.006f}, 0.52f, 0.11f, -1.f, num);
+  }
+  {
     // wiper cowl + wipers
     TT.box({0, ytC(tCowl) + 0.0f, Z(tCowl) - 0.02f}, {W * 0.78f, 0.02f, 0.09f}, kBlack, Tyre);
     for (float sx : {-1.f, 1.f}) TT.beam({sx * 0.15f, ytC(tCowl) + 0.01f, Z(tCowl) - 0.03f}, {sx * 0.66f, ytC(tCowl) + 0.045f, Z(tCowl) + 0.09f}, 0.012f, 0.012f, kBlack, Tyre);
   }
   // ---- rear
-  {
+  if (suv) {
+    RearKit k{Z(L), hw0 * hwC(L), ytC(L), ybC(L), c, belt, z0, tR0, tR1, hw0, S.style == 1, num};
+    suvRear(k, roofC, P, TT, B);
+  } else {
     float zR = Z(L), yt = suv || van || hatch || pick ? belt - 0.10f : belt - 0.13f;
     float tlH = sedan ? 0.14f : van ? 0.42f : 0.40f, tlW = sedan ? 0.40f : 0.17f, ty = sedan ? yt - 0.10f : belt - 0.30f, tx = hw0 * (sedan ? 0.62f : 0.74f);
     if (pick) { ty = belt - 0.35f; tlH = 0.26f; }
     for (float sx : {-1.f, 1.f}) {
       TT.roundedBox({sx * tx, ty, zR - 0.02f}, {tlW, tlH, 0.09f}, 0.03f, {0.34f, 0.015f, 0.015f}, Lamp, 0, 1);
       TT.roundedBox({sx * tx, ty + tlH * 0.30f, zR + 0.006f}, {tlW * 0.8f, tlH * 0.14f, 0.012f}, 0.004f, {0.80f, 0.80f, 0.78f}, Chrome, 0, 1);   // reverse lens
-      B.roundedBox({sx * tx, ty, zR - 0.02f}, {tlW, tlH, 0.09f}, 0.03f, {1.0f, 0.04f, 0.03f}, Lamp, 0, 1);
-      TT.roundedBox({sx * tx, c + 0.12f, zR - 0.01f}, {0.20f, 0.05f, 0.03f}, 0.012f, {0.55f, 0.05f, 0.05f}, Lamp, 0, 1);   // bumper reflector
+      B.roundedBox({sx * tx, ty, zR - 0.016f}, {tlW + 0.004f, tlH + 0.004f, 0.09f}, 0.032f, {1.0f, 0.04f, 0.03f}, Lamp, 0, 1);   // proud of the lens, no z-fight
+      TT.roundedBox({sx * tx, c + 0.30f, zR + 0.002f}, {0.20f, 0.05f, 0.03f}, 0.012f, {0.55f, 0.05f, 0.05f}, Lamp, 0, 1);   // bumper reflector
       TT.tube({sx * hw0 * 0.55f, c + 0.1f, zR + 0.015f}, {sx * hw0 * 0.55f, c + 0.1f, zR + 0.10f}, 0.035f, {0.45f, 0.46f, 0.48f}, Chrome, 10);   // exhaust tip
     }
     B.roundedBox({0, belt + (sedan ? -0.12f : 0.02f), zR - 0.01f}, {0.5f, 0.025f, 0.03f}, 0.006f, {1.0f, 0.04f, 0.03f}, Lamp, 0, 1);   // high stop lamp
-    plate(TT, {0, belt - (sedan ? 0.17f : 0.32f), zR + 0.004f}, 0.52f, 0.11f, 1.f);
+    plate(TT, {0, belt - (sedan ? 0.17f : 0.32f), zR + 0.004f}, 0.52f, 0.11f, 1.f, num);
     P.roundedBox({0, c + 0.12f, zR - 0.05f}, {W * 0.86f, 0.20f, 0.12f}, 0.04f, kBlack, Tyre);   // rear bumper insert
     TT.roundedBox({0, belt - 0.12f, zR + 0.002f}, {0.22f, 0.030f, 0.02f}, 0.008f, kChrome, Chrome, 0, 1);    // tailgate handle
   }
@@ -368,6 +367,7 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
     TT.beam({sx * (hw0 - 0.02f), belt - 0.03f, Z(tm) + 0.02f}, {sx * (hw0 + 0.07f), belt + 0.0f, Z(tm) + 0.02f}, 0.04f, 0.04f, kBlack, Tyre);
     TT.box({sx * (hw0 + 0.12f), belt + 0.02f, Z(tm) + 0.126f}, {0.10f, 0.14f, 0.008f}, {0.62f, 0.64f, 0.66f}, Chrome);   // mirror glass
     TT.roundedBox({sx * (hw0 + 0.12f), belt + 0.025f, Z(tm) - 0.128f}, {0.03f, 0.015f, 0.01f}, 0.004f, {0.30f, 0.13f, 0.02f}, Lamp, 0, 1);   // repeater
+    if (suv) runningBoard(P, TT, sx, hw0, c + 0.04f, Z(zf + Ra + 0.05f), Z(zr - Ra - 0.05f));
     if (suv || van || pick) {   // roof rails
       float tA = tHdr + 0.12f, tZ = std::min(tR0 - 0.2f, tEnd - 0.3f); float hwr = hw0 * hwC(0.5f * (tA + tZ)) * 0.935f * (0.935f - 0.07f) - 0.03f;
       float yr = roofC(0.5f * (tA + tZ)) + 0.012f;
@@ -375,9 +375,6 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
     }
   }
   if (suv) { P.roundedBox({0, roofC(tR0 - 0.3f) + 0.03f, Z(tR0) - 0.22f}, {0.16f, 0.05f, 0.40f}, 0.02f, kWhite, Paint, 0, 1); }   // roof antenna fin
-  if (S.style == 1 || S.style == 4) {   // rear spoiler lip
-    P.roundedBox({0, roofC(tR0) + 0.01f, Z(tR0) - 0.02f}, {hw0 * 1.25f, 0.035f, 0.13f}, 0.015f, kWhite, Paint, 0, 1);
-  }
 }
 }  // namespace
 
@@ -386,6 +383,7 @@ CarParts buildCar(uint32_t style) {
   CarParts out;
   for (int pass = 0; pass < 2; pass++) {
     Geo P, T, B; bodyParts(S, pass == 1, P, T, B);
+    tintGlass(P.m, S.belt, S.H); tintGlass(T.m, S.belt, S.H);
     if (pass == 0) { out.paint = std::move(P.m); out.trim = std::move(T.m); out.brake = std::move(B.m); }
     else out.lod = std::move(P.m);
   }
