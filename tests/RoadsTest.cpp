@@ -287,6 +287,26 @@ int main(int argc, char** argv) {
     CHECK(std::fabs(wayHeight(*wayById(1301449579), 0, 4.3f) - wayHeight(*wayById(256499053), 23.7f, 196.7f)) < 0.02f, "side way 1301449579 meets Street 201");
     CHECK(countNear(scene, {-368.6f, 0, -831.9f}, 3.f, Stucco) > 8, "Street 201 west crest wall");
     CHECK(countNear(scene, {-359.3f, 0, -828.1f}, 3.f, Stucco) == 0, "Street 201 park side open off the deck");
+    // crest footway unbroken on both sides over the deck ends (t04, t22); low 0.70 m parapet with tubes at 0.87/1.02 (Q_0906)
+    auto paved = [&](float x, float z) {
+      for (const Instance& in : scene.objects) { if (std::hypot(in.p.x - x, in.p.z - z) > 400) continue; const Mesh& m = scene.meshes[in.mesh];
+        for (size_t t = 0; t + 2 < m.i.size(); t += 3) { if (m.v[m.i[t]].mat != Pavers) continue; float s[3];
+          for (int q = 0; q < 3; q++) { Vec3 a = m.v[m.i[t + q]].p + in.p, b = m.v[m.i[t + (q + 1) % 3]].p + in.p; s[q] = (b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x); }
+          if ((s[0] >= 0 && s[1] >= 0 && s[2] >= 0) || (s[0] <= 0 && s[1] <= 0 && s[2] <= 0)) return true; } }
+      return false; };
+    int holes = 0;
+    for (int64_t id : {256499042LL, 256498981LL, 256499053LL}) { const Way* w = wayById(id); if (!w) continue;
+      for (size_t i = 1; i < w->pts.size(); i++) { Vec3 a = w->pts[i - 1], b = w->pts[i]; float l = std::hypot(b.x - a.x, b.z - a.z);
+        Vec3 r{(b.z - a.z) / l, 0, -(b.x - a.x) / l};
+        for (float s = 0; s < l; s += 0.25f) { Vec3 p = mix(a, b, s / l); if (p.z < -885.f || p.z > -822.f) continue;
+          for (float sd : {-1.f, 1.f}) if (!paved(p.x + r.x * sd * 4.3f, p.z + r.z * sd * 4.3f)) holes++; } } }
+    CHECK(holes == 0, "Street 201 crest footway has %d holes", holes);
+    float wallTop = -9, railTop = -9, pave = -9;
+    for (const Instance& in : scene.objects) for (const Vertex& v : scene.meshes[in.mesh].v) { Vec3 w = v.p + in.p;
+      if (std::hypot(w.x + 369.2f, w.z + 831.9f) > 1.f) continue; float h = w.y - qanatCrest(w.z);
+      if (v.mat == Stucco) wallTop = std::max(wallTop, h); if (v.mat == Metal) railTop = std::max(railTop, h); if (v.mat == Pavers) pave = std::max(pave, h); }
+    wallTop -= pave; railTop -= pave;
+    CHECK(std::fabs(wallTop - 0.70f) < 0.03f && std::fabs(railTop - 1.044f) < 0.03f, "Street 201 crest parapet %.2f rail top %.2f above pavement", wallTop, railTop);
   }
   // Abraj: both Pearl Boulevard centre ways in the trench under the roundabout bridges (spans at grade, soffit 0.95 m)
   for (int64_t id : {151542337LL, 162348035LL}) {

@@ -723,11 +723,17 @@ struct Builder {
       size_t j = i; while (j + 1 < rows.size() && rows[j + 1].kerb && rows[j + 1].kind == rows[i].kind) j++;
       if (j == i) { i++; continue; }
       int kind = rows[i].kind;
+      // Street 201 crest (Q_0906, v02-1025): the parapet run takes the adjoining pavement row, so footway and wall continue
+      // with no gap over open air; the low wall (0.70 m) tapers to the pavement at both ends
+      const bool crest = kind == 1 && rows[i].road >= 0 && isQanatCrest(*roads[rows[i].road].w);
+      if (crest && i > 0 && rows[i - 1].kerb && rows[i - 1].kind == 0) i--;
+      if (crest && j + 1 < rows.size() && rows[j + 1].kerb && rows[j + 1].kind == 0) j++;
       // utility strip only on residential streets (Qanat); one column layout per run
       const bool utilRun = kind == 0 && rows[i].road >= 0 && roads[rows[i].road].rank == 5 && !roads[rows[i].road].service;
       std::vector<std::vector<Vertex>> R; std::vector<char> link;
       for (size_t k = i; k <= j; k++) {
-        const EdgeRow& r = rows[k]; Vec3 n = r.n, out = -n; float a = r.along;
+        EdgeRow r = rows[k]; if (r.kind != kind) r.hTop = rows[k == i ? i + 1 : k - 1].hTop;  // crest end row: deck half width
+        Vec3 n = r.n, out = -n; float a = r.along;
         Vec3 E = r.e; std::vector<Vertex> row;
         if (kind == 2) {  // tunnel wall
           Vec3 top = Vec3{E.x, r.hTop, E.z};
@@ -752,10 +758,12 @@ struct Builder {
           } else row.push_back(VX(k2, kUp, a * 0.5f, 0, pav, Pavers));
           row.push_back(VX(p1, kUp, a * 0.5f, r.pave * 0.5f, pav, Pavers));
           if (kind == 1) {  // bridge: cream parapet wall, outer fascia, half soffit
-            Vec3 w0 = p1, w1 = p1 + kUp * 0.92f, w2 = p1 + n * 0.32f + kUp * 0.92f, w3 = Vec3{w2.x, E.y - 0.95f, w2.z};
+            float wh = 0.92f;
+            if (crest) { float t = std::clamp(std::min(a - rows[i].along, rows[j].along - a) / 3.f, 0.f, 1.f); wh = 0.70f * t * t * (3 - 2 * t); }
+            Vec3 w0 = p1, w1 = p1 + kUp * wh, w2 = p1 + n * 0.32f + kUp * wh, w3 = Vec3{w2.x, E.y - 0.95f, w2.z};
             Vec3 c0 = r.e - n * r.hTop + Vec3{0, -0.95f, 0};  // hTop carries the half width here
             c0.y = E.y - 0.95f;
-            for (Vertex v : std::initializer_list<Vertex>{VX(w0, out, a, 0, cream, Stucco), VX(w1, out, a, 0.92f, cream, Stucco),
+            for (Vertex v : std::initializer_list<Vertex>{VX(w0, out, a, 0, cream, Stucco), VX(w1, out, a, wh, cream, Stucco),
                  VX(w1, kUp, a, 0, cream, Stucco), VX(w2, kUp, a, 0.32f, cream, Stucco),
                  VX(w2, n, a, 0, cream, Stucco), VX(w3, n, a, w2.y - w3.y, cream, Stucco),
                  VX(w3, -kUp, a, 0, conc, Concrete), VX(c0, -kUp, a, dist2d(w3, c0), conc, Concrete)}) row.push_back(v);
@@ -824,7 +832,7 @@ struct Builder {
       if (kind == 1) {
         const bool corso = rows[i].road >= 0 && roads[rows[i].road].w->id == kCorsoBridge;
         // close both ends of the parapet wall
-        for (int endI = 0; endI < 2; endI++) {
+        for (int endI = 0; endI < 2 && !crest; endI++) {  // crest ends taper to the pavement instead
           size_t k = endI ? j : i, k2 = endI ? j - 1 : i + 1;
           Vec3 tn = unit2(rows[k].e - rows[k2].e);
           const auto& rw = R[k - i];  // columns 6..9 are the wall inner/top corners
@@ -836,8 +844,29 @@ struct Builder {
         }
         std::vector<std::vector<Vertex>> rail; Color white{0.95f, 0.95f, 0.93f};
         float lastPost = -1e9f;
+        if (crest) {  // two round white tubes 0.87 and 1.02 m above the pavement on posts, panel joints every 3 m (Q_0906)
+          for (float off : {0.17f, 0.32f}) {
+            std::vector<std::vector<Vertex>> tube;
+            for (size_t k = i; k <= j; k++) {
+              const auto& rw = R[k - i]; float t = (rw[7].p.y - rw[6].p.y) / 0.70f; Vec3 n = rows[k].n;
+              Vec3 c = (rw[7].p + rw[9].p) * 0.5f + kUp * (off * t); std::vector<Vertex> ring;
+              for (int q = 0; q <= 6; q++) { float an = float(q) * kPi / 3; Vec3 d = n * std::cos(an) + kUp * std::sin(an);
+                ring.push_back(VX(c + d * 0.024f, d, rows[k].along, float(q) / 6, white, Metal)); }
+              tube.push_back(std::move(ring));
+            }
+            strip(detail, tube, std::vector<char>(6, 1));
+          }
+          float lastJoint = rows[i].along;
+          for (size_t k = i; k <= j; k++) {
+            const auto& rw = R[k - i]; float wh = rw[7].p.y - rw[6].p.y; Vec3 n = rows[k].n, X = n, Z = perpR(n);
+            if (wh < 0.69f || rows[k].along - lastJoint < 3.f) continue;
+            lastJoint = rows[k].along; Vec3 top = (rw[7].p + rw[9].p) * 0.5f;
+            box(detail.at(top), top + kUp * 0.17f, X, Z, {0.025f, 0.17f, 0.025f}, white, Metal);
+            box(detail.at(top), lerp(rw[6].p, rw[7].p, 0.5f) - n * 0.004f, X, Z, {0.006f, wh * 0.5f - 0.01f, 0.007f}, cream * 0.86f, Stucco);
+          }
+        }
         for (size_t k = i; k <= j; k++) {
-          if (corso) break;
+          if (corso || crest) break;
           const EdgeRow& r = rows[k]; Vec3 base = r.e + r.n * (kKerbW + r.pave + 0.16f) + kUp * (kKerbH + 0.92f);
           Vec3 t0 = base + kUp * 0.42f, n = r.n;
           rail.push_back({VX(t0 - n * 0.035f, -n, r.along, 0, white, Metal), VX(t0 - n * 0.035f + kUp * 0.05f, -n, r.along, 0.05f, white, Metal),
@@ -893,7 +922,7 @@ struct Builder {
         int kind = r.tunnel && v.p.y < -0.2f ? 2 : (r.bridge ? 1 : 0);
         bool kerb = true; int gseg = -1; float gy = 0, gap = 0;
         // Street 201 crest: cream wall on the west verge between the crossings; park side stays open (q294, q310)
-        if (kind == 0 && isQanatCrest(*r.w) && v.p.y > 0.12f && n.x < 0) { kind = 1; pave = 0; }
+        if (kind == 0 && isQanatCrest(*r.w) && v.p.y > 0.12f && n.x < 0) kind = 1;  // footway kept (Q_0882)
         if (r.round) { Vec3 cen = roundCentre(v.road); if (dot(n, flat(cen - v.p)) > 0) kind = 3; }
         if (kind == 0) { gap = goreGap(ci, v, e, n, r, gseg, gy); if (gap > 0) { kerb = false; pave = 0; } }
         if (kind == 0 && kerb) {
@@ -944,6 +973,11 @@ struct Builder {
             if (fromA) { if (back > 0.02f) er2.push_back(full); er2.push_back(edge); }
             else { er2.push_back(edge); if (back > 0.02f) er2.push_back(full); }
           }
+        }
+        // Street 201 crest: densify where the parapet begins or ends so the wall taper is smooth (0.4 m rows)
+        if (i > 0 && er[i - 1].kerb && er[i].kerb && (er[i - 1].kind == 1) != (er[i].kind == 1) && isQanatCrest(*roads[er[i].road].w)) {
+          const EdgeRow &A = er[i - 1], &B = er[i], &W = A.kind == 1 ? A : B; int n = int((B.along - A.along) / 0.4f);
+          for (int q = 1; q < n; q++) { EdgeRow m = mixRow(A, B, float(q) / float(n)); m.kind = 1; m.hTop = W.hTop; m.pave = W.pave; m.kScale = 1; er2.push_back(m); }
         }
         er2.push_back(er[i]);
       }
