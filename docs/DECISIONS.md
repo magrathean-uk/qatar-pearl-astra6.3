@@ -125,3 +125,7 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 23:12 GMT · Put the H key on the optional humid morning and keep clear sky as default. Across seven Qanat pairs, haze reduced the median sky brightness difference from 17.8 to 1.8 on a 255-point scale. Across the entrance sequence its tendency to lighten the façades is too strong for the sky in the other film. Keep each of the three sun positions independently selectable.
 
 12 Dec 23:16 GMT · Looked down on the two unobstructed Gewan exit sections. Both lie on the open merge after the parapets end. Keep them as open-road checks and exercise the other 38 both ways. Include ten lateral starts over the open causeway as controls. A new 100-run check distinguishes free travel from hitting the drawn wall. The full scene matrix also needs the same wall faces.
+
+12 Dec 23:24 GMT · Keep all four lion piers solid. With 8,622 active sloping wall sections and the other static fixtures, 30 Hostman traffic drives covered 131.1 km. No player contacts or overlapping cars, longest stationary period 14.30s.
+
+12 Dec 23:31 GMT · Start 12 m further back on the Street 201 lane, giving the driver a view of the cross street and the row of loading bays seen in the film and the agreed framing. Tested nine starts with 50 Qanat drives each on Linux. Moving back 10, 11.5 or 14 m triggered a queue with some delays. The selected 12 m and five other variants cleared all 50 cases. Keep the previous survey cameras fixed.

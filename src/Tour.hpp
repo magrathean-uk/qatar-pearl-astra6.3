@@ -14,7 +14,7 @@ namespace pearl::tour {
 constexpr float pi = 3.14159265358979323846f;
 
 // Start of the tour: spawns.txt line 1 (Qanat Quartier), used when the file is unavailable.
-constexpr float startX = -383.82f, startZ = -765.f, startYawDeg = 13.13f;
+constexpr float startX = -386.56f, startZ = -753.32f, startYawDeg = 13.31f;
 
 struct Script {
   Vec3 stop{-349.1f, 0, -858.5f}; // crest of the Street 201 bridge, northbound lane (yaw ~26 deg)
