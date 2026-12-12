@@ -170,7 +170,7 @@ struct Library {
     shops::Fittings fittings;
     std::map<std::pair<Bay,int>,std::array<uint32_t,4>> bays;
     std::map<Head,std::array<uint32_t,2>> heads;
-    std::map<std::tuple<marina::Stack,int,bool>,std::array<uint32_t,4>> stacks;
+    std::map<std::tuple<marina::Stack,int,bool,int>,std::array<uint32_t,4>> stacks;
     std::map<marina::Crest,std::array<uint32_t,2>> crests;
     std::map<std::pair<portico::Part,int>,std::array<uint32_t,4>> terraces;
     std::map<std::pair<int,int>,Geo> blocks, details;
@@ -228,16 +228,18 @@ struct Library {
         scene.objects.push_back({it->second[1],p,yaw,scale,{1,1,1},cut,h==Head::Flue?965.f:horizon});
     }
     void stack(marina::Stack kind,int rows,Vec3 p,float yaw,float width,float height,Color tint,
-               bool waterside=false) {
+               bool waterside=false,int pattern=0) {
         bool gate=kind==marina::Stack::Entrance;
-        auto [it,first]=stacks.try_emplace({kind,rows,waterside});
+        auto [it,first]=stacks.try_emplace({kind,rows,waterside,pattern});
         if (first) {
-            auto mesh=[&](Lod lod) {return marina::Panel(kind,rows,lod,false,waterside).build();};
+            auto mesh=[&](Lod lod,bool last=false) {
+                return marina::Panel(kind,rows,lod,last,waterside,pattern).build();
+            };
             if (gate) {
                 auto ids=storeVariants<3>(scene,{mesh(Lod::Near),mesh(Lod::Middle),mesh(Lod::Far)});
                 std::copy(ids.begin(),ids.end(),it->second.begin());
             } else it->second=storeVariants<4>(scene,{mesh(Lod::Near),mesh(Lod::Middle),mesh(Lod::Far),
-                                                     marina::Panel(kind,rows,Lod::Far,true,waterside).build()});
+                                                     mesh(Lod::Far,true)});
         }
         Vec3 scale{width/marina::module,height/(rows*floorPitch),1};
         float ranges[]{0,46,215,gate?1100.f:938.f,horizon};
@@ -620,8 +622,7 @@ void marinaWall(Library& lib,const Site& s,const Segment& foot,const Segment& wa
     const auto& design=*s.residence;
     bool tiled=design.crest==Crest::Hip, twin=design.crest==Crest::Twin;
     bool front=std::abs(facing)>.7071f;
-    bool waterside=facing>.7071f &&
-        (s.id==14065630 || s.id==155286881 || s.id==155286885);
+    bool waterside=facing>.7071f && (s.id==14065630 || s.widePodium());
     const float pitch=s.towerPitch(), y0=podiumTop(s), belt=y0+5*pitch, attic=s.shoulder();
     float span=wall.length;
     Geo& shell=lib.block(wall.at(span*.5f));
@@ -638,8 +639,8 @@ void marinaWall(Library& lib,const Site& s,const Segment& foot,const Segment& wa
     // A pair of deep vertical slots belongs on the water and street fronts.
     // The long returns have a central gallery between ranks of narrow lights.
     int bays=span<14?1:span<25?3:5;
-    float slot=twin?.259f:tiled?.218f:.203f;
-    float centre=twin?.124f:tiled?.202f:.244f;
+    float slot=twin?.259f:tiled?.209f:.19f;
+    float centre=twin?.124f:tiled?.218f:.224f;
     float wing=(1-centre)*.5f-slot;
     float widths[]{wing,slot,centre,slot,wing};
     if (!front) {
@@ -654,24 +655,39 @@ void marinaWall(Library& lib,const Site& s,const Segment& foot,const Segment& wa
         float mid=base+w*.5f, width=span*w;
         bool open=bays==1?span>9:bays==3?middle:front?j==1 || j==3:middle;
         Stack windows=width>11.8f?Stack::Three:width>7.6f && (middle || !front)?Stack::Pair:Stack::Light;
-        if (waterside && middle && s.id==155286885) windows=Stack::Three;
+        if (front && middle && bays==5 && !twin)
+            windows=tiled?Stack::HipLights:design.crest==Crest::Lookout?Stack::Three:Stack::Pair;
         if (front && bays==5 && (j==0 || j==4) && !twin)
             windows=j==0?Stack::LeftWing:Stack::RightWing;
         Stack gallery=tiled?Stack::Balustrade:Stack::Terrace;
         Stack shaft=open?gallery:windows;
         Stack lower=middle && bays>1?(design.crest==Crest::Lantern || width<9.f ?
                                      Stack::DoubleArch:Stack::Arcade):shaft;
+        if (middle && front && bays==5) {
+            if (tiled) lower=Stack::Colonnade;
+            if (design.crest==Crest::Lookout) lower=Stack::WideCentreArch;
+        }
         // In the side elevation of the lantern family a second rank of tall
         // arches carries a projecting string halfway up the central gallery.
         bool sideArcade=!front && middle && bays==5 && design.crest==Crest::Lantern;
         int rows=s.levels-4-s.penthouseRows();
+        // Four reusable sets of apartment fittings. Stagger the five-storey
+        // repeats on neighbouring bays and opposite sides of the same site.
+        int phase=(int(s.seed%4)+j+int(facing>0))%4;
         for (int k=0;k<rows;k+=5) {
             const Segment& edge=k?wall:foot;
             int count=std::min(5,rows-k);
             bool raised=sideArcade && k==5;
             Stack type=k==0?lower:raised?Stack::Arcade:shaft;
+            int pattern=(phase+k/5)%4;
+            // The two sides share the third-floor parapet rhythm, but the
+            // curtains change independently of the structural repetition.
+            if (type==Stack::Balustrade) pattern=k%3+3*((phase/2+k/5)%2);
+            if (type!=shaft) pattern=0;
+            if (k+count==rows && (type==Stack::LeftWing || type==Stack::RightWing))
+                pattern+=4; // round head immediately under the attic
             lib.stack(type,count,edge.at(mid*edge.length,y0+k*pitch,raised?.31f:0),
-                      edge.yaw,w*edge.length,count*pitch,design.tint,waterside);
+                      edge.yaw,w*edge.length,count*pitch,design.tint,waterside,pattern);
         }
         if (sideArcade) {
             shell.box(wall.at(mid*span,y0+10*pitch-.21f,.97f),
@@ -687,6 +703,16 @@ void marinaWall(Library& lib,const Site& s,const Segment& foot,const Segment& wa
             // Projecting centre parapet and stepped coping on the roof axis.
             shell.box(upper.at(x,s.top+.29f,.72f),{run+1.18f,.79f,2.51f},design.tint,Stone,upper.yaw);
             shell.box(upper.at(x,s.top+.69f,.87f),{run+1.72f,.29f,2.75f},ivory,Stone,upper.yaw);
+        }
+        if (front && bays==5 && (j==0 || j==4) &&
+            (design.crest==Crest::Lantern || design.crest==Crest::Lookout)) {
+            // Stone balls on the ends of the stepped shoulder parapets.
+            for (float t:{.017f,wing+slot-.015f}) {
+                Vec3 p=wall.at(span*(j==0?t:1-t),attic,1.45f);
+                auto& trim=lib.detail(p);
+                trim.box(p+up*.118f,{.77f,.25f,.76f},design.tint,Stone,wall.yaw);
+                trim.sphere(p+up*.52f,{.356f,.356f,.356f},ivory,Stone,7,4);
+            }
         }
         // Stone frames sit proud of the window fields. The returns terminate
         // at each step and never bridge a gap between independent buildings.
