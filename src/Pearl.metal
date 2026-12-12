@@ -7,6 +7,7 @@
 #include "GroundLight.metal.h"
 #include "Shore.metal.h"
 using namespace metal;
+#include "Breeze.metal.h"
 
 enum Material : uint {
     Stucco, Asphalt, Pavers, Concrete, Stone, Sand, Grass, Wood, Tile, Metal,
@@ -98,6 +99,10 @@ kernel void seedNoise(texture2d<float,access::write> tile [[texture(0)]],
 float3 positionOf(float3 local, device const ObjectData& m) {
     return m.x.xyz*local.x + m.y.xyz*local.y + m.z.xyz*local.z + float3(m.x.w,m.y.w,m.z.w);
 }
+// Living foliage moves in every vertex path alike (docs/Breeze.md).
+float3 breezed(float3 p, float2 uv, uint mat, device const ObjectData& m, constant ViewData& v) {
+    return p+pearlBreeze(p,v.eyeTime.xyz,float3(m.x.w,m.y.w,m.z.w),uv,mat,v.eyeTime.w);
+}
 float3 inLight(float3 p, constant SunMap& map) {
     float4 x = float4(p,1);
     return float3(dot(map.u,x),dot(map.v,x),dot(map.z,x));
@@ -123,7 +128,7 @@ vertex CutoutPixel sunVertex(uint index [[vertex_id]], uint instance [[instance_
                         device const ObjectData* objects [[buffer(1)]],
                         constant ViewData& view [[buffer(2)]], constant uint& layer [[buffer(3)]]) {
     Vertex a = vertices[index];
-    float3 p = positionOf(a.p,objects[instance]);
+    float3 p = breezed(positionOf(a.p,objects[instance]),float2(a.u,a.v),a.mat,objects[instance],view);
     return {float4(inLight(p,view.cascades[layer]),1),float2(a.u,a.v),a.mat};
 }
 fragment void sunCutout(CutoutPixel i [[stage_in]], constant ViewData& view [[buffer(0)]],
@@ -143,7 +148,7 @@ vertex TopPixel topVertex(uint index [[vertex_id]], uint instance [[instance_id]
                           constant ViewData& view [[buffer(2)]]) {
     device const ObjectData& m = objects[instance];
     Vertex a = vertices[index];
-    float3 p = positionOf(a.p,m);
+    float3 p = breezed(positionOf(a.p,m),float2(a.u,a.v),a.mat,m,view);
     return {float4(inLight(p,view.cascades[Overhead]),1),
             half3(linearise(saturate(float3(a.c)*m.tint.rgb))),float2(a.u,a.v),a.mat};
 }
@@ -179,7 +184,7 @@ vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]]
     device const ObjectData& m = objects[instance];
     Vertex v = vertices[index];
     Pixel o;
-    o.p = positionOf(v.p,m);
+    o.p = breezed(positionOf(v.p,m),float2(v.u,v.v),v.mat,m,view);
     // For orthogonal columns M^-T is M with each column divided by
     // its squared length. Non-uniform and mirrored scale both work.
     float3 s = float3(dot(m.x.xyz,m.x.xyz),dot(m.y.xyz,m.y.xyz),dot(m.z.xyz,m.z.xyz));
@@ -826,7 +831,7 @@ vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instan
     device const ObjectData& m = objects[instance];
     Vertex a = vertices[index];
     MirrorPixel o;
-    o.p = positionOf(a.p,m);
+    o.p = breezed(positionOf(a.p,m),float2(a.u,a.v),a.mat,m,v);
     o.clip[0] = a.mat==Water ? -1.f : o.p.y-v.sun.w;
     float3 q = o.p;
     q.y = 2*v.sun.w-q.y;
