@@ -121,7 +121,12 @@ int main(int argc, char** argv) {
 #ifdef PEARL_WORLD_MEASURE
   auto map = pearl::loadMap("assets/pearl.map");
   m.init(map);
-  { pearl::Scene scene; pearl::buildLandscape(scene, map); }
+  {
+    pearl::Scene scene;
+    pearl::buildRoads(scene, map);
+    pearl::buildLandscape(scene, map);
+    m.setRoadBarriers(scene.barriers);
+  }
   if (!pearl::applyWorldFixtures(m, map) || m.fixtureStats().invalid) return 3;
 #else
   m.init(pearl::loadMap("assets/pearl.map"));

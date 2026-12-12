@@ -35,9 +35,13 @@ int main(int argc, char** argv) {
   if(argc>4) m.setSeed(uint32_t(std::strtoul(argv[4],nullptr,10)));
   m.init(map);
 #ifdef PEARL_WORLD_MEASURE
-  // Match the interactive startup order and register the same tree, lamp,
-  // bench and sign collision bodies. The render meshes can now go away.
-  { Scene scene; buildLandscape(scene,map); }
+  // Register the same wall and fixture geometry as the interactive engine.
+  {
+    Scene scene;
+    buildRoads(scene,map);
+    buildLandscape(scene,map);
+    std::printf("wall faces %zu\n",m.setRoadBarriers(scene.barriers));
+  }
   const size_t count=applyWorldFixtures(m,map);
   if (!count || m.fixtureStats().invalid) return 4;
   std::printf("fixtures %zu\n",count);

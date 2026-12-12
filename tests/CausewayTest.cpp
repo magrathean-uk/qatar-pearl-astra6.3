@@ -258,7 +258,12 @@ int main() {
   }
   for (Vec3 q : {Vec3{3286.f, 0, -414.f}, Vec3{3265.f, 0, -435.f}})
     check(!m.onRoad(q) && !roads.onCarriageway(q.x, q.z), "turning head spills onto the pavement");
-  { Scene scene; buildLandscape(scene, map); }
+  {
+    Scene scene;
+    buildRoads(scene, map);
+    buildLandscape(scene, map);
+    m.setRoadBarriers(scene.barriers);
+  }
   size_t kept = applyWorldFixtures(m, map);
   check(kept > 1000 && !landscapeSolids().empty(), "missing world fixtures");
   std::printf("Ras Saihan %.1f m from west abutment, %zu fixtures\n", survey.end, kept);

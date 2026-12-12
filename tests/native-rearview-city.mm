@@ -62,6 +62,7 @@ int main(int argc, char **argv) {
     buildVehicles(scene, fleet);
     Motion motion;
     motion.init(map);
+    motion.setRoadBarriers(scene.barriers);
     motion.reset({-389, 0, -744}, 11.5f * 3.14159265f / 180.f);
     buildParked(scene, fleet, motion.parked());
     size_t nv = 0, ni = 0;

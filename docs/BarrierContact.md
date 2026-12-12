@@ -48,3 +48,9 @@ ground wall under the raised ramp. 41800 faces: no measurable step cost.
 - No public statistics for wall contacts (the header has none; `telemetry().hits` counts them with all other hits).
 - Lane fitting and traffic do not see the faces; a face placed inside a lane will stop the player there only.
 - The body is a box with a 0.25 m step and 1.95 m roof; wheels do not climb faces.
+
+## Contact on the streets
+
+In the Mac application and the full driving measurements, the road layer supplies [the wall faces](RoadFaces.md) before the first control input. The fixed-step [driving test](../tests/DrivenWallsTest.cpp) starts at five positions on each of four road sections, facing across the carriageway. It drives in forward and reverse towards both edges under throttle for three seconds at 120 Hz. It measures actual displacement and the greatest drop from the deck as well as the impact count. The lamp and sign fixtures are deliberately absent from this check.
+
+The two directions at the final exit station are open to traffic at the merge. The five stations along the long Ras Saihan straight also have no parapets. The test requires 76 arrests and 24 free runs. Disabling the face input allowed all 76 expected arrests to fail. With both layers connected all 100 checks passed on Linux. Use `bash tests/check-drivenwalls.sh` to repeat it.

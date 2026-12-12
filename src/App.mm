@@ -131,6 +131,8 @@ struct Engine {
     if (o.tour)
       director.start();
     motion.init(map);
+    const size_t walls = motion.setRoadBarriers(scene.barriers);
+    fprintf(stderr, "Road wall faces %zu\n", walls);
     const size_t fixtures = applyWorldFixtures(motion, map);
     fprintf(stderr, "Roadside fixtures %zu\n", fixtures);
     buildParked(scene, fleet, motion.parked());
