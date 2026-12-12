@@ -19,6 +19,7 @@ constexpr float startX = -383.82f, startZ = -765.f, startYawDeg = 13.13f;
 struct Script {
   Vec3 stop{-349.1f, 0, -858.5f}; // crest of the Street 201 bridge, northbound lane (yaw ~26 deg)
   float triggerRadius = 60;       // the stop is armed only on this approach
+  float approachSpeed = 7.7f;   // m/s through the narrow approach and crossing
   float startDecel = 2.1f;        // m/s^2 planned constant deceleration (about 0.21 g). 1.9-2.2 all
                                   // clear the Qanat junction; slower stops meet a traffic queue there.
   float hold = 4.6f;              // seconds fully stationary
@@ -100,6 +101,9 @@ class Director {
     lastSpeed_ = v;
     switch (phase_) {
     case Phase::Approach:
+      // Take the first crossing at a gentle pace. Keep any earlier braking
+      // requested by traffic control and ease off as the bridge comes into view.
+      c.throttle = std::min(c.throttle, std::clamp(.14f + .49f * (script.approachSpeed - v), 0.f, .48f));
       if (distance < script.triggerRadius && along > 0 &&
           along < v * v / (2 * script.startDecel) + .5f)
         enter(Phase::Stopping);

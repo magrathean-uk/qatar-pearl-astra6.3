@@ -110,6 +110,11 @@ int main() {
   float stopMiss = std::hypot(sp.p.x + 348.9f, sp.p.z + 858.9f);
   std::printf("stop t=%.2fs at x=%.2f z=%.2f y=%.2f yaw=%.1f, %.2f m from crest target, stationary %.2fs\n",
               stopAt * dt, sp.p.x, sp.p.z, sp.p.y, sp.yaw * deg, stopMiss, stopLen * dt);
+  float approachSpeed = 0;
+  for (int i = 0; i < stopAt; ++i)
+    approachSpeed = std::max(approachSpeed, r.poses[i].speed);
+  std::printf("crossing approach peak %.1f km/h\n", approachSpeed*3.6f);
+  check(approachSpeed*3.6f <= 30.f, "tour crossed 30 km/h approaching the canal");
   check(stopMiss < 2.5f, "stop not at the bridge crest");
   check(sp.p.y > 2.f, "stop not on the high part of the deck");
   check(stopLen * dt > 4.f && stopLen * dt < 5.5f, "stationary time outside 4-5.5 s");
