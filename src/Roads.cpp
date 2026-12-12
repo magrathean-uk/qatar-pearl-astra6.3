@@ -19,10 +19,12 @@ namespace roads_detail {
 
 constexpr float kPi = 3.14159265f;
 constexpr float kKerbH = 0.12f, kKerbW = 0.24f, kMarkY = 0.010f, kDecalY = 0.005f;
-constexpr float kChunk = 120.f, kFarChunk = 480.f, kDetailFar = 1100.f, kMarkFar = 650.f, kDecalFar = 260.f;
+constexpr float kChunk = 120.f, kFarChunk = 240.f, kDetailFar = 1100.f, kMarkFar = 650.f, kDecalFar = 260.f;
 const Vec3 kUp{0, 1, 0};
 // Railings: Marsa Malaz causeway (k7, sea both sides) and the Corso Venezia road bridge (02 1073).
 constexpr int64_t kMarsaCauseway = 256498989, kCorsoBridge = 772666942;
+// Ras Saihan bridge to Isola Dana: low causeway span with its own piers and abutments (docs/RoadSpan.md).
+constexpr int64_t kRasSaihan = 251205915;
 // Crossing layout along the chain from the crossing centre: plain zone (zebra, give-way line) then zigzag (Q_0882).
 constexpr float kZZ0 = 3.0f, kZZ1 = 10.5f;
 
@@ -964,6 +966,123 @@ struct Builder {
     }
   }
 
+
+  // ---------- Ras Saihan bridge (251205915) ----------
+  // Low 118 m causeway bridge cresting at 2.95 m, under the 3.2 m generic pier cutoff. Survey (udc12 causeway-deck, view0):
+  // solid deck, three paired outer piers at 1/4, 1/2, 3/4 showing as knuckles on both edges, ledges, pale abutments, water
+  // between piers. Narrow tapered cream concrete pilasters stand on the fascia line (outside the parapet and the lanes),
+  // a shallow crosshead under the soffit joins each pair, a cornice and drip band break up the fascia. docs/RoadSpan.md.
+  static constexpr float kSea = -1.5f;
+  // Tapered column: footprint half sizes (lateral, along) at y0 and y1, faces only (no bottom).
+  static void taper(Mesh& m, Vec3 c, Vec3 X, Vec3 Z, float y0, float y1, float bx, float bz, float tx, float tz, Color col, Material mt) {
+    Vec3 lo[4], hi[4]; const float sx[4] = {-1, 1, 1, -1}, sz[4] = {-1, -1, 1, 1};
+    for (int k = 0; k < 4; k++) { lo[k] = Vec3{c.x, y0, c.z} + X * (sx[k] * bx) + Z * (sz[k] * bz); hi[k] = Vec3{c.x, y1, c.z} + X * (sx[k] * tx) + Z * (sz[k] * tz); }
+    for (int k = 0; k < 4; k++) {
+      int k2 = (k + 1) & 3; Vec3 n = unit(cross(hi[k] - lo[k], lo[k2] - lo[k])); if (dot(n, lo[k] - Vec3{c.x, y0, c.z}) < 0) n = -n;
+      float w = length(lo[k2] - lo[k]);
+      Q(m, V(m, lo[k], n, 0, 0, col, mt), V(m, lo[k2], n, w, 0, col, mt), V(m, hi[k2], n, w, y1 - y0, col, mt), V(m, hi[k], n, 0, y1 - y0, col, mt));
+    }
+    uint32_t b = uint32_t(m.v.size()); for (int k = 0; k < 4; k++) V(m, hi[k], kUp, hi[k].x, hi[k].z, col, mt);
+    Q(m, b, b + 1, b + 2, b + 3);
+  }
+  struct SpanRow { float s; Vec3 p, r, t; float off[2], top[2]; };  // off: fascia face offset; top: parapet top y (0 left, 1 right of way)
+  std::vector<SpanRow> spanRows(const std::vector<TV>& tv, int64_t id, float& L) const {
+    std::vector<SpanRow> out;
+    for (size_t i = 0; i < tv.size(); i++) {
+      const TV& v = tv[i]; const Road& r = roads[v.road];
+      if (r.w->id != id) continue;
+      // arc length along the way itself (the chain is trimmed at junctions, so chain distance is offset)
+      float best = 1e30f, s = 0, acc = 0; const auto& P = r.w->pts;
+      for (size_t k = 1; k < P.size(); k++) {
+        Vec3 a = flat(P[k - 1]), d = flat(P[k]) - a; float l = std::hypot(d.x, d.z); if (l < 1e-6f) continue;
+        float f = std::clamp(dot(flat(v.p) - a, d) / (l * l), 0.f, 1.f), e = dist2d(v.p, a + d * f);
+        if (e < best) { best = e; s = acc + f * l; }
+        acc += l;
+      }
+      L = r.L; SpanRow q; q.s = s; q.p = v.p;
+      q.r = v.fwd ? v.r : -v.r; q.t = v.fwd ? v.t : -v.t;  // way direction
+      for (int k = 0; k < 2; k++) {
+        bool right = k == 1; float pave = (right ? r.paveR : r.paveL) ? r.pave : 0.f;
+        q.off[k] = v.hw + apron(r, v.p, right) + kKerbW + pave + 0.32f;
+        q.top[k] = v.p.y + kKerbH + 0.004f + 0.015f * pave + 0.92f;
+      }
+      out.push_back(q);
+    }
+    std::sort(out.begin(), out.end(), [](const SpanRow& a, const SpanRow& b) { return a.s < b.s; });
+    return out;
+  }
+  // Position, tangent and deck height from the way itself (chains are trimmed at junctions); widths and parapet height
+  // from the nearest emitted deck rows.
+  static SpanRow spanAt(const std::vector<SpanRow>& R, const Way& w, float L, float s) {
+    size_t j = 1; while (j + 1 < R.size() && R[j].s < s) j++;
+    const SpanRow &A = R[j - 1], &B = R[j]; float f = std::clamp((s - A.s) / std::max(1e-4f, B.s - A.s), 0.f, 1.f);
+    SpanRow q = A; q.s = s;
+    for (int k = 0; k < 2; k++) { q.off[k] = A.off[k] + (B.off[k] - A.off[k]) * f; q.top[k] = (A.top[k] - A.p.y) + (B.top[k] - A.top[k] - B.p.y + A.p.y) * f; }
+    float acc = 0;
+    for (size_t i = 1; i < w.pts.size(); i++) {
+      Vec3 a = flat(w.pts[i - 1]), d = flat(w.pts[i]) - a; float l = std::hypot(d.x, d.z);
+      if (l < 1e-6f) continue;
+      if (s <= acc + l || i + 1 == w.pts.size()) { float g = std::clamp((s - acc) / l, 0.f, 1.f); q.p = a + d * g; q.t = unit2(d); break; }
+      acc += l;
+    }
+    q.p.y = wayHeight(w, s, L); q.r = perpR(q.t);
+    for (int k = 0; k < 2; k++) q.top[k] += q.p.y;
+    return q;
+  }
+  std::vector<SpanRow> saihan; float saihanL = 0; const Way* saihanWay = nullptr;  // deck rows gathered from every chain that carries the bridge
+  void rasSaihan() {
+    std::sort(saihan.begin(), saihan.end(), [](const SpanRow& a, const SpanRow& b) { return a.s < b.s; });
+    std::vector<SpanRow> R; for (const SpanRow& q : saihan) if (R.empty() || q.s > R.back().s + 0.05f) R.push_back(q);
+    const float L = saihanL;
+    if (R.size() < 2 || L < 40.f || !saihanWay) return;
+    const Way& W = *saihanWay;
+    auto spanAt = [&](const std::vector<SpanRow>& rows, float s) { return Builder::spanAt(rows, W, L, s); };
+    const Color cream{0.90f, 0.87f, 0.79f}, pale{0.93f, 0.91f, 0.85f}, shade{0.74f, 0.72f, 0.67f};
+    auto pier = [&](Sink& sk, const SpanRow& q, int k, bool detailed) {
+      float sd = k ? 1.f : -1.f; Vec3 c = q.p + q.r * (sd * (q.off[k] + 0.10f));
+      Mesh& m = sk.at(q.p);
+      // tapered pilaster from below the waterline to just over the parapet top: 0.56 x 1.1 m at the sea, 0.8 x 1.7 m at the top
+      taper(m, c, q.r, q.t, kSea - 1.2f, q.top[k] + 0.05f, 0.28f, 0.55f, 0.40f, 0.85f, cream, Concrete);
+      if (!detailed) return;
+      // ledge: thin cap slab over the knuckle, and a string ledge at deck level
+      box(m, Vec3{c.x, q.top[k] + 0.09f, c.z}, q.r, q.t, {0.46f, 0.04f, 0.92f}, pale, Stucco);
+      box(m, Vec3{c.x, q.p.y - 0.12f, c.z} + q.r * (sd * 0.06f), q.r, q.t, {0.44f, 0.06f, 0.95f}, pale, Stucco);
+    };
+    for (float f : {0.25f, 0.5f, 0.75f}) {
+      SpanRow q = spanAt(R, L * f);
+      for (int k = 0; k < 2; k++) { pier(detail, q, k, true); pier(far, q, k, false); }
+      // crosshead under the soffit joining the pair, kept clear of the water
+      float soffit = q.p.y - 0.95f, depth = std::min(0.45f, soffit - kSea - 1.2f);
+      if (depth > 0.15f) {
+        float half = 0.5f * (q.off[0] + q.off[1]), mid = 0.5f * (q.off[1] - q.off[0]);
+        box(detail.at(q.p), Vec3{q.p.x, soffit - depth * 0.5f + 0.02f, q.p.z} + q.r * mid, q.r, q.t, {half, depth * 0.5f + 0.02f, 0.6f}, shade, Concrete);
+      }
+    }
+    // pale abutments: a wall from the seabed to the deck at each end, wider than the deck, its top a low pale ledge
+    for (int e = 0; e < 2; e++) {
+      SpanRow q = spanAt(R, e ? L - 1.2f : 1.2f);
+      float half = 0.5f * (q.off[0] + q.off[1]) + 0.55f, mid = 0.5f * (q.off[1] - q.off[0]);
+      float y0 = kSea - 1.2f, y1 = q.p.y - 0.06f;  // top stays under the asphalt
+      Vec3 c = Vec3{q.p.x, 0.5f * (y0 + y1), q.p.z} + q.r * mid;
+      box(detail.at(q.p), c, q.r, q.t, {half, 0.5f * (y1 - y0), 1.2f}, pale, Stucco);
+      box(far.at(q.p), c, q.r, q.t, {half, 0.5f * (y1 - y0), 1.2f}, pale, Stucco);
+    }
+    // fascia banding: cornice under the parapet and a darker drip band at the soffit edge, both sides
+    for (int k = 0; k < 2; k++) {
+      float sd = k ? 1.f : -1.f; std::vector<std::vector<Vertex>> band;
+      for (const SpanRow& q : R) {
+        Vec3 n = q.r * sd, f0 = q.p + n * q.off[k];
+        Vec3 a = f0 + kUp * -0.04f, b = f0 + n * 0.07f + kUp * -0.04f, c = f0 + n * 0.07f + kUp * -0.24f, d = f0 + kUp * -0.30f;
+        Vec3 e0 = f0 + n * 0.02f + kUp * -0.78f, e1 = f0 + n * 0.02f + kUp * -0.93f;
+        band.push_back({VX(a, kUp, q.s, 0, cream, Stucco), VX(b, kUp, q.s, 0.07f, cream, Stucco),
+                        VX(b, n, q.s, 0, cream * 0.97f, Stucco), VX(c, n, q.s, 0.2f, cream * 0.97f, Stucco),
+                        VX(c, unit(n - kUp), q.s, 0, cream * 0.9f, Stucco), VX(d, unit(n - kUp), q.s, 0.09f, cream * 0.9f, Stucco),
+                        VX(e0, n, q.s, 0, shade, Concrete), VX(e1, n, q.s, 0.15f, shade, Concrete)});
+      }
+      strip(detail, band, {1, 0, 1, 0, 1, 0, 1});
+    }
+  }
+
   // ---------- chain emission ----------
   void emitChain(int ci) {
     const Chain& c = chains[ci];
@@ -972,8 +1091,8 @@ struct Builder {
     // road surface, 7 columns across: dusty edges, darker wheel paths
     static const float colX[7] = {-1.f, -0.88f, -0.55f, 0.f, 0.55f, 0.88f, 1.f};
     static const float colK[7] = {1.07f, 1.02f, 0.93f, 1.0f, 0.93f, 1.02f, 1.07f};
-    std::vector<std::vector<Vertex>> rows, farRows;
-    float lastFar = -1e9f;
+    std::vector<std::vector<Vertex>> rows, farRows, skirt[2];
+    float lastFar = -1e9f, lastSkirt = -1e9f;
     for (size_t i = 0; i < tv.size(); i++) {
       const TV& v = tv[i]; Vec3 n = unit(cross(v.r, Vec3{v.t.x, v.g, v.t.z}));
       const Road& road = roads[v.road];
@@ -1000,8 +1119,24 @@ struct Builder {
       if (i == 0 || i + 1 == tv.size() || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f) {
         farRows.push_back({row[0], row[3], row[6]}); for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f);
         lastFar = v.a;
+        // far bridge deck: footway, outer face with the parapet and soffit, so a distant deck is not a floating sheet.
+        // Set 0.1 m inside the detail fascia and 3 cm under the detail footway where both LODs draw.
+        if (road.bridge && (i == 0 || i + 1 == tv.size() || !roads[tv[i + 1].road].bridge || v.a - lastSkirt > 7.f)) {
+          lastSkirt = v.a;
+          const Color cr{0.93f, 0.90f, 0.82f}, cc{0.70f, 0.69f, 0.66f};
+          for (int k = 0; k < 2; k++) {
+            bool right = (k == 1) == v.fwd; float sd = k ? 1.f : -1.f; Vec3 nn = v.r * sd;
+            float pave = (right ? road.paveR : road.paveL) ? road.pave : 0.f, w = v.hw + apron(road, v.p, right);
+            float off = w + kKerbW + pave + 0.22f;
+            Vec3 a = v.p + nn * w + kUp * 0.004f, b = v.p + nn * off + kUp * (kKerbH - 0.03f), c = v.p + nn * off + kUp * (kKerbH + 0.92f), d = v.p + nn * off + kUp * -0.95f;
+            Vec3 e = v.p + kUp * -0.95f;
+            skirt[k].push_back({VX(a, kUp, v.a, 0, cr, Stucco), VX(b, kUp, v.a, 1, cr, Stucco), VX(c, nn, v.a, 0, cr, Stucco), VX(d, nn, v.a, 1.9f, cr, Stucco),
+                                VX(d, -kUp, v.a, 0, cc, Concrete), VX(e, -kUp, v.a, off, cc, Concrete)});
+          }
+        } else if (!road.bridge) for (auto& sk : skirt) { strip(far, sk, {1, 0, 1, 0, 1}); sk.clear(); }
       }
     }
+    for (auto& sk : skirt) strip(far, sk, {1, 0, 1, 0, 1});
     strip(detail, rows, {1, 1, 1, 1, 1, 1}, false);
     strip(far, farRows, {1, 1}, false);
 
@@ -1175,6 +1310,7 @@ struct Builder {
       if (blocked) continue;
       box(detail.at(v.p), c0, v.r, v.t, {std::max(1.0f, v.hw * 0.55f), h * 0.5f, 0.6f}, {0.74f, 0.72f, 0.68f}, Concrete);
     }
+    { float L = 0; auto R = spanRows(tv, kRasSaihan, L); if (!R.empty()) { saihan.insert(saihan.end(), R.begin(), R.end()); saihanL = L; for (const TV& v : tv) if (roads[v.road].w->id == kRasSaihan) saihanWay = roads[v.road].w; } }
     // large underpass: walls, ceiling, portals and fixtures from the centre samples (RoadsUnderpass.hpp)
     {
       std::vector<underpass::Sample> us; bool any = false;
@@ -1926,10 +2062,39 @@ struct Builder {
     }
   }
 
+  // LOD handoff. The renderer keeps an instance while the 3D distance from the eye to its bounds centre lies in
+  // [nearD, farD). Detail (120 m) and far (480 m) chunks have different bounds centres, so a fixed pair of ranges leaves
+  // holes where a far chunk centre is still inside its nearD while the detail chunk centre is already past its farD
+  // (Ras Saihan bridge at 1075 m, docs/RoadSpan.md). Each detail chunk keeps its surface until every far chunk that
+  // overlaps it is certainly drawn: farD = far nearD + max |detail centre - far centre| (triangle inequality).
+  struct Box { Vec3 lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
+    void add(Vec3 p) { lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)}; hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)}; }
+    Vec3 centre() const { return (lo + hi) * 0.5f; }
+    bool overlapsXZ(const Box& b, float m) const { return lo.x <= b.hi.x + m && b.lo.x <= hi.x + m && lo.z <= b.hi.z + m && b.lo.z <= hi.z + m; } };
+  static Box worldBox(const Mesh& m) {  // used vertices only, as finish() uploads them
+    Box b; std::vector<char> used(m.v.size(), 0); for (uint32_t id : m.i) used[id] = 1;
+    for (size_t j = 0; j < m.v.size(); j++) if (used[j]) b.add(m.v[j].p);
+    return b;
+  }
+  std::map<std::pair<int, int>, float> handoff() const {
+    std::vector<Box> farBoxes; for (const auto& [k, m] : far.chunks) if (!m.i.empty()) farBoxes.push_back(worldBox(m));
+    std::map<std::pair<int, int>, float> farD;
+    for (const auto& [k, m] : detail.chunks) {
+      if (m.i.empty()) continue;
+      Box d = worldBox(m); float reach = 0;
+      for (const Box& f : farBoxes) if (d.overlapsXZ(f, 1.f)) reach = std::max(reach, length(d.centre() - f.centre()));
+      farD[k] = std::max(detail.farD, far.nearD + reach + 2.f);
+    }
+    return farD;
+  }
+
   void finish(Scene& scene) {
+    const auto detailFar = handoff();
     auto out = [&](Sink& sk, size_t& bytes) {
       for (auto& [k, m] : sk.chunks) {
         if (m.i.empty()) continue;
+        float farD = sk.farD;
+        if (&sk == &detail) if (auto it = detailFar.find(k); it != detailFar.end()) farD = it->second;
         // Ear clipping removes collinear arm vertices, and collapsed pavement
         // strips leave unreferenced rows. Keep the rendered triangles exactly
         // as they are without uploading those unused vertices.
@@ -1948,7 +2113,7 @@ struct Builder {
         st.vertices += m.v.size(); st.triangles += m.i.size() / 3;
         size_t b = m.v.size() * sizeof(Vertex) + m.i.size() * 4; bytes += b; st.bytes += b;
         uint32_t id = scene.add(std::move(m));
-        Instance in; in.mesh = id; in.p = c; in.nearD = sk.nearD; in.farD = sk.farD;
+        Instance in; in.mesh = id; in.p = c; in.nearD = sk.nearD; in.farD = farD;
         scene.objects.push_back(in); st.meshes++; st.instances++;
       }
       sk.chunks.clear();
@@ -1966,6 +2131,7 @@ struct Builder {
     buildJunctions();
     findCrossings();
     for (int ci = 0; ci < int(chains.size()); ci++) emitChain(ci);
+    rasSaihan();
     emitJunctions();
     entranceAprons(true);
     entranceEdges();
