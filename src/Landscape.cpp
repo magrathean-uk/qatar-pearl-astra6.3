@@ -582,7 +582,7 @@ void placeGateway(Ctx& c) {
 
 // ---------------------------------------------------------------- Abraj entrance, video 03 (docs/AbrajLandscape.md)
 // The raised bed between Al Safliya / Street 100 and the main route carries a waist-high clipped box hedge with a thin
-// flower ribbon in front, one double swan-neck per 32 m bay near the kerb, date palms and conical topiary between them
+// flower ribbon in front, one double swan-neck per 32 m bay near the kerb, conical topiary between them (no median palms)
 // (Q_12784..Q_12864). Under and after the Gewan span the median poles carry an orange banner and a vertical Qatar flag. Every
 // base sits on the Roads cross-section: abraj::medianEdge / lineAt heights plus the measured kerb rise.
 AbrajLandscapeStats g_abraj;
@@ -669,17 +669,12 @@ void placeAbraj(Ctx& c) {
     put(uint8_t(4 + (r < .45f ? 0 : r < .8f ? 1 : 2)), q.p, q.y - .01f, std::atan2(q.dir.z, q.dir.x), {1.0f, 1, 1}, {1, 1, 1});
     g_abraj.ribbons++; c.st.beds++;
   }
-  // 4. date palms behind the hedge at a third and two thirds of each bay; conical topiary in between
+  // 4. conical topiary rising out of the hedge, three per bay. No palms on this median: the film from e3188 to e3216
+  //    (Q_12752..Q_12864) shows hedge, cones and lamps alone there; the palms in those views stand on the centre island
+  //    and past the towers. Median trunks also lined up with the carriageway ahead as the bed curves left
+  //    (tests/BoulevardTest.cpp projects every trunk into the nine registered stations).
   for (size_t li = 0; li < lampS.size(); li++) {
     float s0 = lampS[li];
-    for (int k = 1; k <= 2; k++) {
-      float s = s0 + lampBay * float(k) / 3.f;
-      Site q = site(s, 0); float d = std::clamp(q.W - 1.25f, 2.6f, 4.2f);
-      q = site(s, d);
-      uint64_t id = 0xAB3000 + uint64_t(s * 3);
-      if (q.W < 3.0f || towerLine(q.p)) continue;
-      if (c.tryPalm(q.p, q.y, hf(id, 1) < .5f ? 2 : 3, 0.95f + 0.15f * hf(id, 2), id, true, -1)) g_abraj.palms++;
-    }
     for (int k = 0; k < 3; k++) {
       float s = s0 + lampBay * (1.f + 2.f * float(k)) / 6.f;
       Site q = site(s, hedgeD + .15f);
@@ -935,11 +930,11 @@ void buildKit(Scene& sc, Kit& k) {
   for (int v = 0; v < 2; v++) k.bench[v] = sc.add(makeBench(v));
   using namespace abrajscape;
   for (int l = 0; l < 2; l++) {
-    for (int v = 0; v < 2; v++) k.ab[v][l] = sc.add(makeBoxHedge(2.0f, hedgeH, hedgeW, 940 + uint64_t(v), l));
-    k.ab[2][l] = sc.add(makeConeTopiary(2.4f, 0.60f, 31, l)); k.ab[3][l] = sc.add(makeConeTopiary(2.9f, 0.68f, 32, l));
-    for (int v = 0; v < 3; v++) k.ab[4 + v][l] = sc.add(makeFlowerRibbon(v, 60 + uint64_t(v), l));
+    for (int v = 0; v < 2; v++) k.ab[v][l] = sc.add(makeAbrajHedge(2.0f, hedgeH, hedgeW, 940 + uint64_t(v), l));
+    k.ab[2][l] = sc.add(makeAbrajCone(coneLoH, coneLoR, 31, l)); k.ab[3][l] = sc.add(makeAbrajCone(coneHiH, coneHiR, 32, l));
+    for (int v = 0; v < 3; v++) k.ab[4 + v][l] = sc.add(makeAbrajRibbon(v, 60 + uint64_t(v), l));
     k.ab[7][l] = sc.add(makeDressedLamp(l));
-    k.ab[8][l] = sc.add(makeBoxHedge(2.0f, 0.75f, 0.9f, 950, l));
+    k.ab[8][l] = sc.add(makeAbrajHedge(2.0f, 0.75f, 0.9f, 950, l));
   }
 }
 

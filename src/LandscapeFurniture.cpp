@@ -195,7 +195,7 @@ Mesh makeBench(int kind) {
   return std::move(g.m);
 }
 // ---------------------------------------------------------------- Abraj entrance (AbrajLandscape.hpp)
-// Box hedge, cone topiary and flower ribbon templates live with the other plants in LandscapeSmall.cpp.
+// Wave 13 hedge, cone and ribbon used on the bed are at the end of this file; the earlier ones stay in LandscapeSmall.cpp.
 Mesh makeDressedLamp(int lod) {
   Geo g; g.append(makeLantern(4, lod));
   const float x0 = 0.08f, x1 = 0.74f;
@@ -240,4 +240,169 @@ Mesh makeDressedLamp(int lod) {
   g.tube({0.05f, f0, 0}, {0.76f, f0, 0}, 0.012f, kBlack, Metal, lod == 0 ? 6 : 4);
   return std::move(g.m);
 }
+// ---------------------------------------------------------------- Abraj approach planting, wave 13 (docs/AbrajLandscape.md)
+// Film Q_12796..Q_12848: a bright, warm green clipped box hedge with a fine leaf grain and a lighter sunlit top, plump
+// green cones rising out of it, and a thin bed of red, white and pink bedding over green ground cover at its foot. The
+// earlier templates (LandscapeSmall.cpp) read as near-black cuboids with dark sprig blotches; these replace them on the
+// Abraj bed only. Leaf grain is solid Leaves (u,v in [0,1], still below 3 m like every clipped plant); a few small
+// atlas sprigs with softly curved tips sit on the top shoulders and take the light hedge breeze.
+namespace {
+const Color kAbBody{0.15f, 0.29f, 0.062f}, kAbTop{0.23f, 0.39f, 0.075f};          // warm box green, sunlit top
+const Color kAbNew{0.31f, 0.47f, 0.10f}, kAbOld{0.095f, 0.20f, 0.045f};           // new growth and shaded older leaves
+const Color kAbSprig{0.50f, 0.66f, 0.27f};                                         // atlas tint: texture x tint ~ top
+// One small solid leaf lying on a clipped face (normal n, pointing along t), its tip softly curled off the surface.
+void abLeaf(Geo& g, Vec3 c, Vec3 n, Vec3 t, float len, float wid, float curl, Color col) {
+  t = unit(t - n * dot(t, n)); Vec3 s = cross(n, t);
+  Vec3 base = c - t * (len * 0.45f), tip = c + t * (len * 0.55f) + n * (curl * len);
+  Vec3 l = c - s * (wid * 0.5f) + n * (0.3f * curl * len), r = c + s * (wid * 0.5f) + n * (0.3f * curl * len);
+  Vec3 ln = unit(n - t * (0.6f * curl));
+  uint32_t b = g.vtx(base, ln, 0.5f, 0.05f, mulc(col, 0.9f), Leaves), il = g.vtx(l, ln, 0.1f, 0.5f, col, Leaves);
+  uint32_t ir = g.vtx(r, ln, 0.9f, 0.5f, col, Leaves), ti = g.vtx(tip, ln, 0.5f, 0.95f, mulc(col, 1.08f), Leaves);
+  if (dot(cross(r - base, tip - base), ln) >= 0) { g.tri3(b, ir, ti); g.tri3(b, ti, il); }
+  else { g.tri3(b, ti, ir); g.tri3(b, il, ti); }
+}
+Color abGrain(Rng& r, Color body) {   // most flecks a shade lighter (new growth catching the light), some darker
+  float k = r.f();
+  return k < 0.62f ? mulc(lerpc(body, kAbNew, r.r(0.45f, 0.9f)), r.r(0.92f, 1.08f)) : mulc(lerpc(body, kAbOld, r.r(0.3f, 0.8f)), r.r(0.9f, 1.05f));
+}
+}  // namespace
+
+Mesh makeAbrajHedge(float L, float H, float W, uint64_t seed, int lod) {
+  Geo g; Rng r(seed * 11 + 7);
+  const float hw = W * 0.5f, rs = std::min(0.12f, hw * 0.35f), ext = 0.05f;
+  std::vector<std::pair<float, float>> prof{{-hw * 1.03f, -0.08f}, {-hw, 0.35f * H}, {-hw * 0.99f, H - rs}};
+  for (int i = 1; i < 3; i++) { float a = PI * 0.5f * i / 3; prof.push_back({-hw + rs - rs * std::cos(a), H - rs + rs * std::sin(a)}); }
+  prof.push_back({-hw + rs, H}); prof.push_back({0, H + 0.008f}); prof.push_back({hw - rs, H});
+  for (int i = 1; i < 3; i++) { float a = PI * 0.5f * i / 3; prof.push_back({hw - rs + rs * std::sin(a), H - rs + rs * std::cos(a)}); }
+  prof.push_back({hw * 0.99f, H - rs}); prof.push_back({hw, 0.35f * H}); prof.push_back({hw * 1.03f, -0.08f});
+  const size_t np = prof.size();
+  const int cols = lod == 0 ? 8 : 2;
+  uint32_t b0 = uint32_t(g.m.v.size());
+  for (int e = 0; e <= cols; e++) {
+    float x = -L * 0.5f - ext + (L + 2 * ext) * float(e) / cols;
+    for (size_t i = 0; i < np; i++) {
+      size_t a = i ? i - 1 : 0, b = std::min(i + 1, np - 1);
+      float tz = prof[b].first - prof[a].first, ty = prof[b].second - prof[a].second;
+      Vec3 n = unit(Vec3{0, tz, -ty});
+      float wob = (e > 0 && e < cols && i > 0 && i + 1 < np) ? 0.010f * r.s() : 0.f;
+      float up = sstep(0.f, H, prof[i].second);
+      Color c = lerpc(kAbBody, kAbTop, n.y > 0.6f ? 1.f : 0.25f * up);
+      c = mulc(c, (0.9f + 0.18f * r.f()) * (0.84f + 0.16f * up));
+      g.vtx({x, prof[i].second + wob * n.y, prof[i].first + wob * n.z}, n, 0.05f + 0.9f * float(e) / cols, 0.05f + 0.9f * float(i) / float(np - 1), c, Leaves);
+    }
+  }
+  for (int e = 0; e < cols; e++) for (size_t i = 0; i + 1 < np; i++) {
+    uint32_t a = b0 + uint32_t(e * np + i), b = a + 1, c = a + uint32_t(np), d = c + 1;
+    g.quad4(a, b, d, c);
+  }
+  for (int e = 0; e < 2; e++) {   // end caps: fan from the section centre (the flanks are not convex from a corner)
+    float x = e ? L * 0.5f + ext : -L * 0.5f - ext;
+    Vec3 n{e ? 1.f : -1.f, 0, 0};
+    uint32_t ctr = g.vtx({x, H * 0.45f, 0}, n, 0.5f, 0.5f, mulc(kAbBody, 0.92f), Leaves), c0 = uint32_t(g.m.v.size());
+    for (size_t i = 0; i < np; i++) g.vtx({x, prof[i].second, prof[i].first}, n, 0.5f, 0.05f + 0.9f * float(i) / float(np - 1), mulc(kAbBody, 0.92f), Leaves);
+    for (size_t i = 0; i + 1 < np; i++) {
+      uint32_t a = c0 + uint32_t(i), b = a + 1;
+      if (dot(cross(g.m.v[a].p - g.m.v[ctr].p, g.m.v[b].p - g.m.v[ctr].p), n) >= 0) g.tri3(ctr, a, b); else g.tri3(ctr, b, a);
+    }
+    { uint32_t a = c0 + uint32_t(np - 1), b = c0;   // close along the base
+      if (dot(cross(g.m.v[a].p - g.m.v[ctr].p, g.m.v[b].p - g.m.v[ctr].p), n) >= 0) g.tri3(ctr, a, b); else g.tri3(ctr, b, a); }
+  }
+  // fine leaf grain: small solid leaves flush with the clipped faces, tips curled a little off the surface
+  int n = lod == 0 ? 150 : 36;
+  for (int i = 0; i < n; i++) {
+    float len = (lod ? 0.12f : 0.065f) * r.r(0.8f, 1.2f), wid = len * r.r(0.45f, 0.6f), x = r.r(-L * 0.5f + 0.04f, L * 0.5f - 0.04f);
+    int face = i % 5;   // 2 of 5 on the top, the rest on the two flanks
+    if (face < 2) {
+      float z = r.r(-hw + rs, hw - rs);
+      Vec3 t = unit(Vec3{r.s(), 0, r.s()});
+      abLeaf(g, {x, H + 0.012f, z}, {0, 1, 0}, t, len, wid, r.r(0.15f, 0.35f), mulc(abGrain(r, kAbTop), 1.04f));
+    } else {
+      float s = face < 4 ? -1.f : 1.f, y = r.r(0.06f, H - rs - 0.02f);
+      Vec3 t = unit(Vec3{r.s() * 0.6f, r.r(0.4f, 1.f), 0});
+      Color body = lerpc(kAbBody, kAbTop, 0.25f * y / H);
+      abLeaf(g, {x, y, s * (hw * (y < 0.35f * H ? 1.0f + 0.03f * (1 - y / (0.35f * H)) : 1.f) + 0.01f)}, {0, 0, s}, t, len, wid, r.r(0.12f, 0.3f), abGrain(r, body));
+    }
+  }
+  // a few small atlas sprigs on the top shoulders: softly curved tips that take the light hedge breeze
+  int sp = lod == 0 ? 10 : 0;
+  for (int i = 0; i < sp; i++) {
+    float sz = 0.10f * r.r(0.85f, 1.15f), x = r.r(-L * 0.5f + 0.1f, L * 0.5f - 0.1f), s = (i % 2) ? 1.f : -1.f;
+    Vec3 up = unit(Vec3{r.s() * 0.3f, 0.6f, s * 0.8f});   // leaning out over the shoulder, tip no higher than the clipped top
+    card(g, Vec3{x, H - 0.07f, s * (hw - rs * 0.6f)}, up, {1, 0, 0}, sz, sz * 0.8f, Leaf::Hedge, mulc(kAbSprig, r.r(0.9f, 1.08f)), {0, 1, 0}, 0.7f, 0.14f, r.f() < 0.5f, 1);
+  }
+  return std::move(g.m);
+}
+
+Mesh makeAbrajCone(float H, float R, uint64_t seed, int lod) {
+  Geo g; Rng r(seed * 17 + 3);
+  g.tube({0, -0.08f, 0}, {0, 0.30f, 0}, 0.05f, {0.30f, 0.23f, 0.17f}, Bark, 6);
+  int S = lod == 0 ? 16 : 8, T = lod == 0 ? 8 : 3;
+  const float y0 = 0.16f;
+  auto radiusAt = [&](float t) { return R * (1 - t) * (1 + 0.26f * std::sin(t * PI)); };   // plump, blunt clipped cone
+  uint32_t base = uint32_t(g.m.v.size());
+  for (int j = 0; j <= T; j++) {
+    float t = float(j) / T, y = y0 + (H - y0) * t, rr = j == 0 ? R * 0.84f : radiusAt(t);
+    for (int k = 0; k <= S; k++) {
+      float a = 2 * PI * k / S; Vec3 d{std::cos(a), 0, std::sin(a)};
+      Vec3 n = unit(d * (H - y0) + Vec3{0, R, 0});
+      Color c = mulc(lerpc(kAbBody, kAbTop, 0.55f * t), (0.86f + 0.2f * t) * (k == S ? 1.f : 0.92f + 0.16f * r.f()));
+      if (k == S) c = g.m.v[base + uint32_t(j * (S + 1))].c;   // seam shares the first column's colour
+      g.vtx({d.x * rr, y, d.z * rr}, n, 0.05f + 0.9f * k / S, 0.05f + 0.9f * t, c, Leaves);
+    }
+  }
+  for (int j = 0; j < T; j++) for (int k = 0; k < S; k++) {
+    uint32_t a = base + j * (S + 1) + k, b = a + 1, c = a + (S + 1), d = c + 1;
+    if (j + 1 == T) g.tri3(a, d, b);   // the tip ring has zero radius: one triangle per column
+    else g.quad4(a, c, d, b);
+  }
+  int n = lod == 0 ? 150 : 34;
+  for (int i = 0; i < n; i++) {
+    float t = std::pow(r.f(), 1.25f) * 0.92f, a = r.r(0, 2 * PI), y = y0 + (H - y0) * t;
+    float rr = radiusAt(t) + 0.008f, len = (lod ? 0.13f : 0.07f) * r.r(0.8f, 1.2f);
+    Vec3 d{std::cos(a), 0, std::sin(a)}, out = unit(d * (H - y0) + Vec3{0, R, 0});
+    Vec3 tang = unit(Vec3{-d.z, 0, d.x} * r.s() * 0.7f + (Vec3{0, H - y0, 0} - d * R) * (1.f / (H - y0)));
+    abLeaf(g, {d.x * rr, y, d.z * rr}, out, tang, len, len * r.r(0.45f, 0.6f), r.r(0.12f, 0.32f), abGrain(r, lerpc(kAbBody, kAbTop, 0.55f * t)));
+  }
+  int sp = lod == 0 ? 8 : 0;
+  for (int i = 0; i < sp; i++) {   // softly curved sprig tips near the crown
+    float t = r.r(0.55f, 0.82f), a = r.r(0, 2 * PI), y = y0 + (H - y0) * t, rr = radiusAt(t);
+    Vec3 d{std::cos(a), 0, std::sin(a)}, out = unit(d * (H - y0) + Vec3{0, R, 0});
+    Vec3 up = unit(Vec3{0, H - y0, 0} - d * R + out * 0.25f), side = cross(out, up);
+    card(g, Vec3{d.x * rr, y, d.z * rr} - up * 0.05f, up, side, 0.15f, 0.15f, Leaf::Hedge, mulc(kAbSprig, r.r(0.9f, 1.06f)), out, 0.7f, 0.14f, r.f() < 0.5f, 1);
+  }
+  return std::move(g.m);
+}
+
+Mesh makeAbrajRibbon(int colour, uint64_t seed, int lod) {
+  Geo g; Rng r(seed * 23 + uint64_t(colour));
+  const float L = 1.0f, W = 0.21f;
+  const Color red{0.82f, 0.06f, 0.08f}, white{0.95f, 0.94f, 0.90f}, pink{0.93f, 0.42f, 0.62f}, magenta{0.76f, 0.10f, 0.42f};
+  g.quad({-L, 0.015f, W}, {L, 0.015f, W}, {L, 0.015f, -W}, {-L, 0.015f, -W}, {0.13f, 0.10f, 0.07f}, Sand);
+  // continuous low ground cover, then dense bright bloom clumps over it
+  int nc = lod == 0 ? 6 : 3;
+  for (int c = 0; c < nc; c++) {
+    float cx = -L + (2 * L) * (float(c) + 0.5f) / float(nc) + r.s() * 0.05f, rx = L / float(nc) * 1.18f;
+    lump(g, {cx, 0.02f, r.s() * 0.02f}, {rx, r.r(0.05f, 0.07f), W * 0.92f}, mulc(lerpc(kAbBody, kAbNew, 0.25f), r.r(0.9f, 1.1f)), r, lod ? 5 : 6, lod ? 2 : 3, 0.15f);
+  }
+  // colour order per ribbon: 0 red and white, 1 white and pink, 2 pink, magenta and white; every ribbon mixes three
+  const Color sets[3][3] = {{red, white, red}, {white, pink, white}, {pink, white, magenta}};
+  int nb = lod == 0 ? 52 : 18;
+  for (int f = 0; f < nb; f++) {
+    float x = -L + 0.04f + (2 * L - 0.08f) * (float(f) + r.f()) / float(nb), z = r.s() * (W - 0.035f);
+    int clump = int((x + L) / (2 * L) * 7.f + float(seed % 3));
+    Color fc = sets[colour % 3][clump % 3];
+    if (r.f() < 0.12f) fc = sets[(colour + 1) % 3][clump % 3];   // the odd stray colour, as mixed bedding grows
+    float y = 0.065f + r.r(0.0f, 0.03f);
+    Vec3 nUp = unit(Vec3{r.s() * 0.25f, 1, r.s() * 0.25f});
+    float rad = (lod ? 0.05f : 0.032f) * r.r(0.8f, 1.2f);
+    Vec3 e1 = perpTo(nUp, r.r(0, 6.28f)), e2 = cross(nUp, e1);
+    Color eye = (fc.x > 0.9f && fc.y > 0.9f) ? Color{0.80f, 0.32f, 0.42f} : lerpc(fc, {0.98f, 0.90f, 0.85f}, 0.4f);
+    uint32_t ctr = g.vtx({x, y, z}, nUp, 0.5f, 0.5f, eye, Leaves), rim[5];
+    Color pc = mulc(fc, r.r(0.9f, 1.04f));
+    for (int k = 0; k < 5; k++) { float a = 2 * PI * float(k) / 5; rim[k] = g.vtx(Vec3{x, y, z} + (e1 * std::cos(a) + e2 * std::sin(a)) * rad, nUp, 0.5f + 0.4f * std::cos(a), 0.5f + 0.4f * std::sin(a), pc, Leaves); }
+    for (int k = 0; k < 5; k++) g.tri3(ctr, rim[k], rim[(k + 1) % 5]);
+  }
+  return std::move(g.m);
+}
+
 }  // namespace pearl::landscape
