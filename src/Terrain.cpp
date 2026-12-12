@@ -6,6 +6,7 @@
 #include "Map.hpp"
 #include "MotionRoad.hpp"
 #include "QanatGardens.hpp"
+#include "Street201Verge.hpp"
 #include "Roads.hpp"
 #include <algorithm>
 #include <array>
@@ -873,7 +874,16 @@ struct Builder {
       else if (hw == "cycleway") p = Paint{{0.62f, 0.38f, 0.32f}, Asphalt, 0.25f, 0.05f, 52};
       else if (mainland && (hw == "path" || hw == "track")) p = Paint{{0.76f, 0.66f, 0.50f}, Sand, 0.3f, 0.1f, 53};
       else if (green || hw == "path") p = Paint{{0.86f, 0.60f, 0.53f}, Pavers, 0.6f, 0.06f, 54};
-      pathRibbon(w.pts, half, p, green, true);
+      // Street 201 park (Q_0882, v02-1017): one continuous pale dusty walk and the narrow cross path from the beacon;
+      // Roads lays the cross band over the kerb-top turf, so the ribbon starts where the road footprint ends
+      const bool s201 = w.id == verge201::kWalk || w.id == verge201::kWalkSpur || w.id == verge201::kCross;
+      if (s201) p = Paint{verge201::kDust, Pavers, 0.6f, 0.05f, 54};
+      if (w.id == verge201::kCross) {
+        std::vector<Vec3> q = w.pts; Vec3 a = q.front(), b = q.size() > 1 ? q[1] : q.front(); float L = d2(a, b);
+        for (float t = 0; t < L; t += 0.1f) { Vec3 x = lerp(a, b, t / L); if (!W.roads.onPaved(x.x, x.z, 0.3f)) { q.front() = x; break; } }
+        p.mat = Sand;  // the same dusty crushed stone as the band Roads lays across the turf
+        pathRibbon(q, half, p, false, false);
+      } else pathRibbon(w.pts, half, p, green && !s201, true);
       st.paths++;
     }
   }
@@ -1009,39 +1019,6 @@ struct Builder {
     st.footbridges++;
   }
 
-  // ---------- Street 201 park (key 1): lush lawn and a winding rose paver walk with two connections to the pavement
-  void buildKey1Park() {
-    const Way* road = nullptr; for (const Way& w : W.map.ways) if (w.id == 256499053) road = &w;
-    if (!road || road->pts.size() < 3) return;
-    std::vector<Vec3> P(road->pts.rbegin(), road->pts.rend()); std::vector<float> A{0};
-    for (size_t i = 1; i < P.size(); i++) A.push_back(A.back() + d2(P[i], P[i - 1]));
-    float sCam = 0, best = 1e9f; Vec3 cam{-382.65f, 0, -770.f};
-    for (size_t i = 1; i < P.size(); i++) {
-      Vec3 d = flat(P[i] - P[i - 1]); float L2 = dot(d, d); float t = L2 > 0 ? std::clamp(dot(flat(cam - P[i - 1]), d) / L2, 0.f, 1.f) : 0;
-      float dd = d2(cam, P[i - 1] + d * t); if (dd < best) { best = dd; sCam = A[i - 1] + std::sqrt(L2) * t; }
-    }
-    if (best > 12.f) { st.notes.push_back("key 1 park: Street 201 not at the camera"); return; }
-    float hw = roadHalfWidth(*road) + 0.25f;
-    auto pos = [&](float s, float lat) {
-      s = std::clamp(sCam + s, 0.f, A.back()); size_t i = 1; while (i + 1 < P.size() && A[i] < s) i++;
-      float l = A[i] - A[i - 1]; Vec3 d = unit(flat(P[i] - P[i - 1])); Vec3 p = lerp(P[i - 1], P[i], l > 0 ? (s - A[i - 1]) / l : 0.f);
-      Vec3 q = p + rightOf(d) * lat; q.y = 0; return q;
-    };
-    // Lawn comes from 1035999941 in buildLand. The former 36 m blanket
-    // crossed the wall, brightening the first 14 m of the private plots.
-    const float s0 = -30, s1 = 62;
-    Paint rose{{0.86f, 0.58f, 0.52f}, Pavers, 0.6f, 0.06f, 62};
-    std::vector<Vec3> walk;
-    auto walkLat = [&](float s) { return hw + 11.0f + 0.75f * std::sin(2 * kPi * (s + 5) / 38.f); };
-    for (float s = s0 + 2; s <= s1 - 2; s += 1.5f) walk.push_back(pos(s, walkLat(s)));
-    pathRibbon(walk, 1.0f, rose, true, true);
-    for (float sc : {-6.f, 40.f}) {
-      Vec3 p0 = pos(sc - 4, hw + 2.5f), p1 = pos(sc, hw + 6.5f), p2 = pos(sc + 6, walkLat(sc + 6));
-      std::vector<Vec3> link; for (int k = 0; k <= 10; k++) { float t = k / 10.f; link.push_back(p0 * ((1 - t) * (1 - t)) + p1 * (2 * t * (1 - t)) + p2 * (t * t)); }
-      pathRibbon(link, 0.9f, rose, true, true);
-    }
-  }
-
   // ---------- hand over meshes and instances
   void flush(Sink& s, size_t* count) {
     for (auto& [k, g] : s.m) {
@@ -1090,7 +1067,6 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   b.buildInlandWater();
   b.buildBreakwaters();
   b.buildPaths();
-  b.buildKey1Park();
   qanat::build(scene, map);
   b.finish(m0);
   b.st.instances = scene.objects.size() - o0;

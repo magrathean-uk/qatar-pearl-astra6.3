@@ -6,6 +6,7 @@
 #include "MotionRoad.hpp"
 #include "RoadsUnderpass.hpp"
 #include "TurningCircle.hpp"
+#include "Street201Verge.hpp"
 #include <cstdio>
 #include <algorithm>
 #include <array>
@@ -258,6 +259,8 @@ struct Builder {
   Sink detail{kChunk, 0, kDetailFar, {}}, marks{kChunk, 0, kMarkFar, {}}, decals{kChunk, 0, kDecalFar, {}}, far{kFarChunk, kDetailFar * 0.92f, 9000.f, {}};
   RoadsStats st;
   std::vector<std::vector<Vec3>> trenchRings;
+  verge201::Park park = verge201::load(map);  // Street 201 park verge (Street201Verge.hpp)
+  float lawnM = 0, dustM = 0, toeMax = 0;
 
   explicit Builder(const MapData& m) : map(m) {}
 
@@ -793,6 +796,85 @@ struct Builder {
   // Kerb, pavement, parapet or tunnel wall along an edge. side = +1 right edge, -1 left edge of the polyline direction.
   struct EdgeRow { Vec3 e; Vec3 n; float pave; bool kerb; int kind; float along; float hTop; bool boulevard = false;
                   float kScale = 1, gore = 0, goreY = 0, s = 0; int goreSeg = -1, road = -1; };  // kind 0 ground 1 bridge 2 tunnel 3 island-side(no kerb)
+  // ---------- Street 201 park verge (Street201Verge.hpp, docs/Street201Verge.md) ----------
+  // A ground kerb row of Street 201 (or a corner off it) whose footway backs onto the park lawn 1035999941.
+  bool vergeLawn(const EdgeRow& r) const {
+    if (!park.ok || r.kind != 0 || !r.kerb || (r.road >= 0 && r.pave < 0.05f)) return false;  // corners taper to 0
+    if (r.road >= 0 && roads[r.road].w->id != verge201::kRoad) return false;
+    if (r.e.z < verge201::kNorthZ) return false;
+    Vec3 q = r.e + r.n * (kKerbW + r.pave + 0.4f);
+    return verge201::inside(park.ring, q.x, q.z);
+  }
+  // Clear distance from the kerb face outward: stops short of the mapped walk and of any carriageway.
+  float vergeClear(const EdgeRow& r) const {
+    const float lo = kKerbW + 0.5f, hi = kKerbW + r.pave + verge201::kFlatExtra + 6.f;
+    for (float t = lo; t <= hi; t += 0.1f) {
+      Vec3 p = r.e + r.n * t;
+      if (verge201::walkDist(park, p.x, p.z) < verge201::kWalkHalf + verge201::kWalkClear || cover.covered(p, 0.0f)) return std::max(lo, t - 0.05f);
+    }
+    return hi;
+  }
+  // Turf level with the kerb top across the old footway and a little beyond, then a grass bank down under the park
+  // lawn; one Grass surface per row pair, the dusty band where the cross path meets the kerb.
+  void lawnStrip(const std::vector<EdgeRow>& rows, size_t k0, size_t k1) {
+    using namespace verge201;
+    const size_t M = k1 - k0 + 1; if (M < 2) return;
+    std::vector<float> top(M), flat(M), toe(M), clear(M), minFlat(M);
+    for (size_t q = 0; q < M; q++) {
+      const EdgeRow& r = rows[k0 + q];
+      top[q] = kKerbH * r.kScale + 0.004f + 0.015f * r.pave;
+      clear[q] = vergeClear(r);
+      // where the mapped walk swings in to the footway line (south end) the turf gives way to it instead of burying it
+      minFlat[q] = std::min(kKerbW + r.pave, std::max(kKerbW + 0.5f, clear[q] - kBankMin));
+      Profile p = profile(kKerbW, minFlat[q] - kKerbW, r.e.y + top[q] - kFoot, clear[q]); flat[q] = p.flat; toe[q] = p.toe;
+    }
+    for (int pass = 0; pass < 2; pass++) {  // no saw teeth where the clearance changes from row to row
+      std::vector<float> f2 = flat, t2 = toe;
+      for (size_t q = 1; q + 1 < M; q++) { f2[q] = 0.25f * (flat[q - 1] + 2 * flat[q] + flat[q + 1]); t2[q] = 0.25f * (toe[q - 1] + 2 * toe[q] + toe[q + 1]); }
+      for (size_t q = 0; q < M; q++) {
+        toe[q] = std::min(t2[q], std::max(clear[q], minFlat[q] + kBankMin));
+        flat[q] = std::clamp(f2[q], minFlat[q], toe[q] - kBankMin);
+      }
+    }
+    auto rowVerts = [&](size_t q, bool dust) {
+      const EdgeRow& r = rows[k0 + q]; const Vec3 E = r.e, n = r.n; const float a = r.along, kh = kKerbH * r.kScale;
+      Vec3 k2 = E + n * kKerbW + kUp * (kh + 0.004f), P = E + n * (kKerbW + r.pave) + kUp * top[q], F = E + n * flat[q] + kUp * top[q];
+      Vec3 T0 = E + n * toe[q]; T0.y = kFoot;
+      float drop = std::max(0.01f, F.y - kFoot), run = std::max(0.01f, toe[q] - flat[q]);
+      Vec3 bn = unit(n * drop + kUp * run);
+      auto col = [&](Vec3 p) {
+        float v = vnoise(p.x / 5.f, p.z / 5.f), w = vnoise(p.x / 1.3f + 31, p.z / 1.3f);
+        return dust ? kDust * (0.95f + 0.06f * v) : kLawn * (0.90f + 0.12f * v + 0.05f * w);
+      };
+      Material mt = dust ? Sand : Grass;  // crushed pale stone, not a paved footway
+      float v0 = 0, v1 = r.pave, v2 = flat[q] - kKerbW, v3 = v2 + std::hypot(run, drop);
+      toeMax = std::max(toeMax, toe[q]);
+      // world-mapped UVs and position-only tint: where a junction corner run overlaps the arm's last row by a few
+      // centimetres the two turf layers shade identically, so the seam cannot flicker
+      (void)a; (void)v0; (void)v1; (void)v2; (void)v3;
+      auto vx = [&](Vec3 p, Vec3 nn) { return VX(p, nn, p.x * 0.5f, p.z * 0.5f, col(p), mt); };
+      return std::vector<Vertex>{vx(k2, kUp), vx(P, kUp), vx(F, kUp), vx(F, bn), vx(T0, bn)};
+    };
+    for (size_t q = 0; q + 1 < M; q++) {
+      const EdgeRow &A = rows[k0 + q], &B = rows[k0 + q + 1];
+      Vec3 mid = (A.e + B.e) * 0.5f; bool beside = false;
+      float off = crossOffset(park, mid.x, mid.z, &beside);
+      bool dust = beside && std::fabs(off) < kCrossHalf;
+      strip(detail, {rowVerts(q, dust), rowVerts(q + 1, dust)}, {1, 1, 0, 1});
+      float L = dist2d(A.e, B.e); (dust ? dustM : lawnM) += L;
+    }
+    // close the bank where the turf stops (throats, the footway beyond): grass end wall from the level top to the toe
+    for (int endI = 0; endI < 2; endI++) {
+      size_t q = endI ? M - 1 : 0, q2 = endI ? M - 2 : 1; const EdgeRow& r = rows[k0 + q];
+      Vec3 tn = unit2(r.e - rows[k0 + q2].e);
+      Vec3 P = r.e + r.n * (kKerbW + r.pave) + kUp * top[q], F = r.e + r.n * flat[q] + kUp * top[q], T0 = r.e + r.n * toe[q], Pb = P;
+      T0.y = Pb.y = kFoot;
+      if (P.y < kFoot + 0.01f) continue;
+      Mesh& m = detail.at(P); uint32_t b0 = uint32_t(m.v.size()); const Color c = kLawn * 0.8f;
+      for (Vec3 p : {P, F, T0, Pb}) V(m, p, tn, dot(p, perpR(tn)), p.y, c, Grass);
+      T(m, b0, b0 + 1, b0 + 2); T(m, b0, b0 + 2, b0 + 3);
+    }
+  }
   void edgeStrip(const std::vector<EdgeRow>& rows, bool bwKerb, bool capAll = false) {
     if (rows.size() < 2) return;
     const Color stone{0.80f, 0.78f, 0.73f}, pavRes{0.80f, 0.62f, 0.52f}, cream{0.93f, 0.90f, 0.82f}, conc{0.70f, 0.69f, 0.66f};
@@ -882,6 +964,22 @@ struct Builder {
             for (int z = 0; z < 2; z++) { float t = z ? t1 : t0;
               for (int q = 0; q < 4; q++) { Vertex v = R[k][q]; v.p = lerp(R[k][q].p, R[k + 1][q].p, t); v.c = c; blk[z].push_back(v); } }
             strip(detail, blk, {1, 0, 1});
+          }
+        }
+      } else if (kind == 0 && park.ok) {
+        // Street 201 park verge: turf from the kerb in place of the footway, cross band at the beacon (Q_0882)
+        std::vector<char> lawnRow(j - i + 1, 0); bool any = false;
+        for (size_t k = i; k <= j; k++) { lawnRow[k - i] = vergeLawn(rows[k]); any |= lawnRow[k - i] != 0; }
+        if (!any) strip(detail, R, link);
+        else {
+          std::vector<char> kerbOnly(link.size(), 0); kerbOnly[0] = kerbOnly[2] = 1;
+          for (size_t a = 0, M = R.size(); a + 1 < M;) {
+            const bool L = lawnRow[a] && lawnRow[a + 1]; size_t b = a + 1;
+            while (b + 1 < M && bool(lawnRow[b] && lawnRow[b + 1]) == L) b++;
+            std::vector<std::vector<Vertex>> sub(R.begin() + long(a), R.begin() + long(b) + 1);
+            strip(detail, sub, L ? kerbOnly : link);
+            if (L) lawnStrip(rows, i + a, i + b);
+            a = b;
           }
         }
       } else strip(detail, R, link);
@@ -1379,6 +1477,15 @@ struct Builder {
           const EdgeRow &A = er[i - 1], &B = er[i], &W = A.kind == 1 ? A : B; int n = int((B.along - A.along) / 0.4f);
           for (int q = 1; q < n; q++) { EdgeRow m = mixRow(A, B, float(q) / float(n)); m.kind = 1; m.hTop = W.hTop; m.pave = W.pave; m.kScale = 1; er2.push_back(m); }
         }
+        // Street 201 park verge: rows exactly on both edges of the cross band at the beacon, so the dusty band is crisp
+        if (i > 0 && park.hasCross && vergeLawn(er[i - 1]) && vergeLawn(er[i])) {
+          const EdgeRow &A = er[i - 1], &B = er[i]; bool sa = false, sb = false;
+          float fa = verge201::crossOffset(park, A.e.x, A.e.z, &sa), fb = verge201::crossOffset(park, B.e.x, B.e.z, &sb);
+          std::vector<float> ts;
+          if (sa || sb) for (float c : {-verge201::kCrossHalf, verge201::kCrossHalf}) if ((fa - c) * (fb - c) < 0) ts.push_back((c - fa) / (fb - fa));
+          std::sort(ts.begin(), ts.end());
+          for (float t : ts) { EdgeRow m = mixRow(A, B, t); if (er2.empty() || m.along > er2.back().along + 0.02f) er2.push_back(m); }
+        }
         er2.push_back(er[i]);
       }
       // black and white kerbs only on tertiary approaches to marked crossings; Qanat residential kerbs stay pale (q294)
@@ -1405,7 +1512,8 @@ struct Builder {
           // service cover sits 6 m on: take the footway there, not at this row, so it never hangs past a narrowing or a junction
           float gc = g + 6, pc = gc + 0.4f <= er.back().along ? 1e9f : 0.f;
           for (size_t q = 1; q < er.size() && pc > 0; q++) if (er[q].along >= gc - 0.4f && er[q - 1].along <= gc + 0.4f)
-            pc = (er[q].kerb && er[q - 1].kerb && er[q].kind == 0 && er[q - 1].kind == 0) ? std::min({pc, er[q].pave, er[q - 1].pave}) : 0.f;
+            pc = (er[q].kerb && er[q - 1].kerb && er[q].kind == 0 && er[q - 1].kind == 0 && !vergeLawn(er[q]) && !vergeLawn(er[q - 1]))
+                     ? std::min({pc, er[q].pave, er[q - 1].pave}) : 0.f;
           if (pc > 1.3f && pc < 1e8f && hashf(int(g), ci, side) < 0.5f) {
             float x = f.hw + kKerbW + pc * 0.55f, h = kKerbH + 0.004f + 0.015f * pc * 0.55f + 0.004f;
             decalPoly(f, {{x - 0.3f, -0.3f + 6}, {x + 0.3f, -0.3f + 6}, {x + 0.3f, 0.3f + 6}, {x - 0.3f, 0.3f + 6}}, {0.52f, 0.52f, 0.5f}, Metal, decals, h);
@@ -2308,6 +2416,10 @@ struct Builder {
     buildIslands();
     lanesFromTags();
     bumps();
+    if (lawnM > 0) {
+      char b[128]; std::snprintf(b, sizeof b, "street 201 verge: lawn %.1f m, cross band %.1f m, bank toe max %.2f m", lawnM, dustM, toeMax);
+      st.notes.push_back(b);
+    }
     finish(scene);
   }
 };
