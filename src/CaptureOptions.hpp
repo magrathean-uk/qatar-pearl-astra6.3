@@ -14,10 +14,10 @@ constexpr float pi = 3.14159265358979323846f;
 struct Options {
   int width = 1280, height = 720, frames = 0, fps = 30, seconds = 10,
       liveFps = 30, camera = 0;
-  bool demo = false, tour = false, pose = false, eye = false;
+  bool demo = false, tour = false, pose = false, eye = false, showCar = false;
   Pose start;
   Camera freeCamera;
-  float timeOffset = 0, lookYaw = 0, lookPitch = 0, vfov = 54;
+  float timeOffset = 0, lookYaw = 0, lookPitch = 0, vfov = 50;
   std::string shot, shots, video, audio;
 };
 inline bool number(const std::string &s, float &v) {
@@ -57,7 +57,9 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
         return false;
       c.yaw *= pi / 180;
       c.pitch *= pi / 180;
-    } else if (a == "--look" && i + 2 < args.size()) {
+    } else if (a == "--show-car")
+      o.showCar = true;
+    else if (a == "--look" && i + 2 < args.size()) {
       if (!number(args[++i], o.lookYaw) || !number(args[++i], o.lookPitch))
         return false;
       o.lookYaw *= pi / 180;

@@ -21,13 +21,20 @@ int main(int argc, char **argv) {
   assert(!parse({"--audio", "a"}, bad));
   Options empty;
   assert(!parse({"--shot", ""}, empty));
+  Options defaults;
+  assert(parse({}, defaults) && defaults.vfov == 50 && !defaults.showCar);
+  Options car;
+  assert(parse({"--eye", "1", "2", "3", "45", "-10", "--pose", "4", "5", "90",
+                "--show-car"},
+               car) &&
+         car.eye && car.pose && car.showCar && !car.demo);
   Options edge;
   assert(parse({"--vfov", "15"}, edge));
   assert(parse({"--vfov", "100"}, edge));
   {
     std::ofstream f(argv[1]);
     f << "# comment\nfirst.png --pose 1 2 90 --time 1 --camera chase\n"
-         "second.png --eye 1 2 3 45 -10 --look 5 2 --vfov 20\n";
+         "second.png --eye 1 2 3 45 -10 --look 5 2 --vfov 20 --show-car\n";
   }
   std::vector<Options> shots;
   std::string error;
@@ -37,6 +44,7 @@ int main(int argc, char **argv) {
          shots[0].vfov == 73 && shots[0].tour);
   assert(shots[0].pose && std::abs(shots[0].start.yaw - pi / 2) < .00001f &&
          shots[0].timeOffset == 1 && shots[0].camera == 1);
+  assert(!shots[0].showCar && shots[1].showCar);
   assert(shots[1].eye && shots[1].vfov == 20 &&
          std::abs(shots[1].lookYaw - pi / 36) < .00001f);
   {
