@@ -265,6 +265,11 @@ struct Planner {
       float W = r.hw * 2; int dm = int(std::round(W * 10));
       Vec3 p = h.p; p.y = deckY(r, h.s) + 0.11f;
       add((special ? "gate_closed_" : "gate_open_") + std::to_string(dm), p, yawOf(d), r.w->id, w.id, special ? "private gate, q326/q330" : "lift gate", true);
+      if (special) {   // STOP / GO stanchions on the right verge 5 m before the arm (q318)
+        float s = h.s - 5.f * (dot(d, h.t) > 0 ? 1.f : -1.f); Vec3 c, t; pointAt(r, s, c, t);
+        Vec3 q = c + rightOf(d) * verge(r, 1.0f); groundAt(q, r, s);
+        add("stopgo", q, yawOf(d), r.w->id, w.id, "gate stop/go signs, q318");
+      }
     }
   }
   // ---- Corso Venezia left turn: blade and mandatory-left sign on the approach, nothing on the slip ----

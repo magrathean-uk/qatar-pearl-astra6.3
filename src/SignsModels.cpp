@@ -121,6 +121,18 @@ void bladePost(Geo& g, const std::string& panel) {
 }
 void arrowPost(Geo& g, const std::string& panel) { discPost(g, panel, 0.65f, 2.3f, kGalv, Metal); }
 
+void stopGo(Geo& g) {   // STOP and GO signs on two stanchions with sandbag weights, as at the guard post in q318
+  const AtlasPanel& st = *findPanel("stop"); const AtlasPanel& go = *findPanel("go");
+  for (int i = 0; i < 2; i++) {
+    float x = i ? 0.42f : -0.42f, D = 0.62f, h = 1.75f;
+    g.tube({x, 0.0f, 0}, {x, h - D * 0.45f, 0}, 0.018f, kBlackPaint, Paint, 6);
+    g.box({x, 0.04f, 0}, {0.5f, 0.07f, 0.35f}, kBlackPaint, Paint);
+    g.box({x - 0.12f, 0.12f, 0.04f}, {0.16f, 0.12f, 0.2f}, Color{0.55f, 0.42f, 0.25f}, Cloth);   // sandbags
+    g.box({x + 0.12f, 0.12f, -0.04f}, {0.16f, 0.12f, 0.2f}, Color{0.55f, 0.42f, 0.25f}, Cloth);
+    if (i == 0) texDisc(g, st, {x, h, 0.02f}, D * 0.5f, 8, 22.5f * kPi / 180.f); else texDisc(g, go, {x, h, 0.02f}, D * 0.5f, 40, 0);
+    backDisc(g, {x, h, 0.0f}, D * 0.5f, i ? 40 : 8, kBack);
+  }
+}
 void gantry(Geo& g, float span) {
   const AtlasPanel& pl = *findPanel("gantry_pearl"); const AtlasPanel& pr = *findPanel("gantry_porto");
   float hx = span * 0.5f;
@@ -290,6 +302,7 @@ Mesh makeTemplate(const std::string& key) {
   else if (key == "flagpole") flagpole(g);
   else if (key == "pennant") pennantPost(g);
   else if (key == "camera") camera(g);
+  else if (key == "stopgo") stopGo(g);
   return std::move(g.m);
 }
 }  // namespace pearl::signs

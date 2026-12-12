@@ -56,12 +56,12 @@ int main(int argc, char** argv) {
       CHECK(sepX || sepY, "panels %s and %s are closer than the mip bleed margin", a.name, b.name);
     }
   }
-  for (const char* need : {"warn_ped", "warn_round", "stop", "bus_stop", "flag_qatar", "gantry_pearl", "gantry_porto", "blade_street_201", "blade_corso_venezia", "speed_40", "speed_80", "arrow_left"}) CHECK(names.count(need), "atlas lacks %s", need);
+  for (const char* need : {"go", "warn_ped", "warn_round", "stop", "bus_stop", "flag_qatar", "gantry_pearl", "gantry_porto", "blade_street_201", "blade_corso_venezia", "speed_40", "speed_80", "arrow_left"}) CHECK(names.count(need), "atlas lacks %s", need);
 
   // --- every template: valid mesh, atlas UV rule (Sign u in [2,3] only inside a panel rect, else u=v=0.5), inside its own panel
   const char* keys[] = {"ped_post", "ped_plain", "round_post", "yield", "speed_25", "speed_30", "speed_40", "speed_50", "speed_60", "speed_80", "speed_100",
     "blade_street_201", "blade_corso_venezia", "blade_al_safliya", "blade_pearl_boulevard", "blade_street_100", "blade_street_202", "blade_khirregana",
-    "arrow_left", "arrow_right", "gantry_124", "shelter", "signal_r", "signal_g", "gate_closed_62", "gate_open_62", "booth_L", "booth_R", "flagpole", "pennant", "camera"};
+    "arrow_left", "arrow_right", "gantry_124", "shelter", "signal_r", "signal_g", "gate_closed_62", "gate_open_62", "booth_L", "booth_R", "flagpole", "pennant", "camera", "stopgo"};
   size_t templBytes = 0;
   for (const char* k : keys) {
     Mesh m = makeTemplate(k);
@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
   auto ped = withKey(plan, "ped_post"); CHECK(ped.size() == 4, "exactly four lamp posts (two pairs), found %zu", ped.size());
 
   // Private gate 9476461845: closed arm across the end of Street 201, clear of the Corso Venezia slip
-  const Placement* gate = nullptr; for (const Placement& p : plan) if (p.node == 9476461845) gate = &p;
+  const Placement* gate = nullptr; for (const Placement& p : plan) if (p.node == 9476461845 && p.key.rfind("gate_", 0) == 0) gate = &p;
   CHECK(gate && gate->key.rfind("gate_closed_", 0) == 0, "private gate missing or not closed");
   if (gate) {
     CHECK(std::hypot(gate->p.x + 280.66f, gate->p.z + 967.92f) < 0.5f, "gate not at the mapped node");
@@ -160,6 +160,7 @@ int main(int argc, char** argv) {
     Vec3 mouth{-286.2f, 0, -961.2f}; CHECK(dot(gate->p - mouth, fwd) > 5.f, "slip mouth should lie before the gate");
   }
   CHECK(withKey(plan, "gate_closed_").size() == 1, "only the private gate is drawn closed");
+  CHECK(withKey(plan, "stopgo").size() == 1, "STOP/GO signs at the private gate");
   bool corsoBlade = false, leftArrow = false; for (const Placement& p : plan) { if (p.key == "blade_corso_venezia" && p.why.find("left turn") != std::string::npos) corsoBlade = true; if (p.key == "arrow_left") leftArrow = true; }
   CHECK(corsoBlade && leftArrow, "Corso Venezia blade %d / left arrow %d", corsoBlade, leftArrow);
 

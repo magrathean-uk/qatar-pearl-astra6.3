@@ -134,6 +134,11 @@ static void tileFlag(const Row& r) {
   for (int k = 0; k < 9; k++) { p.push_back({x0 + depth, tooth * (k + 0.5)}); p.push_back({x0, tooth * (k + 1)}); }
   p.push_back({0, (double)H}); poly(p);
 }
+static void tileGo(const Row& r) {   // green GO disc that pairs with STOP at the Pearl's private gates (q318)
+  int T = r.w; const double GREEN[3] = {0.0, 0.50, 0.24};
+  C(GREEN); rect(0, 0, T, T); C(WHITE); disc(T / 2.0, T / 2.0, T * 0.5 - 6); C(GREEN); disc(T / 2.0, T / 2.0, T * 0.5 - 20);
+  C(WHITE); drawText(r.ar, ARAB, T * 0.27, T / 2.0, T * 0.36, T * 0.52); drawText(r.en, LATIN, T * 0.24, T / 2.0, T * 0.64, T * 0.56);
+}
 static void tileBlade(const Row& r) {
   int W = r.w, H = r.h; C(BLUE); rect(0, 0, W, H); C(WHITE); rect(7, 7, W - 14, H - 14); C(BLUE); rect(11, 11, W - 22, H - 22);
   C(WHITE); drawText(r.ar, ARAB, 46, W / 2.0, H * 0.31, W - 56); drawText(r.en, LATIN, 38, W / 2.0, H * 0.72, W - 56);
@@ -188,7 +193,7 @@ int main(int argc, char** argv) {
     if (r.kind == "tri_ped") tilePed(r.w); else if (r.kind == "tri_cross") tileCross(r.w); else if (r.kind == "tri_round") tileRound(r.w);
     else if (r.kind == "tri_hump") tileHump(r.w); else if (r.kind == "speed") tileSpeed(l); else if (r.kind == "stop") tileStop(l);
     else if (r.kind == "arrow") tileArrow(l); else if (r.kind == "busstop") tileBus(l); else if (r.kind == "flag") tileFlag(l);
-    else if (r.kind == "blade") tileBlade(l); else if (r.kind == "gantry") tileGantry(l);
+    else if (r.kind == "go") tileGo(l); else if (r.kind == "blade") tileBlade(l); else if (r.kind == "gantry") tileGantry(l);
     else { std::fprintf(stderr, "unknown kind %s\n", r.kind.c_str()); return 3; }
     CGContextRestoreGState(g);
   }

@@ -23,6 +23,7 @@ constexpr AtlasPanel kAtlas[] = {
   {"arrow_right", "arrow", 277, 803, 256, 256},
   {"bus_stop", "busstop", 547, 803, 384, 256},
   {"flag_qatar", "flag", 945, 803, 640, 256},
+  {"go", "go", 1599, 803, 256, 256},
   {"gantry_pearl", "gantry", 7, 1073, 992, 272},
   {"gantry_porto", "gantry", 1013, 1073, 992, 272},
   {"gantry_marsa", "gantry", 7, 1359, 992, 272},
