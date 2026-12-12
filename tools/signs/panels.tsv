@@ -1,0 +1,31 @@
+# name	kind	w	h	en	ar	opt   (tools/signs/make_atlas.mm packs these into assets/textures/Sign.png and src/SignsAtlas.hpp)
+# Names are the real OSM name:en / name:ar of the mapped streets and places (c) OpenStreetMap contributors, ODbL 1.0.
+warn_ped	tri_ped	448	448			
+warn_cross	tri_cross	448	448			
+warn_round	tri_round	448	448			
+warn_hump	tri_hump	448	448			
+speed_25	speed	224	224	25		
+speed_30	speed	224	224	30		
+speed_40	speed	224	224	40		
+speed_50	speed	224	224	50		
+speed_60	speed	224	224	60		
+speed_80	speed	224	224	80		
+speed_100	speed	224	224	100		
+stop	stop	320	320	STOP	قف	
+arrow_left	arrow	256	256			left
+arrow_right	arrow	256	256			right
+bus_stop	busstop	384	256	Bus stop	موقف حافلات	
+flag_qatar	flag	640	256			
+go	go	256	256	GO	سر	
+gantry_pearl	gantry	992	272	The Pearl-Qatar	اللؤلؤة قطر	up
+gantry_porto	gantry	992	272	Porto Arabia	بورتو أرابيا	up
+gantry_marsa	gantry	992	272	Marsa Malaz	مرسى ملاذ	right
+gantry_lusail	gantry	992	272	Lusail Street	شارع لوسيل	left
+blade_street_201	blade	480	128	Street 201	شارع 201	
+blade_corso_venezia	blade	480	128	Corso Venezia	شارع فينيسيا	
+blade_al_safliya	blade	480	128	Al Safliya Street	السافلية	
+blade_pearl_boulevard	blade	480	128	Pearl Boulevard	شارع اللؤلؤة	
+blade_street_100	blade	480	128	Street 100	شارع 100	
+blade_street_202	blade	480	128	Street 202	شارع 202	
+blade_khirregana	blade	480	128	Hayr Al Khirregana	هير الخرقانه	
+blade_porto_arabia	blade	480	128	Porto Arabia	بورتو أرابيا	

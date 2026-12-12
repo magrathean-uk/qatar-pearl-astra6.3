@@ -1,0 +1,234 @@
+// Offline atlas generator for the Pearl simulator road signs (macOS CoreText + CoreGraphics + ImageIO, no runtime dependency).
+// Reads tools/signs/panels.tsv, draws every panel with real CoreText shaping (Arabic joins and bidi come from CTLine),
+// packs them on a 2048 x 2048 sheet and writes assets/textures/Sign.png plus src/SignsAtlas.hpp (rects in pixels).
+// Build and run from the repo root:  bash tools/signs/build-atlas.sh
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
+#include <CoreText/CoreText.h>
+#include <ImageIO/ImageIO.h>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+static const int N = 2048, GUT = 14, BLEED = 10;
+struct Row { std::string name, kind, en, ar, opt; int w = 0, h = 0, x = 0, y = 0; };
+static CGContextRef g;
+static void col(double r, double gg, double b, double a = 1) { CGContextSetRGBFillColor(g, r, gg, b, a); CGContextSetRGBStrokeColor(g, r, gg, b, a); }
+static const double RED[3] = {0.78, 0.07, 0.12}, WHITE[3] = {0.97, 0.97, 0.95}, BLACK[3] = {0.05, 0.05, 0.06};
+static const double BLUE[3] = {0.0, 0.30, 0.62}, BROWN[3] = {0.40, 0.22, 0.10}, MAROON[3] = {0.541, 0.082, 0.22};
+static void C(const double* c, double a = 1) { col(c[0], c[1], c[2], a); }
+
+// Text: font by name, shrunk to fit maxW, ink centred on (cx,cy). Arabic shaping and direction are done by CoreText.
+static double drawText(const std::string& utf8, const char* font, double size, double cx, double cy, double maxW) {
+  CFStringRef s = CFStringCreateWithBytes(nullptr, (const UInt8*)utf8.data(), utf8.size(), kCFStringEncodingUTF8, false);
+  CFStringRef fn = CFStringCreateWithCString(nullptr, font, kCFStringEncodingUTF8);
+  double sz = size;
+  for (int pass = 0; pass < 2; pass++) {
+    CTFontRef f = CTFontCreateWithName(fn, sz, nullptr);
+    CFStringRef keys[2] = {kCTFontAttributeName, kCTForegroundColorFromContextAttributeName};
+    CFTypeRef vals[2] = {f, kCFBooleanTrue};
+    CFDictionaryRef d = CFDictionaryCreate(nullptr, (const void**)keys, (const void**)vals, 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFAttributedStringRef as = CFAttributedStringCreate(nullptr, s, d);
+    CTLineRef line = CTLineCreateWithAttributedString(as);
+    CGContextSetTextMatrix(g, CGAffineTransformIdentity);   // measure in plain text space (y up from the baseline)
+    CGRect b = CTLineGetImageBounds(line, g);
+    if (pass == 0 && b.size.width > maxW) { sz *= maxW / b.size.width; CFRelease(line); CFRelease(as); CFRelease(d); CFRelease(f); continue; }
+    CGContextSetTextMatrix(g, CGAffineTransformMakeScale(1, -1));
+    CGContextSetTextPosition(g, cx - b.origin.x - b.size.width / 2, cy + b.origin.y + b.size.height / 2);
+    CTLineDraw(line, g);
+    CFRelease(line); CFRelease(as); CFRelease(d); CFRelease(f);
+    break;
+  }
+  CFRelease(s); CFRelease(fn);
+  return sz;
+}
+static const char* LATIN = "HelveticaNeue-Bold";
+static const char* ARAB = "GeezaPro-Bold";
+static void poly(const std::vector<CGPoint>& p, bool stroke = false, double lw = 0) {
+  CGContextBeginPath(g); CGContextMoveToPoint(g, p[0].x, p[0].y);
+  for (size_t i = 1; i < p.size(); i++) CGContextAddLineToPoint(g, p[i].x, p[i].y);
+  CGContextClosePath(g);
+  if (stroke) { CGContextSetLineWidth(g, lw); CGContextSetLineJoin(g, kCGLineJoinRound); CGContextDrawPath(g, kCGPathFillStroke); } else CGContextFillPath(g);
+}
+static void rect(double x, double y, double w, double h) { CGContextFillRect(g, CGRectMake(x, y, w, h)); }
+static void disc(double cx, double cy, double r) { CGContextFillEllipseInRect(g, CGRectMake(cx - r, cy - r, 2 * r, 2 * r)); }
+static void line(double x0, double y0, double x1, double y1, double w) { CGContextSetLineWidth(g, w); CGContextSetLineCap(g, kCGLineCapRound); CGContextBeginPath(g); CGContextMoveToPoint(g, x0, y0); CGContextAddLineToPoint(g, x1, y1); CGContextStrokePath(g); }
+
+// Warning triangle in a tile: sharp outer triangle (the mesh uses it), rounded white field. Returns nothing; shape constants are shared with C++.
+static const double TRI_APEX_Y = 20, TRI_BASE_Y = 424, TRI_HALF = 210;  // tile 448: apex (224,20), base corners (14,424) (434,424)
+static void triangleSign(int T) {
+  C(RED); rect(0, 0, T, T);
+  CGPoint a{T / 2.0, TRI_APEX_Y}, b{T / 2.0 - TRI_HALF, TRI_BASE_Y}, c{T / 2.0 + TRI_HALF, TRI_BASE_Y};
+  CGPoint m{(a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3};
+  double k = 0.745;
+  auto sc = [&](CGPoint p) { return CGPoint{m.x + (p.x - m.x) * k, m.y + (p.y - m.y) * k}; };
+  C(WHITE); poly({sc(a), sc(b), sc(c)}, true, 26);
+}
+static void pedestrian(double ox, double oy) {   // robed pedestrian, as on the q294 sign
+  C(BLACK);
+  disc(ox, oy - 108, 21);
+  poly({{ox - 22, oy - 80}, {ox + 22, oy - 80}, {ox + 40, oy + 30}, {ox - 40, oy + 30}});
+  line(ox - 22, oy - 72, ox - 38, oy - 14, 12);
+  line(ox + 22, oy - 72, ox + 40, oy - 18, 12);
+  line(ox - 14, oy + 26, ox - 22, oy + 78, 16);
+  line(ox + 14, oy + 26, ox + 24, oy + 78, 16);
+  rect(ox - 22, oy + 84, 14, 10); rect(ox + 14, oy + 84, 16, 10);
+}
+static void arrowHead(double x, double y, double dx, double dy, double len, double wid) {   // tip at x,y pointing along (dx,dy)
+  double nx = -dy, ny = dx;
+  poly({{x, y}, {x - dx * len + nx * wid, y - dy * len + ny * wid}, {x - dx * len - nx * wid, y - dy * len - ny * wid}});
+}
+static void tilePed(int T) { triangleSign(T); pedestrian(T / 2.0, 270); }
+static void tileCross(int T) {
+  triangleSign(T); C(BLACK); rect(T / 2.0 - 12, 150, 24, 215); rect(T / 2.0 - 100, 262, 200, 24);
+}
+static void tileRound(int T) {
+  triangleSign(T); C(BLACK);
+  double cx = T / 2.0, cy = 276, r = 66;
+  for (int k = 0; k < 3; k++) {
+    double t0 = (90 + 120 * k + 12) * M_PI / 180, t1 = t0 + 78 * M_PI / 180;
+    CGContextSetLineWidth(g, 17); CGContextSetLineCap(g, kCGLineCapButt); CGContextBeginPath(g);
+    for (int s = 0; s <= 24; s++) { double t = t0 + (t1 - t0) * s / 24; double x = cx + r * cos(t), y = cy - r * sin(t); if (!s) CGContextMoveToPoint(g, x, y); else CGContextAddLineToPoint(g, x, y); }
+    CGContextStrokePath(g);
+    double ex = cx + r * cos(t1), ey = cy - r * sin(t1), dx = -sin(t1), dy = -cos(t1);
+    arrowHead(ex + dx * 22, ey + dy * 22, dx, dy, 30, 20);
+  }
+}
+static void tileHump(int T) {
+  triangleSign(T); C(BLACK);
+  CGContextBeginPath(g); CGContextMoveToPoint(g, T / 2.0 - 100, 322); CGContextAddCurveToPoint(g, T / 2.0 - 70, 220, T / 2.0 + 70, 220, T / 2.0 + 100, 322); CGContextClosePath(g); CGContextFillPath(g);
+  rect(T / 2.0 - 112, 322, 224, 16);
+}
+static void tileSpeed(const Row& r) {
+  int T = r.w; C(RED); rect(0, 0, T, T);
+  C(WHITE); disc(T / 2.0, T / 2.0, T * 0.355);
+  C(BLACK); drawText(r.en, LATIN, r.en.size() > 2 ? T * 0.30 : T * 0.40, T / 2.0, T / 2.0, T * 0.52);
+}
+static void tileStop(const Row& r) {
+  int T = r.w; C(RED); rect(0, 0, T, T);
+  auto oct = [&](double R) { std::vector<CGPoint> p; for (int k = 0; k < 8; k++) { double t = (22.5 + 45 * k) * M_PI / 180; p.push_back({T / 2.0 + R * cos(t), T / 2.0 + R * sin(t)}); } return p; };
+  C(WHITE); poly(oct(T * 0.5)); C(RED); poly(oct(T * 0.5 * 0.925));
+  C(WHITE); drawText(r.ar, ARAB, T * 0.30, T / 2.0, T * 0.36, T * 0.46); drawText(r.en, LATIN, T * 0.2, T / 2.0, T * 0.63, T * 0.66);
+}
+static void tileArrow(const Row& r) {
+  int T = r.w; C(BLUE); rect(0, 0, T, T); C(WHITE); disc(T / 2.0, T / 2.0, T * 0.5 - 8); C(BLUE); disc(T / 2.0, T / 2.0, T * 0.5 - 20);
+  C(WHITE); double s = r.opt == "left" ? -1 : 1;
+  line(T / 2.0 - s * 48, T / 2.0 + 56, T / 2.0 - s * 48, T / 2.0 - 8, 24);
+  line(T / 2.0 - s * 48, T / 2.0 - 8, T / 2.0 + s * 12, T / 2.0 - 8, 24);
+  arrowHead(T / 2.0 + s * 66, T / 2.0 - 8, s, 0, 52, 42);
+}
+static void tileBus(const Row& r) {
+  int W = r.w, H = r.h; C(BLUE); rect(0, 0, W, H); C(WHITE); rect(10, 10, W - 20, H - 20); C(BLUE); rect(16, 16, W - 32, H - 32);
+  C(WHITE); CGContextFillRect(g, CGRectMake(24, 28, 120, 80)); C(BLUE); rect(32, 38, 30, 32); rect(70, 38, 30, 32); rect(108, 38, 28, 32);
+  C(WHITE); disc(52, 118, 11); disc(118, 118, 11);
+  C(WHITE); drawText(r.en, LATIN, 52, W * 0.68, H * 0.30, W * 0.44); drawText(r.ar, ARAB, 54, W * 0.5, H * 0.72, W * 0.8);
+}
+static void tileFlag(const Row& r) {
+  int W = r.w, H = r.h; C(MAROON); rect(0, 0, W, H);
+  double x0 = W * 0.30, tooth = H / 9.0, depth = W * 0.085;
+  C(WHITE); std::vector<CGPoint> p{{0, 0}, {x0, 0}};
+  for (int k = 0; k < 9; k++) { p.push_back({x0 + depth, tooth * (k + 0.5)}); p.push_back({x0, tooth * (k + 1)}); }
+  p.push_back({0, (double)H}); poly(p);
+}
+static void tileGo(const Row& r) {   // green GO disc that pairs with STOP at the Pearl's private gates (q318)
+  int T = r.w; const double GREEN[3] = {0.0, 0.50, 0.24};
+  C(GREEN); rect(0, 0, T, T); C(WHITE); disc(T / 2.0, T / 2.0, T * 0.5 - 6); C(GREEN); disc(T / 2.0, T / 2.0, T * 0.5 - 20);
+  C(WHITE); drawText(r.ar, ARAB, T * 0.27, T / 2.0, T * 0.36, T * 0.52); drawText(r.en, LATIN, T * 0.24, T / 2.0, T * 0.64, T * 0.56);
+}
+static void tileBlade(const Row& r) {
+  int W = r.w, H = r.h; C(BLUE); rect(0, 0, W, H); C(WHITE); rect(7, 7, W - 14, H - 14); C(BLUE); rect(11, 11, W - 22, H - 22);
+  C(WHITE); drawText(r.ar, ARAB, 46, W / 2.0, H * 0.31, W - 56); drawText(r.en, LATIN, 38, W / 2.0, H * 0.72, W - 56);
+}
+static void tileGantry(const Row& r) {
+  int W = r.w, H = r.h; C(BROWN); rect(0, 0, W, H); C(WHITE); rect(10, 10, W - 20, H - 20); C(BROWN); rect(17, 17, W - 34, H - 34);
+  C(WHITE);
+  // pearl pictogram: ring with a lit pearl, standing on two waves
+  double pc = H / 2.0 - 14;
+  disc(108, pc, 52);
+  C(BROWN); disc(92, pc - 18, 10); C(WHITE);
+  line(52, pc + 90, 82, pc + 78, 8); line(82, pc + 78, 112, pc + 90, 8); line(112, pc + 90, 142, pc + 78, 8); line(142, pc + 78, 168, pc + 90, 8);
+  double tx = 190 + (W - 190 - 140) / 2.0, tw = W - 190 - 140 - 20;
+  drawText(r.ar, ARAB, 90, tx, H * 0.31, tw); drawText(r.en, LATIN, 72, tx, H * 0.70, tw);
+  double ax = W - 78, ay = H / 2.0;
+  if (r.opt == "up") { line(ax, ay + 70, ax, ay - 14, 24); arrowHead(ax, ay - 74, 0, -1, 64, 46); }
+  else if (r.opt == "left") { line(ax + 60, ay, ax - 14, ay, 24); arrowHead(ax - 74, ay, -1, 0, 64, 46); }
+  else { line(ax - 60, ay, ax + 14, ay, 24); arrowHead(ax + 74, ay, 1, 0, 64, 46); }
+}
+
+int main(int argc, char** argv) {
+  std::string root = argc > 1 ? argv[1] : ".";
+  std::vector<Row> rows;
+  std::ifstream in(root + "/tools/signs/panels.tsv");
+  if (!in) { std::fprintf(stderr, "cannot read panels.tsv\n"); return 1; }
+  for (std::string l; std::getline(in, l);) {
+    if (l.empty() || l[0] == '#') continue;
+    std::vector<std::string> f; std::stringstream ss(l); for (std::string t; std::getline(ss, t, '\t');) f.push_back(t);
+    while (f.size() < 7) f.push_back("");
+    Row r; r.name = f[0]; r.kind = f[1]; r.w = std::atoi(f[2].c_str()); r.h = std::atoi(f[3].c_str()); r.en = f[4]; r.ar = f[5]; r.opt = f[6]; rows.push_back(r);
+  }
+  // shelf packing in file order
+  int x = GUT / 2, y = GUT / 2, rowH = 0;
+  for (Row& r : rows) {
+    if (x + r.w + GUT / 2 > N) { x = GUT / 2; y += rowH + GUT; rowH = 0; }
+    r.x = x; r.y = y; x += r.w + GUT; rowH = std::max(rowH, r.h);
+  }
+  int used = y + rowH + GUT / 2;
+  if (used > N) { std::fprintf(stderr, "atlas overflow: %d rows px\n", used); return 2; }
+  CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  std::vector<unsigned char> px(size_t(N) * N * 4, 255);
+  g = CGBitmapContextCreate(px.data(), N, N, 8, N * 4, cs, kCGImageAlphaNoneSkipLast);
+  CGContextSetAllowsAntialiasing(g, true); CGContextSetShouldAntialias(g, true); CGContextSetShouldSmoothFonts(g, false);
+  CGContextSetInterpolationQuality(g, kCGInterpolationHigh);
+  CGContextTranslateCTM(g, 0, N); CGContextScaleCTM(g, 1, -1);
+  C(BLACK, 1); rect(0, 0, N, N);
+  for (const Row& r : rows) {
+    CGContextSaveGState(g);
+    CGContextClipToRect(g, CGRectMake(r.x, r.y, r.w, r.h));
+    CGContextTranslateCTM(g, r.x, r.y);
+    Row l = r;
+    if (r.kind == "tri_ped") tilePed(r.w); else if (r.kind == "tri_cross") tileCross(r.w); else if (r.kind == "tri_round") tileRound(r.w);
+    else if (r.kind == "tri_hump") tileHump(r.w); else if (r.kind == "speed") tileSpeed(l); else if (r.kind == "stop") tileStop(l);
+    else if (r.kind == "arrow") tileArrow(l); else if (r.kind == "busstop") tileBus(l); else if (r.kind == "flag") tileFlag(l);
+    else if (r.kind == "go") tileGo(l); else if (r.kind == "blade") tileBlade(l); else if (r.kind == "gantry") tileGantry(l);
+    else { std::fprintf(stderr, "unknown kind %s\n", r.kind.c_str()); return 3; }
+    CGContextRestoreGState(g);
+  }
+  // bleed: replicate each panel's edge pixels outward so mips and bilinear taps never pull in neighbours
+  auto P = [&](int xx, int yy) { return &px[(size_t(yy) * N + xx) * 4]; };
+  for (const Row& r : rows) {
+    for (int k = 1; k <= BLEED; k++) {
+      for (int yy = r.y; yy < r.y + r.h; yy++) {
+        if (r.x - k >= 0) std::copy(P(r.x, yy), P(r.x, yy) + 4, P(r.x - k, yy));
+        if (r.x + r.w - 1 + k < N) std::copy(P(r.x + r.w - 1, yy), P(r.x + r.w - 1, yy) + 4, P(r.x + r.w - 1 + k, yy));
+      }
+    }
+    for (int k = 1; k <= BLEED; k++) {
+      for (int xx = std::max(0, r.x - BLEED); xx < std::min(N, r.x + r.w + BLEED); xx++) {
+        if (r.y - k >= 0) std::copy(P(xx, r.y), P(xx, r.y) + 4, P(xx, r.y - k));
+        if (r.y + r.h - 1 + k < N) std::copy(P(xx, r.y + r.h - 1), P(xx, r.y + r.h - 1) + 4, P(xx, r.y + r.h - 1 + k));
+      }
+    }
+  }
+  CGImageRef img = CGBitmapContextCreateImage(g);
+  std::string out = root + "/assets/textures/Sign.png";
+  CFStringRef path = CFStringCreateWithCString(nullptr, out.c_str(), kCFStringEncodingUTF8);
+  CFURLRef url = CFURLCreateWithFileSystemPath(nullptr, path, kCFURLPOSIXPathStyle, false);
+  CGImageDestinationRef dst = CGImageDestinationCreateWithURL(url, CFSTR("public.png"), 1, nullptr);
+  CGImageDestinationAddImage(dst, img, nullptr);
+  if (!CGImageDestinationFinalize(dst)) { std::fprintf(stderr, "png write failed\n"); return 4; }
+  // header with rects
+  std::ofstream h(root + "/src/SignsAtlas.hpp");
+  h << "#pragma once\n// GENERATED by tools/signs/make_atlas.mm from tools/signs/panels.tsv. Do not edit; rerun tools/signs/build-atlas.sh.\n"
+       "// Rects are pixels in assets/textures/Sign.png (" << N << " x " << N << ", top left origin). Mesh UV u = 2 + x/" << N << ", v = y/" << N << ".\n"
+       "#include <cstddef>\nnamespace pearl::signs {\nconstexpr int kAtlasSize = " << N << ", kAtlasBleed = " << BLEED << ";\n"
+       "constexpr float kTriApexY = " << TRI_APEX_Y << ".0f, kTriBaseY = " << TRI_BASE_Y << ".0f, kTriHalf = " << TRI_HALF << ".0f;  // triangle tiles: apex (w/2, apexY), base (w/2 -/+ half, baseY)\n"
+       "struct AtlasPanel { const char* name; const char* kind; int x, y, w, h; };\nconstexpr AtlasPanel kAtlas[] = {\n";
+  for (const Row& r : rows) h << "  {\"" << r.name << "\", \"" << r.kind << "\", " << r.x << ", " << r.y << ", " << r.w << ", " << r.h << "},\n";
+  h << "};\nconstexpr size_t kAtlasCount = sizeof(kAtlas) / sizeof(kAtlas[0]);\n}\n";
+  std::printf("%zu panels, %d of %d rows used\n", rows.size(), used, N);
+  return 0;
+}
