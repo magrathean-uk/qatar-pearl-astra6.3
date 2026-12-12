@@ -10,4 +10,46 @@ https://download.geofabrik.de/asia/gcc-states.html
 Surface data and daylight panorama supplied by Poly Haven under CC0.
 https://polyhaven.com/
 
-The Leaf and Facade atlases are original generated textures. All roads, vehicles, architecture and landscape are modelled geometry. Distances and headings are local estimates. Driving footage supplied visual references. This is an independent simulator.
+The Leaves, Facade and Merchants atlases are original generated textures. All roads, vehicles, architecture and landscape are modelled geometry. Distances and headings are local estimates. Driving footage supplied visual references. This is an independent simulator.
+
+Field references
+
+The driving and walking films guided the camera survey, architectural details, traffic and planting. The simulator uses its own 3D scene.
+
+Qatarlife  https://www.youtube.com/watch?v=tE02YjCLSuM
+Jidhu Jose  https://www.youtube.com/watch?v=-Ki1Lq1tZJc
+Driving OZ  https://www.youtube.com/watch?v=hpamY0aB8M8
+Ichuzz Bel  https://www.youtube.com/watch?v=WGVDJF9JWBY
+wenika yuda  https://www.youtube.com/watch?v=UZPRvS-APw8
+JM Gaming  https://www.youtube.com/watch?v=E74m1QaNQHE
+Ali Alhiba  https://www.youtube.com/watch?v=AVILtM_8Gog
+Hilton Doha The Pearl  https://www.youtube.com/watch?v=EPX7xhLm78c
+TrvlX  https://www.youtube.com/watch?v=7I_13GDyPlM
+
+The Pearl, Gewan and the hotels
+
+https://www.thepearlqatar.com/en/Inside-the-Island/Projects/List/UDC-Tower
+https://tower121.com/tower-121/
+https://www.dar.com/projects/gewan-island
+https://www.kempinski.com/en/marsa-malaz-kempinski-the-pearl-doha/gallery
+https://celestyal.com/us/destinations/arabian-gulf
+https://www.harpersbazaar.de/travel/luxusreise-katar-exklusive-reise-guide-fuer-nahen-osten
+
+Land Cruiser 300
+
+https://www.toyotaqatar.com/vehicle/Land-Cruiser
+https://www.saharamotorsuae.com/uploads/pdf/250227129542025%20MODEL%20TOYOTA%20LAND%20CRUISER%20300%20VXR%20V6%203.5L%207-SEATER%20AUTOMATIC%20TRANSMISSION%20%281%29.pdf
+
+Lighting and cinematography
+
+Qwantani Afternoon (Pure Sky) by Greg Zaal and Jarod Guest
+https://polyhaven.com/a/qwantani_afternoon_puresky
+
+The owner supplied a film of Sutro Baths as a visual reference. PeterGPT’s Twelve Steps from the Sea informed the treatment of reflected light and motion during a turn. The Pearl has its own camera, renderer, models, audio and locations.
+https://github.com/petergpt/cpp-3d-styles/tree/main/films/twelve-steps-from-the-sea
+
+Research and computing
+
+The vision survey used public model weights on AIRR at Isambard-AI. The application runs offline. It contains the map, meshes generated at launch, surface art, light fields and sound synthesis. It does not require access to a cluster or an inference service.
+https://huggingface.co/depth-anything/DA3NESTED-GIANT-LARGE
+https://huggingface.co/nvidia/segformer-b5-finetuned-cityscapes-1024-1024
