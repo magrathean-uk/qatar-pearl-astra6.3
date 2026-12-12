@@ -1,6 +1,7 @@
 #include "Motion.hpp"
 #include "RouteClearance.hpp"
 #include "TurningCircle.hpp"
+#include "RubbiPlots.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -856,6 +857,14 @@ struct Motion::Impl {
         if ((f || b) && e.half > half) { half = e.half; t = f ? norm(e.pts[1] - e.pts[0]) : norm(e.pts[n - 1] - e.pts[n - 2]); }
       }
       if (half > 0) solids.push_back({g - perp(t) * (half + 0.3f), g + perp(t) * (half + 0.3f), t, true});
+    }
+    // Street 151. Closed gates and boundary walls share the visible wall line.
+    if (rubbi::matches(map)) {
+      for (int i = 0; i < rubbi::kPlots; ++i) {
+        std::vector<V2> loop;
+        for (auto p : rubbi::compound(i)) loop.push_back({p.x, p.z});
+        addPoly(std::move(loop), true, true);
+      }
     }
     for (int i = 0; i < int(solids.size()); i++) solidGrid.addSeg(i, solids[i].a, solids[i].b);
   }

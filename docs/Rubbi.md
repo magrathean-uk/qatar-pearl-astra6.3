@@ -96,4 +96,4 @@ link, LOD bounds, validity, atlas rules, memory and view counts. `tests/check-la
   walls and the sea stays Terrain lawn (no beach strip; Terrain owns it).
 * Neighbouring rings share their party line to within 8 mm (corners stored to the centimetre). Each plot owns its
   0.24 m wall inside its line, so party walls are 0.48 m thick in total.
-* Not yet seen in a native Metal capture; CPU rasteriser views only. Motion integration is the lead's.
+* The native Metal pass covered all five listed views plus three low sun views. Motion uses the same closed rings as the renderer. The Linux driver test approached all 26 gates under power. Before adding the collision rings all 26 were passable. Afterwards the car stopped with its centre 2.35 to 2.65 m from each one.
