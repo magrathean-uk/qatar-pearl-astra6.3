@@ -107,6 +107,32 @@ int main(int argc, char** argv) {
       }
     }
   }
+  {   // Abraj wave 13 templates on the bed: same footprints, warm green body with fine solid leaf grain, no near-black leaves
+    for (int l = 0; l < 2; l++) {
+      Mesh h = makeAbrajHedge(2.0f, 1.0f, 1.1f, 940, l), ih = makeAbrajHedge(2.0f, 0.75f, 0.9f, 950, l), c = makeAbrajCone(abrajscape::coneHiH, abrajscape::coneHiR, 32, l), r = makeAbrajRibbon(l, 61, l);
+      meshOk("abrajHedge", h, l == 0, true); meshOk("abrajIslandHedge", ih, l == 0, true); meshOk("abrajCone", c, l == 0, true); meshOk("abrajRibbon", r, false, true);
+      for (const Mesh* m : {&h, &ih, &c, &r}) { std::string e = Geo::validate(*m); CHECK(e.empty(), "abraj template validate: %s", e.c_str()); }
+      Vec3 lo, hi; Geo::bounds(h, lo, hi);
+      CHECK(hi.y > 0.98f && hi.y < 1.06f && hi.z - lo.z < 1.25f && hi.x - lo.x < 2.2f && hi.x - lo.x > 1.8f, "abraj hedge stays clipped: %.2f tall %.2f wide %.2f long", hi.y, hi.z - lo.z, hi.x - lo.x);
+      Geo::bounds(c, lo, hi);
+      CHECK(hi.y > 3.0f && hi.y < 3.3f && hi.x - lo.x < 1.7f && lo.y < 0, "abraj cone %.2f tall %.2f wide", hi.y, hi.x - lo.x);
+      Geo::bounds(r, lo, hi);
+      CHECK(hi.x - lo.x < 2.1f && hi.z - lo.z < 0.5f && hi.y < 0.2f, "abraj ribbon stays a thin low strip (%.2f x %.2f x %.2f)", hi.x - lo.x, hi.z - lo.z, hi.y);
+      for (const Mesh* m : {&h, &c}) {   // solid leaf albedo: warm mid green, nothing near black (the old cuboids read black)
+        size_t n = 0, dark = 0; double g = 0;
+        for (const Vertex& q : m->v) if (q.mat == Leaves && q.u <= 1.f) { n++; g += q.c.y; if (q.c.y < 0.12f) dark++; CHECK(q.c.x > q.c.z, "abraj leaf albedo must stay warm"); }
+        CHECK(n > 0 && g / double(n) > 0.24 && g / double(n) < 0.45 && dark * 20 < n, "abraj clipped green: mean G %.3f, %zu of %zu near black", n ? g / double(n) : 0., dark, n);
+      }
+      size_t blooms[4] = {0, 0, 0, 0};   // red, white, pink/magenta, green ground cover
+      for (const Vertex& q : r.v) if (q.mat == Leaves) { if (q.c.x > 0.85f && q.c.y > 0.85f) blooms[1]++; else if (q.c.x > 0.6f && q.c.y < 0.12f) blooms[0]++; else if (q.c.x > 0.6f || (q.c.x > 0.5f && q.c.z > 0.3f)) blooms[2]++; else if (q.c.y > q.c.x) blooms[3]++; }
+      CHECK((blooms[0] + blooms[2]) > 10 && blooms[1] > 10 && blooms[3] > 20, "abraj ribbon: %zu red, %zu white, %zu pink, %zu ground-cover verts", blooms[0], blooms[1], blooms[2], blooms[3]);
+      if (l == 0) {
+        size_t th = h.i.size() / 3, tc = c.i.size() / 3, tr = r.i.size() / 3;
+        std::printf("abraj wave 13 templates LOD0: hedge %zu tris, cone %zu, ribbon %zu\n", th, tc, tr);
+        CHECK(th < 900 && tc < 1400 && tr < 900, "abraj wave 13 template budget: hedge %zu cone %zu ribbon %zu", th, tc, tr);
+      }
+    }
+  }
   {   // pruned park tree: foliage tiers at different heights, low fork, tapering trunk
     TreeSpec s; s.trunkH = 1.4f; s.trunkR = 0.12f; s.crownR = 2.3f; s.crownH = 3.0f; s.cards = 250; s.cardSize = 1.2f; s.tiers = 3; s.seed = 77;
     Mesh m = makeTree(s, 0); meshOk("tieredTree", m, true, true);
@@ -351,7 +377,9 @@ int main(int argc, char** argv) {
                 ab.hedges, ab.hedgeRun, ab.ribbons, ab.cones, ab.palms, ab.lamps, ab.dressed, ab.islandLamps, ab.islandPalms, ab.islandHedges, ab.vergeLamps);
     CHECK(ab.hedges >= 180 && ab.hedgeRun >= 340, "median hedge must run continuously (%zu segments)", ab.hedges);
     CHECK(ab.ribbons >= 150, "flower ribbon %zu", ab.ribbons);
-    CHECK(ab.cones >= 25 && ab.palms >= 10 && ab.lamps >= 11, "median rhythm: %zu cones %zu palms %zu lamps", ab.cones, ab.palms, ab.lamps);
+    // No median palms: the earlier two-per-bay rule (inferred from e3196) put trunks in the e3200 / e3204 foreground and in the
+    // sightline ahead, where the film shows hedge and cones only. Placement against the nine stations: tests/BoulevardTest.cpp.
+    CHECK(ab.cones >= 25 && ab.palms == 0 && ab.lamps >= 11, "median rhythm: %zu cones %zu palms %zu lamps", ab.cones, ab.palms, ab.lamps);
     CHECK(ab.dressed >= 4 && ab.islandLamps >= 10 && ab.vergeLamps == 0, "lamps: %zu dressed, %zu island, %zu on the seaward kerb", ab.dressed, ab.islandLamps, ab.vergeLamps);
     if (slip && street && saf) {
       size_t below = 0, above = 0, onKerb = 0, dressedEarly = 0, inZone = 0, hedgeGaps = 0, lampsUnderDeck = 0, sinkWorst = 0;

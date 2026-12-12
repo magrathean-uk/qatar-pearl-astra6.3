@@ -14,6 +14,12 @@ Mesh makeFlowerRibbon(int colour, uint64_t seed, int lod);
 // Double swan-neck (makeLantern kind 4) dressed with a tall orange graphic banner on the 4.6 m bracket and a
 // vertical Qatar flag on the 6.9 m bracket, both on local +x and facing along local z (towards traffic).
 Mesh makeDressedLamp(int lod);
+// Wave 13 templates used on the Abraj bed (LandscapeFurniture.cpp). Same footprints as the three above, warm box green with
+// a fine solid leaf grain (softly curled tips), a few small atlas sprigs on top; the ribbon carries green ground cover
+// under dense red / white / pink / magenta blooms. colour 0 red and white, 1 white and pink, 2 pink, magenta and white.
+Mesh makeAbrajHedge(float length, float height, float width, uint64_t seed, int lod);
+Mesh makeAbrajCone(float height, float radius, uint64_t seed, int lod);
+Mesh makeAbrajRibbon(int colour, uint64_t seed, int lod);
 }  // namespace pearl::landscape
 
 namespace pearl {
@@ -35,4 +41,6 @@ inline constexpr float kerbStreet = .115f, kerbMain = .135f, kerbCentre = .13f, 
 inline constexpr float lampD = .80f, ribbonD = .98f, hedgeD = 1.85f, hedgeW = 1.10f, hedgeH = 1.0f;
 inline constexpr float lampBay = 32.f;       // e3196: one double lamp per bay, palms and cones between
 inline constexpr float dressedFrom = -1775.f;   // banners and flags start under the Gewan span (e3208, e3216)
+// Cone topiary: 2.6 and 3.1 m, about two and a half to three times the hedge (Q_12800, Q_12816)
+inline constexpr float coneLoH = 2.6f, coneLoR = .62f, coneHiH = 3.1f, coneHiR = .70f;
 }  // namespace pearl::abrajscape
