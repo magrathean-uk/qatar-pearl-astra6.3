@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+: "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
+stubs="$CLEAN_DEV_BUILDS/the-pearl-qatar-native-stubs"
+mkdir -p "$stubs"
+cat > "$stubs/Motion.hpp" <<'HEADER'
+#pragma once
+#include "Pearl.hpp"
+namespace pearl { class Motion {public: void init(const MapData&);void reset(Vec3,float);void step(float,const Controls&);Pose player()const;const std::vector<TrafficCar>& traffic()const;Pose spawnNear(Vec3,float)const;bool onRoad(Vec3)const;Controls autopilot()const;}; }
+HEADER
+cat > "$stubs/Renderer.hpp" <<'HEADER'
+#pragma once
+#import <Metal/Metal.h>
+#import <QuartzCore/CAMetalLayer.h>
+#include "Pearl.hpp"
+namespace pearl { class Renderer {public: Renderer();~Renderer();bool init(id<MTLDevice>,MTLPixelFormat,const std::string&);void upload(const Scene&);id<MTLCommandBuffer> draw(id<MTLTexture>,const Frame&,id<CAMetalDrawable> drawable=nil);}; }
+HEADER
+xcrun clang++ -std=c++20 -O2 -fobjc-arc -fsyntax-only -I"$stubs" -I"$root/src" "$root/src/App.mm"
+bash -n "$root/tools/build.sh" "$root/tools/native-test.sh"
