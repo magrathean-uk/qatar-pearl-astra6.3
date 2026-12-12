@@ -12,10 +12,12 @@ namespace pearl {
 //   xcrun -sdk macosx metallib "$build/Pearl.air" -o "$resourceDir/Pearl.metallib"
 // The metallib is the only required resource. Optional seamless tiles go in
 // resourceDir/textures/ with exact Material spelling, e.g. Asphalt.png or
-// Asphalt.jpg (sRGB albedo multiplied by authored tint) and Asphalt_n.png
-// (linear tangent-space RGB, +Y along increasing V). Use opaque 512 or 1024 px
-// squares, origin top left. Vertex UV units are repeats. Missing files fall
-// back individually to procedural materials. Textures load once at init.
+// Asphalt.jpg (sRGB albedo, normalised to preserve authored tint) and
+// Asphalt_n.png (linear tangent-space RGB, +Y along increasing V). Vertex UV
+// units are repeats. Leaves and Sign use the atlas conventions in CONTRACT.md;
+// Facade uses its interior atlas. Optional image-based sky and street-light
+// resources live under resourceDir/sky/. Missing files fall back individually
+// to procedural materials and sky. Textures load once at init.
 // Glass is opaque reflective glazing. Leave the driver's line of sight
 // clear of windscreen geometry. Water reflects across world y = -1.50 m.
 //
