@@ -103,3 +103,13 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 21:54 GMT · Use the turning circle for surface grip as well as rendering. A parked car at either end of the timing test has to be able to drive both left and right U-turns within the kerb without recovery. Distinguish the 838 berthed craft from the two underway and keep their hulls visible on long views.
 
 12 Dec 22:01 GMT · Keep the Street 201 palm survey separate from the pavement changes so the new trunks can be checked independently. Test the road finish in all sixteen calibrated views and at both low and high sun. Retain the sunlight on the water and commercial frontage.
+
+12 Dec 22:06 GMT · Preserve dry stone and reflected sky around the marina. Select the reduced asphalt highlight from the matched 16-view material test. Keep the road roughness and colour variation visible from the moving eye.
+
+12 Dec 22:10 GMT · All 40 long drives remained on the road after the lane corrections, with no impacts over 197.01 km. Test the independent near-coordinate spawn at Isola as well. Its heading can put the driver at the back of a short service stub.
+
+12 Dec 22:14 GMT · The live grass along the east kerb on Street 201 replaces a made-up path. Test both ends of the actual stone walk and absence of old paving on the closed section. Keep the parking survey independent of vehicle modelling.
+
+12 Dec 22:21 GMT · Fit the low arcades in front of the first three Porto Arabia towers to the filmed quayside. Use the 49 distinguishable Piers A and B hulls as a plan and compare the result against the orthophoto before extending that work.
+
+12 Dec 22:30 GMT · Keep the photographic fan crown variant with a deeper droop and wider blades after three paired native captures. Use the derived blade normal for the pleat. The 13 villa rings supply closed gates as well as render geometry. Test every gate under power.
