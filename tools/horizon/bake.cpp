@@ -15,8 +15,8 @@
 #include <omp.h>
 #endif
 namespace {
-constexpr int W=3072,H=2656, DIRS=64, STEPS=32;
-constexpr float X0=-4200.f,Z0=-3400.f,CELL=6600.f/W, PI=3.14159265358979323846f;
+constexpr int W=3648,H=2656, DIRS=64, STEPS=32;
+constexpr float X0=-4200.f,Z0=-3400.f,CELL=7837.5f/W, PI=3.14159265358979323846f;
 constexpr float EYE=1.5f, RANGE=420.f;
 struct Pixel { uint8_t visibility,bounce,height,contact; };
 static_assert(sizeof(Pixel)==4);

@@ -6,7 +6,7 @@
 namespace pearl {
 inline bool loadStreetLighting(id<MTLDevice> device, const std::string& resourceDir,
                                id<MTLTexture> __strong& result) {
-  constexpr NSUInteger width = 3072, height = 2656;
+  constexpr NSUInteger width = 3648, height = 2656;
   NSString* path = [NSString stringWithUTF8String:(resourceDir + "/sky/streets.rgba8").c_str()];
   NSData* data = [NSData dataWithContentsOfFile:path];
   if (!data || data.length != width * height * 4) return false;

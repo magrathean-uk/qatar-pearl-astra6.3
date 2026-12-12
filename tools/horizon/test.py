@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run synthetic open-field and single-building checks against the compiled baker."""
 import pathlib, subprocess, sys, tempfile
-W, H = 3072, 2656
-X0, Z0, CELL = -4200.0, -3400.0, 6600.0 / W
+W, H = 3648, 2656
+X0, Z0, CELL = -4200.0, -3400.0, 7837.5 / W
 
 def sample(data, x, z):
     ix, iy = int((x - X0) / CELL), int((z - Z0) / CELL)
@@ -28,7 +28,10 @@ def main():
         assert sample(a, -4000, -3000) == (255, 0, 0, 255)
         del a
         way = 'W 1 1 4 3\nP 0 -20 40 -20 40 20 0 20\npearl\tbuilding\npearl:height\t40\npearl:min_height\t0\n'
-        a = bake(sys.argv[1], root, 'box', [way])
+        east = way.replace('W 1 ', 'W 2 ').replace('P 0 -20 40 -20 40 20 0 20', 'P 3200 -20 3240 -20 3240 20 3200 20')
+        a = bake(sys.argv[1], root, 'box', [way, east])
+        edge = sample(a, 3196, 0)
+        assert 0 < edge[0] < 250 and edge[1] > 0 and edge[3] < 100, edge
         open_sky = sample(a, -1000, 0)
         near = sample(a, -4, 0)
         inside = sample(a, 1, 0)

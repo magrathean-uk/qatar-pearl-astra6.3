@@ -9,7 +9,7 @@ struct PearlStreetLighting { float visibility; float3 bounce; };
 inline PearlStreetLighting pearlStreetLighting(texture2d<float> field, float3 worldPosition,
                                                 float3 worldNormal, float gradeY) {
   const float2 origin = float2(-4200.0f, -3400.0f);
-  const float2 extent = float2(6600.0f, 5706.25f);
+  const float2 extent = float2(7837.5f, 5706.25f);
   float2 uv = (worldPosition.xz - origin) / extent;
   if (any(uv < 0.0f) || any(uv >= 1.0f)) return {1.0f, float3(0.0f)};
   float4 a = field.sample(pearlStreetsSampler, uv);
