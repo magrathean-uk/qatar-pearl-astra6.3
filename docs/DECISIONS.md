@@ -95,3 +95,11 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 21:27 GMT · Video 03 shows the Abraj topiary and the taller group of palms at the island. Match five angles before retaining the change. Keep all drivers and all traffic counts. From the south side, limit the distant hotel work to the correctly identified Al Qassar buildings and use the St Regis elevation for their visible neighbour.
 
 12 Dec 21:30 GMT · Of eleven point features tagged as turning circles only 1643270449 at Isola Dana has an unambiguous large circular paved pad in the Qatar aerial survey. The others include slips, parking courts, miniature aprons and roads stopping at future building plots. Keep their distinct surfaces.
+
+12 Dec 21:37 GMT · Place the two barrier ends and two road signs at the Gewan fork from the calibrated approach. Use the actual split visible in the film to constrain its width and keep the through road fixed. Use the four trunk locations observed on Street 201 to recover the line of the lawn.
+
+12 Dec 21:45 GMT · Recheck moving vehicles apart from player collisions. Across 131.39 km and thirty starts with traffic there were no overlapping pairs. Focus the next pass on automatic turn placement at six corners where the tyres still went beyond the road.
+
+12 Dec 21:54 GMT · Use the turning circle for surface grip as well as rendering. A parked car at either end of the timing test has to be able to drive both left and right U-turns within the kerb without recovery. Distinguish the 838 berthed craft from the two underway and keep their hulls visible on long views.
+
+12 Dec 22:01 GMT · Keep the Street 201 palm survey separate from the pavement changes so the new trunks can be checked independently. Test the road finish in all sixteen calibrated views and at both low and high sun. Retain the sunlight on the water and commercial frontage.
