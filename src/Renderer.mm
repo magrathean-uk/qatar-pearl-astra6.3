@@ -519,6 +519,7 @@ struct Renderer::Impl {
             [e setFragmentTexture:grain atIndex:0];
             [e setFragmentTexture:albedos atIndex:1];
             [e setFragmentTexture:normals atIndex:2];
+            [e setFragmentTexture:streets atIndex:4];
             [e setFragmentTexture:rearColour ?: albedos atIndex:3];
             [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
         }

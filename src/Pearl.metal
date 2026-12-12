@@ -215,7 +215,7 @@ float cellVariation(float2 grid) {
 float3 tangentBump(float3 n, float3 perturbation) {
     return safeUnit(n+perturbation-n*dot(n,perturbation));
 }
-float3 waterNormal(float2 p, float t, texture2d<float> noise) {
+float3 waterNormal(float2 p, float t, texture2d<float> noise, float shelter) {
     // Independent wind, reflected swell and capillary bands. Advect in
     // opposing directions to avoid a single sliding normal map.
     float3 a = noise.sample(tiled,p*float2(.031f,.078f)+t*float2(.007f,-.016f)).rag-.5f;
@@ -224,6 +224,11 @@ float3 waterNormal(float2 p, float t, texture2d<float> noise) {
     float2 tilt = float2(.023f,.014f)*cos(float2(dot(p,float2(1.1f,3.8f))+1.5f*t,
                                                   dot(p,float2(-2.4f,1.2f))-.93f*t));
     tilt += a.xy*float2(.17f,.25f)+b*.16f+c*.1f;
+    // The open Gulf has a far longer fetch than the canals along the quays.
+    float2 wave = p*float2(.78f,1.31f);
+    float2 high = float2(sin(dot(wave,float2(3.7f,1.8f)) + 1.5f*t),
+                         cos(dot(wave,float2(-.92f,5.62f)) - 1.09f*t));
+    tilt = tilt*mix(.78f,.054f,shelter)+high*(.002f*shelter);
     return normalize(float3(tilt.x,1,tilt.y));
 }
 
@@ -233,6 +238,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                           texture2d_array<float> albedos [[texture(1)]],
                           texture2d_array<float> normals [[texture(2)]],
                           texture2d_array<float> rearViews [[texture(3)]],
+                          texture2d<float> streets [[texture(4)]],
                           constant TileData& stats [[buffer(1)]]) {
     uint m = i.mat;
     clipBranch(m,i.uv,view.albedos,albedos);
@@ -336,11 +342,18 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             rough = .68f;
             bump = micro*.07f;
             break;
-        case Water:
-            n = waterNormal(p.xz,view.eyeTime.w,noise);
-            base = mix(base*.50f,float3(.011f,.119f,.141f),.61f);
-            rough = .117f+.04f*coarse.r;
+        case Water: {
+            float shelter = 0;
+            if(view.pad0 & 2u) {
+                float open = pearlStreetLighting(streets,p,float3(0,1,0),0).visibility;
+                shelter = 1-smoothstep(.799f,.957f,open);
+            }
+            n = waterNormal(p.xz,view.eyeTime.w,noise,shelter);
+            float3 gulf = mix(base*.41f,float3(.006f,.089f,.12f),.73f);
+            base=mix(gulf,float3(.0017f,.047f,.045f)*(1+.25f*stain),shelter);
+            rough=mix(.121f+.033f*coarse.r,.047f+.009f*coarse.r,shelter);
             break;
+        }
         case Glass:
             rough = .112f;
             break;
@@ -858,7 +871,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     if (m==Paint) albedo *= 1-coatReflection(nv);
     if (m==Metal) albedo *= .29f;
     if (m==Chrome) albedo *= .063f;
-    if (m==Water) albedo *= .57f;
+    if (m==Water) albedo *= mix(.46f,.625f,smoothstep(.05f,.14f,s.z));
     if (m==Glass || m==Facade) albedo *= m==Glass ? .41f : .92f;
     if (m==Interior) {
         solar *= .40f;
@@ -877,7 +890,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     }
     if (nl>0 && shadow>0) {
         float3 spec = specular(n,-ray,sun,nl,nv,s.z,f0);
-        float guard = m==Asphalt ? .28f : (m==Pavers || m==Concrete || m==Stone ? .64f : .92f);
+        float guard = m==Water ? .2f : m==Asphalt ? .28f : (m==Pavers || m==Concrete || m==Stone ? .64f : .92f);
         light += direct*min(spec,float3(90))*guard;
     }
     if (m==Lamp) light += base*1.37f;
@@ -1031,6 +1044,10 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
     if (m!=Water && z<64.f && hit.w<.98f)
         environment=localEnvironment(environment,p,n,r,v,overhead,localColour);
     float3 radiance = mix(environment,hit.xyz,hit.w);
+    if (m==Water) {
+        float calm=1-smoothstep(.052f,.136f,rough);
+        radiance *= mix(float3(.80f,.9f,.94f),float3(.36f,.56f,.498f),calm);
+    }
     if(m==Glass || m==Facade) radiance= min(radiance,float3(.865f,.982f,1.116f))*float3(.80f,.92f,.99f);
     float3 f = fresnel(reflectance(m,base),nv);
     if (m==Paint) f = coatReflection(nv);
