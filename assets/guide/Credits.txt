@@ -7,7 +7,7 @@ The simulator includes a locally processed GCC extract from Geofabrik, dated 11 
 https://opendatacommons.org/licenses/odbl/1-0/
 https://download.geofabrik.de/asia/gcc-states.html
 
-Ras Saihan alignment reference, Qatar Centre for GIS.
+Qatar Centre for GIS aerial references for the coastline, gardens and road layout.
 https://services.gisqatar.org.qa/server/rest/services/Imagery/QatarSatelitte_WGS84/MapServer
 
 Surface data and sky panoramas supplied by Poly Haven under CC0.
@@ -46,6 +46,12 @@ https://www.dar.com/projects/gewan-island
 https://www.kempinski.com/en/marsa-malaz-kempinski-the-pearl-doha/gallery
 https://celestyal.com/us/destinations/arabian-gulf
 https://www.harpersbazaar.de/travel/luxusreise-katar-exklusive-reise-guide-fuer-nahen-osten
+
+St. Regis Marsa Arabia Island and Al Qassar elevations
+
+https://pub-mediabox-storage.rxweb-prd.com/exhibitor/products/exh-1803b3e8-3240-4b2a-b3e2-24b54b06d05d/product-documents/pro-43b56a40-f29d-4051-ad99-91f3492785f5/da1c5cc9-d884-4d96-a62f-3126240eccb9.pdf
+https://www.marriott.com/en-us/hotels/dohxr-the-st-regis-doha/photos/
+https://pub-mediabox-storage.rxweb-prd.com/exhibitor/products/exh-d48d96a2-7be0-4ee3-9623-3a59a5df5788/product-documents/pro-4cd0dc7a-1871-4c18-9d24-a00585f90789/fc2e9a1a-bc0c-4a2f-a118-ebc263f10200.pdf
 
 Land Cruiser 300
 

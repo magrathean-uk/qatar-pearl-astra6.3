@@ -74,8 +74,10 @@ edge, checks every tile with `Geo::validate`, tests roof support and samples
 the existing roads and buildings. All 115 skyline rings have land beneath
 every vertex. A partial fixture gets no distant city.
 
-On Linux the layer added 231 tiles, 56,421 triangles and 5.48 MiB of raw
-vertices and indices. Total terrain was 44.4 MiB against the 55 MiB limit.
-Run the focused check with `tests/check-terrain.sh`, `tests/check-districts.sh`
-and `tests/check-isola.sh` on the Linux test host. The lead can compare the
-two eastern aerial views in Metal when integrating atmosphere and water.
+With the [Al Qassar resort elevations](AlQassar.md), the same 231 tiles
+use 60,107 triangles and 5.89 MiB for vertices and indices. The Linux tests
+check the 6 MiB limit for this layer and the 55 MiB limit across the terrain.
+The Metal views from the southern edge of the island and from the bay show the
+winged domes, paired towers and drum against the West Bay skyline.
+
+Run the terrain, farcoast, farhotel, districts and isola checks on Linux.
