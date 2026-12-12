@@ -605,9 +605,9 @@ float3 sceneSky(texture2d<float> sky, float3 ray, float3 sun, uint flags, float 
     // Dusty Gulf horizon lifts the sky and gives the short path overhead more blue.
     float alt=max(0.f,ray.y);
     float cosS=clamp(dot(ray,sun),-1.f,1.f);
-    float3 horizonL=float3(2.51f,2.29f,2.194f);
-    float3 zenith=image*1.38f+float3(.055f,.139f,.338f);
-    float3 skyL=mix(zenith,horizonL,exp(-alt*7.05f));
+    float3 horizonL=float3(2.64f,2.443f,2.243f);
+    float3 zenith=image*1.35f+float3(.042f,.148f,.386f);
+    float3 skyL=mix(zenith,horizonL,exp(-alt*5.77f));
     // A distant horizontal layer of fine ice crystals. Broad prevailing wind
     // with smaller sheared streaks. Fade their contrast into the dust.
     if(alt>.035f && rough<.35f) {
@@ -620,7 +620,7 @@ float3 sceneSky(texture2d<float> sky, float3 ray, float3 sun, uint flags, float 
                    noiseField(st*.21f,32)*.11f+noiseField(st*.205f,64)*.08f+
                    noiseField(st*.106f,4)*.31f;
         float veil=smoothstep(.37f,.689f,scud)*smoothstep(.035f,.26f,alt);
-        skyL=mix(skyL,horizonL*1.16f,.245f*veil);
+        skyL=mix(skyL,horizonL*1.16f,.115f*veil);
     }
     float scattering=.053f/(1.016f-cosS);
     float disc=smoothstep(.999980f,.999995f,cosS);
@@ -767,7 +767,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 visibility = visibilityAt(frag.xy,z,ambient);
     float shadow = sunlight(p,leaf && signedNL<0 ? -n : n,leaf ? abs(signedNL) : nl,z,v,maps);
     shadow = min(shadow,visibility.y)*smoothstep(-.025f,.08f,sun.y);
-    float3 solar = float3(1.56f,1.36f,1.043f)*mix(.045f,1.f,shadow);
+    float3 solar = float3(1.58f,1.342f,.968f)*mix(.024f,1.f,shadow)*1.86f;
     float3 sky = (v.pad0&1u) ? min(diffuseSkyWithoutSun(skyDiffuse,n,sun),float3(.16f))*5.f
                             : float3(.57f,.696f,.872f)*(.58f+.42f*n.y);
     float3 streetFactor=float3(1);
@@ -782,19 +782,20 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 indirect = (sky*streetFactor*visibility.z+bounce)*visibility.x;
     float3 albedo = base;
     if (m==Pavers) albedo *= float3(.87f,.886f,.872f);
-    if(m==Asphalt) albedo*=float3(.90f,.994f,.931f)*(1.0f+.57f*(1-shadow));
+    // Keep reflectance independent of the sun. Otherwise dappled shade and lit asphalt converge.
+    if(m==Asphalt) albedo*=float3(.935f,.994f,.967f);
     if(m==Asphalt && n.y>.6f) {
         // Broad sky dome reflected from the aggregate at grazing angles.
         float grazing=pow5(1-nv);
-        indirect+=(.037f+float3(.56f,.613f,.665f)*grazing)*visibility.x;
+        indirect+=(.065f+float3(.594f,.672f,.742f)*grazing)*visibility.x;
     }
     if(m==Grass){
-        albedo*=float3(.715f,.622f,.498f);
+        albedo*=float3(.724f,.603f,.461f);
     }
     if(m==Leaves) {
         float lum=dot(albedo,float3(.3f,.57f,.13f));
         albedo=mix(albedo,float3(lum),.125f);
-        indirect+=float3(.197f,.168f,.093f);
+        indirect+=float3(.33f,.298f,.132f);
     }
     // The field covers outdoor receivers. Keep it off glass, the car
     // and people even if they pass very close to the recorded ground.
@@ -813,14 +814,20 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         indirect *= .88f;
     }
     float3 direct = solar*nl;
+    // Preserve detail in pale plaster and paving on both sides of the street.
+    if(m==Stucco || m==Concrete || m==Stone || m==Pavers) {
+        direct*=.456f;
+        indirect=indirect*1.122f+float3(.06f,.054f,.046f)*visibility.x;
+    }
     float3 light = albedo*(indirect+direct*(1-f0));
     if (leaf) {
         float scatter = saturate(-signedNL)*(.34f+.66f*pow(saturate(dot(ray,sun)),3.f));
-        light += solar*base*float3(1.03f,1,.38f)*scatter;
+        light += solar*base*float3(1.175f,1.145f,.36f)*scatter;
     }
     if (nl>0 && shadow>0) {
         float3 spec = specular(n,-ray,sun,nl,nv,s.z,f0);
-        light += direct*min(spec,float3(90));
+        float guard = m==Asphalt ? .28f : (m==Pavers || m==Concrete || m==Stone ? .64f : .92f);
+        light += direct*min(spec,float3(90))*guard;
     }
     if (m==Lamp) light += base*1.37f;
     if (m==Facade && (v.albedos&(1u<<Facade))) light += base*.12f;
@@ -833,7 +840,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 diffuseF = mix(f0,max(f0,float3(1-s.z)),pow5(1-nv));
     light += softSky*diffuseF*visibility.x*(.16f+.36f*s.z)*(1-.77f*s.z);
     float distance=length(p);
-    float density=.00013f+.00023f*exp(-abs(ray.y)*8.f);
+    float density=.000185f+.000262f*exp(-abs(ray.y)*8.f);
     float transmission=exp(-density*max(distance-9.f,0.f)*smoothstep(1.f,118.f,distance));
     float3 haze=sceneSky(skySpec,safeUnit(float3(ray.x,.06f,ray.z)),sun,v.pad0,.6f);
     // Path radiance subtends only a fraction of the forward-scattered sky.
@@ -985,10 +992,10 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
 // when the skyline enters frame. Work in linear light through the shoulder,
 // then store perceptual brightness for the edge filter.
 float3 filmCurve(float3 c) {
-    float3 x = max(c,float3(0))*1.016f*float3(1.011f,1.03f,.993f);
+    float3 x = max(c,float3(0))*1.016f*float3(1.045f,1.019f,.969f);
     float3 y = (x*(1.99f*x+.20f))/(x*(1.88f*x+.78f)+.37f);
     float luma = dot(y,float3(.2126f,.7152f,.0722f));
-    return saturate(mix(float3(luma),y,.955f)+float3(.0036f,.0043f,.0051f));
+    return saturate(mix(float3(luma),y,.986f)+float3(.0022f,.0026f,.0039f));
 }
 
 fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(0)]],

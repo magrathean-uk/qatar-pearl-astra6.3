@@ -95,7 +95,7 @@ struct View {
         data.eyeTime = row(eye,frame.time);
         data.viewport = {float(width),float(height),1.f/width,1.f/height};
         Vec3 sun = unit(frame.sun);
-        if (dot(sun,sun)<0.5f) sun = unit(Vec3{-.812f,.399f,.428f});
+        if (dot(sun,sun)<0.5f) sun = unit(Frame{}.sun);
         data.sun = row(sun,-1.50f-eye.y);
         const Vec3 u = unit(cross(std::abs(sun.y)>.98f ? Vec3{0,0,1} : Vec3{0,1,0},sun));
         const Vec3 v = cross(sun,u);

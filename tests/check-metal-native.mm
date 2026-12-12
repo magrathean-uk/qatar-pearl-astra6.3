@@ -298,7 +298,7 @@ bool makeProbeFixture(const std::string& root, const std::string& library, int v
     if(variant==3){f.write("bad",3);return bool(f);}
     ProbeHeader h{};std::memcpy(h.magic,"PEARLPRB",8);
     h.version=2;h.count=5;h.columns=32;h.rows=1;h.tileWidth=130;h.tileHeight=66;h.width=4160;h.height=66;
-    Vec3 sun=unit(Vec3{-.812f,.399f,.428f});h.sun[0]=sun.x;h.sun[1]=sun.y;h.sun[2]=sun.z;
+    Vec3 sun=unit(Frame{}.sun);h.sun[0]=sun.x;h.sun[1]=sun.y;h.sun[2]=sun.z;
     h.range=4;h.layers=variant==2?126:127;h.flags=variant==2?1:0;
     const ProbePoint points[]={{-20,1.65f,0},{-10,1.65f,0},{0,1.65f,0},{10,1.65f,0},{20,1.65f,0}};
     std::vector<uint8_t> pixels(size_t(h.width)*h.height*4);
