@@ -5,6 +5,7 @@
 #include "MotionRoad.hpp"
 #include "World.hpp"
 #include "AbrajLandscape.hpp"
+#include "IsolaGarden.hpp"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -1030,6 +1031,7 @@ void buildLandscape(Scene& scene, const MapData& map) {
   placeRoadside(c);
   placeAreas(c);
   emit(c, scene);
+  isolagarden::build(scene, map, c.kit, c.solids);   // Isola Dana islets (x > 2300), appended after the older placement
   LandscapeStats st = c.st;
   st.meshes = scene.meshes.size() - m0; st.instances = scene.objects.size() - o0;
   for (size_t i = m0; i < scene.meshes.size(); i++) { st.vertices += scene.meshes[i].v.size(); st.triangles += scene.meshes[i].i.size() / 3; st.meshBytes += scene.meshes[i].v.size() * sizeof(Vertex) + scene.meshes[i].i.size() * 4; }
