@@ -1391,7 +1391,7 @@ struct Motion::Impl {
     for (size_t i = 0; i < cars.size(); i++) {
       const Car& c = cars[i]; TrafficCar& t = pub[i];
       t.pose.p = {c.p.x, c.h, c.p.z}; t.pose.yaw = c.yaw; t.pose.pitch = c.pitch; t.pose.roll = c.roll; t.pose.speed = c.speed;
-      t.pose.steer = clampf(c.steer, -0.6f, 0.6f); t.pose.spin = c.spin; t.style = c.style; t.braking = c.braking; pubIds[i] = c.id;
+      t.pose.steer = clampf(c.steer, -0.6f, 0.6f); t.pose.spin = c.spin; t.style = c.style; t.braking = c.braking; t.id = pubIds[i] = c.id;
     }
   }
 

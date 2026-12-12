@@ -22,8 +22,8 @@ struct Script {
   float startDecel = 2.1f;        // m/s^2 planned constant deceleration (about 0.21 g). 1.9-2.2 all
                                   // clear the Qanat junction; slower stops meet a traffic queue there.
   float hold = 4.6f;              // seconds fully stationary
-  float gazeYaw = -1.32f;         // left, through the side window, along the Qanat canal
-  float gazePitch = -.07f;        // slightly down to the water below the parapet
+  float gazeYaw = -1.69f;         // left, through the side window, along the Qanat canal
+  float gazePitch = -.018f;        // slightly down to the water below the parapet
   float gazeIn = .35f, gazeRise = 1.25f, gazeHoldFull = 1.75f, gazeFall = 1.15f;
   float pullAway = 3.5f;          // seconds of gentle throttle when moving off
   float pullThrottle = .34f;      // throttle ceiling while moving off

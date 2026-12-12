@@ -173,6 +173,17 @@ static void testDraw(const Fleet& fl) {
   CHECK(same, "traffic paint is stable when the list changes");
   Frame f2 = draw(fl, p, a, false, 10.032f); auto t2 = tints(f2); bool same2 = t2.size() == t1.size(); for (size_t k = 0; same2 && k < t1.size(); k++) same2 = t1[k].x == t2[k].x && t1[k].y == t2[k].y;
   CHECK(same2, "traffic paint is stable frame to frame");
+  // An independent shot can be rendered after a different camera and time.
+  // The same simulated vehicles must keep the same paint on the rewind.
+  for (uint32_t i=0; i<a.size(); ++i) a[i].id = 407 + i;
+  auto before = tints(draw(fl, p, a, false, 8.f));
+  std::reverse(a.begin(),a.end());
+  auto after = tints(draw(fl, p, a, false, 1.f));
+  std::reverse(after.begin(),after.end());
+  CHECK(before.size()==4 && after.size()==4 &&
+        std::equal(before.begin(),before.end(),after.begin(),
+          [](Color x,Color y){return x.x==y.x && x.y==y.y && x.z==y.z;}),
+        "traffic paint changes after an independent shot");
 }
 
 static void testPaint() {

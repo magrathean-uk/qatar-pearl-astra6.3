@@ -308,6 +308,15 @@ struct Engine {
                                 : Vec3{0, 1.55f, -2.5f};
     float headYaw = stickYaw + director.yaw(),
           headPitch = stickPitch + director.pitch();
+    if (camera == 0) {
+      // A small lean as the seated driver turns to the side. The horizon
+      // stays level and the independent measurement camera is unaffected.
+      float turn = std::sin(std::clamp(headYaw + lookYaw, -1.57f, 1.57f));
+      offset.x += .088f * turn;
+      offset.y += .053f * turn * turn;
+      offset.z -= .045f * turn * turn;
+      headPitch -= .0135f;
+    }
     if (camera == 1) {
       // Chase: mouse drag and right stick orbit the car at a fixed distance.
       float spin = orbitYaw + stickYaw, base = std::atan2(3.4f, 8.f),

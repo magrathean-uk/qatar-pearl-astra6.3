@@ -495,20 +495,23 @@ void drawFleet(Frame& f, const Fleet& fl, const Pose& player, const std::vector<
       pushCar(f.dynamic, fl, 1, player, g_state.paint, g_state.braking, false, true, 1e9f);
     }
   }
-  // Traffic identity: the contract gives no ids, so match cars to the previous frame by style and proximity to keep paint stable.
+  // Simulated cars have stable IDs. Only anonymous test or preview inputs need position matching.
   auto& T = g_state.tracks;
   float dt = f.time - g_state.lastTime; if (dt < 0 || dt > 2.f) T.clear(); g_state.lastTime = f.time;
   for (auto& t : T) t.used = false;
   for (const TrafficCar& c : traffic) {
-    uint32_t s = c.style % kCarStyles; float reach = std::max(3.f, std::fabs(c.pose.speed) * std::max(dt, 0.05f) * 1.5f + 2.f);
-    int best = -1; float bd = reach * reach;
-    for (size_t j = 0; j < T.size(); j++) {
-      if (T[j].used || T[j].style != s) continue;
-      Vec3 d = T[j].p - c.pose.p; float d2 = d.x * d.x + d.z * d.z; if (d2 < bd) { bd = d2; best = int(j); }
+    uint32_t s = c.style % kCarStyles;
+    uint32_t seed = hash32(c.id * 0x9E3779B9u + s * 977u + 5);
+    if (!c.id) {
+      float reach = std::max(3.f, std::fabs(c.pose.speed) * std::max(dt, 0.05f) * 1.5f + 2.f);
+      int best = -1; float bd = reach * reach;
+      for (size_t j = 0; j < T.size(); j++) {
+        if (T[j].used || T[j].style != s) continue;
+        Vec3 d = T[j].p - c.pose.p; float d2 = d.x * d.x + d.z * d.z; if (d2 < bd) { bd = d2; best = int(j); }
+      }
+      if (best >= 0) { T[best].p = c.pose.p; T[best].yaw = c.pose.yaw; T[best].used = true; T[best].seen = f.time; seed = T[best].seed; }
+      else { seed = hash32(g_state.counter++ * 0x9E3779B9u + s * 977u + 5); T.push_back({c.pose.p, c.pose.yaw, s, seed, f.time, true}); }
     }
-    uint32_t seed;
-    if (best >= 0) { T[best].p = c.pose.p; T[best].yaw = c.pose.yaw; T[best].used = true; T[best].seen = f.time; seed = T[best].seed; }
-    else { seed = hash32(g_state.counter++ * 0x9E3779B9u + s * 977u + 5); T.push_back({c.pose.p, c.pose.yaw, s, seed, f.time, true}); }
     Vec3 d = c.pose.p - cam; float d2 = dot(d, d);
     if (d2 > far2) continue;
     pushCar(f.dynamic, fl, s, c.pose, paintColour(s, seed), c.braking, isTaxi(s, seed), d2 < lod2, g_state.farCull + 60.f);

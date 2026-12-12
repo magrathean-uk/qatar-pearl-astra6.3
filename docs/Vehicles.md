@@ -1,7 +1,7 @@
 # Vehicles (src/Vehicles*.cpp, src/Vehicles*.hpp)
 
 Owner: vehicles worker. Portable C++20 (Pearl.hpp, Geo.hpp, Motion.hpp for carDims only). Check: `tests/check-vehicles.sh` (lane test).
-World.hpp entry points are implemented as specified: `buildVehicles`, `buildParked`, `drawVehicles`. Nothing in shared headers changed.
+World.hpp entry points are implemented as specified: `buildVehicles`, `buildParked`, `drawVehicles`.
 
 ## Integration
 - Call `buildVehicles(scene, fleet)` once (it resets `fleet`), then `buildParked(scene, fleet, motion.parked())` once. A second call adds nothing (cars already in the scene are skipped by mesh and 5 cm position).
@@ -26,7 +26,7 @@ Tint multiplies vertex colour for every material in the shader, so paint and the
 | `fleet.steering` | steering wheel at origin, axis +z towards the driver | white |
 Moving cars: within 60 m body + trim + 4 wheels (+ brake + taxi sign), beyond that one LOD instance, beyond 450 m nothing. Wheels: front yaw = car yaw + `steer`, pitch = -spin (right) / +spin (left), position follows the body pose (roll, pitch, yaw). Parked cars: body+trim within 110 m, LOD 110 to 420 m, partitioned bands so each car draws exactly once.
 Body lean: a pose without roll gets `steer * speed * 0.0035` (max 0.04 rad) so traffic leans in turns.
-Traffic paint: the contract has no ids, so drawVehicles keeps a small track list (style + nearest position within about 3 m or speed*dt, dropped after 1 s unseen) to give every car a stable seed. Paint is a deterministic function of style and seed (`paintColour`), parked cars seed from their position and style.
+The renderer derives traffic paint and taxi markings from the stable vehicle ID that Motion supplies. Anonymous inputs with zero IDs use a short-lived nearest-position track. This keeps colours consistent on rewinds and independent camera captures.
 Paint mix: LC300 70% white/pearl, vans 80% white, other SUV and pickups 55-60% white, sedans 25-30% white with silver, grey, black, blue, maroon and red, luxury mostly black. Style 0 is a Karwa-turquoise taxi with a roof sign about 11% of the time. About 130-170 distinct shades per style.
 
 ## Cockpit sightline (measured by `tests/VehiclesTest.cpp` with a software render of the cabin)

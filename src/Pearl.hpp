@@ -35,5 +35,5 @@ struct MapData {std::vector<Way> ways;};
 MapData loadMap(const std::string& path);
 struct Pose {Vec3 p{};float yaw=0,pitch=0,roll=0,speed=0,steer=0,spin=0;};
 struct Controls {float throttle=0,brake=0,turn=0;bool handbrake=false,reverse=false;};
-struct TrafficCar {Pose pose;uint32_t style=0;bool braking=false;};
+struct TrafficCar {Pose pose;uint32_t style=0;bool braking=false;uint32_t id=0;};
 }
