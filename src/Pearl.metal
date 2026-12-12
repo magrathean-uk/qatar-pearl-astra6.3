@@ -391,6 +391,29 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
     } else if (atlasSign || interiorPane) {
         float2 uv=atlasSign ? i.uv-float2(2,0) : i.uv;
         base=float3(i.colour)*atlasSample(albedos,view.albedos,m,uv).rgb;
+        // Residential glass on the top two atlas tiles. Locate the centre
+        // of the physical pane once per quad, independently of the viewpoint.
+        if (interiorPane && uv.y<.5f && p.y>2.7f) {
+            float2 stPane=fract(uv*2.f);
+            float2 dx=dfdx(uv), dy=dfdy(uv);
+            float determinant=dx.x*dy.y-dy.x*dx.y;
+            if (abs(determinant)>1e-12f) {
+                float3 horizontal=(dfdx(i.p)*dy.y-dfdy(i.p)*dx.y)/determinant;
+                float3 upright=(dfdy(i.p)*dx.x-dfdx(i.p)*dy.x)/determinant;
+                float3 centre=p+(horizontal*(.5f-stPane.x)+upright*(.5f-stPane.y))*.5f;
+                // Apart from a Venetian blind or sheer, let darker rooms read
+                // through. Soft pleats are filtered below a pixel.
+                float a=dot(centre,float3(1.656f,2.878f,.912f));
+                float b=dot(centre,float3(.385f,.898f,-1.94f));
+                float amount=smoothstep(-.41f,.61f,sin(a)*.54f+cos(b)*.46f);
+                float2 pix=fwidth(uv)*2.f;
+                float closed=smoothstep(-.043f-pix.y,.043f+pix.y,1.47f*amount-.15f-stPane.y);
+                float ripple=sin(stPane.x*40.f+sin(a))*(1-smoothstep(.025f,.155f,pix.x));
+                float shade=.88f+.093f*ripple+.073f*cos(b);
+                float3 linen=mix(float3(.39f,.41f,.396f),float3(.52f,.494f,.394f),.5f+.5f*sin(b));
+                base=mix(base,linen*shade,closed*.79f);
+            }
+        }
         cavity=1;
     } else if ((view.albedos & bit) && (m==Stucco || m==Asphalt || m==Pavers ||
                m==Concrete || m==Stone || m==Sand || m==Grass || m==Wood || m==Tile || m==Bark)) {
@@ -842,16 +865,16 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         streetFactor=field.visibility+field.bounce;
     }
     sky=mix(sky,float3(.624f,.713f,.758f)*(.72f+.28f*n.y),.52f);
-    float3 bounce = float3(.33f,.268f,.197f)*(.64f-.46f*n.y);
+    float3 bounce = float3(.273f,.206f,.136f)*(.64f-.46f*n.y);
     float3 indirect = (sky*streetFactor*visibility.z+bounce)*visibility.x;
     float3 albedo = base;
     if (m==Pavers) albedo *= float3(.87f,.886f,.872f);
     // Keep reflectance independent of the sun. Otherwise dappled shade and lit asphalt converge.
-    if(m==Asphalt) albedo*=float3(.935f,.994f,.967f);
+    if(m==Asphalt) albedo*=float3(.842f,.896f,.925f);
     if(m==Asphalt && n.y>.6f) {
         // Broad sky dome reflected from the aggregate at grazing angles.
         float grazing=pow5(1-nv);
-        indirect+=(.065f+float3(.594f,.672f,.742f)*grazing)*visibility.x;
+        indirect+=(.054f+float3(.481f,.597f,.707f)*grazing)*visibility.x;
     }
     if(m==Grass){
         albedo*=float3(.724f,.603f,.461f);
@@ -859,7 +882,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     if(m==Leaves) {
         float lum=dot(albedo,float3(.3f,.57f,.13f));
         albedo=mix(albedo,float3(lum),.125f);
-        indirect+=float3(.33f,.298f,.132f);
+        indirect+=float3(.397f,.317f,.157f);
     }
     // The field covers outdoor receivers. Keep it off glass, the car
     // and people even if they pass very close to the recorded ground.
@@ -880,8 +903,8 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 direct = solar*nl;
     // Preserve detail in pale plaster and paving on both sides of the street.
     if(m==Stucco || m==Concrete || m==Stone || m==Pavers) {
-        direct*=.456f;
-        indirect=indirect*1.122f+float3(.06f,.054f,.046f)*visibility.x;
+        direct*=.526f;
+        indirect=indirect*.892f+float3(.042f,.04f,.037f)*visibility.x;
     }
     float3 light = albedo*(indirect+direct*(1-f0));
     if (leaf) {
@@ -1051,7 +1074,10 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
     if(m==Glass || m==Facade) radiance= min(radiance,float3(.865f,.982f,1.116f))*float3(.80f,.92f,.99f);
     float3 f = fresnel(reflectance(m,base),nv);
     if (m==Paint) f = coatReflection(nv);
-    if (m==Glass || m==Facade) f = max(f,float3(.047f));
+    if (m==Glass || m==Facade) {
+        float coating=(m==Facade ? 1.f : smoothstep(.048f,.176f,base.g));
+        f=mix(max(f,float3(.047f)),float3(.137f)+.842f*f,coating);
+    }
     float transmission = exp(-.0013f*length(p));
     return radiance*f*transmission*(1-.68f*rough);
 }
@@ -1060,8 +1086,8 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
 // when the skyline enters frame. Work in linear light through the shoulder,
 // then store perceptual brightness for the edge filter.
 float3 filmCurve(float3 c) {
-    float3 x = max(c,float3(0))*1.016f*float3(1.045f,1.019f,.969f);
-    float3 y = (x*(1.99f*x+.20f))/(x*(1.88f*x+.78f)+.37f);
+    float3 x = max(c,float3(0))*1.016f*float3(1.039f,1.012f,.998f);
+    float3 y = (x*(1.975f*x+.186f))/(x*(1.88f*x+.78f)+.37f);
     float luma = dot(y,float3(.2126f,.7152f,.0722f));
     return saturate(mix(float3(luma),y,.986f)+float3(.0022f,.0026f,.0039f));
 }
@@ -1095,7 +1121,7 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
         }
     }
     float2 sensor = uv-.5f;
-    scene *= 1-.14f*dot(sensor,sensor);
+    scene *= 1-.26f*dot(sensor,sensor);
     return float4(sqrt(filmCurve(scene)),1);
 }
 

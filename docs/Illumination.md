@@ -32,3 +32,9 @@ The field is an approximate, static panorama, not parallax-correct geometry. It 
 `--probe-field-test build-dir` on the native Metal fixture writes a synthetic full, partial and invalid field in an isolated build directory and checks matched-sun material changes, no-file fallbacks, distant/raised surfaces, handover continuity, and a moving object. It exercises overhead and screen-space paths together; it does not independently prove that the moving change came from an SSR hit. The solid-colour test atlas is deliberately artificial and is not a substitute for reviewing the final scene.
 
 Screen-space occlusion uses screen-position-based jitter and nearest-depth samples, and the existing LOD visibility bands switch at hard distance thresholds. Both are plausible sources of motion shimmer or popping; this is an inspection finding, not a measured attribution. No temporal filter is added here.
+
+### Street 201 windows
+
+The pair of residential panes at the top of the window atlas now receives a second, partly lowered layer of fabric. The glass fragment uses the UV and position derivatives to recover the window centre in world space. This gives each room a consistent shade and blind height from either direction. The weave fades out once the projected spacing approaches a pixel. The lower two tiles remain shopfronts.
+
+The comparison at 04:54 of drive 01 shows both bright and dark windows on a single elevation, including pale curtained windows above the red cornice. Of five lighting trials, the chosen version gives a stronger daylight reflection on architectural glass, a cooler asphalt sheen and less indirect fill on plaster. There is no simulated room behind the distant panes.
