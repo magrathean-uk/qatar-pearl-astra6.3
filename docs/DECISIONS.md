@@ -41,3 +41,13 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 18:43 GMT · Use Hostman for parallel driving tests and CPU reference measurements. The 30-run, 24-worker test produced 34,553.8 m without a strike, but 12 runs spent over 45 seconds slow. The CPU test of the light grid took 284.298 s on six threads and the GH200 took 8.208 s. Keep both backends usable.
 
 12 Dec 18:45 GMT · Keep the opening view and morning light. Add two low-sun settings with matching changes to sky, reflected buildings, shadow and distance haze. Break up parallel wave bands, reduce distant shimmer and preserve the quieter canal surface. L cycles through the three settings.
+
+12 Dec 18:48 GMT · Provided the first self-contained Mac build and shared the driving map. Keep this as a working preview during revisions. Use a separate final app and archive with the improved geometry, optics and long-drive work.
+
+12 Dec 18:55 GMT · The 1,800-frame 2560 × 1440 offscreen drive with the full city lighting took 28.78 seconds elapsed and 9.15 CPU seconds. GPU time was 10.64 ms at the median, 13.44 ms at p95. Use Hostman for multiple physical drives and CPU reference lighting, the Mac only for the native front end and movie export.
+
+12 Dec 19:02 GMT · Calibrated colour and surface scale with the actual driver camera, fitted the garden, bridge and resort models and retained the morning start. Street fixtures and vehicles need windscreen-level checks in both directions as well as the aerial survey.
+
+12 Dec 19:10 GMT · Added an all-fixture endurance trial beyond the 75 second checks. A tower strike on the island route and a blocked exit towards the mainland both need further work. Keep the human-facing claim about long tours limited until verified.
+
+12 Dec 19:19 GMT · AIRR jobs 9313574 and 9313575 both transferred and verified on scene 055a441, including the palm canopy, mosque, Porto tower crowns, yachts and Marsa Malaz. Recheck against a 24-thread Hostman calculation. In addition to the uninterrupted drive, frame a one minute location film with ten independent real-time camera positions and original location sound.
