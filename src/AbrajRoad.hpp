@@ -2,6 +2,7 @@
 // Video 03, local vertical datum and cross-sections. See docs/AbrajRoad.md.
 // Kept independent of the mesh builder so traffic, signs and planting can sample the same bed.
 #include "Pearl.hpp"
+#include "GewanSplitter.hpp"
 #include <algorithm>
 
 namespace pearl::abraj {
@@ -76,15 +77,15 @@ inline Vec3 lineAt(const Way& w, float x, float offset) {
   return {};
 }
 
-// The paved shoulder opens out into the ramp mouth. The running lanes and
-// their centrelines stay fixed. The measured section ends at the fork.
+// The existing shoulder opens into a separate seaward slip. At the island
+// nose the through kerb resumes at four metres. See docs/GewanFork.md.
 inline float flare(float x) {
-  const float t = std::clamp((x+2108.f)/95.f, 0.f, 1.f);
-  return 2.2f * t*t*(3-2*t);
+  float early = 2.2f * splitter::smooth((x+2108.f)/95.f);
+  return early + (8.05f-early)*splitter::smooth((x+2044.f)/45.f);
 }
 // Normal distance from the mapped line to the seaward kerb, metres.
 inline float seawardEdge(int64_t id, float x) {
-  if (id == safliya && x < -1981.9f) return 4.f + flare(x);
+  if (id == safliya && x < splitter::blue.x-.75f) return 4.f + flare(x);
   if (id == safliya && x < -1923) return 4.f;
   if (id == street100 || id == safliya) return 4.f + 1.4f*std::clamp((x+1923.f)/31.f,0.f,1.f);
   return 0;

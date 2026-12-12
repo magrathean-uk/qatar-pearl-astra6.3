@@ -440,7 +440,7 @@ int main(int argc, char** argv) {
                   p0, p1, lo, hi, H(1, 0), H(1, Ls[1]), maxG * 100, maxStep, maxCurv);
       CHECK(std::fabs(p0 - 8.8f) < 0.1f && std::fabs(p1 - 8.8f) < 0.1f, "Gewan pylon deck %.2f %.2f, want 8.8", p0, p1);
       CHECK(hi - lo < 0.4f, "Gewan centre not flat %.2f..%.2f", lo, hi);
-      CHECK(std::fabs(H(0, 0) - .45f) < 0.01f && std::fabs(H(2, Ls[2])) < 0.01f, "Gewan ramps do not meet grade");
+      CHECK(std::fabs(H(0, 0) - abraj::bed(-2038.92f)) < 0.003f && std::fabs(H(2, Ls[2])) < 0.01f, "Gewan ramps do not meet grade");
       CHECK(maxG < 0.065f && maxStep < 0.01f && maxCurv < 0.003f, "Gewan grade %.3f step %.3f kink %.4f", maxG, maxStep, maxCurv);
       // every drivable way crossing the deck or ramps in plan: soffit (deck - 0.95) at least 5.6 m above it; drawn deck = graded deck
       int under = 0; float minClear = 1e9f;

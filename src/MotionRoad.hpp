@@ -121,16 +121,16 @@ inline float wayLength(const Way& w) {
 // 256499053, 256498981 and 256499042; the two short side ways at each end taper back to pavement level.
 // Pearl Boulevard at Abraj: both centre ways dive to -6.1 m under the roundabout, 125 m ramps; its bridges stay at grade.
 inline bool isQanatCrest(const Way& w) { return w.id == 256499053 || w.id == 256498981 || w.id == 256499042; }
-// Gewan side turn, one chainage from the Al Safliya split. The raised road below
-// the span and this deck use the same datum. Landmarks reads wayHeight too.
+// Gewan uses the surveyed deck stations. kGewanEntryL is the original grade
+// station of the abutment. Referencing from the deck keeps its entire
+// profile (including the pylons and exit) fixed as the approach length changes.
 constexpr int64_t kGewanDeck = 1034237765, kGewanEntry = 1034237764, kGewanExit = 1050980426;
 constexpr float kGewanPylonS[2] = {88.f, 174.f}, kGewanDeckY = 8.80f, kGewanEntryL = 114.5f, kGewanDeckL = 208.6f, kGewanExitL = 201.9f;
 inline bool isGewanRamp(const Way& w) { return w.id == kGewanEntry || w.id == kGewanExit; }
 inline float gewanGrade(float c) {
   const float a = kGewanEntryL + kGewanPylonS[0], b = kGewanEntryL + kGewanPylonS[1], e = kGewanEntryL + kGewanDeckL + kGewanExitL;
   auto ss = [](float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); };
-  // The first 14 m still share asphalt with Al Safliya. Start the climb at
-  // the splitter instead of tilting the through lane towards the ramp.
+  // Original vertical control used by the deck and unadjusted survey.
   constexpr float nose = 14.f;
   if (c <= nose) return abraj::bed(-1981.9f + .78f * std::max(c,0.f));
   if (c <= a) return abraj::interpolate(abraj::bed(-1981.9f+.78f*nose), kGewanDeckY,
@@ -176,7 +176,27 @@ inline float gradeProfile(const Way& w, float s) {
     case 1301449674: case 772666892: return stub(-327.21f, -901.63f, 26.8f);
     case 151542337: return abraj::bed(abraj::eastAt(w,s)) + dive(365.f, 488.f);
     case 162348035: return abraj::bed(abraj::eastAt(w,s)) + dive(392.f, 525.f);
-    case kGewanEntry: return gewanGrade(kGewanEntryL - (wayLength(w) - s));  // exact at the deck join
+    case kGewanEntry: {
+      float len = wayLength(w), c = kGewanEntryL-(len-s);
+      if (w.pts.empty() || length(w.pts.front()-splitter::junction) > .01f) return gewanGrade(c);
+      // One road bed up to the island nose. The wall heights in Q_12784
+      // place the ramp toe at the yellow ends, already above the street.
+      constexpr float toe = splitter::railS + splitter::cap;
+      if (s < toe) return abraj::bed(abraj::eastAt(w,s));
+      if (s < splitter::railS) {
+        float h = abraj::bed(abraj::eastAt(w,toe));
+        return abraj::interpolate(h,splitter::railY,-splitter::cap*.0075f,
+                                  -splitter::cap*splitter::railGrade,(toe-s)/splitter::cap);
+      }
+      // Meet the original height and tangent before the last 14 m of
+      // the bend. The bridge, both pillars and the entire far side stay fixed.
+      constexpr float join = kGewanEntryL-14.f;
+      if (c >= join) return gewanGrade(c);
+      float span = len-14.f-splitter::railS;
+      float slope = gewanGrade(join+.5f)-gewanGrade(join-.5f);
+      return abraj::interpolate(splitter::railY,gewanGrade(join),splitter::railGrade*span,
+                                slope*span,(s-splitter::railS)/span);
+    }
     case kGewanDeck: return gewanGrade(kGewanEntryL + s);
     case kGewanExit: return gewanGrade(kGewanEntryL + kGewanDeckL + s);
     default:
