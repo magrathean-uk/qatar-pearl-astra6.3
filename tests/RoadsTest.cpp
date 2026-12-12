@@ -289,6 +289,92 @@ int main(int argc, char** argv) {
   // Abraj: Pearl Boulevard eastbound start pose, lane lines
   CHECK(!std::isnan(surf.at(-1815.4f, -243.8f, 0, Asphalt)), "Abraj start has no surface");
   CHECK(countNear(scene, {-1815.4f, 0, -243.8f}, 30.f, RoadMark) > 20, "Abraj lane lines");
+  // Gewan link (key 2): 1034237764 -> deck 1034237765 -> 1050980426 on one surveyed grade. Pylon bases s=88, 174 on the deck
+  // at 7.4 m, near flat between, smooth ramps to grade, continuous gradient at the joins, 5.6 m soffit over every road below.
+  {
+    const Way *ra = wayById(1034237764), *dk = wayById(1034237765), *rb = wayById(1050980426);
+    CHECK(ra && dk && rb, "Gewan ways missing");
+    if (ra && dk && rb) {
+      const Way* ch[3] = {ra, dk, rb}; float Ls[3] = {wayLength(*ra), wayLength(*dk), wayLength(*rb)};
+      auto H = [&](int k, float s) { return wayHeight(*ch[k], std::clamp(s, 0.f, Ls[k]), Ls[k]); };
+      float maxG = 0, maxStep = 0, maxCurv = 0, prevG = 0; bool first = true;
+      for (int k = 0; k < 3; k++) {
+        CHECK(!ch[k]->closed && wayHasExplicitHeight(*ch[k]), "Motion would not sample Gewan %lld", (long long)ch[k]->id);
+        for (float s = 0; s + 0.5f <= Ls[k]; s += 0.5f) {
+          float g = (H(k, s + 0.5f) - H(k, s)) / 0.5f; maxG = std::max(maxG, std::fabs(g));
+          if (!first) maxCurv = std::max(maxCurv, std::fabs(g - prevG));
+          prevG = g; first = false;
+        }
+        if (k < 2) {
+          float jump = std::fabs(H(k, Ls[k]) - H(k + 1, 0));
+          float g0 = (H(k, Ls[k]) - H(k, Ls[k] - 1)) , g1 = (H(k + 1, 1) - H(k + 1, 0));
+          maxStep = std::max(maxStep, jump); maxCurv = std::max(maxCurv, std::fabs(g0 - g1));
+        }
+      }
+      float p0 = H(1, 88), p1 = H(1, 174), lo = 1e9f, hi = -1e9f;
+      for (float s = 88; s <= 174; s += 1) { lo = std::min(lo, H(1, s)); hi = std::max(hi, H(1, s)); }
+      std::printf("Gewan: pylons %.2f / %.2f m, between %.2f..%.2f, deck ends %.2f / %.2f, max grade %.1f%%, join step %.3f, grade change %.4f\n",
+                  p0, p1, lo, hi, H(1, 0), H(1, Ls[1]), maxG * 100, maxStep, maxCurv);
+      CHECK(std::fabs(p0 - 7.4f) < 0.1f && std::fabs(p1 - 7.4f) < 0.1f, "Gewan pylon deck %.2f %.2f, want 7.4", p0, p1);
+      CHECK(hi - lo < 0.4f, "Gewan centre not flat %.2f..%.2f", lo, hi);
+      CHECK(std::fabs(H(0, 0)) < 0.01f && std::fabs(H(2, Ls[2])) < 0.01f, "Gewan ramps do not meet grade");
+      CHECK(maxG < 0.065f && maxStep < 0.01f && maxCurv < 0.003f, "Gewan grade %.3f step %.3f kink %.4f", maxG, maxStep, maxCurv);
+      // every drivable way crossing the deck or ramps in plan: soffit (deck - 0.95) at least 5.6 m above it; drawn deck = graded deck
+      int under = 0; float minClear = 1e9f;
+      for (int k = 0; k < 3; k++) {
+        float sa = 0;
+        for (size_t i = 1; i < ch[k]->pts.size(); i++) {
+          Vec3 a = ch[k]->pts[i - 1], b = ch[k]->pts[i]; float l = std::hypot(b.x - a.x, b.z - a.z);
+          for (const Way& o : map.ways) {
+            if (!isDrivable(o) || o.id == ra->id || o.id == dk->id || o.id == rb->id) continue;
+            float sb = 0;
+            for (size_t j = 1; j < o.pts.size(); j++) {
+              Vec3 c = o.pts[j - 1], d = o.pts[j]; float lo2 = std::hypot(d.x - c.x, d.z - c.z);
+              float r1x = b.x - a.x, r1z = b.z - a.z, r2x = d.x - c.x, r2z = d.z - c.z, den = r1x * r2z - r1z * r2x;
+              if (std::fabs(den) > 1e-9f) {
+                float t = ((c.x - a.x) * r2z - (c.z - a.z) * r2x) / den, u = ((c.x - a.x) * r1z - (c.z - a.z) * r1x) / den;
+                if (t > 0.01f && t < 0.99f && u >= 0 && u <= 1) {
+                  float yd = H(k, sa + t * l), yo = wayHeight(o, sb + u * lo2, wayLength(o)), cl = yd - 0.95f - yo; under++;
+                  Vec3 p = mix(a, b, t); float sy = surf.at(p.x, p.z, yd, Asphalt, 0.5f);
+                  std::printf("Gewan %lld s=%.1f over %lld: deck %.2f road %.2f soffit clearance %.2f drawn %.2f\n", (long long)ch[k]->id, sa + t * l, (long long)o.id, yd, yo, cl, sy);
+                  CHECK(cl >= 5.6f, "Gewan clearance %.2f over %lld", cl, (long long)o.id);
+                  CHECK(!std::isnan(sy) && std::fabs(sy - yd) < 0.08f, "Gewan drawn deck %.2f vs grade %.2f", sy, yd);
+                  minClear = std::min(minClear, cl);
+                }
+              }
+              sb += lo2;
+            }
+          }
+          sa += l;
+        }
+      }
+      CHECK(under >= 5 && minClear >= 5.6f, "Gewan crossings %d least clearance %.2f", under, minClear);
+      CHECK(blockages(*dk, 0, Ls[1]) == 0 && blockages(*ra, 0, Ls[0]) == 0 && blockages(*rb, 0, Ls[2]) == 0, "Gewan link blocked");
+      // retaining walls with cream coping on the raised ramps (both sides)
+      CHECK(countNear(scene, {-1894.7f, 0, -222.7f}, 6.f, Stucco) > 8, "Gewan entry ramp retaining wall");
+      CHECK(countNear(scene, {-1739.1f, 0, -340.1f}, 6.f, Stucco) > 8, "Gewan exit ramp retaining wall");
+      // supports below ground under the deck: arc positions (no generic piers in the pylon span s 70..185)
+      std::vector<float> sup;
+      for (const Instance& in : scene.objects) {
+        if (std::hypot(in.p.x + 1800.f, in.p.z + 250.f) > 400) continue;
+        for (const Vertex& vx : scene.meshes[in.mesh].v) {
+          Vec3 p = vx.p + in.p; if (p.y > -1.5f || (vx.mat != Concrete && vx.mat != Stucco)) continue;
+          float best = 1e9f, bs = 0, acc = 0;
+          for (size_t i = 1; i < dk->pts.size(); i++) {
+            Vec3 a = dk->pts[i - 1], b = dk->pts[i]; float l = std::hypot(b.x - a.x, b.z - a.z);
+            float t = std::clamp(((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / (l * l), 0.f, 1.f);
+            float d = std::hypot(a.x + (b.x - a.x) * t - p.x, a.z + (b.z - a.z) * t - p.z); if (d < best) { best = d; bs = acc + t * l; }
+            acc += l;
+          }
+          if (best < 4.5f && bs > 1.f && bs < Ls[1] - 1.f) sup.push_back(bs);
+        }
+      }
+      std::sort(sup.begin(), sup.end()); int inSpan = 0; std::string sl;
+      for (size_t i = 0; i < sup.size(); i++) { if (sup[i] > 70.f && sup[i] < 185.f) inSpan++; if (!i || sup[i] - sup[i - 1] > 3.f) sl += std::to_string(int(sup[i])) + " "; }
+      std::printf("Gewan deck supports at s: %s\n", sl.c_str());
+      CHECK(inSpan == 0, "Gewan generic pier in pylon span (%d vertices)", inSpan);
+    }
+  }
   // spawns all on surface
   for (auto p : {Vec3{-1010.15f, 0, -323.66f}, Vec3{108.12f, 0, 130.61f}, Vec3{755.87f, 0, -103.55f}, Vec3{-658.12f, 0, -804.43f}, Vec3{-284.11f, 0, -631.53f}, Vec3{-545.84f, 0, -516.93f}})
     CHECK(!std::isnan(surf.at(p.x, p.z, 0, Asphalt, 3.f)), "spawn %.1f,%.1f has no surface", p.x, p.z);
@@ -301,6 +387,7 @@ int main(int argc, char** argv) {
     float y1 = 13.13f * 3.14159265f / 180, y3 = 1.805f;
     driverView(scene, Vec3{-382.65f, 0, -770.f} + right(y1) * -0.365f + Vec3{0, 1.635f, 0}, y1, -0.03f, 1280, 720, (d + "/qanat-driver.ppm").c_str());
     driverView(scene, Vec3{-1815.4f, 0, -243.8f} + right(y3) * -0.365f + Vec3{0, 1.635f, 0}, y3, -0.03f, 1280, 720, (d + "/abraj-driver.ppm").c_str());
+    driverView(scene, Vec3{-1835.f, 1.6f, -390.f}, 2.95f, 0.06f, 1280, 720, (d + "/gewan-side.ppm").c_str());
     driverView(scene, Vec3{-362.f, 0, -831.f} + Vec3{0, 1.635f + qanatCrest(-831.f), 0}, 0.45f, -0.05f, 1280, 720, (d + "/qanat-bridge.ppm").c_str());
   }
   RoadFootprint fp(map);
