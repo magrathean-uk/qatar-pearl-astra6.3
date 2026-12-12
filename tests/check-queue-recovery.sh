@@ -1,5 +1,6 @@
 #!/bin/bash
 # Stopped queues on the shipped map. Optional --long adds the late service loops.
+# --fleet KEY SEED SECONDS checks every traffic pair on a single drive.
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-queue-recovery.XXXXXX")

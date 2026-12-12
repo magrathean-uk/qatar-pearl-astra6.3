@@ -1667,7 +1667,7 @@ struct Motion::Impl {
     return false;
   }
   mutable int roomDbg = -1;
-  mutable int whyDbg = 0;  // 2 no room, 3 ring full, 4 dead end full, 5 exit swept, 6 meeting, 100000+conn occupied, 200000/300000+car gap
+  mutable int whyDbg = 0;  // 2 no room, 3 ring full, 4 dead end full, 5 exit swept, 6 meeting, 7 loop full, 100000+conn occupied, 200000/300000+car gap
   // Don't block the box. A car queued at the give-way line of a short link whose tail still stands in the junction
   // behind it, across the path of a stopped car bound elsewhere, closes a loop: the five links of the gyratory at
   // -440,-566 (6974, 5964, 6976, 6975, 5965, 1 to 5 m of standing room each) locked when car 113 waited on 5965 for
@@ -1700,7 +1700,7 @@ struct Motion::Impl {
       if (p.conn && p.from == turn.from) return true;
       if (q.path == turn.to || (p.conn && p.to == turn.to)) ++load;
     }
-    if (d.id != kPlayerPass && !pilotSweep.empty() && (ap.path == turn.to ||
+    if (d.id != kPlayerPass && !pilotSweep.empty() && ap.path >= 0 && (ap.path == turn.to ||
         (paths[ap.path].conn && paths[ap.path].to == turn.to))) ++load;
     return load >= std::max(1, int(paths[turn.to].len / 17.0f));
   }
@@ -1808,7 +1808,7 @@ struct Motion::Impl {
     if (follow != d.nextConn) follow = -1;
     if (held < 3 || !o.yielding || whyDbg != 2 || d.nextConn < 0 || o.gap < 3) return;
     const Path& C = paths[d.nextConn];
-    if (C.ring && !pilotSweep.empty() && paths[ap.path].ring && roomDbg == -1) {
+    if (C.ring && !pilotSweep.empty() && ap.path >= 0 && paths[ap.path].ring && roomDbg == -1) {
       follow = d.nextConn; return;
     }
     if (C.ring || paths[C.to].ring || C.tight || std::fabs(C.turn) > 1.05f) return;
@@ -1980,11 +1980,8 @@ struct Motion::Impl {
         if (!sweepClear(i, head.p, head.yaw, head.hl, head.hw, 0.35f)) { partner = i; break; }
       }
       if (partner == -1) return;
-    }
-    if (partner == -1) {
-      if (ap.waitingFor != head.id || pilotSweep.empty() ||
-          pilotContact(mkObb(head.p, head.yaw, head.hl, head.hw), head.h, 0.4f) > 8) return;
-    }
+    } else if (pilotSweep.empty() ||
+               pilotContact(mkObb(head.p, head.yaw, head.hl, head.hw), head.h, 0.4f) > 8) return;
     std::vector<int> line{self};
     for (size_t i = 0; i < line.size() && line.size() < 6; ++i) {
       const Car& front = cars[line[i]];
@@ -2411,7 +2408,7 @@ struct Motion::Impl {
     if (ap.passId) {
       bool keep = false;
       for (const Car& q : cars) if (q.id == ap.passId && q.speed < 0.5f && q.backLeft <= 0 &&
-          (sideBy(P.p, P.yaw, HL, q.p, true) || headOn(P.p, P.yaw, HL, q.p, q.yaw, true) || len(q.p - P.p) < 8) &&
+          (len(q.p - P.p) < 8 || headOn(P.p, P.yaw, HL, q.p, q.yaw, true)) &&
           pilotContact(mkObb(q.p, q.yaw, q.hl, q.hw), q.h, 0.25f) > 1e8f) keep = true;
       if (!keep) { ap.passId = 0; o = evalDrv(d, B, true, ap.goal, ap.ringCount); }
     }
