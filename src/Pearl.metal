@@ -1024,7 +1024,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     transmission=pow(transmission,1.f+lowSun*(.46f+1.51f*aureole));
     // Beyond the basin the sea and sky share the same haze at the horizon.
     if (m==Water && distance>1320.f) {
-        float3 rim=sceneSky(skySpec,safeUnit(float3(ray.x,0,ray.z)),sun,v.pad0,0.f);
+        float3 rim=sceneSky(skySpec,golden,safeUnit(float3(ray.x,0,ray.z)),sun,v.pad0,0.f);
         air=mix(air,rim,smoothstep(1320.f,6250.f,distance));
     }
     return float4(mix(air,light,transmission),1);
