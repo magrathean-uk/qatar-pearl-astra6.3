@@ -5,6 +5,7 @@
 #include "MotionRoad.hpp"
 #include "World.hpp"
 #include "AbrajLandscape.hpp"
+#include "GatewayPoles.hpp"
 #include "IsolaGarden.hpp"
 #include "VergeTrees.hpp"
 #include "ParkGrade.hpp"
@@ -130,8 +131,9 @@ struct Kit {
   uint32_t tree[kTreeV][3], palm[kPalmV][3], hedge[kHedgeV][2], shrub[kShrubV][2], bed[kBedV][2], tuft[kTuftV], lamp[kLampV][2], bench[2];
   TreeSpec treeSpec[kTreeV]; PalmSpec palmSpec[kPalmV];
   float hedgeH[kHedgeV] = {0.75f, 0.75f, 1.1f, 1.1f, 1.5f, 1.5f};
-  // Abraj entrance (AbrajLandscape.hpp): 0,1 waist-high box hedge, 2,3 cone topiary, 4..6 flower ribbon, 7 dressed lamp, 8 low island hedge
-  static constexpr int kAbV = 9;
+  // Abraj entrance (AbrajLandscape.hpp): 0,1 waist-high box hedge, 2,3 cone topiary, 4..6 flower ribbon, 7 dressed lamp, 8 low island hedge,
+  // 9..12 measured gateway poles (GatewayPoles.hpp kinds 0..3)
+  static constexpr int kAbV = 13;
   uint32_t ab[kAbV][2];
 };
 TreeSpec familySpec(int v) {
@@ -613,9 +615,21 @@ void placeGateway(Ctx& c) {
 // (Q_12784..Q_12864). Under and after the Gewan span the median poles carry an orange banner and a vertical Qatar flag. Every
 // base sits on the Roads cross-section: abraj::medianEdge / lineAt heights plus the measured kerb rise.
 AbrajLandscapeStats g_abraj;
+gatewaypoles::Stats g_gate;
+// Seat a measured gateway pole: arm (local -x) towards the road direction toward, collision solid, reservation.
+void putGatewayPole(Ctx& c, size_t k, V2 p, float y, V2 toward) {
+  const gatewaypoles::Pole& pole = gatewaypoles::poles[k];
+  float yaw = std::atan2(-toward.z, -toward.x);
+  c.out.push_back({KAbraj, uint8_t(9 + pole.kind), {p.x, y, p.z}, yaw, {1, 1, 1}, {1, 1, 1}});
+  c.take(p, 0.25f, 2);
+  c.solids.push_back({{p.x, y, p.z}, pole.kind == gatewaypoles::Promenade ? 0.30f : 0.24f, LandscapeSolidKind::Lamp});
+  c.st.lamps++;
+  g_gate.placed++; g_gate.base[k] = {p.x, y, p.z}; g_gate.yaw[k] = yaw; g_gate.top[k] = y + gatewayPoleTop(pole.kind);
+  switch (pole.kind) { case gatewaypoles::Promenade: g_gate.promenade++; break; case gatewaypoles::Median: g_gate.median++; break; case gatewaypoles::Flag: g_gate.flag++; break; default: g_gate.pennant++; }
+}
 void placeAbraj(Ctx& c) {
   using namespace abrajscape;
-  g_abraj = {};
+  g_abraj = {}; g_gate = gatewaypoles::Stats();
   const Way *slip = nullptr, *street = nullptr, *mainW = nullptr, *tun = nullptr, *outW = nullptr, *westCut = nullptr;
   for (const Way& w : c.w.map.ways) {
     if (w.get("pearl") != "road") continue;
@@ -667,14 +681,36 @@ void placeAbraj(Ctx& c) {
     return true;
   };
   const float total = arc.back();
+  // 0. the measured foreground pole (Q_12772): a single swan-neck with a vertical flag stands where the bay rhythm put a
+  //    double lamp. Find its arc position and kerb distance on the same section; the bay lamp nearest to it gives way.
+  size_t medK = gatewaypoles::count; float medS = -1, medD = 0;
+  for (size_t k = 0; k < gatewaypoles::count; k++) if (gatewaypoles::poles[k].kind == gatewaypoles::Median) medK = k;
+  if (medK < gatewaypoles::count) {
+    const auto& mp = gatewaypoles::poles[medK];
+    Vec3 p0 = kerbAt(mp.x, 0), p1 = kerbAt(mp.x, 1);
+    medD = (mp.z - p0.z) / (p1.z - p0.z);
+    size_t i = size_t(std::lower_bound(xs.begin(), xs.end(), mp.x) - xs.begin());
+    if (i > 0 && i < xs.size() && medD > .5f && !c.carNear(V2{mp.x, mp.z})) {
+      medS = arc[i - 1] + (arc[i] - arc[i - 1]) * (mp.x - xs[i - 1]) / (xs[i] - xs[i - 1]);
+    }
+  }
   // 1. lamps, one per bay, nudged off the Gewan deck footprint
-  std::vector<float> lampS;
+  std::vector<float> lampS, coneS;   // lamp bases (ribbon gaps) and bay anchors for the cones
+  if (medS >= 0) lampS.push_back(medS);
   for (float s = 6.f; s < total - 3.f; s += lampBay) {
+    if (medS >= 0 && std::fabs(s - medS) < lampBay * .5f) {   // the measured pole stands in for this bay's lamp; cones keep the bay rhythm
+      for (float ds : {0.f, 4.f, -4.f, 8.f, -8.f, 12.f}) {
+        Site q = site(s + ds, lampD);
+        if (q.W < 2.4f) break;
+        if (c.gewanDist(q.p) >= 9.f) { coneS.push_back(s + ds); break; }
+      }
+      g_gate.replaced++; continue;
+    }
     for (float ds : {0.f, 4.f, -4.f, 8.f, -8.f, 12.f}) {
       Site q = site(s + ds, lampD);
       if (q.W < 2.4f) break;
       bool dressed = q.x > dressedFrom;
-      if (lampAt(q.p, q.y, yawOf(q.dir), dressed, 0xAB0000 + uint64_t(s))) { lampS.push_back(s + ds); g_abraj.lamps++; break; }
+      if (lampAt(q.p, q.y, yawOf(q.dir), dressed, 0xAB0000 + uint64_t(s))) { lampS.push_back(s + ds); coneS.push_back(s + ds); g_abraj.lamps++; break; }
     }
   }
   auto nearLamp = [&](float s, float r) { for (float l : lampS) if (std::fabs(s - l) < r) return true; return false; };
@@ -700,8 +736,9 @@ void placeAbraj(Ctx& c) {
   //    (Q_12752..Q_12864) shows hedge, cones and lamps alone there; the palms in those views stand on the centre island
   //    and past the towers. Median trunks also lined up with the carriageway ahead as the bed curves left
   //    (tests/BoulevardTest.cpp projects every trunk into the nine registered stations).
-  for (size_t li = 0; li < lampS.size(); li++) {
-    float s0 = lampS[li];
+  std::sort(coneS.begin(), coneS.end());
+  for (size_t li = 0; li < coneS.size(); li++) {
+    float s0 = coneS[li];
     for (int k = 0; k < 3; k++) {
       float s = s0 + lampBay * (1.f + 2.f * float(k)) / 6.f;
       Site q = site(s, hedgeD + .15f);
@@ -711,6 +748,12 @@ void placeAbraj(Ctx& c) {
       put(uint8_t(k == 1 ? 3 : 2), q.p, q.y - .03f, 2 * PI * hf(id, 2), {sc, sc, sc}, {0.95f + 0.08f * hf(id, 3), 1, 0.95f});
       c.take(q.p, 0.6f, 4); g_abraj.cones++; c.st.shrubs++;
     }
+  }
+  // 4b. the measured median pole, seated after the cones so the bay keeps its topiary (the nearest cone stands 1.1 m off)
+  if (medS >= 0) {
+    const auto& mp = gatewaypoles::poles[medK];
+    Vec3 p0 = kerbAt(mp.x, 0), p1 = kerbAt(mp.x, 1);
+    putGatewayPole(c, medK, V2{mp.x, mp.z}, section(mp.x, medD, nullptr), norm2(xz(p0) - xz(p1)));
   }
   // 5. centre island between the two main carriageways, carried across the crest (Roads band -2086..-1552)
   if (outW && westCut) {
@@ -736,6 +779,44 @@ void placeAbraj(Ctx& c) {
   // 6. Street 100 seaward side: no poles or planting at the kerb. Q_12832..Q_12864 show the iron railing, the
   //    promenade and the UDC forecourt there; the forecourt lawns and mouths stay with the generic layer and Roads.
   c.abrajOwn = false;
+}
+
+// ---------------------------------------------------------------- Gateway poles, video 03 (GatewayPoles.hpp)
+// The measured single-arm lamps on the seaward promenade, the Qatar flag pole on the grass between Al Safliya and the
+// Gewan branch, and the two UDC pennant poles past it. Bases sit on the Roads cross-sections they stand on: the
+// promenade pavers (kerb rise 0.124 m plus 1.5 % crossfall), the grass climbing to the ramp wall (Roads entranceEdges)
+// and, past the abutment, the paved promenade. The median pole is placed by placeAbraj.
+void placeGatewayPoles(Ctx& c) {
+  const Way *saf = nullptr, *s100 = nullptr, *ramp = nullptr;
+  for (const Way& w : c.w.map.ways) {
+    if (w.id == abraj::safliya) saf = &w; else if (w.id == abraj::street100) s100 = &w; else if (w.id == kGewanEntry) ramp = &w;
+  }
+  if (!saf || !s100 || !ramp) return;
+  // lateral offset of p from a way, measured like abraj::lineAt (common east coordinate), and the unit normal (+ seaward)
+  auto offsetOf = [](const Way& w, V2 p, V2* nrm) {
+    Vec3 a = abraj::lineAt(w, p.x, 0), b = abraj::lineAt(w, p.x, 1);
+    if (nrm) { Vec3 e = abraj::lineAt(w, p.x + .5f, 0), f = abraj::lineAt(w, p.x - .5f, 0); V2 t = norm2(xz(e) - xz(f)); *nrm = V2{-t.z, t.x}; }
+    return (p.z - a.z) / (b.z - a.z);
+  };
+  for (size_t k = 0; k < gatewaypoles::count; k++) {
+    const gatewaypoles::Pole& pole = gatewaypoles::poles[k];
+    if (pole.kind == gatewaypoles::Median || c.carNear(V2{pole.x + pole.dx, pole.z + pole.dz})) continue;
+    V2 p{pole.x + pole.dx, pole.z + pole.dz}, n{};
+    const Way& side = p.x < -1892.37f ? *saf : *s100;
+    float o = offsetOf(side, p, &n), edge = abraj::seawardEdge(side.id, p.x), y = 0;
+    if (pole.kind == gatewaypoles::Promenade) {   // fork promenade (Roads emitSplitter): pavers 0.157 m over the kerbside asphalt
+      y = abraj::bed(p.x) + pole.bedRise;
+    } else if (p.x >= -1886.f) {   // paved walk past the abutment
+      y = abraj::lineAt(side, p.x, o).y + .124f + .015f * std::max(0.f, o - edge - .16f);
+    } else {   // grass band from the through kerb to the ramp wall, rising across (Roads entranceEdges)
+      Vec3 l = abraj::lineAt(side, p.x, edge + .34f) + Vec3{0, .11f, 0};
+      Vec3 r = abraj::lineAt(*ramp, p.x, -splitter::wall(p.x) - .10f);
+      r.y += .11f + std::max(0.f, r.z - l.z) * .074f;
+      float t = std::clamp((p.z - l.z) / std::max(r.z - l.z, .1f), 0.f, 1.f);
+      y = l.y + (r.y - l.y) * t;
+    }
+    putGatewayPole(c, k, p, y, V2{-n.x, -n.z});
+  }
 }
 
 void placeMedians(Ctx& c) {
@@ -965,6 +1046,7 @@ void buildKit(Scene& sc, Kit& k) {
     for (int v = 0; v < 3; v++) k.ab[4 + v][l] = sc.add(makeAbrajRibbon(v, 60 + uint64_t(v), l));
     k.ab[7][l] = sc.add(makeDressedLamp(l));
     k.ab[8][l] = sc.add(makeAbrajHedge(2.0f, 0.75f, 0.9f, 950, l));
+    for (int v = 0; v < 4; v++) k.ab[9 + v][l] = sc.add(makeGatewayPole(v, l));
   }
 }
 
@@ -972,7 +1054,8 @@ void thin(Ctx& c) {
   // keep the instance budget: every placement costs 1..3 instances; shed the least important decoration first (deterministic)
   const long cap = 61500;
   static const int mult[9] = {3, 3, 2, 2, 2, 1, 2, 1, 2};
-  long total = 0; for (const Plc& p : c.out) total += mult[p.kind];
+  // the measured gateway poles (KAbraj 9..12) stand outside the decorative budget: adding them sheds nothing elsewhere
+  long total = 0; for (const Plc& p : c.out) total += (p.kind == KAbraj && p.variant >= 9) ? 0 : mult[p.kind];
   if (total <= cap) return;
   for (Kind kind : {KTuft, KHedge, KShrub, KBed}) {
     for (int pass = 0; pass < 3 && total > cap; pass++) {
@@ -1047,7 +1130,7 @@ void emit(Ctx& c, Scene& sc) {
       case KLamp: if (p.variant >= 3) { inst(k.lamp[p.variant][0], p, p.scale, 0, 95); inst(k.lamp[p.variant][1], p, p.scale, 88, 560); } else { inst(k.lamp[p.variant][0], p, p.scale, 0, 72); inst(k.lamp[p.variant][1], p, p.scale, 66, 400); } break;
       case KBench: inst(k.bench[p.variant], p, p.scale, 0, 140); break;
       case KAbraj: {   // hedges, cones and flowers hand over at 60/150 m; lamps keep the swan-neck bands
-        static const float nearF[Kit::kAbV] = {60, 60, 70, 70, 36, 36, 36, 95, 55}, farF[Kit::kAbV] = {480, 480, 520, 520, 190, 190, 190, 560, 420};
+        static const float nearF[Kit::kAbV] = {60, 60, 70, 70, 36, 36, 36, 95, 55, 95, 95, 95, 95}, farF[Kit::kAbV] = {480, 480, 520, 520, 190, 190, 190, 560, 420, 560, 600, 580, 580};
         inst(k.ab[p.variant][0], p, p.scale, 0, nearF[p.variant]); inst(k.ab[p.variant][1], p, p.scale, nearF[p.variant] - 6, farF[p.variant]); break;
       }
     }
@@ -1067,6 +1150,7 @@ void landscapeAvoid(const std::vector<Vec3>& carCentres) { g_avoid = carCentres;
 const std::vector<LandscapeSolid>& landscapeSolids() { return g_solids; }
 const LandscapeStats& landscapeStats() { return g_stats; }
 const AbrajLandscapeStats& abrajLandscapeStats() { return g_abraj; }
+const gatewaypoles::Stats& gatewaypoles::stats() { return g_gate; }
 
 void buildLandscape(Scene& scene, const MapData& map) {
   auto ctx = std::make_unique<Ctx>(map);
@@ -1079,6 +1163,7 @@ void buildLandscape(Scene& scene, const MapData& map) {
   placeGate(c);
   placeGateway(c);
   placeAbraj(c);
+  placeGatewayPoles(c);
   placeMapped(c);
   placeMedians(c);
   placeRoundabouts(c);

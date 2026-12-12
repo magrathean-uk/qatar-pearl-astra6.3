@@ -15,7 +15,7 @@ transforms are untouched.
 | No palms on this median from e3188 to e3216; the palms in those views stand on the centre island and past the towers | none. The earlier rule (two date palms per bay, read from e3196) put trunks in the e3200 and e3204 foreground and lined them up with the carriageway ahead where the bed curves left; projected into the stations, none of them was in the film (the e3196 palm stands beside the camera, not on this bed) |
 | Double ornate lights at the kerb, about 30 m apart | double swan-neck (`makeLantern` 4), one per 32 m bay, 0.80 m behind the kerb line, arms across the road |
 | After the Gewan span, an orange graphic banner and a vertical Qatar flag on the median poles (e3208, e3216) | `makeDressedLamp`: the same lamp with a 0.66 x 2.25 m orange banner (abstract bands, no lettering) on the 4.6 m bracket and a 0.66 x 1.8 m vertical Qatar flag (white hoist band on top, nine-point serration, maroon) on the 6.9 m bracket; from x > -1775 only |
-| Seaward kerb: railing, promenade, UDC forecourt, no poles at the kerb | nothing placed at the kerb; the forecourt lawns stay generic |
+| Seaward kerb: railing, promenade, UDC forecourt, no poles at the kerb | nothing placed at the kerb; the forecourt lawns stay generic. The two single-head promenade lamps inside the railing are measured gateway poles (below) |
 | Date palms on the lawns past the towers (e3216) | generic trees in x -1620..-1480, z -275..-140 become date palms (variants 2..4) |
 
 The centre island between the two main carriageways (Roads band -2086..-1552) gets plain double swan-necks every 33 m,
@@ -90,4 +90,47 @@ Street 100 median; none within 45 m in the median foreground from e3199 to e3212
   ribbon.
 - Albedos are set from the film by eye (overcast, graded GoPro); the Metal A/B is the arbiter. The solid leaf grain stays
   still in the breeze like every clipped plant below 3 m; only the top sprigs move (hedge sprig scale 0.35).
-- Seaward kerb lamps were tried and removed: the film shows none at the kerb between the ramp and the UDC forecourt.
+- Seaward kerb lamps were tried and removed: the film shows none at the kerb between the ramp and the UDC forecourt. The
+  promenade lamps further back, inside the railing, are the measured gateway poles below.
+
+## Gateway poles (measured, wave 16)
+
+The earlier median estimates assumed no flags before the span and no poles right of Al Safliya. Q_12772..Q_12816 show
+otherwise; six poles were triangulated in `tools/measure/gateway.py` (calibrated poses, corrected x + 0.86, z - 2.97 at
+the fork, docs/RampSurvey.md). Sites, kinds and template facts: `src/GatewayPoles.hpp`. Templates:
+`makeGatewayPole` in `src/LandscapeFurniture.cpp`. Placement: `placeAbraj` (median pole) and `placeGatewayPoles` in
+`src/Landscape.cpp`. The lamp arm reaches along local -x, turned towards the carriageway it serves.
+
+| Pole | Measured x, z | Placed x, y, z | Model |
+| --- | --- | --- | --- |
+| prom-w | -2023.95, -270.12 | -2023.95, 0.331, -272.07 | promenade lamp: pale stone plinth, black cast base, fluted post, finial at 9.0 m, scrolled single arm, pendant 2.0 m towards the road at 7.5 m |
+| prom-e | -1992.60, -259.33 | -1992.30, 0.590, -259.98 | the same |
+| median | -1999.68, -286.27 | -1999.68, 0.422, -286.27 | 12.4 m single swan-neck over Al Safliya, vertical Qatar flag 0.9 x 2.3 m (top 9.55 m) on the far side |
+| flag | -1956.63, -258.72 | -1956.63, 0.874, -258.82 | 11 m single swan-neck, lamp at 9.4 m; vertical Qatar flag 0.95 x 2.45 m, top 8.9 m, on the road side |
+| udc-1 | -1908.17, -247.00 | -1908.17, 1.478, -246.70 | the same pole; white pennant 0.72 m wide, 5.6..7.9 m, with an abstract red mark; orange graphic panel 0.85 x 3.0 m, top 4.6 m, both road side |
+| udc-2 | -1861.06, -235.40 | -1861.06, 2.016, -235.40 | the same |
+
+- Ground: every base sits on the surface the Roads mesh renders there (GatewayPolesTest ray casts the built Roads
+  meshes; all within 3 mm). The grass between Al Safliya and the Gewan branch uses the Roads `entranceEdges` band
+  formula, the paved walk past the abutment the kerb rise plus 1.5 % crossfall, the fork promenade a sampled rise over
+  `abraj::bed` (0.157 and 0.230 m; Roads builds it from its own edge rows, so the test guards it).
+- Shifts from the measurement onto the rendered surface: prom-w 1.95 m landward (the measured point is 1 m seaward of
+  the paver edge, beyond the rail, where Roads renders nothing), prom-e 0.65 m landward and 0.30 m east (the point was
+  0.1 m outside the rail; now 1.27 m from the 30 sign post), flag 0.10 m (centre of the 0.85 m grass strip at the ramp
+  wall foot), udc-1 0.30 m (off an open 0.2 m seam between the walk and the grass in the Roads mesh).
+- The median pole replaces the bay's double swan-neck (the one at -2004.15, -287.52). Its cones keep the bay rhythm;
+  the ribbon gap moves to the new base. Nothing else in the layer moves: the poles are outside the instance budget
+  used by `thin`, and an instance diff against the previous build shows only the six poles, the removed lamp and the
+  ribbon gap.
+- Flags are Qatar maroon (0.54, 0.08, 0.22) and white, hung by the hoist: white band, nine white serration points into
+  the maroon, soft vertical folds with darker valleys. The film's visiting-team flags are not reproduced. The panel and
+  pennant carry no lettering.
+- Collision: one Lamp solid per pole (0.30 m promenade plinth, 0.24 m cast base). Poles skip a site within 2.2 m of a
+  supplied parked car, as the rest of the layer does.
+
+Checks: `bash tests/check-gatewaypoles.sh` (lane test, Linux; add `probe` for the Roads cross-section through each
+site): template validity, plain Cloth/Sign UVs, measured heights and sides, luminaire towards the road; every base on
+the rendered pavement or grass of the expected material, nothing taller than 0.2 m within 0.32 m (0.42 m for the
+plinth) of the base, no asphalt within 0.6 m, nothing of the pole under a road surface (deck, ramp, wall coping), no
+cloth or panel less than 5 m over a carriageway, a collision solid per pole, 1.2 m from the 30 sign post.
+LandscapeTest excludes the measured poles from the "no flags before the span" rule.

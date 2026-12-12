@@ -406,3 +406,181 @@ Mesh makeAbrajRibbon(int colour, uint64_t seed, int lod) {
 }
 
 }  // namespace pearl::landscape
+
+// ---------------------------------------------------------------- Gateway poles (GatewayPoles.hpp, docs/AbrajLandscape.md)
+// Video 03, Q_12772..Q_12816: single-arm lamps and flag poles by the causeway and the Gewan fork. Arm towards local -x.
+#include "GatewayPoles.hpp"
+namespace pearl::landscape {
+namespace {
+const Color kPlinth{0.80f, 0.77f, 0.71f}, kQMaroon{0.54f, 0.08f, 0.22f}, kQWhite{0.95f, 0.95f, 0.94f};
+
+// Hanging cloth between two rods, spanning local x from xa (pole side) to xb, y from top to bot. Soft vertical folds
+// (z offset and tilted normals) with darker valleys; colour(u, v) picks the dye, u 0..1 across from the pole, v 0..1
+// down from the top. Columns are split at the given u breaks so dye edges (Qatar serration) stay crisp.
+struct Drape {
+  float xa, xb, top, bot, amp, folds, phase;
+  float zAt(float u, float v) const { return amp * (0.35f + 0.65f * v) * std::sin(2 * PI * folds * u + phase) + 0.012f * std::sin(5.1f * v + 2.3f * u); }
+  float shade(float u, float v) const { float s = std::sin(2 * PI * folds * u + phase), c = std::cos(2 * PI * folds * u + phase); (void)s; return 0.86f + 0.14f * (0.5f + 0.5f * c) * (0.6f + 0.4f * v) + 0.0f; }
+  Vec3 P(float u, float v) const { return {xa + (xb - xa) * u, top + (bot - top) * v, zAt(u, v)}; }
+  Vec3 N(float u, float v) const {
+    float du = 1e-3f, dv = 1e-3f;
+    float dzdx = (zAt(u + du, v) - zAt(u - du, v)) / (2 * du * (xb - xa)), dzdy = (zAt(u, v + dv) - zAt(u, v - dv)) / (2 * dv * (bot - top));
+    return unit(Vec3{-dzdx, -dzdy, 1});
+  }
+};
+// One column strip of the cloth between u0 and u1, from boundary line v0(u) to v1(u), rows deep.
+void clothStrip(Geo& g, const Drape& c, float u0, float u1, float a0, float a1, float b0, float b1, int rows, Color col) {
+  uint32_t base = uint32_t(g.m.v.size());
+  for (int j = 0; j <= rows; j++) {
+    float t = float(j) / rows;
+    for (int k = 0; k < 2; k++) {
+      float u = k ? u1 : u0, v = (k ? a1 : a0) + ((k ? b1 : b0) - (k ? a1 : a0)) * t;
+      g.vtx(c.P(u, v), c.N(u, v), 0.25f + 0.5f * u, 0.25f + 0.5f * v, mulc(col, c.shade(u, v)), Cloth);
+    }
+  }
+  for (int j = 0; j < rows; j++) {   // wind each quad with its own normal (the cloth runs to either side of the pole)
+    uint32_t a = base + 2 * j;
+    Vec3 fn = cross(g.m.v[a + 2].p - g.m.v[a].p, g.m.v[a + 3].p - g.m.v[a].p);
+    if (dot(fn, g.m.v[a].n) >= 0) g.quad4(a, a + 2, a + 3, a + 1); else g.quad4(a, a + 1, a + 3, a + 2);
+  }
+}
+// Vertical Qatar flag hung by its hoist: white band at the top, nine white serration points into the maroon field.
+void qatarFlag(Geo& g, const Drape& c, int lod) {
+  const float vBase = 0.27f, depth = 0.11f / (c.bot - c.top) * -1.f;   // serration base and point depth as v
+  const int teeth = 9, rowsW = lod == 0 ? 2 : 1, rowsM = lod == 0 ? 5 : 1;
+  for (int h = 0; h < 2 * teeth; h++) {
+    float u0 = float(h) / (2 * teeth), u1 = float(h + 1) / (2 * teeth);
+    // even half-columns rise from the valley to the white point, odd ones fall back
+    float e0 = (h % 2 == 0) ? vBase : vBase + depth, e1 = (h % 2 == 0) ? vBase + depth : vBase;
+    clothStrip(g, c, u0, u1, 0, 0, e0, e1, rowsW, kQWhite);
+    clothStrip(g, c, u0, u1, e0, e1, 1, 1, rowsM, kQMaroon);
+  }
+}
+void rodPair(Geo& g, float side, float reach, float yTop, float yBot, int lod) {
+  for (float y : {yTop, yBot}) {
+    g.tube({side * 0.05f, y, 0}, {side * (reach + 0.06f), y, 0}, 0.016f, kBlack, Metal, lod == 0 ? 6 : 4);
+    if (lod == 0) g.sphere({side * (reach + 0.08f), y, 0}, {0.026f, 0.026f, 0.026f}, kBlack, Metal, 8, 5);
+  }
+}
+// Tall black street pole with a single swan neck to -x: cast base, tapered pole to H, neck over a half loop of radius R,
+// inner scroll, pendant luminaire, finial.
+void swanPole(Geo& g, float H, float R, int lod) {
+  int sd = lod == 0 ? 12 : 6;
+  if (lod == 0) {
+    g.lathe({0, 0, 0}, {0, 1, 0}, {{0, -0.05f}, {0.25f, -0.05f}, {0.25f, 0.28f}, {0.21f, 0.34f}, {0.175f, 0.85f}, {0.135f, 0.98f}, {0, 0.98f}}, kBlack, Metal, 8, false, 40);
+    for (float y : {1.04f, 2.6f}) g.lathe({0, y, 0}, {0, 1, 0}, {{0, 0}, {0.135f, 0}, {0.148f, 0.03f}, {0.125f, 0.065f}, {0, 0.065f}}, kBlack, Metal, 12, false, 40);
+  } else g.box({0, 0.45f, 0}, {0.46f, 0.9f, 0.46f}, kBlack, Metal);
+  g.cone({0, 0.95f, 0}, {0, H, 0}, 0.115f, 0.06f, kBlack, Metal, sd);
+  std::vector<Vec3> neck;
+  int n = lod == 0 ? 22 : 8;
+  for (int i = 0; i <= n; i++) {
+    float a = PI * float(i) / n;
+    neck.push_back({-(R - R * std::cos(a)), H - 0.05f + 1.05f * R * std::sin(a) + 0.2f * std::sin(a * 0.5f), 0});
+  }
+  neck.push_back({-2 * R * 1.02f, H - 0.12f, 0});
+  g.pipe(neck, 0.045f, kBlack, Metal, lod == 0 ? 8 : 5, false);
+  if (lod == 0) {
+    std::vector<Vec3> scr;
+    for (int i = 0; i <= 18; i++) { float t = float(i) / 18, a = 2.6f * PI * t, rad = 0.24f * (1 - 0.8f * t); scr.push_back({-(0.42f + rad * std::cos(a)), H + 0.14f + rad * std::sin(a), 0}); }
+    g.pipe(scr, 0.014f, kBlack, Metal, 5, false);
+  }
+  g.cone({0, H + 0.70f, 0}, {0, H + 1.02f, 0}, 0.032f, 0.f, kBlack, Metal, lod == 0 ? 8 : 4);
+  pendant(g, {-2 * R * 1.02f, H - 0.10f, 0}, lod);
+}
+// Promenade lamp: pale stone plinth, black cast base, fluted post, capital and finial at 9 m; a scrolled single arm
+// carries the pendant 2 m towards the road just below the capital.
+void promenadeLamp(Geo& g, int lod) {
+  const float top = 8.35f, reach = gatewaypoles::promReach;
+  g.roundedBox({0, 0.34f, 0}, {0.56f, 0.68f, 0.56f}, 0.03f, kPlinth, Stone, 0, lod == 0 ? 2 : 1);
+  g.box({0, 0.70f, 0}, {0.62f, 0.05f, 0.62f}, mulc(kPlinth, 0.94f), Stone);
+  if (lod == 0) {
+    g.lathe({0, 0.72f, 0}, {0, 1, 0}, {{0, 0}, {0.21f, 0}, {0.21f, 0.12f}, {0.17f, 0.18f}, {0.15f, 0.55f}, {0.125f, 0.62f}, {0.14f, 0.67f}, {0.105f, 0.74f}, {0, 0.74f}}, kBlack, Metal, 16, false, 40);
+    fluted(g, {0, 0, 0}, 1.46f, top, 0.095f, 0.062f, 12, kBlack, 4);
+    for (float y : {2.3f, 3.4f}) g.lathe({0, y, 0}, {0, 1, 0}, {{0, 0}, {0.12f, 0}, {0.13f, 0.025f}, {0.12f, 0.05f}, {0, 0.05f}}, kBlack, Metal, 14, false, 40);
+    g.lathe({0, top - 0.04f, 0}, {0, 1, 0}, {{0, 0}, {0.075f, 0}, {0.12f, 0.06f}, {0.125f, 0.11f}, {0.085f, 0.16f}, {0.13f, 0.2f}, {0.13f, 0.24f}, {0.06f, 0.3f}, {0, 0.3f}}, kBlack, Metal, 16, false, 40);
+    g.sphere({0, top + 0.36f, 0}, {0.065f, 0.065f, 0.065f}, kBlack, Metal, 10, 6);
+    g.cone({0, top + 0.40f, 0}, {0, 9.0f, 0}, 0.028f, 0.f, kBlack, Metal, 8);
+  } else {
+    g.box({0, 1.1f, 0}, {0.36f, 0.76f, 0.36f}, kBlack, Metal);
+    g.cone({0, 1.46f, 0}, {0, 9.0f, 0}, 0.09f, 0.03f, kBlack, Metal, 6);
+  }
+  // arm: rises off the post, sweeps out level and droops into the pendant hook
+  std::vector<Vec3> arm;
+  const float y0 = top - 0.25f;
+  for (int i = 0; i <= (lod == 0 ? 20 : 8); i++) {
+    float t = float(i) / (lod == 0 ? 20 : 8);
+    arm.push_back({-reach * t, y0 + 0.32f * std::sin(t * PI * 0.8f) - 0.10f * t * t, 0});
+  }
+  g.pipe(arm, 0.032f, kBlack, Metal, lod == 0 ? 8 : 5, false);
+  if (lod == 0) {   // scroll bracket under the arm and a curl over the post
+    std::vector<Vec3> scr;
+    for (int i = 0; i <= 22; i++) { float t = float(i) / 22, a = 2.8f * PI * t, rad = 0.30f * (1 - 0.82f * t); scr.push_back({-(0.5f + rad * std::cos(a)), y0 - 0.32f + rad * std::sin(a), 0}); }
+    g.pipe(scr, 0.016f, kBlack, Metal, 5, false);
+    g.tube({-0.06f, y0 - 0.62f, 0}, {-0.36f, y0 - 0.1f, 0}, 0.018f, kBlack, Metal, 6);
+    std::vector<Vec3> curl;
+    for (int i = 0; i <= 14; i++) { float t = float(i) / 14, a = 1.8f * PI * t, rad = 0.12f * (1 - 0.5f * t); curl.push_back({-(1.35f + rad * std::cos(a)), y0 + 0.25f + rad * std::sin(a), 0}); }
+    g.pipe(curl, 0.012f, kBlack, Metal, 5, false);
+  }
+  pendant(g, {-reach, y0 - 0.08f, 0}, lod);
+}
+}  // namespace
+
+float gatewayPoleTop(int kind) {
+  switch (kind) {
+    case gatewaypoles::Promenade: return 9.0f;
+    case gatewaypoles::Median: return 11.4f + 1.02f;
+    default: return 9.95f + 1.02f;
+  }
+}
+
+Mesh makeGatewayPole(int kind, int lod) {
+  using namespace gatewaypoles;
+  Geo g;
+  g.reserve(lod == 0 ? 5200 : 1200, lod == 0 ? 6000 : 1200);
+  if (kind == Promenade) { promenadeLamp(g, lod); return std::move(g.m); }
+  const float H = kind == Median ? 11.4f : 9.95f, R = kind == Median ? 0.74f : 0.70f;
+  swanPole(g, H, R, lod);
+  if (kind == Median) {   // flag on the far side (+x), opposite the arm (Q_12772)
+    const float t0 = medianFlagTop, t1 = medianFlagTop - medianFlagLen;
+    rodPair(g, 1.f, medianFlagW + 0.06f, t0, t1, lod);
+    qatarFlag(g, Drape{0.10f, 0.10f + medianFlagW, t0 - 0.03f, t1 + 0.03f, 0.04f, 2.2f, 0.7f}, lod);
+  } else if (kind == Flag) {   // flag on the road side under the arm (Q_12784)
+    const float t0 = flagTop, t1 = flagTop - flagLen;
+    rodPair(g, -1.f, flagW + 0.06f, t0, t1, lod);
+    qatarFlag(g, Drape{-0.10f, -0.10f - flagW, t0 - 0.03f, t1 + 0.03f, 0.045f, 2.4f, 1.9f}, lod);
+  } else {   // white pennant over an orange graphic panel, both on the road side (Q_12800, Q_12808)
+    rodPair(g, -1.f, pennantW + 0.06f, pennantTop, pennantBot, lod);
+    Drape pc{-0.10f, -0.10f - pennantW, pennantTop - 0.03f, pennantBot + 0.03f, 0.035f, 1.8f, 0.4f};
+    const Color red{0.80f, 0.09f, 0.13f};
+    int cols = lod == 0 ? 12 : 4;
+    for (int h = 0; h < cols; h++) clothStrip(g, pc, float(h) / cols, float(h + 1) / cols, 0, 0, 1, 1, lod == 0 ? 6 : 1, Color{0.96f, 0.96f, 0.95f});
+    if (lod == 0) {   // abstract red mark (no lettering): three slanted strokes, both faces, riding the folds
+      for (float side : {1.f, -1.f})
+        for (int s = 0; s < 3; s++) {
+          float va = 0.22f + 0.2f * s, vb = va + 0.11f;
+          auto Q = [&](float u, float v) { Vec3 p = pc.P(u, v); p.z += side * 0.006f; return p; };
+          Vec3 a = Q(0.18f, va + 0.06f), b = Q(0.82f, va), c2 = Q(0.82f, vb), d = Q(0.18f, vb + 0.06f);
+          if (side > 0) g.quadUV(a, b, c2, d, red, Cloth, 0.3f, 0.3f, 0.7f, 0.7f); else g.quadUV(a, d, c2, b, red, Cloth, 0.3f, 0.3f, 0.7f, 0.7f);
+        }
+    }
+    // rigid orange panel in a black frame, abstract graphic only
+    const float p0 = panelTop - panelH, p1 = panelTop, x0 = -0.10f, x1 = -0.10f - panelW;
+    rodPair(g, -1.f, panelW + 0.06f, p1, p0, lod);
+    const Color orange{0.95f, 0.42f, 0.08f}, deep{0.83f, 0.27f, 0.05f}, cream{0.98f, 0.93f, 0.84f}, ink{0.14f, 0.13f, 0.16f};
+    auto panel = [&](float xa, float ya, float xb, float yb, float z, Color col) {
+      if (z >= 0) g.quadUV({xa, ya, z}, {xb, ya, z}, {xb, yb, z}, {xa, yb, z}, col, Sign, 0.1f, 0.1f, 0.9f, 0.9f);
+      else g.quadUV({xa, ya, z}, {xa, yb, z}, {xb, yb, z}, {xb, ya, z}, col, Sign, 0.1f, 0.1f, 0.9f, 0.9f);
+    };
+    panel(x0, p0, x1, p1, 0.f, orange);
+    if (lod == 0) for (float z : {0.007f, -0.007f}) {
+      panel(x0 - 0.05f, p1 - 0.55f, x1 + 0.05f, p1 - 0.08f, z, deep);          // top field
+      panel(x0 - 0.10f, p0 + 0.95f, x1 + 0.22f, p0 + 1.75f, z, cream);         // picture tile
+      panel(x0 - 0.22f, p0 + 1.05f, x1 + 0.34f, p0 + 1.45f, z * 1.4f, ink);    // figure block in it
+      panel(x0 - 0.05f, p0 + 0.10f, x1 + 0.05f, p0 + 0.30f, z, cream);         // foot strip
+    }
+    g.beam({x0, p0 - 0.02f, 0}, {x1, p0 - 0.02f, 0}, 0.035f, 0.03f, kBlack, Metal);
+    g.beam({x0, p1 + 0.02f, 0}, {x1, p1 + 0.02f, 0}, 0.035f, 0.03f, kBlack, Metal);
+  }
+  return std::move(g.m);
+}
+}  // namespace pearl::landscape
