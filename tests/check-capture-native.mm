@@ -5,7 +5,9 @@
 #import <Metal/Metal.h>
 #include <memory>
 namespace pearl {
-namespace vehicles { void setPlayerBraking(bool) {} }
+namespace vehicles {
+void setPlayerBraking(bool) {}
+} // namespace vehicles
 MapData loadMap(const std::string &) {
   Way road;
   road.tags["highway"] = "residential";
@@ -34,6 +36,7 @@ void drawVehicles(Frame &, const Fleet &, const Pose &,
 void animateStreetLife(Frame &, const Camera &, float) {}
 struct Renderer::Impl {
   id<MTLCommandQueue> queue;
+  unsigned draws = 0;
 };
 Renderer::Renderer() = default;
 Renderer::~Renderer() = default;
@@ -43,8 +46,12 @@ bool Renderer::init(id<MTLDevice> d, MTLPixelFormat, const std::string &) {
   return impl->queue != nil;
 }
 void Renderer::upload(const Scene &) {}
+void Renderer::resetTemporalHistory() { impl->draws = 0; }
+unsigned Renderer::temporalWarmupFrames() const { return 3; }
 id<MTLCommandBuffer> Renderer::draw(id<MTLTexture> target, const Frame &f,
                                     id<CAMetalDrawable>) {
+  ++impl->draws;
+  std::fprintf(stderr, "mock temporal draw %u\n", impl->draws);
   auto cmd = [impl->queue commandBuffer];
   auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
   pass.colorAttachments[0].texture = target;

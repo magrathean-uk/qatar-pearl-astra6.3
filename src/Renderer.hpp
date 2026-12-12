@@ -36,6 +36,10 @@ public:
 
     bool init(id<MTLDevice>, MTLPixelFormat colorFormat, const std::string& resourceDir);
     void upload(const Scene&);
+    // Reset before an independent still; render temporalWarmupFrames() times
+    // at the identical frame state. PEARL_TAA=0 selects the FXAA-only path.
+    void resetTemporalHistory();
+    unsigned temporalWarmupFrames() const;
     id<MTLCommandBuffer> draw(id<MTLTexture> target, const Frame&,
                               id<CAMetalDrawable> drawable = nil);
 
