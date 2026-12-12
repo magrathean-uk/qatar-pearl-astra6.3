@@ -2,6 +2,7 @@
 // street furniture. Portable C++20, Geo.hpp only.
 #include "StreetLifeKit.hpp"
 #include "MarinaFleet.hpp"
+#include "PersonHead.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -25,22 +26,21 @@ void ell(Geo& g, Vec3 base, const std::vector<GeoPt>& prof, Color c, Material m,
   g.lathe({0, 0, 0}, {0, 1, 0}, prof, c, m, sides, false, 50);
   g.transform(mk, base, 0, 0, 0, {1, 1, depth});
 }
-void head(Geo& g, const Outfit& o, float y) {
-  g.sphere({0, y + 0.115f, 0.005f}, {0.088f, 0.115f, 0.1f}, o.skin, Cloth, 12, 8);
-  g.box({0, y + 0.10f, -0.098f}, {0.022f, 0.04f, 0.03f}, o.skin, Cloth);                      // nose
-  if (o.headcloth) {                                                                         // ghutra and agal
-    g.dome({0, y + 0.13f, 0.01f}, {0.104f, 0.115f, 0.112f}, o.head, Cloth, 12, 4);
-    ell(g, {0, y - 0.17f, 0.035f}, {{0.19f, 0}, {0.16f, 0.1f}, {0.115f, 0.22f}, {0.104f, 0.30f}}, o.head, Cloth, 0.9f, 12);
-    g.torus({0, y + 0.205f, 0.01f}, {0, 1, 0}, 0.092f, 0.011f, C(.05f, .05f, .05f), Cloth, 14, 5);
-  } else if (!o.robe) {
-    g.dome({0, y + 0.135f, 0.012f}, {0.094f, 0.1f, 0.106f}, o.head, Cloth, 12, 4);            // hair or cap
-    if (o.coverall) g.box({0, y + 0.2f, -0.09f}, {0.16f, 0.015f, 0.09f}, o.head, Cloth);       // cap peak
-  } else {                                                                                   // shayla
-    g.dome({0, y + 0.125f, 0.012f}, {0.102f, 0.118f, 0.11f}, o.head, Cloth, 12, 4);
-    ell(g, {0, y - 0.12f, 0.03f}, {{0.17f, 0}, {0.14f, 0.1f}, {0.105f, 0.24f}}, o.head, Cloth, 0.9f, 12);
-  }
+}  // namespace
+// Walker heads (src/PersonHead.hpp, docs/Faces.md): centre 0.115 above the head base, radii 0.088 x 0.115 x 0.1.
+personhead::Spec walkerHead(int oi, int q) {
+  Outfit o = outfit(oi); personhead::Spec h; h.skin = o.skin; h.q = q; h.size = {0.088f / 0.077f, 0.115f / 0.108f, 0.1f / 0.096f};
+  h.hair = {0.05f, 0.04f, 0.035f}; h.beardC = h.hair;
+  if (o.headcloth) { h.wear = 1; h.hair_ = 0; h.cover = o.head; h.band = C(.04f, .04f, .04f); h.drop = 0.285f; h.dropR = {0.19f, 0, 0.171f}; h.beard = oi == 0 ? 1 : 5; }
+  else if (o.robe) { h.wear = 2; h.hair_ = 0; h.cover = o.head; h.female = true; h.drop = 0.235f; h.dropR = {0.17f, 0, 0.153f}; }
+  else if (o.coverall) { h.wear = 3; h.hair_ = 4; h.cover = o.head; h.beard = 4; }
+  else { h.hair = o.head; h.beardC = o.head; h.hair_ = oi == 3 ? 1 : 2; h.beard = oi == 3 ? 4 : 0; h.glasses = oi == 4; }
+  return h;
 }
-void torso(Geo& g, const Outfit& o) {
+Vec3 walkerHeadCentre() { return {0, kShoulderY + 0.05f + 0.02f + 0.115f, 0.005f}; }
+namespace {
+void head(Geo& g, const Outfit& o, float y, int oi, int q) { (void)o; personhead::build(g, walkerHead(oi, q), {0, y + 0.115f, 0.005f}); }
+void torso(Geo& g, const Outfit& o, int oi, int q = 0) {
   float neck = kShoulderY + 0.05f;
   if (o.robe) {
     float hem = -(kThigh + kShin + kAnkle) + 0.10f;
@@ -54,7 +54,7 @@ void torso(Geo& g, const Outfit& o) {
     g.box({0, 0.095f, 0}, {0.30f, 0.025f, 0.2f}, o.coverall ? o.top * 0.7f : C(.1f, .08f, .06f), Cloth);   // belt
   }
   g.tube({0, neck - 0.07f, 0.005f}, {0, neck + 0.04f, 0.005f}, 0.048f, o.robe && !o.headcloth ? o.top : o.skin, Cloth, 10);
-  head(g, o, neck + 0.02f);
+  head(g, o, neck + 0.02f, oi, q);
 }
 void thigh(Geo& g, const Outfit& o) { g.cone({0, 0.02f, 0}, {0, -kThigh - 0.01f, 0}, 0.085f, 0.06f, o.bottom, Cloth, 10); }
 void shin(Geo& g, const Outfit& o) {
@@ -84,7 +84,7 @@ Mesh personPart(int oi, Part p) {
   Outfit o = outfit(oi);
   Geo g;
   switch (p) {
-    case Torso: torso(g, o); break;
+    case Torso: torso(g, o, oi); break;
     case Thigh: thigh(g, o); break;
     case Shin: shin(g, o); break;
     case Foot: foot(g, o); break;
@@ -93,7 +93,7 @@ Mesh personPart(int oi, Part p) {
     default: {  // far LOD: mid-stride figure from the same parts, coarse
       float drop = kThigh + kShin + kAnkle;
       auto put = [&](auto fn, Vec3 at, float pitch) { Geo q; fn(q, o); g.append(q.m, at, 0, {1, 1, 1}, {1, 1, 1}, pitch, 0); };
-      Geo t; torso(t, o); g.append(t.m, {0, drop, 0});
+      Geo t; torso(t, o, oi, 1); g.append(t.m, {0, drop, 0});
       for (int s = -1; s <= 1; s += 2) {
         float a = 0.22f * s;
         Vec3 hip{s * kHipX, drop, 0};
