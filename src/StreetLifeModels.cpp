@@ -1,6 +1,7 @@
 // StreetLife mesh templates: articulated pedestrians in Qatar day wear, motor yachts, speedboats, launches and
 // street furniture. Portable C++20, Geo.hpp only.
 #include "StreetLifeKit.hpp"
+#include "MarinaFleet.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -110,9 +111,9 @@ Mesh personPart(int oi, Part p) {
 }
 
 // ---------------------------------------------------------------- boats
-BoatDim boatDim(int t) {
-  static const BoatDim d[kBoatTypes] = {{24.f, 6.0f}, {16.f, 4.6f}, {9.f, 2.9f}, {6.5f, 2.3f}};
-  return d[std::clamp(t, 0, kBoatTypes - 1)];
+BoatDim boatDim(int t) {  // the representative design of each class (src/MarinaFleet.hpp)
+  const fleet::Design& d = fleet::design(fleet::first(std::clamp(t, 0, kBoatTypes - 1)));
+  return {d.len, d.beam};
 }
 namespace {
 struct HullSpec { float L, B, D, draft, sheer, bowRake; int st; };
@@ -245,83 +246,288 @@ void fender(Geo& g, Vec3 p, Color c) { g.lathe(p - Vec3{0, 0.32f, 0}, {0, 1, 0},
 void cleat(Geo& g, Vec3 p) { g.box(p + Vec3{0, 0.03f, 0}, {0.06f, 0.06f, 0.26f}, C(.85f, .86f, .88f), Chrome); }
 }  // namespace
 
-Mesh boat(int type, int lod) {
-  Geo g;
-  BoatDim d = boatDim(type);
-  Color white = C(.95f, .95f, .94f), navy = C(.08f, .11f, .2f), anti = C(.18f, .2f, .26f), deckW = C(.9f, .9f, .88f);
-  if (lod >= 2) {  // far: hull silhouette, house and glass band only (~150 triangles)
-    bool yacht = type <= 1;
-    HullSpec h{d.len, d.beam, yacht ? (type ? 1.25f : 1.55f) : (type == 2 ? 0.95f : 0.72f), yacht ? 1.1f : 0.5f, yacht ? 0.5f : 0.25f, 1.0f, 5};
-    hullFar(g, h, white, yacht ? navy : C(.1f, .3f, .55f), anti);
-    if (yacht) {
-      float hh = type ? 1.9f : 2.2f;
-      g.box({0, h.D + hh * 0.5f, d.len * 0.04f}, {d.beam * 0.74f, hh, d.len * 0.48f}, white, Paint);
-      g.box({0, h.D + hh * 0.55f, d.len * 0.04f}, {d.beam * 0.76f, hh * 0.45f, d.len * 0.44f}, C(.07f, .09f, .11f), Glass);
-      if (!type) g.box({0, h.D + hh + 0.6f, d.len * 0.12f}, {d.beam * 0.6f, 1.2f, d.len * 0.28f}, white, Paint);
-    } else g.box({0, h.D + 0.4f, 0}, {0.9f, 0.8f, 1.0f}, white, Paint);
-    return std::move(g.m);
+// ---------------------------------------------------------------- Porto Arabia fleet (src/MarinaFleet.hpp)
+namespace {
+using fleet::Design;
+enum Kind { Tiered, Fly, Coupe, Dhow, Express, Console, Launch, Rib };
+struct Spec {
+  Design d; Kind kind; float D, draft, sheer;
+  Color top, boot, bottom, house, accent;   // topside, boot stripe, antifouling, superstructure, trim (canvas, tubes)
+  int decks, domes; bool fly, hullWin, mast, canvas; int outboards;
+};
+const Color kWhite = C(.95f, .95f, .94f), kIvory = C(.93f, .91f, .85f), kNavy = C(.07f, .1f, .19f), kAnti = C(.18f, .2f, .26f),
+            kChar = C(.2f, .21f, .23f), kSilver = C(.6f, .62f, .64f), kGlass = C(.05f, .07f, .09f), kTint = C(.16f, .19f, .22f),
+            kSteel = C(.82f, .84f, .86f), kTeak = C(.6f, .43f, .28f), kCanvasN = C(.13f, .17f, .27f), kCanvasB = C(.78f, .73f, .62f);
+const Spec& spec(int i) {
+  static const Spec s[fleet::kDesigns] = {
+    {{"tri-deck 42", 0, 42.f, 8.4f, 1300}, Tiered, 2.7f, 2.1f, 1.0f, kWhite, kNavy, kAnti, kWhite, kCanvasB, 3, 2, true, true, true, false, 0},
+    {{"navy tri-deck 36", 0, 36.f, 7.6f, 1300}, Tiered, 2.5f, 1.9f, 0.9f, kNavy, kSilver, kAnti, kWhite, kCanvasB, 2, 2, true, true, true, false, 0},
+    {{"raised pilothouse 30", 0, 30.f, 6.9f, 1200}, Tiered, 2.3f, 1.7f, 0.8f, kWhite, kChar, kAnti, kWhite, kCanvasN, 2, 1, true, true, true, true, 0},
+    {{"silver explorer 33", 0, 33.f, 7.4f, 1200}, Tiered, 2.6f, 1.9f, 1.3f, kSilver, kChar, kAnti, kWhite, kCanvasB, 2, 2, false, true, true, false, 0},
+    {{"dhow 26", 0, 26.f, 7.0f, 1200}, Dhow, 2.2f, 1.6f, 1.6f, C(.42f, .27f, .15f), C(.25f, .16f, .09f), C(.2f, .16f, .12f), C(.5f, .34f, .2f), C(.3f, .2f, .12f), 2, 0, false, false, false, false, 0},
+    {{"flybridge 24", 1, 24.f, 6.0f, 1100}, Fly, 1.95f, 1.4f, 0.6f, kWhite, kNavy, kAnti, kWhite, kCanvasN, 1, 1, true, true, true, false, 0},
+    {{"charcoal flybridge 21", 1, 21.f, 5.5f, 1100}, Fly, 1.8f, 1.3f, 0.55f, kChar, kSilver, kAnti, kWhite, kCanvasB, 1, 1, true, true, true, true, 0},
+    {{"sport coupe 20", 1, 20.f, 5.2f, 1100}, Coupe, 1.6f, 1.2f, 0.5f, kWhite, kTint, kAnti, kTint, kCanvasN, 1, 0, false, true, false, false, 0},
+    {{"ivory flybridge 18", 1, 18.f, 5.0f, 1000}, Fly, 1.6f, 1.1f, 0.5f, kIvory, C(.12f, .32f, .42f), kAnti, kIvory, kCanvasB, 1, 0, true, false, true, true, 0},
+    {{"express cruiser 13", 2, 13.f, 3.9f, 750}, Express, 1.2f, 0.75f, 0.35f, kWhite, kNavy, kAnti, kWhite, kCanvasN, 0, 0, false, false, false, false, 0},
+    {{"centre console 11", 2, 11.f, 3.3f, 700}, Console, 1.0f, 0.6f, 0.3f, kWhite, C(.1f, .3f, .55f), kAnti, kWhite, kCanvasN, 0, 0, false, false, false, false, 2},
+    {{"grey walkaround 12", 2, 12.f, 3.6f, 700}, Express, 1.1f, 0.7f, 0.32f, C(.34f, .36f, .39f), kWhite, kAnti, kWhite, kCanvasN, 0, 0, false, false, false, true, 2},
+    {{"sport cruiser 12.5", 2, 12.5f, 3.8f, 750}, Express, 1.15f, 0.7f, 0.35f, kWhite, kChar, kAnti, kTint, kCanvasB, 0, 0, false, true, false, true, 0},
+    {{"launch 8", 3, 8.f, 2.7f, 450}, Launch, 0.85f, 0.45f, 0.22f, kWhite, kNavy, kAnti, kWhite, kCanvasN, 0, 0, false, false, false, true, 1},
+    {{"teal bowrider 7.5", 3, 7.5f, 2.6f, 450}, Launch, 0.8f, 0.42f, 0.2f, C(.32f, .72f, .7f), kWhite, kAnti, kWhite, kCanvasB, 0, 0, false, false, false, false, 1},
+    {{"rib 7", 3, 7.f, 2.6f, 400}, Rib, 0.7f, 0.4f, 0.15f, C(.36f, .38f, .41f), C(.2f, .2f, .22f), kAnti, kWhite, C(.3f, .32f, .35f), 0, 0, false, false, false, false, 1},
+    {{"open launch 6.5", 3, 6.5f, 2.3f, 400}, Launch, 0.72f, 0.42f, 0.2f, kWhite, C(.15f, .35f, .45f), kAnti, kWhite, kCanvasN, 0, 0, false, false, false, false, 1},
+    {{"navy tender 8.5", 3, 8.5f, 2.8f, 450}, Console, 0.85f, 0.45f, 0.22f, kNavy, kWhite, kAnti, kWhite, kCanvasN, 0, 0, false, false, false, false, 1},
+  };
+  return s[std::clamp(i, 0, fleet::kDesigns - 1)];
+}
+// dark hull side windows between hull fractions t0..t1 (0 stern, 1 bow) and heights y0..y1, n panes per side
+void hullWindows(Geo& g, const HullSpec& h, float t0, float t1, float y0, float y1, int n, Color c) {
+  auto at = [&](float t, float y, float side) {
+    float b = halfBreadth(h, t), ys = h.D + h.sheer * std::pow(t, 2.4f);
+    float f = std::clamp((y - 0.16f) / std::max(0.3f, ys - 0.16f) * 1.6f, 0.f, 1.f);
+    return Vec3{side * (b * (0.95f + 0.05f * f) + 0.025f), y, h.L * (0.5f - t)};
+  };
+  float span = (t1 - t0) / n;
+  for (int k = 0; k < n; k++) {
+    float a = t0 + span * k + span * 0.08f, b = t0 + span * (k + 1) - span * 0.08f, m = 0.5f * (a + b);
+    for (int s = -1; s <= 1; s += 2) {
+      float sd = float(s);
+      Vec3 A = at(a, y0, sd), M0 = at(m, y0, sd), B = at(b, y0, sd), A1 = at(a, y1, sd), M1 = at(m, y1, sd), B1 = at(b, y1 - 0.08f, sd);
+      if (s > 0) { quadSafe(g, A, M0, M1, A1, c, Glass); quadSafe(g, M0, B, B1, M1, c, Glass); }
+      else { quadSafe(g, A, A1, M1, M0, c, Glass); quadSafe(g, M0, M1, B1, B, c, Glass); }
+    }
   }
-  int st = lod ? 7 : 12;
-  if (type <= 1) {
-    bool big = type == 0;
-    HullSpec h{d.len, d.beam, big ? 1.55f : 1.25f, big ? 1.3f : 1.0f, big ? 0.6f : 0.45f, 1.0f, st};
-    hull(g, h, white, navy, anti, deckW, Paint, true);
-    // swim platform
-    g.box({0, 0.32f, h.L * 0.5f + 0.55f}, {h.B * 0.86f, 0.12f, 1.1f}, C(.6f, .43f, .28f), Wood);
-    float L = h.L;
-    house(g, L * 0.02f, h.D, big ? 2.2f : 1.9f, h.B * 0.4f, L * 0.52f, big ? 2.2f : 1.6f, white, 0.32f, 0.82f);
+}
+void flag(Geo& g, Vec3 staff, float h) {  // Qatar ensign on a raked stern staff, maroon fly with white hoist
+  Vec3 top = staff + Vec3{0, h, 0.35f};
+  g.tube(staff, top, 0.02f, kSteel, Chrome, 4);
+  Vec3 a = top - Vec3{0, 0.04f, 0}, b = a + Vec3{0, -0.5f, 0.04f}, w = Vec3{0, 0, 0.22f}, f = Vec3{0.03f, -0.06f, 0.78f};
+  g.quad(a, a + w, b + w, b, C(.97f, .97f, .96f), Cloth);
+  g.quad(a + w, a + f, b + f, b + w, C(.45f, .07f, .16f), Cloth);
+}
+void radome(Geo& g, Vec3 p, float r, int lod) {
+  if (lod >= 2) { g.box(p + Vec3{0, r * 0.5f, 0}, {r * 1.8f, r, r * 1.8f}, kWhite, Paint); return; }
+  g.tube(p - Vec3{0, 0.25f, 0}, p, r * 0.25f, kWhite, Paint, 6);
+  g.dome(p, {r, r * 1.05f, r}, kWhite, Paint, lod ? 8 : 12, lod ? 3 : 5, true);
+}
+// a deck tier: lofted house (rounded nose, raked dark windscreen), or two boxes at far LOD
+void tier(Geo& g, int lod, float zc, float y0, float hgt, float w, float l, float rake, Color body, float g0, float g1, bool glassAll = false) {
+  if (lod >= 2) {
+    g.box({0, y0 + hgt * 0.5f, zc + rake * 0.25f}, {2 * w, hgt, l - rake * 0.5f}, glassAll ? kTint : body, glassAll ? Glass : Paint);
+    g.box({0, y0 + hgt * 0.5f * (g0 + g1), zc + rake * 0.15f}, {2 * w + 0.06f, hgt * (g1 - g0), l - rake * 0.2f}, kGlass, Glass);
+    return;
+  }
+  house(g, zc, y0, hgt, w, l, rake, body, g0, g1, glassAll);
+}
+// hard top on posts with radar arch, mast, radomes and aerials
+void hardtop(Geo& g, int lod, float zc, float y0, float w, float l, float postH, int domes, bool mast, Color roof) {
+  float yt = y0 + postH;
+  if (lod >= 2) {
+    g.box({0, yt + 0.08f, zc}, {2 * w, 0.16f, l}, roof, Paint);
+    if (mast) g.box({0, yt + 0.9f, zc + l * 0.15f}, {0.5f, 1.6f, 0.5f}, roof, Paint);
+    if (domes) g.box({0, yt + 1.9f, zc + l * 0.15f}, {domes > 1 ? 2.2f : 0.85f, 0.6f, 0.85f}, kWhite, Paint);
+    return;
+  }
+  g.roundedBox({0, yt + 0.08f, zc}, {2 * w, 0.16f, l}, 0.12f, roof, Paint, 0, 1);
+  for (int s = -1; s <= 1; s += 2) for (int f = 0; f < 2; f++)
+    g.tube({s * w * 0.82f, y0, zc + (f ? 0.32f : -0.32f) * l}, {s * w * 0.82f, yt, zc + (f ? 0.32f : -0.32f) * l}, 0.045f, kSteel, Chrome, lod ? 4 : 6);
+  if (!lod) g.obox({0, y0 + 0.55f, zc - l * 0.46f}, {2 * w * 0.8f, 0.5f, 0.03f}, kGlass, Glass, 0, -0.5f, 0);  // flybridge screen
+  if (mast) {
+    Vec3 base{0, yt + 0.16f, zc + l * 0.15f};
+    for (int s = -1; s <= 1; s += 2) g.beam({s * w * 0.5f, yt + 0.16f, zc + l * 0.25f}, base + Vec3{0, 1.3f, 0}, 0.12f, 0.2f, roof, Paint);
+    g.box(base + Vec3{0, 1.3f, 0}, {w * 0.9f, 0.1f, 0.5f}, roof, Paint);
+    for (int k = 0; k < domes; k++) radome(g, base + Vec3{domes > 1 ? (k ? 0.65f : -0.65f) : 0.f, 1.6f, 0}, 0.42f, lod);
     if (!lod) {
-      // aft cockpit lip and bulwark lines
-      house(g, L * 0.14f, h.D + (big ? 2.2f : 1.9f), big ? 1.6f : 1.1f, h.B * 0.34f, L * 0.3f, big ? 1.6f : 1.0f, white, 0.3f, 0.75f, false);
-      float fy = h.D + (big ? 2.2f : 1.9f) + (big ? 1.6f : 1.1f);
-      // flybridge rail and hard top posts
-      g.box({0, fy + 0.95f, L * 0.18f}, {h.B * 0.62f, 0.09f, L * 0.24f}, white, Paint);
-      for (int s = -1; s <= 1; s += 2) for (int f = 0; f < 2; f++) g.tube({s * h.B * 0.28f, fy, L * (0.09f + 0.18f * f)}, {s * h.B * 0.28f, fy + 0.92f, L * (0.09f + 0.18f * f)}, 0.035f, C(.8f, .82f, .84f), Chrome, 6);
-      // radar arch, mast, radome, antennas
-      g.beam({-h.B * 0.2f, fy + 0.95f, L * 0.15f}, {0, fy + 1.9f, L * 0.13f}, 0.12f, 0.18f, white, Paint);
-      g.beam({h.B * 0.2f, fy + 0.95f, L * 0.15f}, {0, fy + 1.9f, L * 0.13f}, 0.12f, 0.18f, white, Paint);
-      g.tube({0, fy + 1.9f, L * 0.13f}, {0, fy + 2.12f, L * 0.13f}, 0.32f, white, Paint, 12);
-      g.tube({0.25f, fy + 1.9f, L * 0.13f}, {0.25f, fy + 3.3f, L * 0.13f}, 0.012f, white, Paint, 4);
-      g.tube({-0.25f, fy + 1.9f, L * 0.13f}, {-0.25f, fy + 2.9f, L * 0.13f}, 0.012f, C(.1f, .1f, .1f), Metal, 4);
-      rails(g, h, 0.62f, 0.98f, 0.62f, 0.12f);
-      rails(g, h, 0.0f, 0.3f, 0.75f, 0.12f);
-      for (float t : {0.04f, 0.5f, 0.92f}) for (int s = -1; s <= 1; s += 2) { Vec3 p = deckAt(h, t, float(s)); p.x -= s * 0.2f; cleat(g, p); }
-      for (float t : {0.18f, 0.32f, 0.46f, 0.6f}) for (int s = -1; s <= 1; s += 2) { Vec3 p = deckAt(h, t, float(s)); p.x += s * 0.13f; fender(g, {p.x, p.y * 0.55f, p.z}, (int(t * 10) % 2) ? navy : white); }
-      g.box({0, deckAt(h, 0.99f, 0).y + 0.05f, -L * 0.48f}, {0.18f, 0.12f, 0.35f}, C(.75f, .76f, .78f), Chrome);  // anchor
-      // stern cockpit seat and table, teak
-      g.box({0, h.D + 0.25f, L * 0.4f}, {h.B * 0.7f, 0.5f, 0.5f}, white, Paint);
-      g.box({0, h.D + 0.45f, L * 0.32f}, {0.9f, 0.06f, 0.6f}, C(.55f, .38f, .24f), Wood);
+      g.tube(base + Vec3{0.35f, 1.35f, 0.15f}, base + Vec3{0.35f, 3.4f, 0.15f}, 0.014f, kWhite, Paint, 4);
+      g.tube(base + Vec3{-0.35f, 1.35f, 0.15f}, base + Vec3{-0.35f, 2.8f, 0.15f}, 0.012f, C(.1f, .1f, .1f), Metal, 4);
+      g.box(base + Vec3{0, 1.42f, -0.35f}, {1.3f, 0.08f, 0.18f}, C(.12f, .12f, .14f), Metal);  // open-array radar
+    }
+  }
+}
+void moorGear(Geo& g, const HullSpec& h, const Spec& s, float fy) {  // near only: cleats, fenders, anchor, deck furniture
+  for (float t : {0.04f, 0.5f, 0.92f}) for (int k = -1; k <= 1; k += 2) { Vec3 p = deckAt(h, t, float(k)); p.x -= k * 0.2f; cleat(g, p); }
+  Color fc = s.top.x < 0.5f ? kWhite : kNavy;
+  for (float t : {0.16f, 0.3f, 0.44f, 0.58f}) for (int k = -1; k <= 1; k += 2) { Vec3 p = deckAt(h, t, float(k)); p.x += k * 0.13f; fender(g, {p.x, p.y * 0.55f, p.z}, fc); }
+  g.box({0, deckAt(h, 0.99f, 0).y + 0.05f, -h.L * 0.48f}, {0.18f, 0.12f, 0.35f}, C(.75f, .76f, .78f), Chrome);
+  g.box({0, h.D + 0.25f, h.L * 0.42f}, {h.B * 0.7f, 0.5f, 0.5f}, kWhite, Paint);
+  g.box({0, h.D + 0.45f, h.L * 0.35f}, {1.1f, 0.06f, 0.7f}, C(.55f, .38f, .24f), Wood);
+  if (fy > 0) for (int k = -1; k <= 1; k += 2) g.box({k * h.B * 0.22f, fy + 0.3f, h.L * 0.05f}, {0.7f, 0.12f, 1.9f}, kCanvasB, Cloth);  // sun pads
+}
+void bigBoat(Geo& g, const Spec& s, int lod) {
+  const Design& d = s.d;
+  HullSpec h{d.len, d.beam, s.D, s.draft, s.sheer, 1.0f, lod == 2 ? 5 : lod ? 7 : 12};
+  float L = h.L, B = h.B;
+  if (lod >= 2) hullFar(g, h, s.top, s.boot, s.bottom); else hull(g, h, s.top, s.boot, s.bottom, C(.9f, .9f, .88f), Paint, true);
+  if (s.hullWin) {
+    if (lod >= 2) { if (!d.cls) for (int k = -1; k <= 1; k += 2) g.box({k * (B * 0.5f - 0.02f), s.D * 0.55f, -L * 0.06f}, {0.08f, s.D * 0.22f, L * 0.3f}, kGlass, Glass); }
+    else hullWindows(g, h, 0.32f, 0.66f, s.D * 0.45f, s.D * 0.68f, d.cls ? 2 : 3, kGlass);
+  }
+  if (lod < 2) g.box({0, 0.36f, L * 0.5f + 0.55f}, {B * 0.86f, 0.12f, 1.1f}, kTeak, Wood);  // swim platform
+  else g.box({0, 0.36f, L * 0.5f + 0.4f}, {B * 0.8f, 0.14f, 0.8f}, kTeak, Wood);
+  // tiers step back and narrow; the main deck house reaches well forward, upper decks overhang the aft deck
+  float y = s.D, fy = -1;
+  float hl = s.kind == Coupe ? 0.56f : 0.6f, th = d.cls ? 2.05f : 2.45f;
+  for (int k = 0; k < s.decks; k++) {
+    float l = L * (hl - 0.13f * k), zc = L * (0.06f + 0.035f * k), w = B * (0.44f - 0.025f * k), hh = th - 0.12f * k;
+    if (s.kind == Coupe) tier(g, lod, zc, y, hh, w, l, L * 0.2f, s.house, 0.18f, 0.9f, true);
+    else tier(g, lod, zc, y, hh, w, l, L * (0.075f + 0.02f * k), s.house, 0.36f, 0.84f);
+    y += hh;
+  }
+  if (s.fly) {  // open flybridge: solid bulwark, then hard top on posts
+    float l = L * (hl - 0.13f * s.decks - 0.02f), zc = L * (0.06f + 0.035f * s.decks) + L * 0.02f, w = B * (0.42f - 0.025f * s.decks);
+    tier(g, lod, zc, y, 0.95f, w, l, 0.6f, s.house, 0.98f, 0.99f);
+    fy = y;
+    hardtop(g, lod, zc + l * 0.12f, y + 0.95f, w * 0.95f, l * 0.6f, 1.25f, s.domes, s.mast, s.house);
+    if (s.canvas && lod < 2) g.box({0, y + 0.95f + 1.25f + 0.25f, zc + l * 0.12f + l * 0.42f}, {2 * w * 0.9f, 0.05f, l * 0.28f}, s.accent, Cloth);  // bimini aft of the hard top
+  } else if (s.domes || s.mast) {
+    hardtop(g, lod, L * 0.12f, y, B * 0.3f, L * 0.16f, 0.25f, s.domes, s.mast, s.house);
+  }
+  if (lod >= 2) return;
+  if (s.kind == Tiered && s.d.len > 31 && lod == 0) {  // tender on the upper aft deck under cover
+    float zt = L * 0.06f + L * (hl - 0.13f) * 0.5f - 2.4f;
+    g.roundedBox({0, s.D + th + 0.45f, zt}, {1.7f, 0.6f, 4.2f}, 0.25f, kWhite, Paint, 0, 1);
+    g.box({0, s.D + th + 0.78f, zt}, {1.6f, 0.06f, 3.0f}, s.accent, Cloth);
+  }
+  if (lod == 1) return;
+  rails(g, h, 0.62f, 0.98f, 0.85f, 0.14f);
+  rails(g, h, 0.0f, 0.16f, 0.9f, 0.14f);
+  {  // upper deck rails round the aft overhangs
+    float yy = s.D;
+    for (int k = 0; k + 1 < s.decks + (s.fly ? 1 : 0); k++) {
+      float l = L * (hl - 0.13f * k), zc = L * (0.06f + 0.035f * k), w = B * (0.44f - 0.025f * k), hh = th - 0.12f * k;
+      yy += hh;
+      float zA = zc + l * 0.5f - 0.15f, zF = zA - l * 0.45f;
+      for (int sd = -1; sd <= 1; sd += 2) {
+        std::vector<Vec3> p{{sd * (w - 0.1f), yy + 0.95f, zF}, {sd * (w - 0.1f), yy + 0.95f, zA}};
+        g.pipe(p, 0.02f, kSteel, Chrome, 5);
+        for (int q = 0; q <= 4; q++) { float z = zF + (zA - zF) * q / 4; g.tube({sd * (w - 0.1f), yy, z}, {sd * (w - 0.1f), yy + 0.95f, z}, 0.015f, kSteel, Chrome, 4); }
+      }
+      std::vector<Vec3> aft{{-(w - 0.1f), yy + 0.95f, zA}, {w - 0.1f, yy + 0.95f, zA}};
+      g.pipe(aft, 0.02f, kSteel, Chrome, 5);
+    }
+  }
+  moorGear(g, h, s, fy);
+  flag(g, {0, s.D + 0.9f, L * 0.5f - 0.25f}, 1.6f);
+}
+void dhow(Geo& g, const Spec& s, int lod) {
+  const Design& d = s.d;
+  HullSpec h{d.len, d.beam, s.D, s.draft, s.sheer, 1.6f, lod == 2 ? 5 : lod ? 7 : 12};
+  float L = h.L, B = h.B;
+  Color wood = s.top, dark = s.boot;
+  if (lod >= 2) hullFar(g, h, wood, dark, s.bottom); else hull(g, h, wood, dark, s.bottom, C(.55f, .4f, .26f), Wood, false);
+  // high transom poop and two-storey timber deck house with dark openings
+  g.box({0, s.D + 0.6f, L * 0.36f}, {B * 0.86f, 1.2f, L * 0.24f}, wood, Wood);
+  g.box({0, s.D + 1.2f + 1.2f, L * 0.06f}, {B * 0.8f, 2.4f, L * 0.52f}, s.house, Wood);
+  g.box({0, s.D + 1.2f + 1.3f, L * 0.06f}, {B * 0.82f, 0.9f, L * 0.46f}, C(.1f, .08f, .06f), Glass);
+  g.box({0, s.D + 3.6f + 1.05f, L * 0.12f}, {B * 0.7f, 2.1f, L * 0.34f}, s.house, Wood);
+  g.box({0, s.D + 3.6f + 1.1f, L * 0.12f}, {B * 0.72f, 0.8f, L * 0.3f}, C(.1f, .08f, .06f), Glass);
+  g.box({0, s.D + 5.7f + 0.08f, L * 0.1f}, {B * 0.8f, 0.16f, L * 0.4f}, C(.6f, .45f, .3f), Wood);  // shade roof
+  Vec3 stem = deckAt(h, 1.0f, 0);
+  g.beam({0, stem.y - 0.6f, stem.z + 0.4f}, {0, stem.y + 1.6f, stem.z - 1.3f}, 0.3f, 0.35f, dark, Wood);  // raked stem head
+  if (lod >= 2) return;
+  for (int k = -1; k <= 1; k += 2) {  // timber balcony rails on the upper deck
+    std::vector<Vec3> p{{k * B * 0.42f, s.D + 3.6f + 0.95f, L * 0.06f - L * 0.25f}, {k * B * 0.42f, s.D + 3.6f + 0.95f, L * 0.06f + L * 0.25f}};
+    g.pipe(p, 0.06f, dark, Wood, 4);
+  }
+  if (lod == 1) return;
+  for (float t : {0.25f, 0.4f, 0.55f, 0.7f}) for (int k = -1; k <= 1; k += 2) {  // old tyres as fenders
+    Vec3 p = deckAt(h, t, float(k));
+    g.torus({p.x + k * 0.08f, s.D * 0.55f, p.z}, {1, 0, 0}, 0.32f, 0.1f, C(.06f, .06f, .065f), Tyre, 10, 5);
+  }
+  for (int k = 0; k < 10; k++) for (int sd = -1; sd <= 1; sd += 2) {  // bulwark posts
+    float t = 0.1f + 0.08f * k; Vec3 p = deckAt(h, t, float(sd)); p.x -= sd * 0.1f;
+    g.box(p + Vec3{0, 0.45f, 0}, {0.12f, 0.9f, 0.12f}, dark, Wood);
+  }
+  flag(g, {0, s.D + 1.2f, L * 0.5f - 0.3f}, 2.2f);
+}
+void smallBoat(Geo& g, const Spec& s, int lod) {
+  const Design& d = s.d;
+  HullSpec h{d.len, d.beam, s.D, s.draft, s.sheer, 1.2f, lod == 2 ? 4 : lod ? 6 : 11};
+  float L = h.L;
+  Color deck = C(.9f, .9f, .88f);
+  if (lod >= 1) hullFar(g, h, s.top, s.boot, s.bottom); else hull(g, h, s.top, s.boot, s.bottom, deck, Paint, false);
+  if (lod == 1) lod = 2;  // mid range reads as the far silhouette on a finer hull (keeps the marina inside budget)
+  if (s.kind == Rib) {  // grey inflatable collar round the gunwale
+    std::vector<Vec3> p;
+    int n = lod ? 3 : 12;
+    for (int i = 0; i <= n; i++) { float t = 0.02f + 0.9f * i / n; Vec3 q = deckAt(h, t, 1); p.push_back({q.x - 0.1f, q.y + 0.05f, q.z}); }
+    for (int i = n; i >= 0; i--) { float t = 0.02f + 0.9f * i / n; Vec3 q = deckAt(h, t, -1); p.push_back({q.x + 0.1f, q.y + 0.05f, q.z}); }
+    g.pipe(p, 0.24f, s.accent, Cloth, lod ? 3 : 8);
+  }
+  bool express = s.kind == Express;
+  if (express) {  // enclosed hard top with a wrap-round tinted screen, cabin trunk forward
+    float zc = -L * 0.02f, w = h.B * 0.42f, l = L * 0.4f;
+    if (lod >= 2) {
+      g.box({0, h.D + 0.3f, -L * 0.22f}, {h.B * 0.7f, 0.6f, L * 0.3f}, s.top.x < 0.5f ? kWhite : s.top, Paint);
+      tier(g, 2, zc, h.D, 1.75f, w, l, 1.1f, s.house, 0.35f, 0.85f);
+    } else {
+      g.roundedBox({0, h.D + 0.25f, -L * 0.2f}, {h.B * 0.72f, 0.5f, L * 0.32f}, 0.2f, kWhite, Paint, 0, 1);  // cabin trunk
+      house(g, zc, h.D, 1.75f, w, l, 1.1f, s.house, 0.3f, 0.86f, s.house.x < 0.3f);
+      if (s.canvas) g.box({0, h.D + 1.6f, zc + l * 0.5f + 1.0f}, {2 * w, 0.05f, 2.0f}, s.accent, Cloth);  // aft canopy
     }
   } else {
-    bool cc = type == 2;
-    HullSpec h{d.len, d.beam, cc ? 0.95f : 0.72f, cc ? 0.55f : 0.42f, cc ? 0.3f : 0.2f, 1.2f, lod ? 6 : 11};
-    hull(g, h, white, cc ? C(.1f, .3f, .55f) : C(.15f, .35f, .45f), anti, deckW, Paint, false);
-    float L = h.L;
-    // inner cockpit sole (dark non-slip) slightly below deck edge, console
-    g.box({0, h.D - 0.25f, L * 0.08f}, {h.B * 0.78f, 0.05f, L * 0.6f}, C(.78f, .78f, .75f), Paint);
-    g.roundedBox({0, h.D + 0.35f, cc ? 0.f : L * 0.25f}, {cc ? 1.0f : 0.6f, 0.9f, cc ? 1.1f : 0.6f}, 0.12f, white, Paint, 0, 1);
-    g.obox({0, h.D + 0.9f, (cc ? 0.f : L * 0.25f) - 0.45f}, {cc ? 0.95f : 0.55f, 0.35f, 0.03f}, C(.07f, .09f, .11f), Glass, 0, -0.45f, 0);
-    if (cc && !lod) {
-      for (int s = -1; s <= 1; s += 2) for (int f = -1; f <= 1; f += 2) g.tube({s * 0.55f, h.D + 0.1f, f * 0.6f}, {s * 0.55f, h.D + 2.05f, f * 0.55f}, 0.025f, C(.82f, .84f, .86f), Chrome, 6);
-      g.roundedBox({0, h.D + 2.08f, 0}, {1.5f, 0.08f, 1.9f}, 0.03f, white, Paint, 0, 1);  // T-top
-      g.box({0, h.D + 0.3f, -L * 0.22f}, {1.3f, 0.45f, 0.9f}, white, Paint);              // forward seat
+    float zc = s.kind == Console ? -L * 0.02f : L * 0.18f;
+    if (lod >= 2) {  // low console with a dark raked screen, not a cube
+      g.box({0, h.D + 0.3f, zc + 0.1f}, {s.kind == Console ? 1.0f : 0.75f, 0.6f, 0.8f}, kWhite, Paint);
+      g.obox({0, h.D + 0.72f, zc - 0.2f}, {s.kind == Console ? 0.95f : 0.7f, 0.32f, 0.05f}, kGlass, Glass, 0, -0.5f, 0);
     }
-    // outboards
-    int n = cc ? 2 : 1;
-    for (int k = 0; k < n; k++) {
-      float x = n == 1 ? 0.f : (k ? 0.42f : -0.42f);
-      float k2 = cc ? 1.f : 0.72f;
-      g.roundedBox({x, h.D + 0.15f * k2, L * 0.5f + 0.28f * k2}, Vec3{0.42f, 0.7f, 0.6f} * k2, 0.1f * k2, cc ? white : C(.1f, .1f, .1f), Paint, 0, 1);
-      g.box({x, h.D - 0.5f * k2, L * 0.5f + 0.32f * k2}, Vec3{0.14f, 0.8f, 0.3f} * k2, C(.1f, .1f, .1f), Paint);
+    else {
+      g.box({0, h.D - 0.25f, L * 0.08f}, {h.B * 0.78f, 0.05f, L * 0.6f}, C(.78f, .78f, .75f), Paint);  // cockpit sole
+      g.roundedBox({0, h.D + 0.35f, zc}, {s.kind == Console ? 1.0f : 0.7f, 0.9f, 1.0f}, 0.12f, kWhite, Paint, 0, 1);
+      g.obox({0, h.D + 0.92f, zc - 0.45f}, {s.kind == Console ? 0.95f : 0.65f, 0.35f, 0.03f}, kGlass, Glass, 0, -0.45f, 0);
     }
-    if (!lod) {
-      rails(g, h, 0.65f, 0.98f, 0.45f, 0.08f);
-      for (float t : {0.06f, 0.9f}) for (int s = -1; s <= 1; s += 2) { Vec3 p = deckAt(h, t, float(s)); p.x -= s * 0.15f; cleat(g, p); }
-      for (float t : {0.3f, 0.55f}) for (int s = -1; s <= 1; s += 2) { Vec3 p = deckAt(h, t, float(s)); p.x += s * 0.12f; fender(g, {p.x, p.y * 0.4f, p.z}, white); }
+    if (s.kind == Console) {  // T-top on stainless legs
+      if (lod >= 2) g.box({0, h.D + 2.05f, zc}, {1.6f, 0.1f, 2.0f}, kWhite, Paint);
+      else {
+        for (int k = -1; k <= 1; k += 2) for (int f = -1; f <= 1; f += 2) g.tube({k * 0.55f, h.D + 0.1f, zc + f * 0.6f}, {k * 0.55f, h.D + 2.05f, zc + f * 0.55f}, 0.025f, kSteel, Chrome, lod ? 4 : 6);
+        g.roundedBox({0, h.D + 2.08f, zc}, {1.6f, 0.08f, 2.0f}, 0.03f, kWhite, Paint, 0, 1);
+      }
     }
+    if (s.canvas && lod < 2) g.roundedBox({0, h.D + 0.12f, -L * 0.25f}, {h.B * 0.7f, 0.3f, L * 0.3f}, 0.1f, s.accent, Cloth, 0, 1);  // bow cover
+    if (s.kind == Launch && lod == 0 && !s.canvas) g.box({0, h.D + 0.2f, -L * 0.24f}, {1.2f, 0.4f, 0.9f}, kWhite, Paint);  // bow seat
   }
+  for (int k = 0; k < s.outboards; k++) {
+    float x = s.outboards == 1 ? 0.f : (k ? 0.42f : -0.42f), k2 = d.cls == 2 ? 1.f : 0.75f;
+    Color cowl = (k2 > 0.9f || s.top.x < 0.5f) ? kWhite : C(.1f, .1f, .1f);
+    if (lod >= 2) { g.box({x, h.D + 0.1f * k2, L * 0.5f + 0.3f * k2}, Vec3{0.42f, 0.8f, 0.6f} * k2, cowl, Paint); continue; }
+    g.roundedBox({x, h.D + 0.15f * k2, L * 0.5f + 0.28f * k2}, Vec3{0.42f, 0.7f, 0.6f} * k2, 0.1f * k2, cowl, Paint, 0, 1);
+    g.box({x, h.D - 0.5f * k2, L * 0.5f + 0.32f * k2}, Vec3{0.14f, 0.8f, 0.3f} * k2, C(.1f, .1f, .1f), Paint);
+  }
+  if (!s.outboards && lod < 2) g.box({0, 0.3f, L * 0.5f + 0.4f}, {h.B * 0.8f, 0.1f, 0.8f}, kTeak, Wood);  // inboard cruisers: swim platform
+  if (lod) return;
+  rails(g, h, 0.65f, 0.98f, express ? 0.55f : 0.45f, 0.08f);
+  for (float t : {0.06f, 0.9f}) for (int k = -1; k <= 1; k += 2) { Vec3 p = deckAt(h, t, float(k)); p.x -= k * 0.15f; cleat(g, p); }
+  if (s.kind != Rib) for (float t : {0.3f, 0.55f}) for (int k = -1; k <= 1; k += 2) { Vec3 p = deckAt(h, t, float(k)); p.x += k * 0.12f; fender(g, {p.x, p.y * 0.4f, p.z}, s.top.x < 0.5f ? kWhite : kNavy); }
+  if (d.cls == 2) flag(g, {0, h.D + 0.3f, L * 0.5f - 0.2f}, 1.1f);
+}
+}  // namespace
+}  // namespace pearl::streetlife::kit
+
+namespace pearl::streetlife::fleet {
+using namespace kit;
+const Design& design(int i) { return spec(i).d; }
+int first(int cls) { for (int i = 0; i < kDesigns; i++) if (spec(i).d.cls == cls) return i; return 0; }
+int pick(int cls, float r) {
+  int ids[kDesigns], n = 0;
+  for (int i = 0; i < kDesigns; i++) if (spec(i).d.cls == cls) ids[n++] = i;
+  if (!n) return 0;
+  return ids[std::clamp(int(r * n), 0, n - 1)];
+}
+Mesh yacht(int i, int lod) {
+  Geo g;
+  const Spec& s = spec(i);
+  lod = std::clamp(lod, 0, 2);
+  if (s.kind == Dhow) dhow(g, s, lod);
+  else if (s.d.cls <= 1) bigBoat(g, s, lod);
+  else smallBoat(g, s, lod);
   return std::move(g.m);
 }
+}  // namespace pearl::streetlife::fleet
+
+namespace pearl::streetlife::kit {
+// kit::boat keeps its contract: the representative design of each class
+Mesh boat(int type, int lod) { return fleet::yacht(fleet::first(std::clamp(type, 0, kBoatTypes - 1)), lod); }
 
 // ---------------------------------------------------------------- furniture
 Mesh hydrant() {
