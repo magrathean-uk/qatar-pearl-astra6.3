@@ -60,11 +60,11 @@ constexpr float module=10.f;
 // panes. A dark recess and a continuous nosing survive the last LOD change.
 struct Panel : Elevation {
     Stack kind;
-    bool distant;
+    bool distant, waterside;
     float high;
 
-    Panel(Stack k,int n,Lod l,bool last=false)
-        : Elevation(Bay::Porto,n,l),kind(k),distant(last),high(n*floorPitch) {}
+    Panel(Stack k,int n,Lod l,bool last=false,bool quay=false)
+        : Elevation(Bay::Porto,n,l),kind(k),distant(last),waterside(quay),high(n*floorPitch) {}
 
     void pier(float x,float w,float z,Color c=ashlar) {
         float a=x-w*.5f, b=x+w*.5f;
@@ -93,18 +93,31 @@ struct Panel : Elevation {
             bool slit=wing && j==int(kind==Stack::LeftWing);
             float x=wing ? (slit?3.31f:1.03f)*(j?1:-1) : (j-(count-1)*.5f)*step;
             float w=slit?1.02f:wing || count==1?3.13f:count==2?2.15f:1.68f;
+            // Tower 3 has a paired central light between two narrow reveals.
+            if (waterside && count==3) w=j==1?2.68f:1.13f;
             float sill=slit?1.14f:.52f, lintel=slit?2.16f:2.84f;
             float left=x-w*.5f;
             pier((cursor+left)*.5f,left-cursor,.91f);
             cursor=x+w*.5f;
             // A strip of glass behind separate stone spandrels saves a quad
             // per light at range, without changing the opening or reveal.
-            if (far) glass(x,0,w,high,-1,.61f);
+            if (far) {
+                if (waterside && !slit) {
+                    face(x,0,w,high,.61f,{.394f,.490f,.468f},Glass);
+                    if (w>2 && !distant) face(x,0,.186f,high,.725f,reveal,Metal);
+                } else glass(x,0,w,high,-1,.61f);
+            }
             face(x,0,w,sill,.91f,ashlar,Stone);
             for (int i=0;i<rows;++i) {
                 float y=i*floorPitch;
                 face(x,y+lintel,w,floorPitch-lintel+(i+1==rows?0:sill),.91f,ashlar,Stone);
-                if (far) continue;
+                if (far) {
+                    if (waterside && !distant && !slit) {
+                        face(x,y+.389f,w+.31f,.151f,1.05f,ashlar,Stone);
+                        face(x,y+lintel-.139f,w,.143f,.74f,shadow,Stone);
+                    }
+                    continue;
+                }
                 if (slit) {
                     glass(x,y+sill,w,lintel-sill,-1,.61f);
                     continue;
@@ -129,8 +142,11 @@ struct Panel : Elevation {
             if (!distant) face(s*(span*.5f+.095f),0,.19f,high,1.515f,ivory,Stone);
         }
         if (far) {
-            face(0,0,span,high,.18f,pane,Glass);
-            if (!distant) face(0,0,.153f,high,.32f,bronze,Metal);
+            face(0,0,span,high,.18f,waterside?Color{.325f,.445f,.418f}:pane,Glass);
+            if (!distant && waterside) {
+                for (int k=-2;k<=2;++k)
+                    face(k*span/6,0,.129f,high,.32f,k%2?bronze:reveal,Metal);
+            } else if (!distant) face(0,0,.153f,high,.32f,bronze,Metal);
         }
         for (int i=0;i<rows;++i) {
             float y=i*floorPitch;
@@ -143,7 +159,7 @@ struct Panel : Elevation {
                 }
                 face(0,y+3.22f,span,.23f,.27f,reveal,Stone);
             }
-            course(y,span+.24f,turned?.47f:.354f,1.68f,ivory);
+            course(y,span+.24f,turned?.47f:waterside?.436f:.354f,1.68f,ivory);
             float rail=turned?1.26f:1.185f;
             if (distant) {
                 face(0,y+rail-.12f,span,.24f,1.53f,ivory,Stone);
@@ -151,6 +167,17 @@ struct Panel : Elevation {
             }
             face(0,y+rail-.12f,span+.08f,.245f,1.59f,ivory,Stone);
             if (turned) face(0,y+.46f,span,.21f,1.53f,ashlar,Stone);
+            if (waterside) {
+                // Retain the shadow of the slab and the rhythm of the stone
+                // balustrade when the near model's individual posts disappear.
+                face(0,y+floorPitch-.37f,span,.37f,.42f,shadow,Stone);
+                if (far) {
+                    int n=turned?8:5;
+                    for (int k=1;k<n;++k)
+                        face(span*(float(k)/n-.5f),y+.42f,turned?.192f:.13f,rail-.42f,1.51f,
+                             turned?ashlar:reveal,turned?Stone:Metal);
+                }
+            }
             if (far) continue;
             relief(0,y+rail+.09f,span+.16f,.064f,1.64f,bronze,Metal,1.46f);
             int n=near?22:turned?10:6;
@@ -169,8 +196,21 @@ struct Panel : Elevation {
     // porch and flat, panelled spandrels with slots below the upper moulding.
     void attic() {
         if (kind==Stack::Frieze) {
-            relief(0,0,module,high,.97f,ashlar,Stone);
-            face(0,2.18f,7.76f,3.79f,1.03f,ashlar*.91f,Stone);
+            if (waterside) {
+                // Deep paired side lights either side of the central porch.
+                for (float s:{-1.f,1.f}) {
+                    pier(s*3.58f,2.84f,.97f);
+                    face(s*1.17f,2.27f,1.98f,3.54f,.56f,pane,Glass);
+                }
+                pier(0,.36f,.97f);
+                course(0,module,2.27f,1.01f,ashlar);
+                course(5.81f,module,high-5.81f,1.01f,ashlar);
+                course(2.09f,5.17f,.29f,1.37f,ivory,.56f);
+                if (!distant) face(0,4.55f,4.33f,.173f,.67f,reveal,Metal);
+            } else {
+                relief(0,0,module,high,.97f,ashlar,Stone);
+                face(0,2.18f,7.76f,3.79f,1.03f,ashlar*.91f,Stone);
+            }
             for (float s:{-1.f,1.f}) {
                 face(s*2.03f,.8f,3.12f,.85f,1.24f,shadow,Metal);
                 if (!distant) relief(s*4.49f,0,.54f,high,1.42f,ivory,Stone,.93f);
@@ -212,13 +252,19 @@ struct Panel : Elevation {
                     for (float s:{-1.f,1.f})
                         face(x+s*gap*.27f,.14f,.079f,spring-.14f,.272f,iron,Metal);
                 }
+                if (waterside && salon && !distant)
+                    face(x,2.62f,gap,.18f,.31f,reveal,Metal);
             }
         } else {
             face(0,0,module,high,.15f,pane,Glass);
+            if (waterside && !distant) for (int j=0;j<count;++j)
+                face((j-(count-1)*.5f)*step,0,.11f,high,.27f,bronze,Metal);
             for (int j=0;j<rows;++j) {
                 float y=j*floorPitch;
-                course(y,module-.32f,.29f,1.17f,limestone);
-                if (j+1<rows) face(0,y+1.f,module-.32f,.17f,1.14f,ivory,Stone);
+                course(y,module-.32f,waterside?.445f:.29f,1.17f,limestone);
+                if (j+1<rows) face(0,y+1.f,module-.32f,waterside?.26f:.17f,1.14f,ivory,Stone);
+                if (waterside && !distant)
+                    face(0,y+floorPitch-.34f,module-.32f,.34f,.44f,shadow,Stone);
             }
         }
         if (!far) {
