@@ -484,9 +484,12 @@ struct Motion::Impl {
   }
 
   // ---- static obstacles ----
+  // A carriageway below the solid layer (a tunnel deck under 1.3 m, the gate in collide) neither cuts ground barriers
+  // nor reserves surface parking above it.
+  bool sunk(int i, V2 p) const { float t; segDist(p, rsegs[i].a, rsegs[i].b, &t); return rsegs[i].ha + (rsegs[i].hb - rsegs[i].ha) * t < -1.3f; }
   bool insideRoad(V2 p, float shrink) const {
     std::vector<int> q; roadGrid.query(p, 0, q);
-    for (int i : q) if (segDist(p, rsegs[i].a, rsegs[i].b) < rsegs[i].half - shrink) return true;
+    for (int i : q) if (segDist(p, rsegs[i].a, rsegs[i].b) < rsegs[i].half - shrink && !sunk(i, p)) return true;
     return false;
   }
   // A mapped edge (wall, shore, footprint) is solid except where a road crosses or runs over it: bridges over water,
@@ -501,12 +504,18 @@ struct Motion::Impl {
   void addSolidEdge(V2 a, V2 b, V2 n, bool two, bool water = false) {
     float L = len(b - a); if (L < 1e-3f) return;
     int k = std::max(1, int(std::ceil(L / 1.0f)));
+    auto cut = [&](float t, float shrink = 0.3f) { V2 m = a + (b - a) * t; return insideRoad(m, shrink) || (water && nearBridge(m, 1.5f)); };
+    // Pieces are judged at their midpoints; a run's open ends are then trimmed back to the carriageway edge, so a kept
+    // piece cannot reach half a piece further into the carriageway (the old stub went up to 0.8 m in).
+    auto edgeT = [&](float in, float out) { if (!cut(out, 0)) return out; for (int j = 0; j < 10; j++) { float h = 0.5f * (in + out); (cut(h, 0) ? out : in) = h; } return in; };
     int run = -1;
     for (int i = 0; i <= k; i++) {
-      bool keep = false;
-      if (i < k) { V2 m = a + (b - a) * ((i + 0.5f) / float(k)); keep = !insideRoad(m, 0.3f) && !(water && nearBridge(m, 1.5f)); }
+      bool keep = i < k && !cut((i + 0.5f) / float(k));
       if (keep && run < 0) run = i;
-      if (!keep && run >= 0) { solids.push_back({a + (b - a) * (float(run) / float(k)), a + (b - a) * (float(i) / float(k)), n, two}); run = -1; }
+      if (!keep && run >= 0) {
+        float t0 = edgeT((run + 0.5f) / float(k), run ? (run - 0.5f) / float(k) : 0.0f), t1 = edgeT((i - 0.5f) / float(k), i < k ? (i + 0.5f) / float(k) : 1.0f);
+        solids.push_back({a + (b - a) * t0, a + (b - a) * t1, n, two}); run = -1;
+      }
     }
   }
   void addPoly(std::vector<V2> poly, bool freeOutside, bool isBuilding, bool water = false) {
@@ -560,6 +569,7 @@ struct Motion::Impl {
   float roadClear(V2 q, bool lot) const {
     std::vector<int> r; roadGrid.query(q, 0, r); float best = 1e9f;
     for (int i : r) {
+      if (sunk(i, q)) continue;
       const Edge& e = edges[rsegs[i].edge];
       float half = (lot && e.aisle) ? std::min(rsegs[i].half, 0.5f * e.lw + 1.0f) : rsegs[i].half;
       best = std::min(best, segDist(q, rsegs[i].a, rsegs[i].b) - half);
@@ -571,6 +581,8 @@ struct Motion::Impl {
     Obb o = mkObb(c, yaw, d.length * 0.5f, d.width * 0.5f);
     V2 cs[4]; corners(o, cs);
     for (V2 q : cs) { if (roadClear(q, lot) < -0.1f) return false; }
+    // corners alone pass a car lying across a narrow aisle: its middle must be clear too
+    for (float f : {-0.5f, 0.0f, 0.5f}) if (roadClear(c + o.f * (f * o.hl), lot) < -0.1f) return false;
     std::vector<int> qb; solidGrid.query(c, 4, qb);
     for (int i : qb) { V2 n; float dp; if (satSeg(o, solids[i], n, dp)) return false; }
     std::vector<int> qp; parkGrid.query(c, 7, qp);
@@ -639,10 +651,12 @@ struct Motion::Impl {
             return false;
           };
           V2 bestC{}; float bestClr = -1e9f;
-          for (float sh = -1.2f; sh <= 1.21f; sh += 0.15f) {
+          // Smallest shift first; clearance beyond 0.5 m earns nothing, so a roadless lot keeps its grid (no blanket -1.2 m).
+          for (int j = 0; j <= 16; j++) {
+            float sh = 0.15f * float((j + 1) / 2) * (j % 2 ? 1.0f : -1.0f);
             V2 cc = c + pr * sh; if (!pointInPoly(cc, poly)) continue;
             Obb o = mkObb(cc, yaw, 2.4f, 1.0f); V2 cs[4]; corners(o, cs);
-            bool ok = true; float clr = 1e9f;
+            bool ok = true; float clr = std::min(0.5f, roadClear(cc, true));
             for (V2 q : cs) { if (!nearPoly(q)) ok = false; clr = std::min(clr, roadClear(q, true)); }
             if (ok && clr > bestClr + 1e-3f) { bestClr = clr; bestC = cc; }
           }

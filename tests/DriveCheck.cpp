@@ -5,6 +5,9 @@
 #include <sstream>
 #include <string>
 #include <cmath>
+#ifndef PEARL_PARKED_ON_ROAD_MAX
+#define PEARL_PARKED_ON_ROAD_MAX 2  // one kerbside bay (lot 1035355871) sits 0.2 m past a 5.8 m service road, inside onRoad's 0.25 m slack
+#endif
 
 // Exercise the shipped files together. Pass 60 for an extended diagnostic.
 int main(int argc,char** argv) {
@@ -21,6 +24,11 @@ int main(int argc,char** argv) {
     for (auto& c:m.parked()) if(c.pose.p.x>-400 && c.pose.p.x<-370 && c.pose.p.z>-839 && c.pose.p.z<-768) ++visible;
     std::printf("Street 201 parking area %d cars\n",visible);
     if (visible<5) { std::printf("FAIL: mapped bays 1034551142 hold %d parked cars\n",visible); return 6; }
+    // No parked car may stand on a carriageway or across a car-park aisle (impact critic rank 1: 163 centres on road before).
+    int onRoadParked=0;
+    for (auto& c:m.parked()) if(m.onRoad(c.pose.p)) { if(onRoadParked++<4) std::printf("  parked on road at %.1f %.1f\n",c.pose.p.x,c.pose.p.z); }
+    std::printf("Parked centres on road %d\n",onRoadParked);
+    if (onRoadParked>PEARL_PARKED_ON_ROAD_MAX) { std::printf("FAIL: %d parked cars on a carriageway\n",onRoadParked); return 11; }
     // Street 201 bridge, way 256498981 (-361,-837 to -343.6,-873.6) over the Qanat canal (docs/Direction.md, 01_0290).
     // Autopilot from the Qanat Quartier start under default traffic, then a manual straight run along the deck.
     {
