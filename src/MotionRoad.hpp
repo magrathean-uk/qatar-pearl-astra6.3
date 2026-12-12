@@ -6,6 +6,7 @@
 //   wayHeight(way,s,L)  deck/ground height at arc length s (bridges and tunnels ramp; flat otherwise)
 // Right-hand traffic: a vehicle travelling along the way direction uses lanes with positive offset.
 #include "Pearl.hpp"
+#include "AbrajRoad.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -65,6 +66,7 @@ inline bool isTunnel(const Way& w) {
 
 // Travel lanes in ONE direction.
 inline int lanesPerDirection(const Way& w) {
+  if (w.id == abraj::street100) return 3;  // two through and the stud-delimited auxiliary
   int total = int(motionTagNum(w, "lanes", 0));
   int rk = roadRank(w);
   bool one = isOneway(w);
@@ -84,8 +86,10 @@ inline float laneWidth(const Way& w) {
   }
 }
 
-// Total carriageway width, both directions.
-inline float roadWidth(const Way& w) { return laneWidth(w) * float(lanesPerDirection(w) * (isOneway(w) ? 1 : 2)); }
+// Total carriageway width, both directions, including hard shoulders.
+inline float roadWidth(const Way& w) {
+  return abraj::pavedWidth(w.id, laneWidth(w) * float(lanesPerDirection(w) * (isOneway(w) ? 1 : 2)));
+}
 inline float roadHalfWidth(const Way& w) { return 0.5f * roadWidth(w); }
 
 // Lateral offset of lane k (0 = leftmost in travel direction) from the way polyline, positive to the right of travel.
@@ -117,25 +121,29 @@ inline float wayLength(const Way& w) {
 // 256499053, 256498981 and 256499042; the two short side ways at each end taper back to pavement level.
 // Pearl Boulevard at Abraj: both centre ways dive to -6.1 m under the roundabout, 125 m ramps; its bridges stay at grade.
 inline bool isQanatCrest(const Way& w) { return w.id == 256499053 || w.id == 256498981 || w.id == 256499042; }
-// Gewan link (key 2), survey of video 03 (f3186..f3243) on the OSM footprint: entry ramp 1034237764 (114.5 m), cable-stayed
-// deck 1034237765 (208.6 m), exit ramp 1050980426 (201.9 m) on one chainage c from the entry ramp start. Deck 7.4 m at the
-// pylon bases (deck s = 88, 174), a 0.2 m sin^2 crown between them, smoothstep ramps to grade at both far ends, so heights and
-// gradients match at every join. Landmarks: pylon base i at deck arc kGewanPylonS[i], height wayHeight(deck, s, L).
+// Gewan side turn, one chainage from the Al Safliya split. The raised road below
+// the span and this deck use the same datum. Landmarks reads wayHeight too.
 constexpr int64_t kGewanDeck = 1034237765, kGewanEntry = 1034237764, kGewanExit = 1050980426;
-constexpr float kGewanPylonS[2] = {88.f, 174.f}, kGewanDeckY = 7.4f, kGewanEntryL = 114.5f, kGewanDeckL = 208.6f, kGewanExitL = 201.9f;
+constexpr float kGewanPylonS[2] = {88.f, 174.f}, kGewanDeckY = 8.80f, kGewanEntryL = 114.5f, kGewanDeckL = 208.6f, kGewanExitL = 201.9f;
 inline bool isGewanRamp(const Way& w) { return w.id == kGewanEntry || w.id == kGewanExit; }
 inline float gewanGrade(float c) {
   const float a = kGewanEntryL + kGewanPylonS[0], b = kGewanEntryL + kGewanPylonS[1], e = kGewanEntryL + kGewanDeckL + kGewanExitL;
   auto ss = [](float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); };
-  if (c <= a) return kGewanDeckY * ss(c / a);
+  // The first 14 m still share asphalt with Al Safliya. Start the climb at
+  // the splitter instead of tilting the through lane towards the ramp.
+  constexpr float nose = 14.f;
+  if (c <= nose) return abraj::bed(-1981.9f + .78f * std::max(c,0.f));
+  if (c <= a) return abraj::interpolate(abraj::bed(-1981.9f+.78f*nose), kGewanDeckY,
+                                         .0085f * (a-nose), 0, (c-nose)/(a-nose));
   if (c >= b) return kGewanDeckY * ss((e - c) / (e - b));
   float q = std::sin(3.14159265f * (c - a) / (b - a));
-  return kGewanDeckY + 0.2f * q * q;
+  return kGewanDeckY + 0.15f * q * q;
 }
 inline bool hasGradeProfile(const Way& w) {
+  if (abraj::onBed(w.id) || abraj::onForecourt(w.id)) return true;
   switch (w.id) {
     case 256499053: case 256498981: case 256499042: case 1301449579: case 771916795: case 1301449674: case 772666892:
-    case 151542337: case 162348035: case 151530852: case 151530860: case kGewanEntry: case kGewanDeck: case kGewanExit: return true;
+    case 151530852: case 151530860: case kGewanEntry: case kGewanDeck: case kGewanExit: return true;
     default: return false;
   }
 }
@@ -166,12 +174,15 @@ inline float gradeProfile(const Way& w, float s) {
   switch (w.id) {
     case 1301449579: case 771916795: return stub(-369.22f, -815.00f, 25.9f);
     case 1301449674: case 772666892: return stub(-327.21f, -901.63f, 26.8f);
-    case 151542337: return dive(365.f, 488.f);
-    case 162348035: return dive(392.f, 525.f);
+    case 151542337: return abraj::bed(abraj::eastAt(w,s)) + dive(365.f, 488.f);
+    case 162348035: return abraj::bed(abraj::eastAt(w,s)) + dive(392.f, 525.f);
     case kGewanEntry: return gewanGrade(kGewanEntryL - (wayLength(w) - s));  // exact at the deck join
     case kGewanDeck: return gewanGrade(kGewanEntryL + s);
     case kGewanExit: return gewanGrade(kGewanEntryL + kGewanDeckL + s);
-    default: return 0;  // Abraj roundabout bridges 151530852, 151530860: spans at grade
+    default:
+      if (abraj::onBed(w.id)) return abraj::bed(abraj::eastAt(w,s));
+      if (abraj::onForecourt(w.id)) return abraj::forecourt(abraj::eastAt(w,s));
+      return 0;  // Abraj roundabout bridges 151530852, 151530860: spans at grade
   }
 }
 
