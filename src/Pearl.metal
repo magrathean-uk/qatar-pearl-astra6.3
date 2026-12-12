@@ -155,6 +155,8 @@ fragment half4 topColour(TopPixel i [[stage_in]], constant ViewData& view [[buff
     return half4(half3(c),half(i.mat)/255.h);
 }
 
+#include "Merchants.metal.h"
+
 struct Pixel {
     float4 position [[position]];
     float3 p;
@@ -163,6 +165,7 @@ struct Pixel {
     half3 colour;
     uint mat [[flat]];
     uint dynamicObject [[flat]];
+    uint room [[flat]];
 };
 vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                          device const Vertex* vertices [[buffer(0)]],
@@ -180,6 +183,7 @@ vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]]
     o.uv = float2(v.u,v.v);
     o.colour = half3(linearise(saturate(float3(v.c)*m.tint.rgb)));
     o.mat = v.mat<Count ? v.mat : uint(Stucco);
+    o.room = shopRoom(v,m.tint.w);
     // No motion vectors exist for dynamic instances or reflected content.
     // Keep them and sensitive cockpit/sign surfaces unjittered and unblended.
     bool protectedObject=m.tint.w<.5f || o.mat==Sign || o.mat==Interior || o.mat==Cloth;
@@ -234,7 +238,7 @@ float3 waterNormal(float2 p, float t, texture2d<float> noise, float shelter) {
     return normalize(float3(tilt.x,1,tilt.y));
 }
 
-struct TileData { float4 means[Count], modulation[Count]; };
+struct TileData { float4 means[Count+1], modulation[Count+1]; };
 fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer(0)]],
                           texture2d<float> noise [[texture(0)]],
                           texture2d_array<float> albedos [[texture(1)]],
@@ -390,6 +394,9 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         base=float3(i.colour)*leaf.rgb/max(leaf.a,.001f);
         cavity=1;
         n=safeUnit(i.n); if (dot(n,i.p)>0) n=-n;
+    } else if (i.room) {
+        base=float3(i.colour)*shopAlbedo(albedos,view.albedos,i.room,i.uv,i.p,n);
+        cavity=1;
     } else if (atlasSign || interiorPane) {
         float2 uv=atlasSign ? i.uv-float2(2,0) : i.uv;
         base=float3(i.colour)*atlasSample(albedos,view.albedos,m,uv).rgb;
@@ -704,6 +711,8 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
     if (branchAtlas(m,i.uv,view.albedos)) {
         float4 leaf=atlasSample(albedos,view.albedos,m,i.uv-float2(2,0));
         base*=leaf.rgb/max(leaf.a,.001f);
+    } else if (i.room) {
+        base*=shopAlbedo(albedos,view.albedos,i.room,i.uv,i.p,n);
     } else if ((m==Sign && i.uv.x>=2 && i.uv.x<=3 && (view.albedos&bit)) ||
                (m==Facade && i.uv.x>=0 && i.uv.x<=1 && i.uv.y>=0 && i.uv.y<=1 && (view.albedos&bit))) {
         float2 uv=m==Sign ? i.uv-float2(2,0) : i.uv;
@@ -735,6 +744,7 @@ struct MirrorPixel {
     half3 base;
     float2 uv;
     uint mat [[flat]];
+    uint room [[flat]];
 };
 vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                                 device const Vertex* vertices [[buffer(0)]],
@@ -756,6 +766,7 @@ vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instan
     o.base = half3(linearise(saturate(float3(a.c)*m.tint.rgb)));
     o.uv = float2(a.u,a.v);
     o.mat = a.mat;
+    o.room = shopRoom(a,m.tint.w);
     return o;
 }
 struct MirrorFragment {
@@ -765,6 +776,7 @@ struct MirrorFragment {
     half3 base;
     float2 uv;
     uint mat [[flat]];
+    uint room [[flat]];
 };
 fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [[buffer(0)]],
                            depth2d_array<float> maps [[texture(0)]],
@@ -790,6 +802,8 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
     if (branchAtlas(i.mat,i.uv,v.albedos)) {
         float4 leaf=atlasSample(albedos,v.albedos,Leaves,i.uv-float2(2,0));
         base*=leaf.rgb/max(leaf.a,.001f);
+    } else if (i.room) {
+        base*=shopAlbedo(albedos,v.albedos,i.room,i.uv,q,n);
     }
     float3 c = base*(indirect+direct);
     float3 haze=sceneSky(skySpec,safeUnit(float3(q.x,.06f,q.z)),v.sun.xyz,v.pad0,.6f);

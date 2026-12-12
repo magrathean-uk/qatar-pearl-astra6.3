@@ -28,9 +28,12 @@ constexpr size_t inFlight = 3;
 NSString* const names[] = {
     @"Stucco", @"Asphalt", @"Pavers", @"Concrete", @"Stone", @"Sand", @"Grass",
     @"Wood", @"Tile", @"Metal", @"Glass", @"Water", @"Leaves", @"Bark", @"Paint",
-    @"RoadMark", @"Tyre", @"Chrome", @"Lamp", @"Interior", @"Sign", @"Cloth", @"Facade"
+    @"RoadMark", @"Tyre", @"Chrome", @"Lamp", @"Interior", @"Sign", @"Cloth", @"Facade",
+    @"Merchants"
 };
-static_assert(std::size(names)==Count && Count<=32);
+// Albedo slot only. Count remains the private G-buffer code for a lit mirror.
+constexpr uint32_t merchants = Count, tileSlots = Count+1;
+static_assert(std::size(names)==tileSlots && tileSlots<=32);
 
 id<MTLTexture> texture(id<MTLDevice> device, NSString* name, MTLPixelFormat format,
                        NSUInteger w, NSUInteger h, NSUInteger slices = 1) {
@@ -164,12 +167,31 @@ bool readTile(NSString* path, bool normal, std::vector<uint8_t>& pixels, size_t 
 float srgbToLinear(float v) { return v<=.04045f ? v/12.92f : std::pow((v+.055f)/1.055f,2.4f); }
 float linearToSrgb(float v) { return v<=.0031308f ? 12.92f*v : 1.055f*std::pow(v,1.f/2.4f)-.055f; }
 
-struct TileData { RenderRow means[Count]{}, modulation[Count]{}; };
+// ImageIO resizes the whole sheet, including its slightly uneven dividers.
+// Extend clean texels to each 256px cell edge before generating the mip chain.
+void padMerchants(std::vector<uint8_t>& pixels, size_t side) {
+    const size_t cell=side/4, margin=4;
+    for (size_t y=0;y<side;++y) for (size_t x=0;x<side;x+=cell) {
+        auto row=pixels.data()+4*(y*side+x);
+        size_t t=y%cell;
+        if (t<margin || t>=cell-margin) {
+            size_t source=y-t+std::clamp(t,margin,cell-margin-1);
+            std::memcpy(row,pixels.data()+4*(source*side+x),4*cell);
+        }
+        for (size_t i=0;i<margin;++i) {
+            std::memcpy(row+4*i,row+4*margin,4);
+            std::memcpy(row+4*(cell-1-i),row+4*(cell-1-margin),4);
+        }
+    }
+}
+
+struct TileData { RenderRow means[tileSlots]{}, modulation[tileSlots]{}; };
 id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t& mask,
                      TileData& stats) {
-    NSString* paths[Count] = {};
+    NSString* paths[tileSlots] = {};
+    const uint32_t limit = normal ? uint32_t(Count) : tileSlots;
     NSUInteger count = 0;
-    for (uint32_t m=0;m<Count;++m) {
+    for (uint32_t m=0;m<limit;++m) {
         NSString* file = [dir stringByAppendingPathComponent:names[m]];
         NSString* png = [file stringByAppendingString:normal ? @"_n.png" : @".png"];
         if ([[NSFileManager defaultManager] fileExistsAtPath:png]) paths[m] = png;
@@ -192,12 +214,13 @@ id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t&
     std::vector<uint8_t> pixels(side*side*4);
     mask = 0;
     NSUInteger index = 0;
-    for (uint32_t m=0;m<Count;++m) if (paths[m]) {
+    for (uint32_t m=0;m<limit;++m) if (paths[m]) {
         if (!readTile(paths[m],normal,pixels,side)) {
             NSLog(@"Pearl could not decode %@, using procedural material",paths[m]);
             continue;
         }
-        if (!normal) {
+        if (m==merchants) padMerchants(pixels,side);
+        else if (!normal) {
             double sum[3] = {};
             for (size_t j=0;j<side*side;++j) {
                 float a = pixels[j*4+3]/255.f;
@@ -281,9 +304,62 @@ float opticalGain(const char* name) {
     return end!=text && !*end && std::isfinite(value) ? std::clamp(value,0.f,2.f) : 1.f;
 }
 
+enum class ShopLayout { None, Quadrants, Split };
+ShopLayout shopLayout(const Mesh& mesh) {
+    auto quadrant=[](const Vertex& v) {
+        if (v.mat!=Facade || v.v<.5f || v.v>1.f || v.u<0.f || v.u>1.f) return -1;
+        return int(v.u>=.5f);
+    };
+    if (std::none_of(mesh.v.begin(),mesh.v.end(),[&](const Vertex& v){return quadrant(v)>=0;}))
+        return ShopLayout::None;
+    // Some hotel arcades use the same quadrant twice. Use local X only
+    // when there are whole panes on both sides of the bay.
+    unsigned sides=0;
+    bool crossing=false;
+    for (size_t k=0;k<mesh.i.size();k+=3) {
+        const auto& a=mesh.v[mesh.i[k]];
+        const auto& b=mesh.v[mesh.i[k+1]];
+        const auto& c=mesh.v[mesh.i[k+2]];
+        // Mixed or untiled triangles must never route an upper pane through
+        // a commercial bank on the strength of one provoking vertex.
+        int q=quadrant(a);
+        if (q!=quadrant(b) || q!=quadrant(c)) return ShopLayout::None;
+        if (q<0) continue;
+        bool left=a.p.x<0.f;
+        crossing|=left!=(b.p.x<0.f) || left!=(c.p.x<0.f);
+        sides|=left ? 1 : 2;
+    }
+    if (!sides) return ShopLayout::None;
+    return sides==3 && !crossing ? ShopLayout::Split : ShopLayout::Quadrants;
+}
+
+// Choose both rooms together from the original placement, before the camera
+// origin, distance bands or draw ordering enter the picture. Count along
+// the wall in steps just shorter than a 5 m hotel bay or 6.6 m district
+// bay, contracting the step on narrow frontages. Each room's two appearances
+// are at least seven steps apart in this sequence.
+uint32_t shopBank(const Instance& i, ShopLayout layout) {
+    constexpr uint8_t pairs[][2]={
+        {0,1}, {8,9}, {6,7}, {2,3}, {10,11}, {13,14}, {4,5}, {12,15},
+        {0,9}, {1,8}, {6,3}, {7,2}, {10,13}, {11,14}, {4,12}, {5,15}
+    };
+    Vec3 along=right(i.yaw);
+    float step=4.75f*std::clamp(std::abs(i.scale.x),.5f,1.f);
+    uint32_t x=uint32_t(int32_t(std::floor(dot(i.p,along)/step)));
+    uint32_t z=uint32_t(int32_t(std::floor((i.p.z*along.x-i.p.x*along.z)/4.f)));
+    const auto& pair=pairs[(x+5*z)&15];
+    uint32_t h=x*0x8da6b343u ^ z*0xd8163841u;
+    h=(h^(h>>16))*0x7feb352du;
+    h^=h>>15;
+    unsigned swap=h&1;
+    return pair[swap] | (pair[1-swap]<<4) | (h&0xff00u) |
+           (layout==ShopLayout::Split ? 1u<<16 : 0u);
+}
+
 struct Range {
     NSUInteger offset, count;
     NSInteger base;
+    ShopLayout shops;
 };
 constexpr uint32_t mirrorPass = ShadowCount, opaquePass = ShadowCount+1, rearPass=opaquePass+1;
 constexpr NSUInteger rearWidth=256, rearHeight=128;
@@ -342,6 +418,7 @@ struct Renderer::Impl {
     Targets targets;
     id<MTLBuffer> vertices, indices;
     std::vector<Range> ranges;
+    std::vector<RenderRow> shopTints;
     std::vector<Bounds> models;
     std::vector<std::array<MirrorLocal,3>> mirrorModels;
     std::vector<MirrorOcclusion> mirrorOccluders;
@@ -494,6 +571,7 @@ struct Renderer::Impl {
         // One vertex and index allocation for the whole catalogue. The CPU
         // retains only bounds and pretransformed placements after upload.
         ranges.clear();
+        shopTints.clear();
         models.clear();
         mirrorModels.clear();
         mirrorOccluders.clear();
@@ -504,7 +582,8 @@ struct Renderer::Impl {
         for (const auto& mesh : scene.meshes) {
             bool valid = !mesh.i.empty() && mesh.i.size()%3==0 &&
                 std::all_of(mesh.i.begin(),mesh.i.end(),[&](uint32_t i){return i<mesh.v.size();});
-            ranges.push_back({ni*sizeof(uint32_t),valid ? mesh.i.size() : 0,NSInteger(nv)});
+            auto shops=valid && (albedoMask&(1u<<merchants)) ? shopLayout(mesh) : ShopLayout::None;
+            ranges.push_back({ni*sizeof(uint32_t),valid ? mesh.i.size() : 0,NSInteger(nv),shops});
             models.push_back(valid ? bounds(mesh) : Bounds{});
             mirrorModels.push_back(valid ? mirrorGeometry(mesh) : std::array<MirrorLocal,3>{});
             mirrorOccluders.emplace_back();
@@ -533,9 +612,28 @@ struct Renderer::Impl {
             std::memcpy(static_cast<uint8_t*>(indices.contents)+r.offset,m.i.data(),m.i.size()*sizeof(uint32_t));
         }
         fixed.reserve(scene.objects.size());
-        for (const auto& i : scene.objects)
-            if (i.mesh<ranges.size() && ranges[i.mesh].count) fixed.push_back(place(i,models[i.mesh]));
+        for (const auto& i : scene.objects) if (i.mesh<ranges.size() && ranges[i.mesh].count) {
+            fixed.push_back(place(i,models[i.mesh]));
+            const auto layout=ranges[i.mesh].shops;
+            if (layout!=ShopLayout::None) {
+                // Visibility writes its static/dynamic flag over tint.w. Intern
+                // this private placement's tint until after that copy. Keep the
+                // bank in the static (> 0.5) range, with 0 and 1 reserved.
+                auto& tint=fixed.back().data.tint;
+                tint.x=float(shopTints.size());
+                shopTints.push_back(row(i.tint,float(2+shopBank(i,layout))));
+            }
+        }
         Visibility::sortByMesh(fixed);
+    }
+
+    void resolveShopTints(DrawList& list) const {
+        if (shopTints.empty()) return;
+        for (const auto& b:list.batches) if (ranges[b.mesh].shops!=ShopLayout::None)
+            for (uint32_t j=b.first;j<b.first+b.count;++j) {
+                auto& tint=list.instances[j].tint;
+                if (tint.w==1.f) tint=shopTints[size_t(tint.x)];
+            }
     }
 
     void raster(id<MTLCommandBuffer> cmd, const Slot& slot, const ViewData& view, uint32_t passIndex) {
@@ -781,6 +879,10 @@ struct Renderer::Impl {
             }
         }
         view.data.pad0 |= rearMask<<4;
+        resolveShopTints(visible.opaque);
+        resolveShopTints(visible.reflection);
+        for (auto& list:visible.shadows) resolveShopTints(list);
+        for (auto& list:rearLists) resolveShopTints(list);
         Slot& slot = slots[cursor%inFlight];
         [slot.pending waitUntilCompleted];
         if (!slot.write(device,visible,rearLists)) return nil;
