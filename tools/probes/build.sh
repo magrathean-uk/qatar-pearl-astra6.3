@@ -15,5 +15,5 @@ if [ -f src/Landscape.cpp ]; then defs="$defs -DHAVE_LANDSCAPE"; files="$files $
 if [ -f src/Signs.cpp ]; then defs="$defs -DHAVE_SIGNS"; files="$files $(find src -maxdepth 1 -name 'Signs*.cpp' -print)"; fi
 if [ -f src/StreetLife.cpp ]; then defs="$defs -DHAVE_STREETLIFE"; files="$files $(find src -maxdepth 1 -name 'StreetLife*.cpp' -print)"; fi
 [ "$mode" = cpu ] || defs="$defs -DPROBE_CUDA"
-objects='';for f in $files tools/probes/bake.cpp; do o="$obj/$(basename "${f%.cpp}").o"; g++ $flags $defs -c "$f" -o "$o";objects="$objects $o";done
-if [ "$mode" = cuda ]; then nvcc -O3 -std=c++17 -arch=sm_90 -Xcompiler -fopenmp -c tools/probes/cuda.cu -o "$obj/cuda.o"; nvcc -Xcompiler -fopenmp $objects "$obj/cuda.o" -o "$out";else g++ -fopenmp $objects -o "$out";fi
+objects='';for f in $files tools/probes/bake.cpp; do o="$obj/$(basename "${f%.cpp}").o"; g++ -pipe $flags $defs -c "$f" -o "$o";objects="$objects $o";done
+if [ "$mode" = cuda ]; then nvcc --objdir-as-tempdir -O3 -std=c++17 -arch=sm_90 -Xcompiler -fopenmp -c tools/probes/cuda.cu -o "$obj/cuda.o"; nvcc -Xcompiler -fopenmp $objects "$obj/cuda.o" -o "$out";else g++ -fopenmp $objects -o "$out";fi
