@@ -1,6 +1,7 @@
 // Terrain layer: land, sea, canal cuts, shore, beaches, breakwaters, landuse ground, footpaths, footbridges, railings.
 // Portable C++20. Depends on Pearl.hpp, World.hpp, Map.hpp, MotionRoad.hpp, Roads.hpp (RoadFootprint) and Geo.hpp.
 #include "Terrain.hpp"
+#include "CanalArch.hpp"
 #include "FarCoast.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
@@ -311,7 +312,7 @@ struct World {
       else if (k == "building") buildings.add(w.pts);
       else if (k == "water") {
         int t = waterKind(w);
-        if (t == WSeaLevel) waterA.add(w.pts); else if (t == WLagoon) waterB.add(w.pts); else waterC.add(w.pts, t);
+        if (t == WSeaLevel) waterA.add(w.pts, canal::waterway(w.id)); else if (t == WLagoon) waterB.add(w.pts); else waterC.add(w.pts, t);
       } else if (k == "area" || k == "plaza") {
         int a = areaKind(w);
         if (a == 1) grass.add(w.pts); else if (a == 2 || a == 3) paved.add(w.pts);
@@ -321,7 +322,7 @@ struct World {
     for (PolySet* s : {&land, &beach, &grass, &paved, &beds, &bare, &buildings, &waterA, &waterB, &waterC}) s->build();
     // sea-level canals mapped as water only matter where the coastline did not already cut them
     PolySet keepA, keepB;
-    for (size_t i = 0; i < waterA.rings.size(); i++) if (mostlyLand(waterA.rings[i])) keepA.add(waterA.rings[i]);
+    for (size_t i = 0; i < waterA.rings.size(); i++) if (mostlyLand(waterA.rings[i])) keepA.add(waterA.rings[i],waterA.tag[i]);
     for (size_t i = 0; i < waterB.rings.size(); i++) if (mostlyLand(waterB.rings[i])) keepB.add(waterB.rings[i]);
     waterA = std::move(keepA); waterB = std::move(keepB); waterA.build(); waterB.build();
     for (const auto& r : waterA.rings) addRingCut(r);
@@ -640,7 +641,7 @@ struct Builder {
   }
 
   // ---------- shore
-  struct CEdge { Vec3 a, b, out; int cls; bool rail; bool mainland; float across; };   // cls 0 quay 1 armour 2 beach
+  struct CEdge { Vec3 a, b, out; int cls; bool rail; bool mainland; float across; bool qanat=false; };   // cls 0 quay 1 armour 2 beach
   float acrossWater(Vec3 m, Vec3 out) const {
     for (float d = 2.f; d < 170.f; d += 3.f) { Vec3 q = m + out * d; if (W.isLand(q.x, q.z) && !W.cut.covers(q.x, q.z)) return d; }
     return 999.f;
@@ -673,13 +674,14 @@ struct Builder {
       flush();
     }
     // sea-level canals cut from the land: quay walls facing into the water
-    for (const auto& r : W.waterA.rings) {
+    for (size_t ri=0; ri<W.waterA.rings.size(); ++ri) {
+      const auto& r = W.waterA.rings[ri];
       float s = area2(r) > 0 ? 1.f : -1.f; std::vector<CEdge> run;
       for (size_t i = 0; i < r.size(); i++) {
         Vec3 a = r[i], b = r[(i + 1) % r.size()]; float L = d2(a, b); if (L < 0.05f) { if (!run.empty()) emitRun(run); run.clear(); continue; }
         Vec3 inw = rightOf(flat(b - a) / L) * s, m = (a + b) * 0.5f, landP = m - inw * 0.7f;
         if (!W.isLand(landP.x, landP.z) || W.cut.covers(landP.x, landP.z)) { if (!run.empty()) emitRun(run); run.clear(); continue; }
-        CEdge e{a, b, inw, 0, !W.land.tag[std::max(0, W.land.which(landP.x, landP.z))], false, 30.f};
+        CEdge e{a, b, inw, 0, !W.land.tag[std::max(0, W.land.which(landP.x, landP.z))], false, 30.f, W.waterA.tag[ri]!=0};
         st.coastEdges++; st.coastKm += L / 1000.f; run.push_back(e);
       }
       if (!run.empty()) emitRun(run);
@@ -768,8 +770,11 @@ struct Builder {
     // coping slab (0.5 m, slightly proud), lip, wall, wet band
     quadN(g, at(a, -0.45f, -0.03f), at(b, -0.45f, -0.03f), at(b, 0.05f, -0.03f), at(a, 0.05f, -0.03f), kUp, kCream, Stone, 0, L, 0, 0.5f, kCream);
     quadN(g, at(a, 0.05f, -0.03f), at(b, 0.05f, -0.03f), at(b, 0.05f, -0.15f), at(a, 0.05f, -0.15f), o, kCream, Stone, 0, L, 0, 0.12f, kCream);
-    quadN(g, at(a, 0.f, -0.15f), at(b, 0.f, -0.15f), at(b, 0.f, -1.30f), at(a, 0.f, -1.30f), o, kQuayStone, Stone, 0, L, 0.1f, 1.2f, kQuayStone);
-    quadN(g, at(a, 0.f, -1.30f), at(b, 0.f, -1.30f), at(b, 0.f, -2.6f), at(a, 0.f, -2.6f), o, mulc(kWetStone, 1.1f), Stone, 0, L, 1.2f, 2.5f, kWetStone);
+    if (e.qanat) canal::quay(g,a,b,o);
+    else {
+      quadN(g, at(a, 0.f, -0.15f), at(b, 0.f, -0.15f), at(b, 0.f, -1.30f), at(a, 0.f, -1.30f), o, kQuayStone, Stone, 0, L, 0.1f, 1.2f, kQuayStone);
+      quadN(g, at(a, 0.f, -1.30f), at(b, 0.f, -1.30f), at(b, 0.f, -2.6f), at(a, 0.f, -2.6f), o, mulc(kWetStone, 1.1f), Stone, 0, L, 1.2f, 2.5f, kWetStone);
+    }
     // underside of the coping lip
     quadN(g, at(a, 0.f, -0.15f), at(b, 0.f, -0.15f), at(b, 0.05f, -0.15f), at(a, 0.05f, -0.15f), -kUp, mulc(kCream, 0.7f), Stone, 0, L, 0, 0.05f, mulc(kCream, 0.7f));
   }
@@ -948,6 +953,7 @@ struct Builder {
 
   // ---------- path-only footbridges: Venetian humped arches, terracotta spandrels, cream stone, cast iron or balustrade
   struct FB { const Way* w; Vec3 a, b; float half; };
+  std::array<canal::Kit,3> arches{};
   void buildFootbridges() {
     std::vector<FB> cand;
     const Way* gewan = nullptr; for (const Way& w : W.map.ways) if (w.id == kGewanDeck) gewan = &w;
@@ -976,7 +982,37 @@ struct Builder {
     }
     for (const FB& f : keep) { if (f.half >= 3.f) st.notes.push_back("grand footbridge " + std::to_string(f.w->id) + " width " + std::to_string(int(f.half * 2 + 0.5f)) + " m"); footbridge(f); }
   }
+  void canalBridge(const FB& f) {
+    float lengthM=d2(f.a,f.b);
+    bool grand=f.w->id==canal::grandId;
+    int type=grand ? 2 : (lengthM<24.f ? 0 : 1);
+    canal::Profile p{grand ? lengthM*.5f : (type==0 ? 10.625f : 13.25f),f.half,grand};
+    Vec3 centre=flat((f.a+f.b)*.5f), axis=unit(flat(f.b-f.a));
+    float yaw=std::atan2(axis.z,axis.x), scale=lengthM/(2*p.half);
+    arches[type].place(scene,p,centre,yaw,scale,.975f+.04f*hf(int(f.w->id),4,19));
+    if (grand) {
+      // Retain the shared turned stone spindle. Set each one upright between
+      // the new sloping sill and handrail, leaving room for the square posts.
+      auto posts=p.stations();
+      for (size_t i=1; i<posts.size(); ++i) {
+        float a=posts[i-1]+.184f, b=posts[i]-.184f;
+        int n=std::max(1,int(std::round((b-a)/.293f)));
+        for (int j=0; j<n; ++j) for (float sign: {-1.f,1.f}) {
+          float x=a+(b-a)*(j+.5f)/n;
+          Vec3 q=centre+axis*x+rightOf(axis)*(sign*(p.walk+.16f));
+          q.y=p.deck(x)+.26f;
+          inst.push_back({2,q,yaw,0,{1,1,1},{.916f,.919f,.948f}});
+          st.balusters++;
+        }
+      }
+      st.notes.push_back("grand footbridge span "+std::to_string(int(lengthM))+" m, "+std::to_string(posts.size())+
+                         " posts per side, rise "+std::to_string(std::lround((p.summit()-kPath)*100))+" cm");
+    } else st.railPanels+=16;
+    bridgeEnds.push_back({f.a,f.half+1.8f}); bridgeEnds.push_back({f.b,f.half+1.8f});
+    st.footbridges++;
+  }
   void footbridge(const FB& f) {
+    if (canal::crossing(f.w->id)) { canalBridge(f); return; }
     const Way& w = *f.w; float L = wayLength(w), hw = f.half; bool grand = hw >= 3.f;
     float H = grand ? std::clamp(0.09f * L, 1.0f, 2.4f) : std::clamp(0.08f * L, 0.6f, 1.9f);
     // resample the centreline
