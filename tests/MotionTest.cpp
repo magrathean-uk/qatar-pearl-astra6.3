@@ -1,0 +1,346 @@
+// Motion tests: synthetic city, deterministic. Build: see tests/check-motion.sh
+#include "../src/Motion.hpp"
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cmath>
+#include <functional>
+using namespace pearl;
+static int fails = 0, checks = 0;
+#define CHECK(cond, ...) do { checks++; if (!(cond)) { fails++; std::printf("FAIL %s:%d %s | ", __FILE__, __LINE__, #cond); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
+static int64_t nid = 1;
+static Way mk(std::vector<Vec3> pts, std::initializer_list<std::pair<const char*, const char*>> tags, bool closed = false) {
+  Way w; w.id = nid++; w.pts = std::move(pts); w.closed = closed; for (auto& t : tags) w.tags[t.first] = t.second; return w;
+}
+static Vec3 P(float x, float z) { return {x, 0, z}; }
+static void rect(MapData& m, float x0, float z0, float x1, float z1, const char* key, const char* val) {
+  m.ways.push_back(mk({P(x0, z0), P(x1, z0), P(x1, z1), P(x0, z1)}, {{key, val}}, true));
+}
+// grid x in {-300..300 step 150}, z in {0,150,300}; primary z=150; roundabout at (450,300) r=20; bridge x=-300 z 0..300; long straight z=1000
+static MapData city() {
+  MapData m;
+  std::vector<float> xs{-300, -150, 0, 150, 300}, zs{0, 150, 300};
+  for (float z : zs) {
+    std::vector<Vec3> pts; for (float x : xs) pts.push_back(P(x, z));
+    if (z == 300) pts.push_back(P(430, 300));
+    if (z == 150) m.ways.push_back(mk(pts, {{"highway", "primary"}, {"lanes", "4"}}));
+    else m.ways.push_back(mk(pts, {{"highway", "residential"}}));
+  }
+  for (float x : {-150.f, 0.f, 150.f, 300.f}) {
+    std::vector<Vec3> pts; for (float z : zs) pts.push_back(P(x, z));
+    if (x == 150) m.ways.push_back(mk(pts, {{"highway", "residential"}, {"parking:lane:right", "parallel"}}));
+    else m.ways.push_back(mk(pts, {{"highway", "residential"}}));
+  }
+  m.ways.push_back(mk({P(-300, 0), P(-300, 100), P(-300, 200), P(-300, 300)}, {{"highway", "secondary"}, {"bridge", "yes"}, {"layer", "1"}}));
+  // roundabout (north-up clockwise in the data on purpose: motion must fix it)
+  std::vector<Vec3> ring;
+  for (int k = 0; k < 16; k++) { float a = -2 * 3.14159265f * k / 16 + 3.14159265f; ring.push_back(P(450 + 20 * std::cos(a), 300 + 20 * std::sin(a))); }
+  m.ways.push_back(mk(ring, {{"highway", "residential"}, {"junction", "roundabout"}}, true));
+  m.ways.push_back(mk({P(430, 300), P(450 + 0, 300)}, {{"highway", "residential"}}));  // dummy stub (shares ring vertex 430,300)
+  m.ways.back().pts = {P(430, 300), P(430, 300)}; m.ways.pop_back();
+  m.ways.push_back(mk({P(450, 280), P(450, 200), P(450, 100)}, {{"highway", "residential"}}));
+  m.ways.push_back(mk({P(470, 300), P(560, 300)}, {{"highway", "residential"}}));
+  m.ways.push_back(mk({P(450, 320), P(450, 420)}, {{"highway", "residential"}}));
+  // spur to a lagoon (dead end at the water)
+  m.ways.push_back(mk({P(0, 300), P(0, 380), P(0, 440)}, {{"highway", "residential"}}));
+  rect(m, -60, 450, 60, 560, "natural", "water");
+  rect(m, -20, 335, 20, 335 + 0.1f, "barrier", "wall");
+  // buildings in blocks
+  rect(m, 20, 20, 130, 130, "building", "yes");
+  rect(m, 170, 20, 280, 130, "building", "yes");
+  rect(m, -130, 170, -20, 280, "building", "yes");
+  rect(m, 20, 170, 130, 280, "building", "yes");
+  // an arch: building spanning the road z=150 between x=-100..-60 would drop edges inside the carriageway
+  rect(m, -100, 130, -60, 170, "building", "yes");
+  rect(m, 600, 280, 660, 320, "amenity", "parking");
+  // long dyno straight
+  m.ways.push_back(mk({P(-2000, 1000), P(0, 1000), P(3000, 1000)}, {{"highway", "primary"}, {"lanes", "4"}}));
+  m.ways.push_back(mk({P(-2000, 1200), P(3000, 1200)}, {{"highway", "primary"}, {"lanes", "4"}}));
+  rect(m, 500, 1190, 560, 1195, "building", "yes");  // wall-ish building beside the second straight? keeps car off
+  rect(m, 1500, 1190 - 60, 1600, 1170, "building", "yes");
+  return m;
+}
+struct Sim {
+  Motion mo; MapData map;
+  explicit Sim(bool traffic = false) { map = city(); mo.init(map); mo.setTrafficDensity(traffic ? 1.0f : 0.0f); }
+  void run(float secs, const std::function<Controls(const Motion&)>& f, float dt = 1.0f / 60) {
+    for (float t = 0; t < secs; t += dt) mo.step(dt, f(mo));
+  }
+};
+static bool obbOverlap(const Pose& a, CarDims da, const Pose& b, CarDims db) {
+  auto axes = [](float yaw, float ax[2][2]) { ax[0][0] = std::sin(yaw); ax[0][1] = -std::cos(yaw); ax[1][0] = std::cos(yaw); ax[1][1] = std::sin(yaw); };
+  float A[2][2], B[2][2]; axes(a.yaw, A); axes(b.yaw, B);
+  float hA[2] = {da.length * 0.5f - 0.2f, da.width * 0.5f - 0.1f}, hB[2] = {db.length * 0.5f - 0.2f, db.width * 0.5f - 0.1f};
+  float dx = b.p.x - a.p.x, dz = b.p.z - a.p.z;
+  for (int k = 0; k < 4; k++) {
+    float* ax = k < 2 ? A[k] : B[k - 2];
+    float ra = 0, rb = 0; for (int i = 0; i < 2; i++) { ra += hA[i] * std::fabs(A[i][0] * ax[0] + A[i][1] * ax[1]); rb += hB[i] * std::fabs(B[i][0] * ax[0] + B[i][1] * ax[1]); }
+    if (std::fabs(dx * ax[0] + dz * ax[1]) > ra + rb) return false;
+  }
+  return true;
+}
+
+int main() {
+  // 1. acceleration, braking, top speed on the dyno straight
+  {
+    Sim s; s.mo.reset(P(-1500, 1005.5f), 3.14159265f / 2);
+    float t100 = -1; float t = 0; int maxGear = 0;
+    for (; t < 40; t += 1.0f / 60) {
+      Controls c; c.throttle = 1; s.mo.step(1.0f / 60, c);
+      if (t100 < 0 && s.mo.player().speed * 3.6f >= 100) t100 = t;
+      maxGear = std::max(maxGear, s.mo.telemetry().gear);
+    }
+    float v = s.mo.player().speed;
+    std::printf("0-100 %.2fs, top after 40s %.1f km/h gear %d\n", t100, v * 3.6f, maxGear);
+    CHECK(t100 > 6.0f && t100 < 10.5f, "0-100 %.2f", t100);
+    CHECK(v * 3.6f > 190 && v * 3.6f < 215, "top %.1f", v * 3.6f);
+    CHECK(maxGear >= 8, "gear %d", maxGear);
+    // brake 100 -> 0
+    s.mo.reset(P(-1500, 1005.5f), 3.14159265f / 2);
+    for (t = 0; t < 30 && s.mo.player().speed < 27.7f; t += 1.0f / 60) { Controls c; c.throttle = 1; s.mo.step(1.0f / 60, c); }
+    for (int i = 0; i < 60; i++) { Controls c; c.throttle = 0.25f; s.mo.step(1.0f / 60, c); }  // settle near 100
+    Vec3 pb = s.mo.player().p; float vb = s.mo.player().speed;
+    for (t = 0; t < 10 && s.mo.player().speed > 0.01f; t += 1.0f / 60) { Controls c; c.brake = 1; s.mo.step(1.0f / 60, c); }
+    float dist = s.mo.player().p.x - pb.x;
+    std::printf("brake from %.1f km/h: %.1f m in %.2fs\n", vb * 3.6f, dist, t);
+    float scaled = dist * (27.78f * 27.78f) / (vb * vb);
+    CHECK(scaled > 34 && scaled < 50, "100-0 distance %.1f", scaled);
+    CHECK(std::fabs(s.mo.player().speed) < 0.1f, "stopped");
+    // hold on stop, no drift
+    float xs = s.mo.player().p.x; for (int i = 0; i < 120; i++) { Controls c; c.brake = 0.3f; s.mo.step(1.0f / 60, c); }
+    CHECK(std::fabs(s.mo.player().p.x - xs) < 0.05f, "held");
+    // reverse
+    s.mo.reset(P(-1500, 1005.5f), 3.14159265f / 2);
+    for (t = 0; t < 4; t += 1.0f / 60) { Controls c; c.throttle = 1; c.reverse = true; s.mo.step(1.0f / 60, c); }
+    std::printf("reverse speed after 4s %.2f m/s\n", s.mo.player().speed);
+    CHECK(s.mo.player().speed < -3.0f && s.mo.player().p.x < -1500, "reverse");
+  }
+  // 2. steering
+  {
+    Sim s; s.mo.reset(P(-1500, 1005.5f), 3.14159265f / 2);
+    for (float t = 0; t < 12; t += 1.0f / 60) { Controls c; c.throttle = s.mo.player().speed < 15 ? 0.6f : 0.12f; s.mo.step(1.0f / 60, c); }
+    float yaw0 = s.mo.player().yaw; float lg = 0;
+    for (float t = 0; t < 3; t += 1.0f / 60) { Controls c; c.turn = 1; c.throttle = 0.12f; s.mo.step(1.0f / 60, c); lg = std::max(lg, std::fabs(s.mo.telemetry().latG)); }
+    float dyaw = s.mo.player().yaw - yaw0;
+    std::printf("15 m/s full right 3s: yaw %.2f rad, peak lat %.2f g, roll %.3f\n", dyaw, lg, s.mo.player().roll);
+    CHECK(dyaw > 0.2f && dyaw < 2.5f, "yaw right %.2f", dyaw);
+    CHECK(lg > 0.2f && lg < 1.0f, "lat g %.2f", lg);
+    CHECK(s.mo.player().roll < 0, "rolls to the outside (left) in a right turn: %.3f", s.mo.player().roll);
+    for (float t = 0; t < 4; t += 1.0f / 60) { Controls c; c.throttle = 0.1f; s.mo.step(1.0f / 60, c); }
+    CHECK(std::fabs(s.mo.player().steer) < 0.01f, "steering returns to centre");
+    // turning circle at walking speed
+    s.mo.reset(P(-1500, 1005.5f), 3.14159265f / 2);
+    float minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (float t = 0; t < 18; t += 1.0f / 60) {
+      Controls c; c.turn = 1; c.throttle = s.mo.player().speed < 2.8f ? 0.2f : 0; c.brake = s.mo.player().speed > 3.2f ? 0.2f : 0; s.mo.step(1.0f / 60, c);
+      if (t > 6) { Vec3 p = s.mo.player().p; minX = std::min(minX, p.x); maxX = std::max(maxX, p.x); minZ = std::min(minZ, p.z); maxZ = std::max(maxZ, p.z); }
+    }
+    std::printf("turning circle diameter %.1f x %.1f m\n", maxX - minX, maxZ - minZ);
+    CHECK(maxX - minX > 9.5f && maxX - minX < 17.0f, "circle %.1f", maxX - minX);
+    // handbrake slide at speed produces slip but stays finite
+    s.mo.reset(P(-1500, 1005.5f), 3.14159265f / 2);
+    for (float t = 0; t < 8; t += 1.0f / 60) { Controls c; c.throttle = 0.8f; s.mo.step(1.0f / 60, c); }
+    for (float t = 0; t < 3; t += 1.0f / 60) { Controls c; c.turn = 0.8f; c.handbrake = true; s.mo.step(1.0f / 60, c); }
+    Pose pp = s.mo.player(); CHECK(std::isfinite(pp.p.x) && std::isfinite(pp.yaw), "finite after handbrake");
+  }
+  // 3. collisions: building, water, parked car, barrier
+  {
+    Sim s;
+    s.mo.reset(P(75, 140), 0);  // free ground just south of the building, facing north
+    int hits0 = s.mo.telemetry().hits;
+    for (float t = 0; t < 6; t += 1.0f / 60) { Controls c; c.throttle = 0.7f; s.mo.step(1.0f / 60, c); }
+    Pose p = s.mo.player();
+    std::printf("building: z=%.2f speed=%.2f hits=%d\n", p.p.z, p.speed, s.mo.telemetry().hits);
+    CHECK(s.mo.telemetry().hits > hits0, "hit building");
+    CHECK(p.p.z > 130.0f, "stayed outside building z=%.2f", p.p.z);
+    // water: dead-end spur heading south at x=0
+    s.mo.reset(P(0, 380), 3.14159265f);
+    for (float t = 0; t < 14; t += 1.0f / 60) { Controls c; c.throttle = 0.8f; s.mo.step(1.0f / 60, c); }
+    Pose q = s.mo.player(); std::printf("water: z=%.2f\n", q.p.z);
+    CHECK(q.p.z < 450.5f, "stopped at water edge z=%.2f", q.p.z);
+    // the arch: building straddling the primary road must not block it
+    s.mo.reset(P(-130, 156), 3.14159265f / 2);
+    for (float t = 0; t < 12; t += 1.0f / 60) { Controls c; c.throttle = s.mo.player().speed < 8 ? 0.4f : 0.1f; c.turn = 0; s.mo.step(1.0f / 60, c); }
+    std::printf("arch: x=%.1f\n", s.mo.player().p.x);
+    CHECK(s.mo.player().p.x > -55, "drove through the arch x=%.1f", s.mo.player().p.x);
+  }
+  // 4. parked cars exist, collide, and are beside the road
+  {
+    Sim s; const auto& pk = s.mo.parked();
+    std::printf("parked cars: %zu\n", pk.size());
+    CHECK(pk.size() >= 20, "parked %zu", pk.size());
+    int onr = 0; for (auto& c : pk) if (s.mo.onRoad(c.pose.p)) onr++;
+    CHECK(onr == 0, "parked cars on carriageway: %d", onr);
+    // drive into one head-on along x=150 parking lane (right side of southbound travel is west... use first parked car)
+    Pose c0; bool found = false; for (auto& c : pk) if (std::fabs(c.pose.p.x - 150) < 6 && c.pose.p.z > 20 && c.pose.p.z < 140) { c0 = c.pose; found = true; break; }
+    CHECK(found, "parked car on x=150");
+    if (found) {
+      Vec3 start = {c0.p.x, 0, c0.p.z - 30}; s.mo.reset(start, 0);
+      // face the car: yaw so car is ahead
+      float yaw = std::atan2(c0.p.x - start.x, -(c0.p.z - start.z)); s.mo.reset(start, yaw);
+      for (float t = 0; t < 8; t += 1.0f / 60) { Controls c; c.throttle = 0.5f; s.mo.step(1.0f / 60, c); }
+      std::printf("parked collision hits=%d dist=%.2f\n", s.mo.telemetry().hits, std::hypot(s.mo.player().p.x - c0.p.x, s.mo.player().p.z - c0.p.z));
+      CHECK(s.mo.telemetry().hits >= 1, "hit parked car");
+      CHECK(std::hypot(s.mo.player().p.x - c0.p.x, s.mo.player().p.z - c0.p.z) > 3.0f, "not inside parked car");
+    }
+  }
+  // 5. spawnNear lane compliance, onRoad, bridge height
+  {
+    Sim s; Pose e = s.mo.spawnNear(P(75, 3), 3.14159265f / 2);   // residential z=0 heading east: right lane is south (+z)
+    std::printf("spawn east: z=%.2f yaw=%.2f\n", e.p.z, e.yaw);
+    CHECK(e.p.z > 0.8f && e.p.z < 2.2f, "right-hand lane z=%.2f", e.p.z);
+    Pose w = s.mo.spawnNear(P(75, 3), -3.14159265f / 2);
+    CHECK(w.p.z < -0.8f && w.p.z > -2.2f, "west-bound lane z=%.2f", w.p.z);
+    CHECK(s.mo.onRoad(P(75, 0)) && !s.mo.onRoad(P(75, 20)), "onRoad");
+    float hb = s.mo.groundHeight(P(-300, 120), 0);
+    std::printf("bridge deck height %.2f\n", hb);
+    CHECK(hb > 4.0f, "bridge height %.2f", hb);
+    s.mo.reset(P(-300, 120), 0); s.mo.step(0.05f, Controls{});
+    CHECK(s.mo.player().p.y > 4.0f, "player on deck y=%.2f", s.mo.player().p.y);
+    CHECK(s.mo.groundHeight(P(-300, 2), 0) < 1.0f, "ramp start low");
+  }
+  // 6. traffic: population, lanes, no overlaps, no running through a stationary player
+  {
+    Sim s(true); Pose sp = s.mo.spawnNear(P(75, 150), 3.14159265f / 2); s.mo.reset(sp.p, sp.yaw);
+    auto t0 = std::chrono::steady_clock::now();
+    size_t maxN = 0, off = 0, samples = 0, overlaps = 0, playerOverlaps = 0; float vsum = 0; size_t vn = 0;
+    float minDistPlayer = 1e9;
+    for (float t = 0; t < 180; t += 1.0f / 30) {
+      s.mo.step(1.0f / 30, Controls{});  // player stays put in his lane, brake off but speed 0 (rolling resistance holds)
+      auto& tr = s.mo.traffic(); maxN = std::max(maxN, tr.size());
+      for (size_t i = 0; i < tr.size(); i++) {
+        samples++; if (!s.mo.onRoad(tr[i].pose.p)) off++;
+        vsum += tr[i].pose.speed; vn++;
+        if (obbOverlap(tr[i].pose, carDims(tr[i].style), s.mo.player(), CarDims{4.95f, 1.98f})) playerOverlaps++;
+        minDistPlayer = std::min(minDistPlayer, std::hypot(tr[i].pose.p.x - s.mo.player().p.x, tr[i].pose.p.z - s.mo.player().p.z));
+        for (size_t j = i + 1; j < tr.size(); j++) if (obbOverlap(tr[i].pose, carDims(tr[i].style), tr[j].pose, carDims(tr[j].style))) { if (overlaps++ < 4) std::printf("  overlap t=%.1f A(%.1f,%.1f yaw %.2f v %.1f) B(%.1f,%.1f yaw %.2f v %.1f)\n", t, tr[i].pose.p.x, tr[i].pose.p.z, tr[i].pose.yaw, tr[i].pose.speed, tr[j].pose.p.x, tr[j].pose.p.z, tr[j].pose.yaw, tr[j].pose.speed); }
+      }
+    }
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / (180 * 30);
+    std::printf("step cost with traffic + checks %.3f ms\n", ms);
+    std::printf("traffic: max %zu cars, off-road %zu/%zu, avg speed %.2f, car-car overlaps %zu, player overlaps %zu, min dist %.2f\n", maxN, off, samples, vn ? vsum / vn : 0, overlaps, playerOverlaps, minDistPlayer);
+    CHECK(maxN >= 6, "population %zu", maxN);
+    CHECK(off * 100 <= samples, "traffic off road %zu/%zu", off, samples);
+    CHECK(overlaps == 0, "car-car overlaps %zu", overlaps);
+    CHECK(playerOverlaps == 0, "traffic ran into the player %zu", playerOverlaps);
+    CHECK(vn && vsum / vn > 1.5f, "traffic flows");
+  }
+  // 7. autopilot drives the route, with traffic, through junctions
+  {
+    Sim s(true); Pose sp = s.mo.spawnNear(P(-140, 3), 3.14159265f / 2); s.mo.reset(sp.p, sp.yaw);
+    Pose p0 = s.mo.player(); size_t on = 0, n = 0; float maxLat = 0, dist = 0, maxSpeed = 0; Vec3 prev = p0.p; float yawAcc = 0, yprev = p0.yaw;
+    for (float t = 0; t < 150; t += 1.0f / 60) {
+      Controls c = s.mo.autopilot(); s.mo.step(1.0f / 60, c);
+      Pose p = s.mo.player(); n++; if (s.mo.onRoad(p.p)) on++;
+      if (s.mo.telemetry().collided) { double nd = 1e9; for (auto& q : s.mo.traffic()) nd = std::min(nd, (double)std::hypot(q.pose.p.x - p.p.x, q.pose.p.z - p.p.z)); std::printf("  autopilot hit t=%.1f at (%.1f,%.1f) yaw %.2f v %.1f impact %.2f nearest traffic %.1f\n", t, p.p.x, p.p.z, p.yaw, p.speed, s.mo.telemetry().impact, nd); }
+      maxLat = std::max(maxLat, std::fabs(s.mo.telemetry().latG)); maxSpeed = std::max(maxSpeed, p.speed);
+      dist += std::hypot(p.p.x - prev.x, p.p.z - prev.z); prev = p.p;
+      float dy = p.yaw - yprev; while (dy > 3.14159f) dy -= 6.28318f; while (dy < -3.14159f) dy += 6.28318f; yawAcc += std::fabs(dy); yprev = p.yaw;
+    }
+    std::printf("autopilot 150s: %.0f m, on-road %.1f%%, max lat %.2f g, max speed %.1f, total yaw change %.2f rad, hits %d\n", dist, 100.0 * on / n, maxLat, maxSpeed, yawAcc, s.mo.telemetry().hits);
+    CHECK(dist > 400, "distance %.0f", dist);
+    CHECK(on * 100 >= n * 98, "on-road %.1f%%", 100.0 * on / n);
+    CHECK(s.mo.telemetry().hits == 0, "autopilot collided %d times", s.mo.telemetry().hits);
+    CHECK(maxLat < 0.8f, "lat g %.2f", maxLat);
+    CHECK(maxSpeed > 5.0f, "speed");
+  }
+  // 6b. the player drives blindly into oncoming traffic: contacts are resolved, nobody passes through
+  {
+    Sim s(true); s.mo.reset(P(-280, 146), 3.14159265f / 2);   // eastbound in the westbound lane of the primary road
+    size_t pen = 0; int hits = 0;
+    for (float tt = 0; tt < 90; tt += 1.0f / 60) {
+      Controls c; c.throttle = s.mo.player().speed < 12 ? 0.5f : 0.1f; s.mo.step(1.0f / 60, c);
+      for (auto& q : s.mo.traffic()) if (obbOverlap(q.pose, carDims(q.style), s.mo.player(), CarDims{4.95f, 1.98f})) pen++;
+    }
+    hits = s.mo.telemetry().hits;
+    std::printf("head-on run: hits %d, penetration samples %zu, x=%.0f\n", hits, pen, s.mo.player().p.x);
+    CHECK(pen < 8, "player overlapped traffic for %zu samples", pen);
+  }
+  // 7b. free flow with the player out of the way
+  {
+    Sim s(true); s.mo.reset(P(-75, 75), 0);
+    size_t n = 0, slow = 0, overlaps = 0, maxN = 0; float vs = 0;
+    for (float tt = 0; tt < 240; tt += 1.0f / 30) {
+      s.mo.step(1.0f / 30, Controls{});
+      auto& tr = s.mo.traffic(); maxN = std::max(maxN, tr.size());
+      if (tt > 30) for (size_t i = 0; i < tr.size(); i++) {
+        n++; vs += tr[i].pose.speed; if (tr[i].pose.speed < 0.3f) slow++;
+        for (size_t j = i + 1; j < tr.size(); j++) if (obbOverlap(tr[i].pose, carDims(tr[i].style), tr[j].pose, carDims(tr[j].style))) overlaps++;
+      }
+    }
+    if (slow * 100 >= n * 35) std::printf("%s", s.mo.debugState().c_str());
+    std::printf("free flow: max %zu cars, mean speed %.2f m/s, stationary %.1f%%, overlaps %zu\n", maxN, vs / std::max<size_t>(n, 1), 100.0 * slow / std::max<size_t>(n, 1), overlaps);
+    CHECK(vs / std::max<size_t>(n, 1) > 4.0f, "free flow speed");
+    CHECK(slow * 100 < n * 35, "too many stationary cars (gridlock?)");
+    CHECK(overlaps == 0, "free flow overlaps %zu", overlaps);
+  }
+  // 8. autopilot through the roundabout
+  {
+    Sim s(true); Pose sp = s.mo.spawnNear(P(340, 300), 3.14159265f / 2); s.mo.reset(sp.p, sp.yaw);
+    float minC = 1e9; size_t on = 0, n = 0; bool passed = false;
+    for (float t = 0; t < 120; t += 1.0f / 60) {
+      Controls c = s.mo.autopilot(); s.mo.step(1.0f / 60, c);
+      Pose p = s.mo.player(); float d = std::hypot(p.p.x - 450, p.p.z - 300); minC = std::min(minC, d); if (minC < 24 && d > 60) passed = true; n++; if (s.mo.onRoad(p.p)) on++;
+    }
+    std::printf("roundabout: min dist to centre %.1f, passed through %d, on-road %.1f%%, hits %d\n", minC, int(passed), 100.0 * on / n, s.mo.telemetry().hits);
+    CHECK(minC < 26, "reached the ring %.1f", minC);
+    CHECK(passed, "left the roundabout");
+    CHECK(on * 100 >= n * 97, "roundabout on-road");
+    CHECK(s.mo.telemetry().hits == 0, "roundabout hits");
+  }
+  // 8b. roundabout traffic with the player parked on the central island
+  {
+    Sim s(true); s.mo.reset(P(450, 300), 0);
+    size_t overlaps = 0, ringCars = 0, maxN = 0; std::vector<float> ang;
+    for (float tt = 0; tt < 240; tt += 1.0f / 30) {
+      s.mo.step(1.0f / 30, Controls{});
+      auto& tr = s.mo.traffic(); maxN = std::max(maxN, tr.size());
+      for (size_t i = 0; i < tr.size(); i++) {
+        float d = std::hypot(tr[i].pose.p.x - 450, tr[i].pose.p.z - 300);
+        if (d > 15 && d < 25 && tr[i].pose.speed > 0.5f) ringCars++;
+        for (size_t j = i + 1; j < tr.size(); j++) if (obbOverlap(tr[i].pose, carDims(tr[i].style), tr[j].pose, carDims(tr[j].style))) overlaps++;
+      }
+    }
+    std::printf("roundabout traffic: max %zu cars, ring samples %zu, overlaps %zu\n", maxN, ringCars, overlaps);
+    CHECK(ringCars > 50, "cars use the roundabout %zu", ringCars);
+    CHECK(overlaps == 0, "roundabout overlaps %zu", overlaps);
+  }
+  // 9. determinism
+  {
+    Sim a(true), b(true); Pose sp = a.mo.spawnNear(P(75, 150), 3.14159265f / 2); a.mo.reset(sp.p, sp.yaw); b.mo.reset(sp.p, sp.yaw);
+    for (int i = 0; i < 900; i++) { Controls c; c.throttle = (i / 120) % 2 ? 0.5f : 0.0f; c.turn = std::sin(i * 0.01f); a.mo.step(1.0f / 60, c); b.mo.step(1.0f / 60, c); }
+    bool same = a.mo.player().p.x == b.mo.player().p.x && a.mo.player().yaw == b.mo.player().yaw && a.mo.traffic().size() == b.mo.traffic().size();
+    for (size_t i = 0; same && i < a.mo.traffic().size(); i++) same = a.mo.traffic()[i].pose.p.x == b.mo.traffic()[i].pose.p.x && a.mo.traffic()[i].pose.p.z == b.mo.traffic()[i].pose.p.z;
+    CHECK(same, "deterministic");
+  }
+  // 9b. scale: 40x40 street grid, 6400 buildings
+  {
+    MapData big; int N = 40; float S = 60;
+    for (int i = 0; i < N; i++) {
+      std::vector<Vec3> h, v; for (int k = 0; k < N; k++) { h.push_back(P(k * S, i * S)); v.push_back(P(i * S, k * S)); }
+      big.ways.push_back(mk(h, {{"highway", i % 5 == 0 ? "secondary" : "residential"}})); big.ways.push_back(mk(v, {{"highway", i % 5 == 0 ? "secondary" : "residential"}}));
+    }
+    for (int i = 0; i < N - 1; i++) for (int k = 0; k < N - 1; k++) rect(big, i * S + 12, k * S + 12, i * S + 48, k * S + 48, "building", "yes");
+    auto t0 = std::chrono::steady_clock::now();
+    Motion m; m.init(big); m.setTrafficDensity(1.0f);
+    double initMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    Pose sp = m.spawnNear(P(1200, 1200), 0); m.reset(sp.p, sp.yaw);
+    t0 = std::chrono::steady_clock::now(); size_t maxN = 0;
+    for (int i = 0; i < 60 * 30; i++) { Controls c = m.autopilot(); m.step(1.0f / 60, c); maxN = std::max(maxN, m.traffic().size()); }
+    double stepMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / (60 * 30);
+    std::printf("scale: init %.0f ms (%zu road segments), step+autopilot %.3f ms avg, %zu cars, hits %d\n", initMs, m.roadSegmentCount(), stepMs, maxN, m.telemetry().hits);
+    CHECK(initMs < 5000, "init %.0f ms", initMs);
+    CHECK(stepMs < 2.0, "step %.3f ms", stepMs);
+    CHECK(maxN >= 20, "cars %zu", maxN);
+    CHECK(m.telemetry().hits == 0, "autopilot hits at scale %d", m.telemetry().hits);
+  }
+  // 10. robustness: empty map, huge dt
+  {
+    Motion m; MapData e; m.init(e); m.reset(P(0, 0), 0); for (int i = 0; i < 100; i++) { Controls c; c.throttle = 1; m.step(0.5f, c); }
+    CHECK(std::isfinite(m.player().p.x) && m.traffic().empty(), "empty map");
+    Controls ap = m.autopilot(); (void)ap;
+    Pose sp = m.spawnNear(P(10, 10), 1.0f); CHECK(sp.p.x == 10, "spawn fallback");
+  }
+  std::printf("%d checks, %d failed\n", checks, fails);
+  return fails ? 1 : 0;
+}
