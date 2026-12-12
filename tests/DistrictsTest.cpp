@@ -120,6 +120,102 @@ void checkStreet(const MapData& map) {
     require(fanlights==std::set<int>({0,1,2,3}) && balconies==residential,"Street 201 arches or balconies");
 }
 
+void checkPalazzi(const MapData& map) {
+    MapData route;
+    for (const Way& w:map.ways)
+        if (w.id==10711129 || w.id==912649423 || (w.id>=614021970 && w.id<=614021976) ||
+            w.id==614021983 || w.id==772666904 || w.id==772666905) route.ways.push_back(w);
+    Scene s;
+    buildDistricts(s,route);
+    size_t vertices=0;
+    for (const Mesh& m:s.meshes) vertices+=m.v.size();
+    std::cout<<"Qanat route, "<<vertices<<" unique vertices, "<<s.objects.size()<<" instances\n";
+    require(route.ways.size()==12 && vertices<380000 && s.objects.size()<2100,"Qanat route budget");
+
+    // Check drawn vertices, excluding the unreferenced AABB anchors.
+    auto visit=[](const Scene& scene,auto inspect) {
+        for (auto& o:scene.objects) {
+            auto& mesh=scene.meshes[o.mesh];
+            auto t=place(o,bounds(mesh)).data;
+            for (auto ix:mesh.i) {
+                auto& v=mesh.v[ix];
+                Vec3 p=o.p+xyz(t.x)*v.p.x+xyz(t.y)*v.p.y+xyz(t.z)*v.p.z;
+                inspect(o,v,p);
+            }
+        }
+    };
+    std::set<uint32_t> awningMeshes;
+    std::set<std::pair<int,int>> groups;
+    bool planting=false;
+    visit(s,[&](const Instance& o,const Vertex& v,Vec3 p) {
+        if (v.mat==Leaves) {
+            require(p.y>3 && v.u>=2.505f && v.u<=2.995f && v.v>=.005f && v.v<=.495f,"balcony planter atlas");
+            planting=true;
+        }
+        if (o.nearD==0 && v.mat==Cloth && v.p.z>1.f) {
+            require(p.y>5 && p.y<7 && p.z< -1000 && v.c.x>v.c.y,"misplaced Corso canopy");
+            groups.emplace(int(o.p.x),int(o.p.z));
+            awningMeshes.insert(o.mesh);
+        }
+    });
+    require(planting && groups.size()>=5 && awningMeshes.size()==1,"missing or unshared Corso canopies");
+
+    for (auto& w:route.ways) {
+        if (w.id!=614021972 && w.id!=614021974 && w.id!=772666904 && w.id!=772666905) continue;
+        Scene one;
+        buildDistricts(one,{{w}});
+        Vec3 axis=unit(w.pts[1]-w.pts[0]), normal=cross(axis,{0,1,0});
+        if (w.id==614021972) {
+            Vec3 street=unit(w.pts[2]-w.pts[1]), east=cross(street,{0,1,0});
+            std::set<int> decks[2][2];
+            float terrace=0;
+            visit(one,[&](const Instance& o,const Vertex& v,Vec3 p) {
+                Vec3 d=p-w.pts[1];
+                if (length(Vec3{p.x,0,p.z}-w.pts[2])<1) terrace=std::max(terrace,p.y);
+                if (o.nearD>100 || p.y<3) return;
+                float tier=(p.y-2.914f)*5/(buildingHeight(w)-2.914f);
+                int row=int(tier), lod=o.nearD>0;
+                if (tier-row<.23f || tier-row>.35f || v.mat!=(row==4?Metal:Stucco)) return;
+                if (dot(d,normal)>1.65f && dot(d,axis)>-6.6f) decks[lod][0].insert(row);
+                if (dot(d,east)>2.1f && dot(d,street)>14 && dot(d,street)<23) decks[lod][1].insert(row);
+            });
+            for (auto& lod:decks) for (auto& stack:lod)
+                require(stack==std::set<int>({0,1,2,3,4}),"Gondola corner or projecting balcony stack");
+            require(terrace>14 && terrace<16,"Gondola's lower pink wing");
+        } else if (w.id==614021974) {
+            // v02-1065 has a pair of windows in an otherwise blind garden wall.
+            std::set<int> lights;
+            visit(one,[&](const Instance& o,const Vertex& v,Vec3 p) {
+                if (o.nearD>0 || (v.mat!=Glass && v.mat!=Facade)) return;
+                Vec3 d=p-w.pts[0];
+                float along=dot(d,axis);
+                if (std::abs(dot(d,normal))>.5f || along<1 || along>length(w.pts[1]-w.pts[0])-1) return;
+                require(p.y>3.6f && p.y<6.5f && along>7 && along<12,"openings on the garden wall");
+                lights.insert(along<9.5f);
+            });
+            require(lights.size()==2,"missing garden pair");
+        } else {
+            Vec3 gate{-280.66f,0,-967.92f}, across=unit(Vec3{6.7f,0,5.58f});
+            Vec3 centre=(w.pts[0]+w.pts[1])*.5f;
+            std::set<int> rim, corners;
+            bool door=false, tiles=false;
+            float high=0;
+            visit(one,[&](const Instance&,const Vertex& v,Vec3 p) {
+                require(dot(p-gate,across)>4.7f,"guardhouse encroaches on the lift gate");
+                high=std::max(high,p.y);
+                if (p.y<0) for (int i=0;i<4;++i)
+                    if (near(Vec3{p.x,0,p.z},w.pts[i])) corners.insert(i);
+                if (v.mat==Glass && p.y>2.8f && dot(p-centre,normal)>0)
+                    rim.insert(int(100*dot(p-centre,axis)));
+                door|=v.mat==Wood && p.y>1;
+                tiles|=v.mat==Tile && p.y>5;
+            });
+            require(corners.size()==4 && high>5.4f && high<5.8f && tiles && door && rim.size()>10,
+                    "guardhouse footprint, roof, service door or oculus");
+        }
+    }
+}
+
 struct City {
     std::vector<Bounds> models;
     std::vector<Placement> fixed;
@@ -239,6 +335,16 @@ struct City {
         }
         std::cout<<"Street 201 both directions, "<<segments<<" views, peak "<<streetPeak<<" triangles\n";
         require(segments>=24 && streetPeak<700000,"Street 201 budget");
+        size_t turnPeak=0;
+        for (auto& w:map.ways) if (w.id==256499042 || w.id==256499031 || w.id==1029062025 ||
+                                    w.id==256498978 || w.id==475918706 || w.id==772666942) {
+            for (size_t i=1;i<w.pts.size();++i) for (float sign : {-1.f,1.f}) {
+                Vec3 d=(w.pts[i]-w.pts[i-1])*sign;
+                turnPeak=std::max(turnPeak,measure((w.pts[i]+w.pts[i-1])*.5f,std::atan2(d.x,-d.z)));
+            }
+        }
+        std::cout<<"Gate and Corso Venezia both directions, peak "<<turnPeak<<" triangles\n";
+        require(turnPeak>0 && turnPeak<700000,"Corso Venezia budget");
     }
 };
 
@@ -249,6 +355,7 @@ int main() try {
     checkSplit(true);
     checkSplit(false);
     checkStreet(map);
+    checkPalazzi(map);
     pearl::Scene scene;
     pearl::buildDistricts(scene,map);
     City city(scene);

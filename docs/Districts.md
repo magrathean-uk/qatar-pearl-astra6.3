@@ -1,6 +1,6 @@
 # District architecture
 
-Call `pearl::buildDistricts(scene, map)` once during world construction. Link `src/Districts.cpp` and `src/Map.cpp` with the application. The two Districts headers are implementation details. The layer appends meshes and static instances to the existing scene and needs no per-frame calls or additional resources.
+Call `pearl::buildDistricts(scene, map)` once during world construction. Link `src/Districts.cpp` and `src/Map.cpp` with the application. The Districts headers are implementation details. The layer appends meshes and static instances to the existing scene and needs no per-frame calls or additional resources.
 
 ## Map coverage
 
@@ -10,11 +10,11 @@ The generator walks each cleaned ring with the interior on its left. Local +x fo
 
 ## Street 201
 
-The east face of Carnaval Palazzo 5, way 10711129, runs from (-408.80, -771.26) to (-382.47, -845.70). Fourteen weighted sections cover that edge south to north. The facade has an ochre ventilated base, four tiers with semicircular salmon panels and a fifth residential tier with rectangular windows on a salmon field. The mapped 18 m height sets the cornice. The base ends at 2.914 m and each tier occupies about 3.02 m. Tile noses and louvred chimney caps project above the eaves.
+The east face of Carnaval Palazzo 5, way 10711129, runs from (-408.80, -771.26) to (-382.47, -845.70). Fourteen weighted sections cover that edge south to north. The ventilated base ends at 2.914 m. Four tiers with semicircular salmon panels and a fifth residential tier with rectangular windows reach the surveyed 22 m cornice. Tile noses and louvred chimney caps project above the eaves.
 
-The sequence changes from single casements to three-door galleries, a paired stair window, a lime return, more blue and a blush end. Projecting slabs have stepped edges, shaped brackets and rails around the sides. Lower galleries use turned white balusters and the top rail uses black ironwork. The grille openings, white surrounds, arch soffits, dentils, keystones, transoms and fanlights have separate geometry. The adjacent block 912649423 changes from coral and ochre to blue. Across the bridge, 614021972 uses an inferred 18 m cornice in place of the generic 10 m height.
+Carnaval's blue galleries lead to the stair pair and lime return. Across the bridge, Gondola 3 (614021972) has a 22.4 m main cornice. Three-door galleries occupy the canal corner and the projecting blue bay. The pink wing steps down to three residential tiers at the courtyard return. See Q_0870, Q_0894 and Q_0910. The balconies use the existing curtain, blind and ficus atlas cells.
 
-These choices use the approved mock, the Qanat reference and stills 01_0274, 01_0290, 01_0302, 01_0332, 01_0410, 01_0478 and 04_0012. Bay spacing, the unseen sides and architectural colours are inferred from the footage. The source map fixes plan positions. A reverse view can therefore show towers and park buildings absent in the mock.
+Q_0954, q326 and v02-1041 show two cream gatehouses (772666904/5) opposite the villa row on 614021983. The hipped roofs start at 4.24 m. The turn from v02-1047 to 1073 sets the service panels and scalloped canopies on 614021971/70 and the garden walls and recessed galleries on 614021973–76. Heights on these unsurveyed buildings, bay spacing and obscured faces are inferred. Map footprints and tags remain unchanged.
 
 ## Other districts
 
@@ -29,7 +29,7 @@ The generator caches elevation grids by design and number of floors. Five-storey
 
 | Layer | Near ends | Middle ends | Far ends |
 | --- | ---: | ---: | ---: |
-| Three Street 201 blocks | 52 m | 204 m | 1,100 m |
+| Street 201 palazzi, gatehouses and two Corso palazzi | 52 m | 204 m | 1,100 m |
 | Other Qanat | 36 m | 136 m | 1,100 m |
 | Other low rise | 46 m | 136 m | 1,100 m |
 | Tower shops | 46 m | 215 m | 1,100 m |
@@ -41,19 +41,19 @@ Shell and skyline coverage continues to 16 km. Small applied trim ends at 683 m.
 
 `lane test` discovers `tests/check-districts.sh`. It validates map coverage, shell normals, raised and joined parts, all mesh indices and winding, all four atlas quadrants, append behaviour, repeatability and coincident world centres at every LOD boundary. Street 201 also checks the fitted width, residential tiers, fanlights, balcony projections and grille.
 
-The supplied map produces 1,332 meshes, 76,384,068 bytes of vertex and index data, 132,776 static instances and 90,238 adjacent LOD transitions. The visibility estimate uses the app's 54° vertical field of view and cockpit offset with `render::View` and `Visibility::collect` at 3840 × 2160. Each of the nine spawn headings is sampled at eight angles, 45° apart.
+The supplied map produces 1,410 meshes, 85,482,288 bytes of vertex and index data, 132,816 static instances and 90,259 adjacent LOD transitions. The visibility estimate uses the app's 54° vertical field of view and cockpit offset with `render::View` and `Visibility::collect` at 3840 × 2160. Each of the nine spawn headings is sampled at eight angles, 45° apart.
 
 | Driver view | Opaque triangles | Mesh batches |
 | --- | ---: | ---: |
-| Qanat Quartier | 206,664 | 73 |
-| Qanat Quartier facing back | 379,551 | 390 |
-| Abraj Quartier | 306,783 | 536 |
+| Qanat Quartier | 177,153 | 101 |
+| Qanat Quartier facing back | 383,473 | 394 |
+| Abraj Quartier | 243,852 | 508 |
 | Porto Arabia | 177,303 | 292 |
 | Medina Centrale | 279,979 | 267 |
 | Viva Bahriya | 71,125 | 85 |
-| Corso Venezia | 228,276 | 77 |
+| Corso Venezia | 228,316 | 77 |
 | Marsa Malaz | 74,661 | 140 |
 | Fasht Al Heraif | 25,108 | 51 |
 | Pearl Boulevard | 229,643 | 319 |
 
-Across the 72 views the mean was 223,135 triangles. The maximum was 563,545 triangles and the highest batch count was 624. Another 24 views at the mapped Street 201 segment midpoints, one per direction, peaked at 470,939 triangles. These are opaque camera submissions for this layer alone. Shadows, reflections, other layers and GPU timings are outside the estimate. Flat-colour geometry projections were inspected on Linux. Final Metal lighting and atlas appearance remain for the integrated app.
+Across 72 views the mean was 223,210 triangles, with peaks of 571,559 triangles and 624 batches. The 24 Street 201 views peaked at 464,419 triangles. Both directions through the gate approach and Corso Venezia peaked at 513,923. The twelve route buildings share 342,722 vertices across 1,874 instances. The check covers both balcony stacks, the lower terrace, gate clearance, canopy placement and garden windows. These estimates cover opaque Districts geometry alone. The Linux projections omit Metal lighting, texture sampling and other layers.
