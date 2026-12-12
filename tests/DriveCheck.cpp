@@ -91,6 +91,16 @@ int main(int argc,char** argv) {
             if (tOn<0 || past>-2.f || m.telemetry().hits) { std::printf("FAIL: autopilot went for the closed Marina Drive gate\n"); return 13; }
         }
         if (crossed) { std::printf("FAIL: %d traffic crossings of the closed Marina Drive gate\n",crossed); return 14; }
+        // From Street 213 eastbound (key 6 at 90 s) the left turn onto Marina Drive leads only to the boom stub or a
+        // 113 deg hairpin back: the car took it, could not hold the hairpin and stuck on the car queued at the boom.
+        // The public way on is the right turn north up Marina Drive (way 1242).
+        {
+            Pose s=m.spawnNear({-306.f,0,-966.f},123.f*rad); m.reset(s.p,s.yaw);
+            float near=-1e9f, north=-1e9f;
+            for (int i=0;i<20*120;i++) { m.step(1.f/120.f,m.autopilot()); auto p=m.player(); near=std::max(near,ahead(p.p.x,p.p.z)); north=std::max(north,p.p.z); }
+            std::printf("Street 213 east: furthest towards boom %.1f m, up way 1242 to z %.1f, %d hits\n",near,north,m.telemetry().hits);
+            if (north<-930.f || near>-12.f || m.telemetry().hits) { std::printf("FAIL: autopilot from Street 213 turned towards the closed Marina Drive gate\n"); return 16; }
+        }
         m.setTrafficDensity(0); Pose s=m.spawnNear({-292.f,0,-953.6f},37.f*rad); m.reset(s.p,s.yaw);
         float past=-1e9f;
         for (int i=0;i<8*120;i++) { auto p=m.player(); float want=std::atan2(gx+tx*10.f-p.p.x,-(gz+tz*10.f-p.p.z)), err=std::remainder(want-p.yaw,2*3.14159265f);
@@ -133,6 +143,9 @@ int main(int argc,char** argv) {
             std::printf("FAIL: key %d deadlocked or hit (%.1f m, %.1f km/h, %d hits)\n",n,t.odometer,t.speedKph,t.hits); return 10; }
         // Marsa Malaz: arrival round the Kempinski forecourt ring. Its exit 19143 bends 141 deg at a 1.7 m radius
         // (the Land Cruiser needs about 5.4 m): the car swung across oncoming lane 5430 and hit car 34 head-on at 33.7 s.
+        // Corso Venezia, 300 s stress: from Street 213 it turned towards the closed gate at 95.1 s and stood there 205 s.
+        if (n==6 && duration>=120 && (t.odometer<650.0f || t.hits)) {
+            std::printf("FAIL: key 6 stalled or hit near the Marina Drive gate (%.1f m, %d hits)\n",t.odometer,t.hits); return 17; }
         if (n==7 && duration>=60 && (t.odometer<450.0f*sc || t.hits)) {
             std::printf("FAIL: key 7 hit or stalled at the Marsa Malaz forecourt (%.1f m, %d hits)\n",t.odometer,t.hits); return 12; }
     }
