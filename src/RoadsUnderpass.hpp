@@ -1,11 +1,12 @@
 #pragma once
 // Large road underpass detail (Pearl Boulevard under the Abraj roundabout, ways 151542337 and 162348035).
-// Portable C++20, depends only on Pearl.hpp. Roads.cpp feeds the carriageway centre samples of a tunnel run;
+// Portable C++20. Roads.cpp feeds the carriageway centre samples of a tunnel run;
 // this header resamples them, finds the cut-and-cover portals and emits the wall profile, ceiling, portal
 // headwalls, parapet rails, lamp runs, studs and service trays into chunked sinks. Design notes: docs/Underpass.md.
 // The carriageway itself, its collision and its heights are never touched: every vertex here lies outside the
 // carriageway edge (lateral offset >= half width) or above the clearance envelope.
 #include "Pearl.hpp"
+#include "RoadFaces.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -191,7 +192,8 @@ template <class SinkT> void stripRows(Out<SinkT>& o, const std::vector<std::vect
 }
 
 // One tunnel run: walls on both sides, ceiling, headwalls, rails and fixtures.
-template <class SinkT> void build(SinkT& structure, SinkT& fixtures, const std::vector<Sec>& run, uint32_t seed) {
+template <class SinkT> void build(SinkT& structure, SinkT& fixtures, const std::vector<Sec>& run, uint32_t seed,
+                                 roads_detail::RoadFaces faces = {}) {
   if (run.size() < 2) return;
   Out<SinkT> S{structure}, F{fixtures}; Look L; Tally& T = tally(); T.runs++;
   const Vec3 up{0, 1, 0};
@@ -241,10 +243,15 @@ template <class SinkT> void build(SinkT& structure, SinkT& fixtures, const std::
     }
     auto use = segUse(si);
     stripRows(S, rows, {1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1}, use);
-    // tension joints (panel ends) and the tile course line: 20 mm dark strips, 3 mm proud
+    // The wall panels and joints share the mesh's merge and duplicate-portal mask.
     for (size_t k = 0; k + 1 < P.size(); k++) {
       if (!use[k]) continue;
       const Prof &A = P[k], &B = P[k + 1]; bool open = !A.q.covered; float pl = open ? kPanelOpen : kPanelCover;
+      // From the top of the battered toe to the start of the cove. These
+      // edges share x,z, including where the maintenance walkway widens.
+      faces.add(A.p[5],B.p[5],A.p[3].y,B.p[3].y);
+      if (open) faces.add(A.p[7],B.p[7],A.p[8].y,B.p[8].y);
+      // Tension joints (panel ends) and the tile course line: 20 mm dark strips, 3 mm proud.
       Vec3 inward = -A.n, j = inward * 0.003f;
       for (float x = std::ceil(A.q.s / pl) * pl; x < B.q.s; x += pl) {
         float t = (x - A.q.s) / (B.q.s - A.q.s);
@@ -266,6 +273,9 @@ template <class SinkT> void build(SinkT& structure, SinkT& fixtures, const std::
       Vec3 tn = f.q.c - g.q.c; tn.y = 0; float l = std::hypot(tn.x, tn.z); if (l < 1e-4f) continue; tn = tn / l;
       Vec3 foot = f.p[0]; foot.y = f.p[8].y;
       Vec3 ring[7] = {foot, f.p[0], f.p[1], f.p[3], f.p[5], f.p[7], f.p[8]};
+      // At the trench lip the cap has a sloping toe and a level coping.
+      faces.add(f.p[1],f.p[3],foot.y,foot.y);
+      faces.add(f.p[5],f.p[7],foot.y,f.p[8].y);
       Mesh& m = S.s.at(f.p[0]); uint32_t b = uint32_t(m.v.size());
       for (Vec3 p : ring) m.v.push_back(VX(p, tn, dot(p, f.n), p.y, L.open, Concrete));
       for (uint32_t q = 0; q + 2 < 7; q++) S.tri(m, b + 6, b + q, b + q + 1);
