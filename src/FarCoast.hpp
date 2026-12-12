@@ -1,6 +1,7 @@
 #pragma once
 // Private to Terrain. The survey bake clips and triangulates once, retaining
 // local indices and a three-bit exterior edge mask for each triangle.
+#include "AlQassar.hpp"
 #include "CoastData.hpp"
 #include "Geo.hpp"
 
@@ -38,6 +39,7 @@ inline void wall(Geo& g, Vec3 a, Vec3 b, float base, Color low, Color high, Mate
 inline void emit(Geo& g, Vec3 origin, const data::Patch& patch, const data::PointCm* points,
                  const data::Face* faces, float land, float drop, float sea) {
     const bool building = patch.heightDm != 0;
+    if (building && alqassar::emit(g, origin, patch, points, faces, land - drop)) return;
     const float height = patch.heightDm * .1f;
     const unsigned seed = patch.seed;
     constexpr Color stone[]{{.77f,.69f,.56f}, {.81f,.76f,.66f}, {.72f,.64f,.57f},
