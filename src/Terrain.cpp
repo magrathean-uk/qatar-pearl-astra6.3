@@ -219,13 +219,18 @@ inline Color paintAt(const Paint& p, float x, float z) {
 inline void emitUp(Geo& g, const Poly& P, float y, const Paint& pt) {
   if (P.size() < 3) return;
   if (std::fabs(area2(P)) < 1e-4f) return;
-  uint32_t base = uint32_t(g.m.v.size());
-  for (const Vec3& q : P) g.vtx({q.x, y, q.z}, kUp, q.x * pt.uv, q.z * pt.uv, paintAt(pt, q.x, q.z), pt.mat);
-  for (uint32_t i = 1; i + 1 < P.size(); i++) {   // each fan triangle oriented up on its own; slivers dropped
+  // each fan triangle oriented up on its own; slivers dropped; only referenced vertices are emitted
+  std::vector<uint32_t> map(P.size(), UINT32_MAX);
+  auto vid = [&](uint32_t k) {
+    if (map[k] == UINT32_MAX) { const Vec3& q = P[k]; map[k] = g.vtx({q.x, y, q.z}, kUp, q.x * pt.uv, q.z * pt.uv, paintAt(pt, q.x, q.z), pt.mat); }
+    return map[k];
+  };
+  for (uint32_t i = 1; i + 1 < P.size(); i++) {
     const Vec3 &a = P[0], &b = P[i], &c = P[i + 1];
     float cy = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
     if (std::fabs(cy) < 1e-3f) continue;
-    if (cy > 0) g.tri3(base, base + i, base + i + 1); else g.tri3(base, base + i + 1, base + i);
+    uint32_t A = vid(0), B = vid(i), Cc = vid(i + 1);
+    if (cy > 0) g.tri3(A, B, Cc); else g.tri3(A, Cc, B);
   }
 }
 // clip a convex polygon into cells of a sink, emit each piece
@@ -649,6 +654,7 @@ struct Builder {
           acc = 0; uint32_t h = hash3(int(P[i].x * 7), int(P[i].z * 7), 5);
           float sc = 0.75f + 0.6f * float(h & 255) / 255.f;
           Vec3 q = P[i] + N[i] * (0.9f + 1.2f * float((h >> 8) & 255) / 255.f); q.y = -0.35f - 0.25f * float((h >> 16) & 255) / 255.f;
+          if (W.roads.onPaved(q.x, q.z, 1.5f) || W.roadOver(q.x, q.z)) continue;   // never under a carriageway or deck end
           inst.push_back({3 + int(h % 3), q, float(h >> 3 & 1023) * 0.0061f, 0.25f * (float((h >> 12) & 255) / 255.f - 0.5f), {sc, sc * 0.9f, sc}, {1, 1, 1}});
           st.rocks++;
         }
@@ -795,6 +801,7 @@ struct Builder {
         uint32_t h = hash3(int(P[i].x * 5), int(P[i].z * 5), side + 9); if (h % 3 == 0) continue;
         float sc = 0.8f + 0.6f * float(h & 255) / 255.f;
         Vec3 q = P[i] + N[i] * (side * (1.6f + 1.5f * float((h >> 8) & 255) / 255.f)); q.y = 0.2f - 0.6f * float((h >> 16) & 255) / 255.f;
+        if (W.roads.onPaved(q.x, q.z, 1.5f) || W.roadOver(q.x, q.z)) continue;
         inst.push_back({3 + int(h % 3), q, float(h >> 4 & 1023) * 0.0061f, 0.3f * (float((h >> 12) & 255) / 255.f - 0.5f), {sc, sc * 0.85f, sc}, {1, 1, 1}});
         st.rocks++;
       }
@@ -860,7 +867,7 @@ struct Builder {
       if (nearGewan) continue;
       cand.push_back({&w, w.pts.front(), w.pts.back(), 0.5f * std::clamp(tagFloat(w, "pearl:width", 2.f), 1.6f, 10.f)});
     }
-    std::sort(cand.begin(), cand.end(), [](const FB& x, const FB& y) { return x.half > y.half; });
+    std::sort(cand.begin(), cand.end(), [](const FB& x, const FB& y) { return x.half != y.half ? x.half > y.half : x.w->id < y.w->id; });
     std::vector<FB> keep;
     for (const FB& c : cand) {
       Vec3 cm = (c.a + c.b) * 0.5f, cd = unit(flat(c.b - c.a)); bool merged = false;
@@ -871,7 +878,7 @@ struct Builder {
       }
       if (!merged) keep.push_back(c);
     }
-    for (const FB& f : keep) footbridge(f);
+    for (const FB& f : keep) { if (f.half >= 3.f) st.notes.push_back("grand footbridge " + std::to_string(f.w->id) + " width " + std::to_string(int(f.half * 2 + 0.5f)) + " m"); footbridge(f); }
   }
   void footbridge(const FB& f) {
     const Way& w = *f.w; float L = wayLength(w), hw = f.half; bool grand = hw >= 3.f;
@@ -945,7 +952,7 @@ struct Builder {
           g.box({pc.x, y + 0.88f, pc.z}, {0.42f, 0.08f, 0.42f}, mulc(kCream, 1.03f), Stone, yaw);
         }
         if (k + 1 < nPost) {
-          float sq = L * (k + 1) / (nPost - 1); Vec3 t2; Vec3 c2 = atS(sq, t2) + rightOf(t2) * (s * (hw + wallW * 0.5f));
+          float sq = L * (k + 1) / (nPost - 1); Vec3 t2; Vec3 c2 = atS(sq, t2); c2 = c2 + rightOf(t2) * (s * (hw + wallW * 0.5f));
           Vec3 a = pc; a.y = y; Vec3 b = c2; b.y = deckY(sq) + wallH;
           float horiz = d2(a, b), len = length(b - a); if (horiz < 0.2f) continue;
           if (!grand) { inst.push_back({0, a, yawOf(unit(flat(b - a))), std::atan2(b.y - a.y, horiz), {1, 0.78f, len / kRailPanel}, {1, 1, 1}}); st.railPanels++; }
@@ -967,6 +974,7 @@ struct Builder {
         gridStrip(g, R, RC, Stone, 0.5f, kUp);
       }
     }
+    if (grand) st.notes.push_back("grand footbridge span " + std::to_string(int(L)) + " m, " + std::to_string(nPost) + " posts per side, rise " + std::to_string(int(H * 100)) + " cm");
     bridgeEnds.push_back({C.front(), hw + 1.8f}); bridgeEnds.push_back({C.back(), hw + 1.8f});
     uint32_t id = g.finish(scene);
     Instance in; in.mesh = id; in.farD = grand ? 2500.f : 1500.f; scene.objects.push_back(in);

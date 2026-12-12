@@ -129,6 +129,12 @@ int main(int argc, char** argv) {
     Vec3 f = forward(o.yaw); float L = 2.4f * o.scale.z;
     for (float t : {0.f, 0.5f, 1.f}) { Vec3 q = o.p + f * (L * t); if (fp.onCarriageway(q.x, q.z, 0)) { railOnRoad++; break; } }
   }
+  size_t rockOnRoad = 0, rocksN = 0;
+  for (auto& o : s.objects) {
+    if (o.mesh < m0 || !instanced[o.mesh] || s.meshes[o.mesh].v.empty() || s.meshes[o.mesh].v[0].mat != Stone || o.farD != 450.f) continue;
+    rocksN++; if (fp.onCarriageway(o.p.x, o.p.z, 0)) rockOnRoad++;
+  }
+  CHECK(rockOnRoad == 0, "%zu of %zu stone instances on a carriageway", rockOnRoad, rocksN);
   CHECK(rails > 200 && railOnRoad == 0, "%zu of %zu quay rail panels on a carriageway", railOnRoad, rails);
   size_t gewanDup = 0;
   for (size_t i = m0; i < s.meshes.size(); i++) if (atOrigin[i] && s.meshes[i].v.size() < 60000) {
@@ -136,7 +142,6 @@ int main(int argc, char** argv) {
     Vec3 c = (lo + hi) * 0.5f; if (std::hypot(c.x + 1770.f, c.z + 230.f) < 120.f && hi.x - lo.x < 300) gewanDup++;
   }
   CHECK(gewanDup == 0, "%zu raised terrain meshes near the Gewan entrance", gewanDup);
-  CHECK(tf.sea(-1770.f, -260.f) || tf.water(-1770.f, -260.f) || true, "");
   // optional top-down picture of the top terrain surface colour: TERRAIN_PPM=file x0 z0 metres-per-pixel
   if (const char* ppm = std::getenv("TERRAIN_PPM")) {
     float x0 = std::getenv("TERRAIN_X0") ? std::atof(std::getenv("TERRAIN_X0")) : -720.f, z0 = std::getenv("TERRAIN_Z0") ? std::atof(std::getenv("TERRAIN_Z0")) : -1060.f;
