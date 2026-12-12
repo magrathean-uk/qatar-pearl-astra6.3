@@ -63,7 +63,8 @@ struct Rings {  // grid indexed polygons: containment and distance to edges
     for (int cx = c0; cx <= c1; cx++) for (int cz = d0; cz <= d1; cz++) {
       auto it = grid.find(key(cx, cz)); if (it == grid.end()) continue;
       for (int id : it->second) {
-        if (std::find(seen.begin(), seen.end(), id) != seen.end()) continue; seen.push_back(id);
+        if (std::find(seen.begin(), seen.end(), id) != seen.end()) continue;
+        seen.push_back(id);
         const R& r = rings[id]; if (x < r.x0 - maxR || x > r.x1 + maxR || z < r.z0 - maxR || z > r.z1 + maxR) continue;
         for (size_t i = 0, j = r.p.size() - 1; i < r.p.size(); j = i++) {
           float ax = r.p[j].x, az = r.p[j].z, bx = r.p[i].x - ax, bz = r.p[i].z - az, L2 = bx * bx + bz * bz;
@@ -319,7 +320,7 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
   // ---- obstacles: low parts (below 2.2 m) of static instances already in the scene, as local boxes
   struct LowBox { bool ok = false; float x0, x1, z0, z1, top; };
   std::unordered_map<uint32_t, LowBox> low;
-  struct Obs { const Instance* in; LowBox b; };
+  struct Obs { Instance in; LowBox b; };   // copies: the scene's instance vector grows while placing
   std::unordered_map<int64_t, std::vector<Obs>> obsGrid; const float oc = 16;
   for (const Instance& in : sc.objects) {
     if (in.p.x < bx0 || in.p.x > bx1 || in.p.z < bz0 || in.p.z > bz1 || in.nearD > 60) continue;
@@ -332,18 +333,18 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
       it = low.emplace(in.mesh, b).first;
     }
     if (!it->second.ok) continue;
-    obsGrid[Rings::key(int(std::floor(in.p.x / oc)), int(std::floor(in.p.z / oc)))].push_back({&in, it->second});
+    obsGrid[Rings::key(int(std::floor(in.p.x / oc)), int(std::floor(in.p.z / oc)))].push_back({in, it->second});
   }
   auto obstacleGap = [&](Vec3 p, float tallExtra) {  // clearance to the nearest obstacle footprint (minus tallExtra for tall ones)
     float best = 1e9f; int cx = int(std::floor(p.x / oc)), cz = int(std::floor(p.z / oc));
     for (int gx = -1; gx <= 1; gx++) for (int gz = -1; gz <= 1; gz++) {
       auto it = obsGrid.find(Rings::key(cx + gx, cz + gz)); if (it == obsGrid.end()) continue;
       for (const Obs& o : it->second) {
-        Vec3 d = p - o.in->p; float c = std::cos(o.in->yaw), s = std::sin(o.in->yaw);
-        float lx = (d.x * c + d.z * s) / std::max(1e-3f, o.in->scale.x), lz = (-d.x * s + d.z * c) / std::max(1e-3f, o.in->scale.z);
+        Vec3 d = p - o.in.p; float c = std::cos(o.in.yaw), s = std::sin(o.in.yaw);
+        float lx = (d.x * c + d.z * s) / std::max(1e-3f, o.in.scale.x), lz = (-d.x * s + d.z * c) / std::max(1e-3f, o.in.scale.z);
         float dx = std::max({o.b.x0 - lx, 0.f, lx - o.b.x1}), dz = std::max({o.b.z0 - lz, 0.f, lz - o.b.z1});
-        float g = std::hypot(dx, dz) * std::min(o.in->scale.x, o.in->scale.z);
-        if (o.b.top * o.in->scale.y > 3.f) g -= tallExtra;
+        float g = std::hypot(dx, dz) * std::min(o.in.scale.x, o.in.scale.z);
+        if (o.b.top * o.in.scale.y > 3.f) g -= tallExtra;
         best = std::min(best, g);
       }
     }
