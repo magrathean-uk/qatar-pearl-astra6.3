@@ -382,7 +382,9 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                 // Open Gulf colour from the baked coastal guide (Shore.metal.h). Enclosed canals,
                 // marina basins and inland water keep the calm colour above.
                 PearlShore coast=pearlShore(shore,p.xz);
-                float plume=noise.sample(tiled,p.xz*.0014f).b;
+                // .b is cracked plaster. Use two rotated low-frequency fields for suspended sand.
+                float plume=noise.sample(tiled,p.xz*float2(.00123f,.00171f)+float2(shoal,-shoal)*.038f).r;
+                plume = .68f*plume+.32f*noise.sample(tiled,rotated*float2(.00261f,.0051f)).r;
                 gulf=mix(pearlShoreColour(coast.shelf,plume,shoal+.5f),gulf,coast.shelter);
             }
             float pool=smoothstep(.365f,.47f,base.g);
