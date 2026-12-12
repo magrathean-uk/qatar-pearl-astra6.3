@@ -182,12 +182,29 @@ int main(int argc, char** argv) {
   CHECK(P0.size() == P1.size() && (P0.empty() || (P0[3].pelvis.x == P1[3].pelvis.x)), "people not deterministic");
   CHECK(P0.size() >= 40 && P0.size() <= 260, "%zu people (credible, not crowded)", P0.size());
   bool tshirt = false;
+  const Way *slip = nullptr, *street100 = nullptr;
+  for (const auto& way : map.ways) {
+    if (way.id == abraj::slip) slip = &way;
+    if (way.id == abraj::street100) street100 = &way;
+  }
+  CHECK(slip && street100, "Street 100 median missing");
+  int inPlanting = 0, onWaterside = 0, beyondRail = 0;
   int bad = 0, slipBad = 0, floatBad = 0, samples = 0;
   std::vector<streetlife::Body> prev;
   for (float t = 0; t < 240.f; t += 0.05f) {
     auto P = streetlife::people(t);
     for (size_t i = 0; i < P.size(); i++) {
       const auto& b = P[i];
+      if (slip && street100 && b.pelvis.x > -1890 && b.pelvis.x < -1600) {
+        const Vec3 edge = abraj::medianEdge(*slip, *street100, b.pelvis.x);
+        const float distance = edge.z - b.pelvis.z;
+        if (distance > .2f && distance < 2.9f) ++inPlanting;
+        if (b.pelvis.x > -1880 && b.pelvis.x < -1736 && distance < -10.8f && distance > -16.f) {
+          const Vec3 rail = abraj::lineAt(*street100, b.pelvis.x, abraj::streetHalf + 2);
+          if (rail.z - b.pelvis.z < .32f) ++beyondRail;
+          if (b.route >= 0) ++onWaterside;
+        }
+      }
       if (b.outfit == 3 && b.route >= 0 && std::fabs(b.pelvis.x + 372) < 12 && b.pelvis.z < -745 && b.pelvis.z > -815) tshirt = true;
       if (int(t * 20) % 20 == 0) {
         int why = streetlife::inBuilding(b.pelvis.x, b.pelvis.z) ? 1 : streetlife::water(b.pelvis.x, b.pelvis.z) ? 2 : fp.onCarriageway(b.pelvis.x, b.pelvis.z, b.ground + 0.5f) ? 3 : 0;
@@ -210,6 +227,9 @@ int main(int argc, char** argv) {
   CHECK(floatBad == 0, "%d floating or sunk feet", floatBad);
   CHECK(slipBad < samples / 40, "feet slide: %d", slipBad);
   CHECK(tshirt, "no white T-shirt stroller on the right park path at Street 201");
+  CHECK(inPlanting == 0, "%d pedestrian samples inside the Street 100 planting", inPlanting);
+  CHECK(onWaterside > 1200, "Street 100 footway empty (%d pedestrian samples)", onWaterside);
+  CHECK(!beyondRail, "%d pedestrian samples touch or cross the waterside rail", beyondRail);
   // ---- frames at the keys: dynamic budget and visible triangles
   struct Key { const char* name; Vec3 p; float yaw; } keys[] = {{"key1", {-382.65f, 1.6f, -770.f}, 0.2292f}, {"key2", {-1815.4f, 1.6f, -243.8f}, 1.805f},
                                                                    {"porto-arabia", {-900.f, 1.6f, -150.f}, 0.5f}, {"qanat", {-560.f, 1.6f, -860.f}, 1.2f}};

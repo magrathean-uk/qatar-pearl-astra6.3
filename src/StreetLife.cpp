@@ -522,7 +522,14 @@ Stats buildStats(Scene& sc, const MapData& map) {
       for (auto q : resample(way.pts, 2.f)) { q.y = fp.onPaved(q.x, q.z, -0.6f) ? 0.13f : -0.018f; pts.push_back(q); }
     } else {
       float side = hashf(uint64_t(way.id) * 13) < 0.5f ? -1.f : 1.f;
-      for (float s = 0; s <= L; s += 2.f) pts.push_back(pavePoint(way, s, side, 0.5f));
+      for (float s = 0; s <= L; s += 2.f) {
+        // Street 100 has a planted central reservation. Its waterside
+        // footway narrows to a kerb at the merge and at the UDC forecourt.
+        bool waterside = way.id == abraj::street100;
+        Vec3 p = pavePoint(way, s, waterside ? 1.f : side, waterside ? .34f : .5f);
+        if (waterside && (p.x < -1883.f || p.x > -1723.f)) continue;
+        pts.push_back(p);
+      }
     }
     auto okAt = [&](Vec3 q) {
       return !fp.onCarriageway(q.x, q.z, q.y + 0.5f) && !fp.inTrench(q.x, q.z) && !w.buildings.contains(q.x, q.z) && !water(q.x, q.z);
@@ -542,6 +549,7 @@ Stats buildStats(Scene& sc, const MapData& map) {
     auto pick = [&](uint64_t k) { float u = hashf(h + k); return u < 0.22f ? 0 : u < 0.32f ? 1 : u < 0.52f ? 2 : u < 0.72f ? 3 : u < 0.92f ? 4 : 5; };
     Person p; p.route = idx; p.v = 1.1f + 0.35f * hashf(h + 2); p.t0 = 200 * hashf(h + 3); p.pa = 3 + 8 * hashf(h + 4); p.pb = 3 + 8 * hashf(h + 5);
     p.outfit = pick(6); p.scale = 0.93f + 0.13f * hashf(h + 7); p.lat = 0.35f + 0.2f * hashf(h + 8);
+    if (R.way == abraj::street100) p.lat = .32f;  // two walkers between the kerb and rail
     if (R.L > 40 && hashf(h + 9) < 0.4f) {  // two walkers meet half way and stop to talk
       p.chatS = R.L * 0.5f; p.chatDur = 10 + 15 * hashf(h + 10); p.pa = p.pb = 3;
       Person q = p; q.mirror = true; q.outfit = pick(11); q.scale = 0.93f + 0.13f * hashf(h + 12);
@@ -550,7 +558,7 @@ Stats buildStats(Scene& sc, const MapData& map) {
       genPeople.push_back(p);
       if (R.L > 70 && hashf(h + 13) < 0.5f) { Person q = p; q.t0 += 0.5f * (2 * R.L / q.v); q.outfit = pick(14); q.v *= 0.95f; genPeople.push_back(q); }
     }
-    if (hashf(h + 15) < 0.18f) {  // a standing group of two or three beside the route
+    if (R.way != abraj::street100 && hashf(h + 15) < 0.18f) {  // a standing group of two or three beside the route
       Vec3 d; Vec3 c = routeAt(R, R.L * (0.25f + 0.5f * hashf(h + 16)), &d);
       Vec3 rt{-d.z, 0, d.x};
       Vec3 g = c + rt * 1.6f;
