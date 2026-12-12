@@ -1096,8 +1096,12 @@ struct Builder {
           f.r = f.r * float(side); f.t = f.t * float(side);
           if (abraj::onBed(r.w->id)) f.g *= side;
           decalPoly(f, {{f.hw - 0.48f, -0.45f}, {f.hw - 0.06f, -0.45f}, {f.hw - 0.06f, 0.45f}, {f.hw - 0.48f, 0.45f}}, {0.10f, 0.10f, 0.105f}, Metal, decals, kDecalY);
-          if (er[i].pave > 1.3f && hashf(int(g), ci, side) < 0.5f) {
-            float x = f.hw + kKerbW + er[i].pave * 0.55f, h = kKerbH + 0.004f + 0.015f * er[i].pave * 0.55f + 0.004f;
+          // service cover sits 6 m on: take the footway there, not at this row, so it never hangs past a narrowing or a junction
+          float gc = g + 6, pc = gc + 0.4f <= er.back().along ? 1e9f : 0.f;
+          for (size_t q = 1; q < er.size() && pc > 0; q++) if (er[q].along >= gc - 0.4f && er[q - 1].along <= gc + 0.4f)
+            pc = (er[q].kerb && er[q - 1].kerb && er[q].kind == 0 && er[q - 1].kind == 0) ? std::min({pc, er[q].pave, er[q - 1].pave}) : 0.f;
+          if (pc > 1.3f && pc < 1e8f && hashf(int(g), ci, side) < 0.5f) {
+            float x = f.hw + kKerbW + pc * 0.55f, h = kKerbH + 0.004f + 0.015f * pc * 0.55f + 0.004f;
             decalPoly(f, {{x - 0.3f, -0.3f + 6}, {x + 0.3f, -0.3f + 6}, {x + 0.3f, 0.3f + 6}, {x - 0.3f, 0.3f + 6}}, {0.52f, 0.52f, 0.5f}, Metal, decals, h);
           }
         }
@@ -1446,10 +1450,10 @@ struct Builder {
       auto flush = [&]() { if (run.size() >= 2) edgeStrip(run, false, access && street); run.clear(); };
       size_t N = ring.size();
       for (size_t k = 0; k < N; k++) {
-        if (!ks[k] || goreCorner(J, J.from[k]) || gg[k] > 0 || gg[(k + 1) % N] > 0) { if (!run.empty()) { run.push_back(edgeRowAt(J, k, along)); flush(); } continue; }
-        if (run.empty()) run.push_back(edgeRowAt(J, k, along));
+        if (!ks[k] || goreCorner(J, J.from[k]) || gg[k] > 0 || gg[(k + 1) % N] > 0) { if (!run.empty()) { run.push_back(edgeRowAt(J, ks, k, along)); flush(); } continue; }
+        if (run.empty()) run.push_back(edgeRowAt(J, ks, k, along));
         along += dist2d(ring[k], ring[(k + 1) % N]);
-        run.push_back(edgeRowAt(J, (k + 1) % N, along));
+        run.push_back(edgeRowAt(J, ks, (k + 1) % N, along));
       }
       flush();
       // give way: minor arm entering a roundabout or a higher class road
@@ -1483,19 +1487,45 @@ struct Builder {
       }
     }
   }
-  EdgeRow edgeRowAt(const Junction& J, size_t k, float along) {
-    const auto& ring = J.ring; size_t N = ring.size();
-    Vec3 a = ring[(k + N - 1) % N], b = ring[(k + 1) % N];
+  EdgeRow edgeRowAt(const Junction& J, const std::vector<char>& ks, size_t k, float along) {
+    const auto& ring = J.ring; size_t N = ring.size(), pk = (k + N - 1) % N;
+    // tangent from kerbed neighbours only: at a run end the mouth line across the arm would skew the normal 45 degrees
+    // and open a wedge against the arm's own last kerb row (first Qanat corner, preview6 k1/drainR)
+    Vec3 a = ks[pk] ? ring[pk] : ring[k], b = ks[k] ? ring[(k + 1) % N] : ring[k];
+    if (dist2d(a, b) < 1e-4f) { a = ring[pk]; b = ring[(k + 1) % N]; }
     Vec3 t = unit2(b - a); Vec3 n = -perpR(t);  // left of a counter-clockwise ring = outward
     Vec3 e = ring[k];
-    auto pv = [&](const End& en) { const Road& r = roads[en.road]; return (r.paveL || r.paveR) ? r.pave : 0.f; };
-    size_t f0 = size_t(J.from[k]) % J.ends.size();
-    float pave = std::min(pv(J.ends[f0]), pv(J.ends[(f0 + 1) % J.ends.size()]));
+    // the corner holding k runs from s0 (end of arm A's mouth, plusC) to s1 (start of arm B's mouth, minusC)
+    size_t s0 = k, s1 = k; float before = 0, after = 0;
+    for (size_t q = 0; q < N && ks[(s0 + N - 1) % N]; q++) { size_t p = (s0 + N - 1) % N; before += dist2d(ring[p], ring[s0]); s0 = p; }
+    for (size_t q = 0; q < N && ks[s1]; q++) { size_t x = (s1 + 1) % N; after += dist2d(ring[s1], ring[x]); s1 = x; }
+    size_t fA = size_t(J.from[s0]) % J.ends.size(), fB = (fA + 1) % J.ends.size();
+    // footway of each arm on the side facing this corner (same wayRight rule as the ring's plusC/minusC aprons)
+    auto sidePave = [&](size_t ei, bool plus) {
+      const End& en = J.ends[ei]; const Chain& c = chains[en.chain];
+      Frame f = frameAt(c, roads, en.atStart ? en.trim : c.len - en.trim); const Road& r = roads[f.road];
+      bool wayRight = (en.atStart == f.fwd) == plus;
+      return (wayRight ? r.paveR : r.paveL) ? r.pave : 0.f; };
+    float pA = sidePave(fA, true), pB = sidePave(fB, false);
+    // taper from one arm's footway to the other's round the corner, so each join meets its arm row exactly: the outer
+    // edge is a straight splay from arm A's footway corner to arm B's, no notch on tight radii
+    float u = before + after > 1e-3f ? before / (before + after) : 0.f;
+    float pave = pA + (pB - pA) * u;
+    {
+      auto nAt = [&](size_t i, size_t j) { return -perpR(unit2(ring[j] - ring[i])); };
+      Vec3 Pa = ring[s0] + nAt(s0, (s0 + 1) % N) * (kKerbW + pA), Pb = ring[s1] + nAt((s1 + N - 1) % N, s1) * (kKerbW + pB), dl = Pb - Pa;
+      float den = n.x * dl.z - n.z * dl.x, s = ((Pa.x - e.x) * dl.z - (Pa.z - e.z) * dl.x) / (std::fabs(den) > 1e-4f ? den : 1e-4f);
+      if (std::fabs(den) > 1e-4f && s > 0) pave = std::clamp(s - kKerbW, 0.f, std::max(pA, pB));
+    }
     bool kerb = true;  // corner fillets lie outside every carriageway by construction
     int kind = 0;
     for (auto& en : J.ends) if (roads[en.road].bridge && std::fabs(J.y) > 0.3f) kind = 1;
-    if (pave > 0) { float ok = 0; for (float w = 0.5f; w <= pave + 1e-3f; w += 0.5f) { if (cover.covered(e + n * (kKerbW + w + 0.3f), 0.0f)) break; ok = w; } pave = ok >= 0.9f ? ok : 0.f; }
-    bool blvd = std::min(roads[J.ends[f0].road].rank, roads[J.ends[(f0 + 1) % J.ends.size()].road].rank) <= 3;
+    if (pave > 0) {  // clip against other carriageways as the arm rows do, without quantising the taper
+      float ok = 0, top = std::max(pA, pB);
+      for (float w = 0.5f; w <= top + 1e-3f; w += 0.5f) { if (cover.covered(e + n * (kKerbW + w + 0.3f), 0.0f)) break; ok = w; }
+      pave = ok >= 0.9f ? std::min(pave, ok) : 0.f;
+    }
+    bool blvd = std::min(roads[J.ends[fA].road].rank, roads[J.ends[fB].road].rank) <= 3;
     EdgeRow row{e, n, pave, kerb, kind, along, 0.f, blvd};
     for (const End& en : J.ends) {
       int64_t id = roads[en.road].w->id;
