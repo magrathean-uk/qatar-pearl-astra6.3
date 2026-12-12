@@ -354,7 +354,9 @@ struct Geo {
     Vec3 n{0, 0, 0};
     for (size_t i = 0; i < ring.size(); i++) { Vec3 a = ring[i], b = ring[(i + 1) % ring.size()];
       n.x += (a.y - b.y) * (a.z + b.z); n.y += (a.z - b.z) * (a.x + b.x); n.z += (a.x - b.x) * (a.y + b.y); }
-    if (n.y < 0) n = -n; n = length(n) < 1e-9f ? Vec3{0, 1, 0} : unit(n); if (n.y < 0.2f) n = {0, 1, 0};
+    if (n.y < 0) n = -n;
+    n = length(n) < 1e-9f ? Vec3{0, 1, 0} : unit(n);
+    if (n.y < 0.2f) n = {0, 1, 0};
     std::vector<uint32_t> remap(all.size(), UINT32_MAX);
     for (size_t k = 0; k < tr.size(); k++) {
       uint32_t& r = remap[tr[k]];
