@@ -15,7 +15,7 @@ using namespace pearl;
 static int fails = 0;
 #define CHECK(c, ...) do { if (!(c)) { fails++; std::printf("FAIL: "); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 
-struct Hit { float y; uint32_t mat; Color c; uint32_t tri; };
+struct Hit { float y = 0; uint32_t mat = Count; Color c{}; uint32_t tri = 0; };
 struct TriIndex {
   struct T { Vec3 a, b, c; uint32_t mat; Color col; };
   std::vector<T> t; std::unordered_map<int64_t, std::vector<int>> g; float cell = 10;

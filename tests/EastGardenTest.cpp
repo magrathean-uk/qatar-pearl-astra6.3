@@ -91,7 +91,11 @@ int main() {
   for (Vec3 p : {Vec3{-358,0,-794}, {-322,0,-884}, {-304,0,-915}, {-266,0,-949}, {-2643,0,-1221}})
     check(surface(all, p.x, p.z) == Grass, "lawn changed", p);
   check(surface(all, -314, -844) == Water, "canal filled");
-  check(surface(all, -360, -797) == Pavers, "park walk covered");
+  // At z=-797, way 771916787 is two metres wide and centred at x=-365.85.
+  // Check both halves of that path and the lawn where the second strip used to run.
+  for (float x : {-366.55f, -365.85f, -365.15f})
+    check(surface(all, x, -797) == Pavers, "park walk covered", {x, 0, -797});
+  check(surface(all, -360, -797) == Grass, "extra path across lawn", {-360, 0, -797});
 
   Scene edges;
   MapData partial;
@@ -137,7 +141,7 @@ int main() {
     }
   }
 
-  // Include Terrain's unmapped rose walk and both connectors, as built.
+  // Include the mapped park walk and its crossing connection as built by Terrain.
   std::vector<PathTriangle> park;
   for (const Instance& o : all.objects) {
     if (o.nearD || length(o.p) || o.yaw) continue;
