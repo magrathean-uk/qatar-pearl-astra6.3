@@ -27,6 +27,7 @@ Mesh makeTree(const TreeSpec& s, int lod) {
   Rng rb(s.seed ^ 0xBA5Eull);
   float bphase = rb.r(0, 6.28f);
   taper(g, P, R, trunkSides, bark, Bark, 2.0f, 0.8f, [&](int i, int k) { return 1 + 0.09f * std::cos(5 * (2 * PI * k / trunkSides) + bphase + 0.7f * i) * (i < nt - 1 ? 1.f : 0.f); });
+  if (lod == 0 && s.trunkH < 2.6f) g.disc({0, 0.045f, 0}, 0.8f + 0.2f * float(s.seed % 3), {0, 1, 0}, {0.17f, 0.12f, 0.08f}, Sand, 14);   // mulched pit
   Vec3 F = P.back();
   // limbs and branches
   std::vector<Anchor> anc;

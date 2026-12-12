@@ -20,6 +20,8 @@ struct LandscapeStats {
   size_t key1Items = 0;
 };
 const LandscapeStats& landscapeStats();   // most recent buildLandscape call
+// Optional: parked car centres (for example Motion::parked() positions). Call before buildLandscape; trunks, poles and hedge runs keep 2 m clear of them. Cleared after each build.
+void landscapeAvoid(const std::vector<Vec3>& carCentres);
 
 namespace landscape {
 

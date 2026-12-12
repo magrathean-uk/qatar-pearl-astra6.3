@@ -125,12 +125,16 @@ int main(int argc, char** argv) {
     }
     return false;
   };
+  std::vector<Vec3> cross;
+  for (const Way& w : map.ways) { if (w.get("pearl") == "point" && w.get("highway") == "crossing" && !w.pts.empty()) cross.push_back(w.pts[0]); if (w.get("pearl") == "path" && w.get("footway") == "crossing") for (Vec3 p : w.pts) cross.push_back(p); }
+  size_t nearCrossing = 0;
   size_t onRoad = 0, inBuilding = 0, inWater = 0, offLand = 0, inParking = 0, n = 0, inPortal = 0;
   for (const Instance& i : scene.objects) {
     if (i.nearD != 0) continue;
     n++;
     float x = i.p.x, z = i.p.z;
     if (onCarriageway(x, z, 0.05f)) onRoad++;
+    for (Vec3 c : cross) if (std::hypot(x - c.x, z - c.z) < 2.5f) { nearCrossing++; break; }
     for (const Way* b : blds) if (pointInRing(b->pts, x, z)) { inBuilding++; break; }
     for (const Way* b : waters) if (pointInRing(b->pts, x, z)) { inWater++; break; }
     for (const Way* b : parks) if (pointInRing(b->pts, x, z)) { inParking++; break; }
@@ -142,13 +146,14 @@ int main(int argc, char** argv) {
     float t = std::clamp(((s.p.x - ax) * dx + (s.p.z - az) * dz) / (dx * dx + dz * dz), 0.f, 1.f);
     if (std::hypot(s.p.x - (ax + dx * t), s.p.z - (az + dz * t)) < 40.f) inPortal++;
   }
-  std::printf("full-detail instances %zu: on carriageway %zu, in building %zu, in parking %zu, in water %zu, off land %zu; trunks in portal capsule %zu\n", n, onRoad, inBuilding, inParking, inWater, offLand, inPortal);
+  std::printf("full-detail instances %zu: on carriageway %zu, in building %zu, in parking %zu, in water %zu, off land %zu; trunks in portal capsule %zu, within 2.5 m of a crossing %zu\n", n, onRoad, inBuilding, inParking, inWater, offLand, inPortal, nearCrossing);
   CHECK(n > 10000, "instances %zu", n);
   CHECK(onRoad * 400 <= n, "%zu of %zu instances stand on a carriageway", onRoad, n);
   CHECK(inBuilding * 500 <= n, "%zu inside buildings", inBuilding);
   CHECK(inParking * 400 <= n, "%zu inside parking areas", inParking);
   CHECK(inWater == 0, "%zu in water", inWater);
   CHECK(offLand * 500 <= n, "%zu off land", offLand);
+  CHECK(nearCrossing * 100 <= n, "%zu of %zu plants and poles within 2.5 m of a pedestrian crossing", nearCrossing, n);
   CHECK(inPortal == 0, "%zu trunks inside the portal sightline", inPortal);
 
   // --- key 1, Street 201 northbound from the spawn
@@ -181,6 +186,16 @@ int main(int argc, char** argv) {
     CHECK(treesR >= 8, "key 1 needs the row of palms and park trees on the right (%zu)", treesR);
     CHECK(treesLeftBlocking == 0, "key 1 left of the carriageway must keep the palazzo sightline clear (%zu)", treesLeftBlocking);
     CHECK(hedgesL >= 6, "key 1 needs clipped hedges on the left (%zu)", hedgesL);
+  }
+  // --- parked cars: items keep clear of supplied car centres
+  {
+    std::vector<Vec3> cars; for (const LandscapeSolid& s : landscapeSolids()) if (s.kind == LandscapeSolidKind::Lamp) cars.push_back(s.p + Vec3{1.0f, 0, 0.5f});
+    cars.resize(std::min<size_t>(cars.size(), 400));
+    Scene s3; landscapeAvoid(cars); buildLandscape(s3, map);
+    size_t hits = 0; for (const LandscapeSolid& q : landscapeSolids()) for (Vec3 c : cars) if (std::hypot(q.p.x - c.x, q.p.z - c.z) < 1.9f) { hits++; break; }
+    CHECK(hits == 0, "%zu solids within 1.9 m of supplied car centres", hits);
+    Scene s4; buildLandscape(s4, map);   // the avoid list is consumed by one build
+    CHECK(s4.objects.size() == scene.objects.size(), "avoid list must not leak into the next build");
   }
   // --- determinism
   { Scene s2; buildLandscape(s2, map); CHECK(s2.objects.size() == scene.objects.size() && s2.meshes.size() == scene.meshes.size(), "second build differs"); 

@@ -115,6 +115,7 @@ struct Idx {
   bool inWater(V2 p) const { return water.containing(p) >= 0; }
 };
 
+std::vector<Vec3> g_avoid;   // parked car centres supplied by landscapeAvoid
 struct Taken { V2 p; float r; uint8_t kind; };   // 0 tree 1 palm 2 lamp 3 bench 4 shrub-ish (low)
 
 enum Kind : uint8_t { KTree, KPalm, KHedge, KShrub, KBed, KTuft, KLamp, KBench };
@@ -146,6 +147,8 @@ struct Ctx {
   std::vector<V2> portalA;   // portal sightline capsule (Landmarks owns the towers and cable bridge)
   struct Frame1 { std::vector<V2> pts; std::vector<float> arc; float sCam = 0; bool ok = false; } k1;
   explicit Ctx(const MapData& m) : w(m) {}
+  void loadAvoid() { for (Vec3 v : g_avoid) take(xz(v), 0.f, 5); }
+  bool carNear(V2 p) const { bool hit = false; takenGrid.query(p, 3.f, [&](int i) { const Taken& t = taken[size_t(i)]; if (t.kind == 5 && len2(p - t.p) < 2.2f) hit = true; }); return hit; }
 
   bool inPortalZone(V2 p) const {
     if (portalA.size() < 2) return false;
@@ -174,6 +177,7 @@ struct Ctx {
     bool ok = true;
     takenGrid.query(p, 9, [&](int i) {
       const Taken& t = taken[size_t(i)];
+      if (t.kind == 5) { if (len2(p - t.p) < 2.0f) ok = false; return; }
       float need = (t.kind == 2 || kind == 2) ? (r + t.r) * 0.9f + 0.6f : (t.kind == 4 || kind == 4) ? (r + t.r) * 0.5f : (r + t.r) * 0.62f;
       if (len2(p - t.p) < need) ok = false;
     });
@@ -284,7 +288,7 @@ struct Ctx {
       float s = carry;
       while (s + 1.0f <= L) {
         V2 c = pts[i] + d * (s + 1.0f);
-        bool ok = w.onLand(c) && !w.inWater(c) && w.parking.containing(c) < 0 && w.roadClear(c, exclWay) > width * 0.5f + 1.6f && w.buildings.clear(c, 2.f) > 0.45f && w.pathClear(c) > width * 0.5f + 0.1f && w.crossDist(c) > 6.5f;
+        bool ok = !carNear(c) && w.onLand(c) && !w.inWater(c) && w.parking.containing(c) < 0 && w.roadClear(c, exclWay) > width * 0.5f + 1.6f && w.buildings.clear(c, 2.f) > 0.45f && w.pathClear(c) > width * 0.5f + 0.1f && w.crossDist(c) > 6.5f;
         if (ok) {
           int v = (hv & ~1) + int(hash32(id, uint64_t(acc * 3)) & 1);
           float y = 0.10f; (void)y;
@@ -684,6 +688,8 @@ LandscapeStats g_stats;
 std::vector<LandscapeSolid> g_solids;
 }  // namespace
 
+void landscapeAvoid(const std::vector<Vec3>& carCentres) { g_avoid = carCentres; }
+
 const std::vector<LandscapeSolid>& landscapeSolids() { return g_solids; }
 const LandscapeStats& landscapeStats() { return g_stats; }
 
@@ -692,6 +698,7 @@ void buildLandscape(Scene& scene, const MapData& map) {
   Ctx& c = *ctx;
   size_t m0 = scene.meshes.size(), o0 = scene.objects.size();
   indexWorld(c, map);
+  c.loadAvoid();
   buildKit(scene, c.kit);
   placeKey1(c);
   placeMapped(c);
@@ -703,6 +710,6 @@ void buildLandscape(Scene& scene, const MapData& map) {
   LandscapeStats st = c.st;
   st.meshes = scene.meshes.size() - m0; st.instances = scene.objects.size() - o0;
   for (size_t i = m0; i < scene.meshes.size(); i++) { st.vertices += scene.meshes[i].v.size(); st.triangles += scene.meshes[i].i.size() / 3; st.meshBytes += scene.meshes[i].v.size() * sizeof(Vertex) + scene.meshes[i].i.size() * 4; }
-  g_stats = st; g_solids = std::move(c.solids);
+  g_stats = st; g_solids = std::move(c.solids); g_avoid.clear();
 }
 }  // namespace pearl
