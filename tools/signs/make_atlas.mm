@@ -68,15 +68,33 @@ static void triangleSign(int T) {
   auto sc = [&](CGPoint p) { return CGPoint{m.x + (p.x - m.x) * k, m.y + (p.y - m.y) * k}; };
   C(WHITE); poly({sc(a), sc(b), sc(c)}, true, 26);
 }
-static void pedestrian(double ox, double oy) {   // robed pedestrian, as on the q294 sign
+static void pedestrian(double ox, double oy) {
+  // The two lit crossings on Street 201 use this particular leftward stride.
+  // Keep the forward foot clear of the cream edge when the tile shrinks.
+  CGContextSaveGState(g);
+  CGContextTranslateCTM(g, ox-224, oy-270);
+  C(BLACK, .63);
+  for (double x : {124., 159., 194., 229., 264., 299.}) line(x,304,x+23,304,3.7);
+  line(94,365,354,365,3.7);
   C(BLACK);
-  disc(ox, oy - 108, 21);
-  poly({{ox - 22, oy - 80}, {ox + 22, oy - 80}, {ox + 40, oy + 30}, {ox - 40, oy + 30}});
-  line(ox - 22, oy - 72, ox - 38, oy - 14, 12);
-  line(ox + 22, oy - 72, ox + 40, oy - 18, 12);
-  line(ox - 14, oy + 26, ox - 22, oy + 78, 16);
-  line(ox + 14, oy + 26, ox + 24, oy + 78, 16);
-  rect(ox - 22, oy + 84, 14, 10); rect(ox + 14, oy + 84, 16, 10);
+  disc(214,157,16.6);
+  // Forearm, flared cuff and trailing arm.
+  poly({{218,172},{205,173},{194,187},{177,213},{165,228},{150,237},{151,246},
+        {158,247},{178,237},{190,228},{203,213},{216,194}});
+  poly({{218,173},{235,178},{248,187},{263,205},{271,219},{278,240},
+        {278,254},{265,256},{260,245},{255,226},{244,211},{239,212},{239,187}});
+  // Separate shoes below the thobe.
+  poly({{186,311},{201,322},{190,350},{183,355},{159,346},{154,340},
+        {161,338},{177,340}});
+  poly({{261,301},{278,316},{290,331},{290,337},{277,354},{269,355},
+        {269,348},{274,335},{254,320}});
+  // Soft folds about the waist, sloping shoulder, asymmetric swinging hem.
+  poly({{209,166},{222,166},{225,176},{238,181},{248,202},{243,212},
+        {245,236},{251,261},{261,285},{276,305},{280,318},{267,325},
+        {249,329},{222,331},{194,330},{174,327},{171,320},{181,297},
+        {194,272},{203,253},{206,239},{204,222},{198,211},{198,191},
+        {205,178}});
+  CGContextRestoreGState(g);
 }
 static void arrowHead(double x, double y, double dx, double dy, double len, double wid) {   // tip at x,y pointing along (dx,dy)
   double nx = -dy, ny = dx;
