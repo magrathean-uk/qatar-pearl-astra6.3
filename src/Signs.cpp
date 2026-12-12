@@ -1,6 +1,7 @@
 // Sign placement plan and scene builder (Signs worker). See Signs.hpp and docs/Signs.md.
 #include "Signs.hpp"
 #include "Geo.hpp"
+#include "GewanSplitter.hpp"
 #include "MotionRoad.hpp"
 #include "Roads.hpp"
 #include <algorithm>
@@ -250,6 +251,31 @@ struct Planner {
       break;
     }
   }
+  // Video 03, Q_12772..85. Only the surveyed fork has these paving seats.
+  void gewanFork() {
+    auto ramp = net.byId.find(kGewanEntry), street = net.byId.find(abraj::safliya);
+    if (ramp == net.byId.end() || street == net.byId.end()) return;
+    const auto& r = net.roads[ramp->second];
+    const auto& through = net.roads[street->second].w->pts;
+    if (length(r.w->pts.front()-splitter::junction) > .01f ||
+        std::none_of(through.begin()+1, through.end()-1, [](Vec3 p) { return length(p-splitter::junction) < .01f; })) return;
+    Vec3 centre, heading;
+    pointAt(r, splitter::railS, centre, heading);
+    if (length(centre-splitter::origin) > .02f || dot(heading,splitter::tangent) < .999f) return;
+
+    auto fit = [&](const char* key, Vec3 p, float y, const char* why) {
+      p.y = y;
+      add(key, p, yawOf(splitter::tangent), kGewanEntry, 0, why, false, .15f);
+    };
+    fit("gewan_fork", splitter::blue, .454f, "Gewan island NO TRUCK and straight/right");
+    fit("gewan_30", splitter::speed, .547f, "Gewan promenade truck restriction and 30");
+    // Stand inferred from parallax. Restore the walk's kerb and lateral rise.
+    constexpr float s = -6.50f, d = 3.69f;
+    fit("gewan_unit", splitter::at(s,d), deckY(r,splitter::railS+s)+.124f+.015f*(d-splitter::half-.24f),
+        "Gewan grey back on yellow stand");
+    for (Vec3 p : {splitter::land, splitter::sea})
+      fit("gewan_end", p, 1.072f, "Gewan wall terminal");
+  }
   // ---- gates: the private lift gate at the end of Street 201 (closed, clear of the Corso Venezia slip), other lift gates raised ----
   void gates() {
     for (const Way& w : map.ways) {
@@ -320,6 +346,7 @@ std::vector<Placement> planSigns(const MapData& map) {
   p.qanatCrossings();
   p.gantryOnRoute();
   p.abrajBooths();
+  p.gewanFork();
   p.gates();
   p.corsoVenezia();
   p.nodes();
@@ -335,6 +362,9 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
   for (const Placement& p : plan) {
     auto at = [&](float lx, float lz, float r, float h) { Vec3 w = {p.p.x + lx * std::cos(p.yaw) - lz * std::sin(p.yaw), p.p.y, p.p.z + lx * std::sin(p.yaw) + lz * std::cos(p.yaw)}; o.push_back({w, r, h, p.key}); };
     if (p.key.rfind("gantry_", 0) == 0) { float hx = std::atof(p.key.c_str() + 7) / 20.f; at(-hx, 0, 0.45f, 7.4f); at(hx, 0, 0.45f, 7.4f); }
+    else if (p.key == "gewan_fork" || p.key == "gewan_30") at(0, 0, .15f, 3.07f);
+    else if (p.key == "gewan_unit") at(0, 0, .14f, 2.78f);
+    else if (p.key == "gewan_end") at(0, 0, .36f, .84f);
     else if (p.key == "shelter") at(0, 0, 1.7f, 2.6f);
     else if (p.key.rfind("booth_", 0) == 0) at(0, 0, 1.5f, 3.0f);
     else if (p.key.rfind("gate_", 0) == 0) { float hx = std::atof(p.key.c_str() + (p.key[5] == 'c' ? 12 : 10)) / 20.f + 0.95f; at(hx, 0.1f, 0.5f, 1.2f); }
