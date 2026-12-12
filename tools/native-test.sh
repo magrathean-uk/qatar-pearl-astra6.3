@@ -36,3 +36,4 @@ int main() {
 CPP
 xcrun clang++ -std=c++20 -O2 -I"$root/src" "$stubs/audio-test.cpp" -o "$stubs/audio-test"
 "$stubs/audio-test"
+bash "$root/tests/check-capture-native.sh"
