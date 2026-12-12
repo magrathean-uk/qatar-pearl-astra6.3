@@ -1,5 +1,6 @@
 #pragma once
 #include "DistrictsRoofs.hpp"
+#include "QanatParkingDoor.hpp"
 
 namespace pearl::districts {
 
@@ -65,7 +66,20 @@ struct Quarter : Elevation {
                 louvre(-2.12f,1.109f,1.48f,2.632f,true);
                 louvre(-2.12f,.457f,1.48f,.408f,true);
                 relief(0,.065f,1.175f,2.886f,.06f,bronze,Wood);
-                if (!far) relief(.428f,1.256f,.05f,.261f,.14f,limestone,Metal);
+                if (!far) {
+                    relief(.428f,1.256f,.05f,.261f,.14f,limestone,Metal);
+                    // The small access hatches in v02-1057 have a lamp and a
+                    // narrow escutcheon, with the switches on the wall beside.
+                    relief(0,3.05f,.408f,.147f,.126f,bronze,Metal);
+                    face(0,3.067f,.331f,.079f,.133f,ivory,Paint);
+                    relief(-.725f,1.445f,.136f,.292f,.098f,limestone,Metal);
+                    if (near) {
+                        face(-.725f,1.521f,.091f,.156f,.104f,iron,Metal);
+                        face(.428f,1.144f,.101f,.432f,.07f,limestone,Metal);
+                        for (float x : {-.588f,.588f})
+                            relief(x,.34f,.058f,2.65f,.082f,umber,Wood);
+                    }
+                }
             }
         }
         relief(0,.014f,width,.323f,.155f,ivory,Stone);
@@ -184,6 +198,7 @@ struct Quarter : Elevation {
         else if (type>=Bay::Juliet && type<=Bay::Garden) villa();
         else if (type==Bay::CanalDeck || type==Bay::CanalIron) deck();
         else if (type==Bay::Planter) planter();
+        else if (type==Bay::Parking || type==Bay::Access) parking::build(*this);
         else return Elevation::build();
         return std::move(g);
     }
