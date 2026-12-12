@@ -31,12 +31,12 @@
   },
   "Stone": {
     "Diffuse": [
-      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/slab_tiles/slab_tiles_diff_1k.jpg",
-      "88b8678fc27d9faf1d25c7530ac19b48"
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/marble_01/marble_01_diff_1k.jpg",
+      "04325ced5018eb8a2e598a4ef69cb176"
     ],
     "nor_gl": [
-      "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/slab_tiles/slab_tiles_nor_gl_1k.png",
-      "a9494573f3e6af165a0daa29ff42e303"
+      "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/marble_01/marble_01_nor_gl_1k.png",
+      "795c424f8a8e24be7229d08c6d66fe21"
     ]
   },
   "Sand": {
@@ -51,12 +51,12 @@
   },
   "Asphalt": {
     "Diffuse": [
-      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clean_asphalt/clean_asphalt_diff_1k.jpg",
-      "7edccb95cbf72e63889baade8455f9e5"
+      "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_floor/asphalt_floor_diff_1k.jpg",
+      "e627d264c9ca56c458730c36d1a66a62"
     ],
     "nor_gl": [
-      "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/clean_asphalt/clean_asphalt_nor_gl_1k.png",
-      "2609fb18d22b915d5ba6dee13fcae1c7"
+      "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/asphalt_floor/asphalt_floor_nor_gl_1k.png",
+      "cd6f19d53c84da3dde9e789581e21700"
     ]
   },
   "Grass": {

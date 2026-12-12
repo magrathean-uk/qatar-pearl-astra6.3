@@ -1,6 +1,6 @@
 #pragma once
 // Abraj entrance planting (video 03, e3188..e3216). Private to the Landscape layer and its test. See docs/AbrajLandscape.md.
-// Templates live in LandscapeFurniture.cpp, placement in Landscape.cpp (placeAbraj).
+// Templates live in LandscapeSmall.cpp and LandscapeFurniture.cpp, placement in Landscape.cpp (placeAbraj).
 #include "Landscape.hpp"
 #include "MotionRoad.hpp"
 namespace pearl::landscape {
