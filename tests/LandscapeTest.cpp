@@ -52,7 +52,8 @@ int main(int argc, char** argv) {
   for (int v : {0, 2, 3}) {
     PalmSpec s; s.height = 5.f + 3.f * v; s.seed = 3 * uint64_t(v);
     Mesh a = makePalm(s, 0), b = makePalm(s, 1), c = makePalm(s, 2);
-    meshOk("palm0", a, true, true); meshOk("palm1", b, true, true); meshOk("palm2", c, true, true);
+    bool fan = s.height >= 10.5f || (s.height >= 7.f && s.seed % 3 == 1);   // fan palms carry solid blade segments, date palms cutout fronds (tests/CanopyTest.cpp)
+    meshOk("palm0", a, !fan, true); meshOk("palm1", b, !fan, true); meshOk("palm2", c, !fan, true);
     Vec3 lo, hi; Geo::bounds(a, lo, hi);
     CHECK(hi.y > s.height - 0.5f && hi.y < s.height + 5.f && lo.y < 0, "palm bounds y %.2f..%.2f", lo.y, hi.y);
     CHECK(a.i.size() / 3 < 6500 && b.i.size() < a.i.size() && c.i.size() < b.i.size(), "palm LOD triangles");
