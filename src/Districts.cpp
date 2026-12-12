@@ -2,6 +2,7 @@
 #include "AbrajPodium.hpp"
 #include "DistrictsPalazzi.hpp"
 #include "EntranceMosque.hpp"
+#include "MarinaTowers.hpp"
 #include <map>
 #include <tuple>
 
@@ -42,6 +43,7 @@ struct Site {
     float base, top, ground, crownHeight=0;
     int levels;
     Style style;
+    const marina::Residence* residence=nullptr;
     Head head=Head::Belvedere;
     bool shopping=false, tiled=false;
     bool tower() const { return style>=Style::Porto; }
@@ -49,7 +51,8 @@ struct Site {
     bool gate() const { return id==772666904 || id==772666905; }
     bool corso() const { return id==614021970 || id==614021971; }
     bool villaRow() const { return (id>=614021973 && id<=614021976) || id==614021983; }
-    int penthouseRows() const {return style==Style::Porto ? 2+int(seed%3) : 2;}
+    bool widePodium() const { return id==155286881 || id==155286885 || id==496237254 || id==202776019; }
+    int penthouseRows() const {return style==Style::Porto && !residence ? 2+int(seed%3) : 2;}
     float towerPitch() const {return (top-ground)/(levels-1);}
     float shoulder() const {return top-towerPitch()*penthouseRows();}
 
@@ -82,15 +85,17 @@ struct Site {
                 head=Head::Screen;
             } else if (p.x>=-1220 && p.x<0 && p.z>=-471 && p.z<875) {
                 style=Style::Porto;
+                residence=marina::find(id);
                 head=(seed%3==0 || id==202776019) ? Head::Lantern : Head::Belvedere;
             } else {
                 style=Style::Glass;
                 head=Head::Stepped;
             }
-            crownHeight=head==Head::Lattice || head==Head::Lantern ? 12.29f :
+            crownHeight=residence ? marina::height(residence->crest) :
+                        head==Head::Lattice || head==Head::Lantern ? 12.29f :
                         head==Head::Belvedere ? 6.76f : head==Head::Screen ? 8.84f : 9.12f;
             top-=crownHeight;
-            if (w.get("building:levels").empty()) levels=int(std::round((top-base)/3.904f));
+            if (w.get("building:levels").empty()) levels=residence?25:int(std::round((top-base)/3.904f));
             levels=std::max(penthouseRows()+4,levels);
             ground=base+5.27f;
             return;
@@ -162,6 +167,8 @@ struct Library {
     Scene& scene;
     std::map<std::pair<Bay,int>,std::array<uint32_t,4>> bays;
     std::map<Head,std::array<uint32_t,2>> heads;
+    std::map<std::pair<marina::Stack,int>,std::array<uint32_t,4>> stacks;
+    std::map<marina::Crest,std::array<uint32_t,2>> crests;
     std::map<std::pair<int,int>,Geo> blocks, details;
 
     explicit Library(Scene& s):scene(s) {}
@@ -213,6 +220,28 @@ struct Library {
         float cut=h==Head::Flue?114.f:318.f;
         scene.objects.push_back({it->second[0],p,yaw,scale,{1,1,1},0,cut});
         scene.objects.push_back({it->second[1],p,yaw,scale,{1,1,1},cut,h==Head::Flue?965.f:horizon});
+    }
+    void stack(marina::Stack kind,int rows,Vec3 p,float yaw,float width,float height,Color tint) {
+        bool gate=kind==marina::Stack::Entrance;
+        auto [it,first]=stacks.try_emplace({kind,rows});
+        if (first) {
+            auto mesh=[&](Lod lod) {return marina::Panel(kind,rows,lod).build();};
+            if (gate) {
+                auto ids=storeVariants<3>(scene,{mesh(Lod::Near),mesh(Lod::Middle),mesh(Lod::Far)});
+                std::copy(ids.begin(),ids.end(),it->second.begin());
+            } else it->second=storeVariants<4>(scene,{mesh(Lod::Near),mesh(Lod::Middle),mesh(Lod::Far),
+                                                     marina::Panel(kind,rows,Lod::Far,true).build()});
+        }
+        Vec3 scale{width/marina::module,height/(rows*floorPitch),1};
+        float ranges[]{0,46,215,gate?1100.f:938.f,horizon};
+        for (int i=0;i<(gate?3:4);++i)
+            scene.objects.push_back({it->second[i],p,yaw,scale,tint,ranges[i],ranges[i+1]});
+    }
+    void crest(const marina::Residence& r,Vec3 p,float yaw,Vec3 scale) {
+        auto [it,first]=crests.try_emplace(r.crest);
+        if (first) it->second=storeVariants<2>(scene,{marina::crown(r.crest,true),marina::crown(r.crest,false)});
+        scene.objects.push_back({it->second[0],p,yaw,scale,r.tint,0,318});
+        scene.objects.push_back({it->second[1],p,yaw,scale,r.tint,318,horizon});
     }
 };
 
@@ -482,6 +511,235 @@ Ring northWing(Library& lib,const Site& s,const Ring& ring) {
     return upper;
 }
 
+// The ground floor and three galleries follow the supplied plot. All
+// door reveals go *into* it. Some service roads already touch the outline.
+float podiumTop(const Site& s) {return s.ground+3*s.towerPitch();}
+
+void marinaBase(Library& lib,const Site& s,Segment wall,float hiddenTo,bool split) {
+    using marina::Stack;
+    float top=podiumTop(s), low=std::max(hiddenTo,s.base>0?s.base:-.25f);
+    if (low>=top) return;
+    // Tower 1 also has a partial diagonal join. One side stops part-way
+    // along the other. The exact cuts and the retraced spur are handled by
+    // the normal edge index in populate().
+    if (split && s.id==14065630) {
+        constexpr Vec3 fork{-981.44f,0,459.37f}, joint{-996.98f,0,469.86f};
+        if (length(wall.a-fork)<.01f && length(wall.at(wall.length)-joint)<.01f) return;
+        if (length(wall.at(wall.length)-fork)<.01f &&
+            dot(wall.along,unit(fork-joint))>.999f) wall=Segment(wall.a,joint);
+    }
+    Color tint=s.residence->tint;
+    float span=wall.length;
+    auto& g=lib.block(wall.at(span*.5f));
+    if (span<3.8f) {
+        plaster(g,wall.a,wall.at(span),low,top,tint,Stone);
+        return;
+    }
+    // Full-depth end piers mask the junction of two inset shopfronts.
+    float end=std::min(1.4f,span*.138f);
+    float run=span-2*end;
+    for (float x:{0.f,span-end}) plaster(g,wall.at(x),wall.at(x+end),low,top,tint,Stone,.8f,1);
+    Vec3 a=wall.at(end), b=wall.at(span-end), d=wall.out*1.76f;
+    plaster(g,a,a-d,low,top,tint*.74f,Stone);
+    plaster(g,b-d,b,low,top,tint*.74f,Stone);
+    plaster(g,a-d,b-d,low,top,marina::shadow,Stone);
+    if (low<=s.base) {
+        int n=std::max(1,int(std::round(run/6.2f)));
+        for (int j=0;j<n;++j)
+            lib.stack(Stack::Entrance,1,wall.at(end+run*(j+.5f)/n,s.base,-1.11f),
+                      wall.yaw,run/n,s.ground-s.base,tint);
+        g.quad(a,b,b-d,a-d,limestone,Stone);
+    }
+    int n=std::max(1,int(std::round(run/10.5f)));
+    if (low<=s.ground) for (int j=0;j<n;++j) {
+        bool pier=n>=4 && (j==1 || j==n-2);
+        lib.stack(pier?Stack::Pair:Stack::Arcade,3,wall.at(end+run*(j+.5f)/n,s.ground,pier?-1.16f:-1.74f),
+                  wall.yaw,run/n,top-s.ground,tint);
+    }
+    for (float h:{s.ground,top}) if (h>low)
+        g.box(wall.at(span*.5f,h-.25f,-.91f),{run,.47f,1.81f},tint,Stone,wall.yaw);
+}
+
+// Offset the walls along both adjacent normals. Unlike scaling about the
+// centroid this also follows the re-entrant corners of the tenth tower.
+Ring insetWalls(const Ring& ring,float depth) {
+    Ring result;
+    for (size_t j=0,n=ring.size();j<n;++j) {
+        Vec3 v=ring[j];
+        Vec3 a=unit(v-ring[(j+n-1)%n]), b=unit(ring[(j+1)%n]-v);
+        result.push_back(v+cross(up,a+b)*(depth/std::max(.25f,1+dot(a,b))));
+    }
+    return result;
+}
+
+Ring shaftPlan(const Site& s,const Ring& ring,Vec3 centre,bool split) {
+    // The single shaft on Tower 1 bridges the three extracted roof pieces.
+    // These limits are inside their joint outline in the local street axes.
+    if (s.id==14065630 && split) {
+        Ring shaft=rectangle(22.f,16.7f);
+        for (Vec3& v:shaft) v=Vec3{-995,0,450}+right(-.61f)*v.x-forward(-.61f)*(v.z-5.4f);
+        return shaft;
+    }
+    if (s.widePodium()) {
+        // The unusually wide plots include the podium. Separate the two
+        // towers sharing an edge above it, keeping that party wall blind.
+        Ring shaft=ring;
+        float scale=s.id==496237254?.71f:s.id==202776019?.61f:.65f;
+        for (Vec3& v:shaft) v=centre+(v-centre)*scale;
+        return shaft;
+    }
+    return insetWalls(ring,2.13f);
+}
+
+void marinaWall(Library& lib,const Site& s,const Segment& foot,const Segment& wall,
+                const Segment& upper,bool front) {
+    using marina::Crest;
+    using marina::Stack;
+    const auto& design=*s.residence;
+    bool tiled=design.crest==Crest::Hip, twin=design.crest==Crest::Twin;
+    const float pitch=s.towerPitch(), y0=podiumTop(s), belt=y0+5*pitch, attic=s.shoulder();
+    float span=wall.length;
+    Geo& shell=lib.block(wall.at(span*.5f));
+    bool stepped=length(foot.a-wall.a)>.01f;
+    if (stepped) plaster(shell,foot.a,foot.at(foot.length),y0,belt,marina::shadow,Stone);
+    plaster(shell,wall.a,wall.at(span),stepped?belt:y0,attic,marina::shadow,Stucco);
+    plaster(shell,upper.a,upper.at(upper.length),attic,s.top,marina::shadow,Stone);
+    if (span<3.6f || upper.length<3) {
+        plaster(shell,wall.at(0,0,.07f),wall.at(span,0,.07f),y0,attic,design.tint,Stone);
+        plaster(shell,upper.at(0,0,.07f),upper.at(upper.length,0,.07f),attic,s.top,design.tint,Stone);
+        return;
+    }
+
+    // A pair of deep vertical slots belongs on the water and street fronts.
+    // The long returns have a central gallery between ranks of narrow lights.
+    int bays=span<14?1:span<25?3:5;
+    float slot=twin?.259f:tiled?.218f:.203f;
+    float centre=twin?.124f:tiled?.202f:.244f;
+    float wing=(1-centre)*.5f-slot;
+    float widths[]{wing,slot,centre,slot,wing};
+    if (!front) {
+        widths[0]=widths[4]=.191f;
+        widths[1]=widths[3]=.173f;
+        widths[2]=.272f;
+    }
+    float base=0;
+    for (int j=0;j<bays;++j) {
+        bool middle=j==bays/2;
+        float w=bays==5?widths[j]:1.f/bays;
+        float mid=base+w*.5f, width=span*w;
+        bool open=bays==1?span>9:bays==3?middle:front?j==1 || j==3:middle;
+        Stack windows=width>11.8f?Stack::Three:width>7.6f && (middle || !front)?Stack::Pair:Stack::Light;
+        if (front && bays==5 && (j==0 || j==4) && !twin)
+            windows=j==0?Stack::LeftWing:Stack::RightWing;
+        Stack gallery=tiled?Stack::Balustrade:Stack::Terrace;
+        Stack shaft=open?gallery:windows;
+        Stack lower=middle && bays>1?(design.crest==Crest::Lantern || width<9.f ?
+                                     Stack::DoubleArch:Stack::Arcade):shaft;
+        // In the side elevation of the lantern family a second rank of tall
+        // arches carries a projecting string halfway up the central gallery.
+        bool sideArcade=!front && middle && bays==5 && design.crest==Crest::Lantern;
+        int rows=s.levels-4-s.penthouseRows();
+        for (int k=0;k<rows;k+=5) {
+            const Segment& edge=k?wall:foot;
+            int count=std::min(5,rows-k);
+            bool raised=sideArcade && k==5;
+            Stack type=k==0?lower:raised?Stack::Arcade:shaft;
+            lib.stack(type,count,edge.at(mid*edge.length,y0+k*pitch,raised?.31f:0),
+                      edge.yaw,w*edge.length,count*pitch,design.tint);
+        }
+        if (sideArcade) {
+            shell.box(wall.at(mid*span,y0+10*pitch-.21f,.97f),
+                      {width+.92f,.46f,2.02f},ivory,Stone,wall.yaw);
+        }
+        Stack top=middle?Stack::Pavilion:Stack::Salon;
+        if (bays==5 && (j==1 || j==3) && !twin)
+            top=design.crest==Crest::Battlement?Stack::Pavilion:Stack::Frieze;
+        lib.stack(top,s.penthouseRows(),upper.at(mid*upper.length,attic),upper.yaw,
+                  w*upper.length,s.top-attic,design.tint);
+        if (middle && front && bays>1) {
+            float x=mid*upper.length, run=w*upper.length;
+            // Projecting centre parapet and stepped coping on the roof axis.
+            shell.box(upper.at(x,s.top+.29f,.72f),{run+1.18f,.79f,2.51f},design.tint,Stone,upper.yaw);
+            shell.box(upper.at(x,s.top+.69f,.87f),{run+1.72f,.29f,2.75f},ivory,Stone,upper.yaw);
+        }
+        // Stone frames sit proud of the window fields. The returns terminate
+        // at each step and never bridge a gap between independent buildings.
+        if (bays>1 && (open || middle)) {
+            for (float sign:{-1.f,1.f}) {
+                auto frame=[&](const Segment& e,float low,float high) {
+                    float x=mid*e.length+sign*(w*e.length*.5f-.16f);
+                    shell.box(e.at(x,(low+high)*.5f,.8f),{.34f,high-low,1.61f},design.tint,Stone,e.yaw);
+                };
+                if (stepped || !open) frame(foot,y0,belt);
+                if (open) frame(wall,stepped?belt:y0,attic);
+                if (middle && front) {
+                    float x=mid*foot.length+sign*(w*foot.length*.5f-.16f);
+                    auto& detail=lib.detail(foot.at(x));
+                    detail.box(foot.at(x,belt-.4f,1.48f),{.62f,.32f,.74f},ivory,Stone,foot.yaw);
+                }
+            }
+        }
+        base+=w;
+    }
+    // The centre arcade ends below the first string. A second, lighter
+    // course breaks the shaft on the pale twin and hipped families.
+    auto ledge=[&](const Segment& e,float y,float thick,float depth) {
+        float x=e.length*.5f;
+        shell.box(e.at(x,y-thick*.5f,depth*.48f),{e.length,thick,depth},design.tint,Stone,e.yaw);
+        lib.detail(e.at(x)).box(e.at(x,y-.1f,depth-.064f),{e.length,.154f,.316f},ivory,Stone,e.yaw);
+    };
+    ledge(foot,y0+.26f,.51f,1.84f);
+    ledge(foot,belt,.49f,1.91f);
+    if (tiled || twin) ledge(wall,y0+11*pitch,twin?.57f:.265f,twin?1.91f:1.56f);
+    ledge(wall,attic,.56f,1.93f);
+    ledge(upper,s.top,.49f,1.98f);
+}
+
+void marinaTower(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split) {
+    Ring shaft=shaftPlan(s,ring,centre,split);
+    float recess=s.residence->crest==marina::Crest::Hip?.37f:s.residence->crest==marina::Crest::Twin?1.44f:.87f;
+    Ring upper=insetWalls(shaft,recess);
+    Vec3 anchor{};
+    for (Vec3 v:upper) anchor+=v;
+    anchor=anchor/float(upper.size());
+    Geo& shell=lib.block(anchor);
+    Ring foot=shaft;
+    if (s.widePodium()) {
+        // v01-1938. The flanks rise above the quayside roofs for another
+        // five floors before stepping back to the principal shaft.
+        for (Vec3& v:foot) v=centre+(v-centre)*(s.residence->crest==marina::Crest::Hip?1.082f:1.137f);
+        roofSlab(shell,foot,podiumTop(s)+5*s.towerPitch(),limestone,Stone);
+    }
+    roofSlab(shell,shaft,s.shoulder(),limestone,Stone);
+    roofSlab(shell,upper,s.top,limestone,Stone);
+    Vec3 toBasin=unit(Vec3{-605,0,65}-anchor);
+    size_t front=0;
+    float widest=0;
+    for (size_t j=0,n=shaft.size();j<n;++j) {
+        Segment e(shaft[j],shaft[(j+1)%n]), cap(upper[j],upper[(j+1)%n]);
+        float facing=dot(e.out,toBasin);
+        if (facing>.7071f && cap.length>widest) {widest=cap.length; front=j;}
+        marinaWall(lib,s,Segment(foot[j],foot[(j+1)%n]),e,cap,std::abs(facing)>.7071f);
+    }
+    size_t n=upper.size();
+    Segment e(upper[front],upper[(front+1)%n]);
+    RoofSite site(upper,anchor);
+    float width=site.radius*1.37f, depth=width;
+    Vec3 location=site.centre;
+    if (n==4) {
+        width=e.length*.983f;
+        depth=std::abs(dot(upper[(front+2)%n]-e.a,e.out))*.983f;
+    } else if (s.id==324810764 && n==14) {
+        // Tower 10 has a wide head and a narrower spine. A cap sized to
+        // the inscribed circle in the spine is invisible from the marina.
+        width=e.length*.98f;
+        depth=.96f*std::min(length(upper[(front+n-1)%n]-e.a),
+                            length(upper[(front+2)%n]-upper[(front+1)%n]));
+        location=e.at(e.length*.5f,0,-depth*.51f);
+    }
+    lib.crest(*s.residence,location+up*s.top,e.yaw,{width/40,1,depth/40});
+}
+
 // Podium, residential stacks and attic are fitted separately so a supertall
 // building does not increase the culling radius of its ground-floor shops.
 void towerWall(Library& lib,const Site& s,const Segment& wall,const Segment& upper,uint32_t edge,
@@ -688,7 +946,7 @@ void populate(Scene& scene,const MapData& map) {
         Ring upper=ring;
         // Step back the upper floors of the rectangular towers as a unit so
         // return walls and balcony stacks meet the same shoulder all round.
-        if (site.tower() && group.count==1 && ring.size()==4) {
+        if (site.tower() && !site.residence && group.count==1 && ring.size()==4) {
             float scale=site.style==Style::Porto?.792f+.061f*(site.seed%4):.89f;
             for (Vec3& p:upper) p=centre+(p-centre)*scale;
             roofSlab(lib.block(centre),ring,site.shoulder(),limestone,Stone);
@@ -721,10 +979,14 @@ void populate(Scene& scene,const MapData& map) {
             uint32_t seed=mix(site.seed+uint32_t(j));
             if (site.top-site.base<2.53f)
                 plaster(lib.block((a+b)*.5f),a,b,site.base,site.top,ivory,Stone);
+            else if (site.residence) marinaBase(lib,site,e,hiddenTo,group.count>1);
             else if (site.tower()) towerWall(lib,site,e,Segment(upper[j],upper[(j+1)%ring.size()]),seed,hiddenTo);
             else streetWall(lib,site,e,seed);
         }
-        if (!covered) roof(lib,site,upper,centre,group.count>1,group.largest==&w);
+        if (!covered && site.residence) {
+            roofSlab(lib.block(centre),ring,podiumTop(site),limestone,Stone);
+            if (group.largest==&w) marinaTower(lib,site,ring,centre,group.count>1);
+        } else if (!covered) roof(lib,site,upper,centre,group.count>1,group.largest==&w);
     }
     lib.flush();
 }
