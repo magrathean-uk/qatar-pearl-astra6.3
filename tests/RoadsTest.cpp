@@ -210,7 +210,29 @@ int main(int argc, char** argv) {
   CHECK(!std::isnan(surf.at(-382.65f, -770.f, 0, Asphalt)), "Street 201 start has no surface");
   CHECK(countNear(scene, {-377.99f, 0, -793.07f}, 4.f, RoadMark) > 40, "zebra at crossing 2621574361");
   Color black{0.07f, 0.07f, 0.075f};
-  CHECK(countNear(scene, {-378.f, 0, -793.f}, 20.f, Paint, &black) > 8, "black and white kerb at crossing");
+  CHECK(countNear(scene, {-378.f, 0, -793.f}, 20.f, Paint, &black) == 0, "Qanat kerbs at crossing 2621574361 stay pale and unpainted (q294)");
+  // Street 201 crossing layout (Q_0882): open zigzag, its knees 0.5 m either side of the centre line, 3..10.5 m from the zebra
+  {
+    int knees = 0;
+    for (const Instance& in : scene.objects) {
+      if (std::hypot(in.p.x + 378.f, in.p.z + 793.f) > 300) continue;
+      for (const Vertex& v : scene.meshes[in.mesh].v) { Vec3 w = v.p + in.p; if (v.mat != RoadMark) continue;
+        float d = std::hypot(w.x + 377.99f, w.z + 793.07f); if (d > 4.f && d < 10.f) knees++; }
+    }
+    CHECK(knees > 40, "Street 201 zigzag around crossing (%d mark vertices 4..10 m)", knees);
+  }
+  // merge gore between 133985043 and 615999327 (Q_12784): asphalt across the gap, no kerb in it, chevrons painted
+  std::printf("gores: %.0f m of edge as painted asphalt, %zu chevrons\n", st.goreM, st.chevrons);
+  {
+    Vec3 g{-2000.f, 0, -281.6f};  // between slip 133985043 (z -285.1) and 615999327 (z -276.9) at x -2000
+    CHECK(!std::isnan(surf.at(g.x, g.z, 0, Asphalt, 0.3f)), "Abraj merge gore %.1f,%.1f not asphalt", g.x, g.z);
+    CHECK(countNear(scene, g, 1.2f, Stone) == 0 && countNear(scene, g, 1.2f, Pavers) == 0, "kerb or pavers left in the Abraj merge gore");
+    CHECK(st.chevrons >= 10 && countNear(scene, g, 25.f, RoadMark) > 40, "Abraj gore chevrons (%zu)", st.chevrons);
+  }
+  // k7 Marsa Malaz causeway railing (sea both sides) and the Corso Venezia bridge iron lattice (02 1073)
+  Color iron{0.045f, 0.045f, 0.05f};
+  CHECK(countNear(scene, {-230.f, 0, -646.f}, 20.f, Metal, &iron) > 200 && countNear(scene, {-230.f, 0, -646.f}, 20.f, Stucco) > 40, "Marsa Malaz causeway railing");
+  CHECK(countNear(scene, {-471.9f, 0, -1020.1f}, 15.f, Metal, &iron) > 200, "Corso Venezia bridge diamond railing");
   CHECK(countNear(scene, {-352.3f, 0, -855.4f}, 25.f, Stucco) > 20, "bridge 256498981 parapet");
   CHECK(countNear(scene, {-352.3f, 0, -855.4f}, 25.f, Metal) > 20, "bridge 256498981 rail");
   {
@@ -389,6 +411,14 @@ int main(int argc, char** argv) {
     driverView(scene, Vec3{-1815.4f, 0, -243.8f} + right(y3) * -0.365f + Vec3{0, 1.635f, 0}, y3, -0.03f, 1280, 720, (d + "/abraj-driver.ppm").c_str());
     driverView(scene, Vec3{-1835.f, 1.6f, -390.f}, 2.95f, 0.06f, 1280, 720, (d + "/gewan-side.ppm").c_str());
     driverView(scene, Vec3{-362.f, 0, -831.f} + Vec3{0, 1.635f + qanatCrest(-831.f), 0}, 0.45f, -0.05f, 1280, 720, (d + "/qanat-bridge.ppm").c_str());
+    float yb = 103.36f * 3.14159265f / 180, yk = 77.48f * 3.14159265f / 180;
+    driverView(scene, Vec3{-1992.8f, 0, -272.5f} + right(yb) * -0.365f + Vec3{0, 1.635f, 0}, yb, -0.03f, 1280, 720, (d + "/abraj-gore.ppm").c_str());
+    driverView(scene, Vec3{-284.11f, 0, -631.53f} + right(yk) * -0.365f + Vec3{0, 1.635f, 0}, yk, -0.03f, 1280, 720, (d + "/causeway.ppm").c_str());
+    topDown(scene, {-2000, 0, -285}, 40, 1200, (d + "/gore-top.ppm").c_str());
+    topDown(scene, {-380, 0, -775}, 25, 1200, (d + "/throat-top.ppm").c_str());
+    topDown(scene, {-1960, 0, -262}, 45, 1200, (d + "/diverge-top.ppm").c_str());
+    topDown(scene, {-1905, 0, -250}, 25, 1200, (d + "/merge-top.ppm").c_str());
+    topDown(scene, {-472, 0, -1020}, 30, 1200, (d + "/corso-top.ppm").c_str());
   }
   RoadFootprint fp(map);
   CHECK(fp.onCarriageway(-382.65f, -770.f), "footprint at Street 201");
