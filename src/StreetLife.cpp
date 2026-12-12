@@ -1,0 +1,824 @@
+// StreetLife layer: street furniture seen in the survey, pontoons on the mapped piers, moored and moving boats,
+// articulated pedestrians on pavements and promenades. Portable C++20.
+#include "StreetLife.hpp"
+#include "StreetLifeKit.hpp"
+#include "MotionRoad.hpp"
+#include "Roads.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <unordered_map>
+namespace pearl {
+namespace streetlife {
+using namespace kit;
+namespace {
+constexpr float kSea = -1.5f;
+inline float hashf(uint64_t x) {  // deterministic 0..1
+  x ^= x >> 33; x *= 0xff51afd7ed558ccdULL; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53ULL; x ^= x >> 33;
+  return float(x >> 40) / float(1ULL << 24);
+}
+inline float sstep(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); }
+inline Vec3 rotY(Vec3 v, float yaw, float pitch = 0) { return geo_detail::Rot(yaw, pitch, 0)(v); }
+inline float yawOf(Vec3 d) { return std::atan2(d.x, -d.z); }
+
+// ---------------------------------------------------------------- polygon index (land, inland water, buildings)
+struct PolyIndex {
+  struct Ring { std::vector<Vec3> p; float x0, z0, x1, z1; };
+  std::vector<Ring> rings;
+  float cell = 64;
+  std::unordered_map<int64_t, std::vector<int>> grid;
+  static int64_t key(int x, int z) { return (int64_t(x) << 32) ^ uint32_t(z); }
+  void add(const std::vector<Vec3>& p) {
+    if (p.size() < 3) return;
+    Ring r{p, 1e9f, 1e9f, -1e9f, -1e9f};
+    for (auto& q : p) { r.x0 = std::min(r.x0, q.x); r.x1 = std::max(r.x1, q.x); r.z0 = std::min(r.z0, q.z); r.z1 = std::max(r.z1, q.z); }
+    int id = int(rings.size()); rings.push_back(std::move(r));
+    const Ring& R = rings.back();
+    for (int x = int(std::floor(R.x0 / cell)); x <= int(std::floor(R.x1 / cell)); x++)
+      for (int z = int(std::floor(R.z0 / cell)); z <= int(std::floor(R.z1 / cell)); z++) grid[key(x, z)].push_back(id);
+  }
+  bool contains(float x, float z) const {
+    auto it = grid.find(key(int(std::floor(x / cell)), int(std::floor(z / cell))));
+    if (it == grid.end()) return false;
+    for (int id : it->second) {
+      const Ring& r = rings[id];
+      if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;
+      bool in = false;
+      for (size_t i = 0, j = r.p.size() - 1; i < r.p.size(); j = i++) {
+        const Vec3 &a = r.p[i], &b = r.p[j];
+        if ((a.z > z) != (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) in = !in;
+      }
+      if (in) return true;
+    }
+    return false;
+  }
+};
+// segment index for distance queries
+struct Seg { Vec3 a, b; float half; int way; };
+struct SegIndex {
+  std::vector<Seg> segs; float cell = 16;
+  std::unordered_map<int64_t, std::vector<int>> grid;
+  void add(Seg s) {
+    int id = int(segs.size()); segs.push_back(s);
+    float pad = s.half + 1;
+    for (int x = int(std::floor((std::min(s.a.x, s.b.x) - pad) / cell)); x <= int(std::floor((std::max(s.a.x, s.b.x) + pad) / cell)); x++)
+      for (int z = int(std::floor((std::min(s.a.z, s.b.z) - pad) / cell)); z <= int(std::floor((std::max(s.a.z, s.b.z) + pad) / cell)); z++)
+        grid[PolyIndex::key(x, z)].push_back(id);
+  }
+  static float dist(const Seg& s, float x, float z) {
+    float dx = s.b.x - s.a.x, dz = s.b.z - s.a.z, l2 = dx * dx + dz * dz;
+    float t = l2 > 1e-9f ? std::clamp(((x - s.a.x) * dx + (z - s.a.z) * dz) / l2, 0.f, 1.f) : 0.f;
+    return std::hypot(x - s.a.x - dx * t, z - s.a.z - dz * t);
+  }
+  // clearance from (x,z) to the nearest deck edge (negative = on a deck)
+  float clearance(float x, float z) const {
+    auto it = grid.find(PolyIndex::key(int(std::floor(x / cell)), int(std::floor(z / cell))));
+    float best = 1e9f;
+    if (it != grid.end()) for (int id : it->second) best = std::min(best, dist(segs[id], x, z) - segs[id].half);
+    return best;
+  }
+};
+
+// ---------------------------------------------------------------- routes and people
+struct Route { std::vector<Vec3> p; std::vector<float> cum; float L = 0; int64_t way = 0; };
+Vec3 routeAt(const Route& r, float s, Vec3* dir) {
+  s = std::clamp(s, 0.f, r.L);
+  size_t i = size_t(std::upper_bound(r.cum.begin(), r.cum.end(), s) - r.cum.begin());
+  i = std::clamp<size_t>(i, 1, r.p.size() - 1);
+  float l = r.cum[i] - r.cum[i - 1], t = l > 1e-6f ? (s - r.cum[i - 1]) / l : 0.f;
+  Vec3 d = r.p[i] - r.p[i - 1]; d.y = 0;
+  if (dir) *dir = unit(d);
+  return r.p[i - 1] + (r.p[i] - r.p[i - 1]) * t;
+}
+struct Person {
+  int route = -1;            // -1: standing at sp
+  float v = 1.3f, t0 = 0, pa = 4, pb = 4, chatS = -1, chatDur = 0, lat = 0.45f, scale = 1;
+  bool mirror = false;
+  Vec3 sp; float syaw = 0; int talk = 0;
+  int outfit = 3;
+};
+struct PoseOut { Vec3 pos; float yaw; float dist; float amp; bool walking; int chat; };
+struct World {
+  std::vector<Prop> props;
+  std::vector<Boat> boats;
+  std::vector<Route> routes;
+  std::vector<Person> people;
+  std::vector<Route> boatLanes;    // moving boats
+  PolyIndex land, inland, buildings;
+  uint32_t part[kOutfits][PartCount]{};
+  uint32_t boatNear[kBoatTypes]{}, boatMid[kBoatTypes]{}, boatFar[kBoatTypes]{};
+  bool built = false;
+  std::unordered_map<int64_t, std::vector<int>> personGrid, boatGrid;
+};
+World& W() { static World w; return w; }
+constexpr float kBoatCell = 96, kBoatDyn = 45, kBoatMid = 130, kPersonFar = 38, kPersonMax = 170;
+
+PoseOut schedule(const World& w, const Person& p, float t) {
+  if (p.route < 0) return {p.sp, p.syaw, 0, 0, false, p.talk};
+  const Route& r = w.routes[p.route];
+  float L = r.L, v = p.v;
+  float stop = p.chatS >= 0 ? std::max(0.f, p.chatS - 0.42f) : -1.f;
+  float cd = stop >= 0 ? p.chatDur : 0.f;
+  float T = 2 * L / v + cd + p.pa + p.pb;
+  float tt = std::fmod(t + p.t0, T); if (tt < 0) tt += T;
+  float cyc = std::floor((t + p.t0) / T);
+  float s = 0, dir = 1, walked = 0; bool walking = true; int chat = 0; float turn = -1;
+  float a1 = stop >= 0 ? stop / v : L / v;
+  if (tt < a1) { s = tt * v; walked = s; }
+  else if (stop >= 0 && tt < a1 + cd) { s = stop; walked = s; walking = false; chat = 1; }
+  else if (tt < L / v + cd) { s = stop >= 0 ? stop + (tt - a1 - cd) * v : tt * v; walked = s; }
+  else if (tt < L / v + cd + p.pb) { s = L; walked = L; walking = false; turn = (tt - L / v - cd) / std::min(1.2f, p.pb); }
+  else if (tt < 2 * L / v + cd + p.pb) { float q = (tt - L / v - cd - p.pb) * v; s = L - q; walked = L + q; dir = -1; }
+  else { s = 0; walked = 2 * L; walking = false; dir = -1; turn = 1 + (tt - 2 * L / v - cd - p.pb) / std::min(1.2f, p.pa); }
+  if (p.mirror) { s = L - s; dir = -dir; }
+  Vec3 d; Vec3 c = routeAt(r, s, &d);
+  float yaw = yawOf(d * dir);
+  if (turn >= 0) {  // end pause: turn round over ~1.2 s
+    float a = turn < 1 ? std::min(turn, 1.f) : std::min(turn - 1, 1.f);
+    float y0 = turn < 1 ? yawOf(d * (p.mirror ? -1.f : 1.f)) : yawOf(d * (p.mirror ? 1.f : -1.f));
+    yaw = y0 + kit::PI * sstep(a);
+  }
+  // keep right, closing in for a conversation
+  float latF = 1;
+  if (stop >= 0) latF = sstep((std::fabs((p.mirror ? L - s : s) - stop) - 0.2f) / 1.5f);
+  if (turn < 0) c = c + Vec3{std::cos(yawOf(d * dir)), 0, std::sin(yawOf(d * dir))} * (p.lat * latF);
+  else {  // turning: drift across from the arrival side to the departure side, never past the route end
+    float a = turn < 1 ? std::min(turn, 1.f) : std::min(turn - 1, 1.f);
+    float y0 = turn < 1 ? yawOf(d * (p.mirror ? -1.f : 1.f)) : yawOf(d * (p.mirror ? 1.f : -1.f));
+    c = c + Vec3{std::cos(y0), 0, std::sin(y0)} * (p.lat * std::cos(kit::PI * sstep(a)));
+  }
+  // gait amplitude fades in and out over the last/first 0.7 m before a stop
+  float amp = 1;
+  if (walking) {
+    float ls = p.mirror ? L - s : s;
+    float dn = 1e9f;
+    if (dir * (p.mirror ? -1 : 1) > 0) { dn = std::min(L - ls, ls); if (stop >= 0) dn = std::min(dn, std::fabs(ls - stop)); }
+    else dn = std::min(ls, L - ls);
+    amp = sstep(dn / 0.4f) * 0.8f + 0.2f;
+  } else amp = 0;
+  return {c, yaw, cyc * 2 * L + walked, amp, walking, chat};
+}
+struct Limbs { float hip[2], knee[2], ankle[2], sh[2], el[2]; Vec3 pel; float lean; bool stance[2]; };
+// Gait: per leg cycle u in [0,1), stance 62% with the foot planted (it moves back exactly one stride per cycle), swing
+// 38% with lift. Hip and knee come from two-link IK towards the ankle target, so stance feet stay on the ground.
+constexpr float kStride = 1.08f, kStanceF = 0.6f, kLeg = kThigh + kShin;
+void ik(float x, float h, float& hip, float& knee) {  // ankle target (x forward, h below the hip joint), unscaled
+  float D = std::min(std::hypot(x, h), kLeg - 0.002f);
+  float ck = (kThigh * kThigh + kShin * kShin - D * D) / (2 * kThigh * kShin);
+  knee = -(kit::PI - std::acos(std::clamp(ck, -1.f, 1.f)));
+  float ca = (kThigh * kThigh + D * D - kShin * kShin) / (2 * kThigh * D);
+  hip = std::atan2(x, h) + std::acos(std::clamp(ca, -1.f, 1.f));
+}
+Limbs limbs(const PoseOut& po, float t, float scale, int talk, uint32_t seed, float ground, float strideMul) {
+  Limbs L{};
+  float a = po.walking ? po.amp : 0.f;
+  const float stride = kStride * strideMul;
+  float xs = 0.5f * kStanceF * stride * a;                 // foot reach ahead of the hip at heel strike
+  float H = std::sqrt(kLeg * kLeg - xs * xs) - 0.004f;        // hip height above the ankle with straight legs at double support
+  float u0 = po.dist / (stride * scale);
+  float bob = 0;
+  float xf[2], lift[2];
+  for (int k = 0; k < 2; k++) {
+    float u = u0 + (k ? 0.5f : 0.f); u -= std::floor(u);
+    if (u < kStanceF) {
+      xf[k] = xs * (1 - 2 * u / kStanceF); L.stance[k] = true;
+      float e = std::max(0.f, (u - 0.7f * kStanceF) / (0.3f * kStanceF));   // heel rises onto the toe before push-off
+      lift[k] = 0.06f * a * e * e; L.ankle[k] = -std::asin(std::min(0.9f, lift[k] / 0.17f));
+    }
+    else {
+      float w = (u - kStanceF) / (1 - kStanceF);
+      xf[k] = -xs + 2 * xs * sstep(w); lift[k] = 0.11f * a * std::sin(kit::PI * w); L.stance[k] = false;
+      L.ankle[k] = a * (0.35f * std::sin(kit::PI * w) - 0.12f * w);
+    }
+  }
+  // mid-stance rise, small (the knee takes up the rest)
+  for (int k = 0; k < 2; k++) if (L.stance[k]) bob = std::max(bob, (kLeg - 0.006f - H) * 0.8f * (1 - std::pow(xf[k] / std::max(xs, 1e-3f), 2.f)));
+  float hp = H + bob;
+  for (int k = 0; k < 2; k++) {
+    ik(xf[k], hp - lift[k], L.hip[k], L.knee[k]);
+    L.sh[k] = 0.55f * (xs > 1e-3f ? -xf[k] / std::max(kLeg, 1e-3f) : 0.f);
+    L.el[k] = 0.22f + 0.25f * std::max(0.f, L.sh[k]);
+  }
+  if (!po.walking) {
+    float sway = std::sin(t * 0.7f + float(seed % 97)) * 0.012f;
+    ik(sway, kLeg - 0.006f, L.hip[0], L.knee[0]);
+    ik(-sway * 0.5f, kLeg - 0.006f, L.hip[1], L.knee[1]);
+    hp = kLeg - 0.006f;
+    L.sh[0] = 0.04f; L.sh[1] = 0.06f; L.el[0] = 0.25f; L.el[1] = 0.3f;
+    L.stance[0] = L.stance[1] = true;
+    if (po.chat || talk) {
+      float g = std::sin(t * 1.6f + float(seed % 13));
+      int arm = seed & 1;
+      L.sh[arm] = 0.25f + 0.12f * g; L.el[arm] = 1.1f + 0.3f * std::sin(t * 2.3f + float(seed % 7));
+    }
+  }
+  L.pel = {po.pos.x, ground + (hp + kAnkle) * scale, po.pos.z};
+  L.lean = po.walking ? -0.05f * a : 0.f;
+  return L;
+}
+struct Placed { Vec3 sole[2]; };
+// emit the articulated body; returns sole centres
+Placed emitBody(std::vector<Instance>* out, const World& w, const Person& p, const PoseOut& po, const Limbs& L) {
+  Placed res{};
+  float s = p.scale, yaw = po.yaw;
+  Vec3 S{s, s, s};
+  const uint32_t* m = w.part[p.outfit];
+  bool robe = robed(p.outfit);
+  auto put = [&](uint32_t mesh, Vec3 at, float pitch) { if (out) out->push_back(Instance{mesh, at, yaw, S, {1, 1, 1}, 0, 6000, pitch, 0}); };
+  put(m[Torso], L.pel, L.lean);
+  for (int k = 0; k < 2; k++) {
+    float side = k ? 1.f : -1.f;
+    Vec3 hip = L.pel + rotY({side * kHipX * s, 0, 0}, yaw);
+    Vec3 knee = hip + rotY({0, -kThigh * s, 0}, yaw, L.hip[k]);
+    Vec3 ank = knee + rotY({0, -kShin * s, 0}, yaw, L.hip[k] + L.knee[k]);
+    if (!robe) put(m[Thigh], hip, L.hip[k]);
+    put(m[Shin], knee, L.hip[k] + L.knee[k]);
+    put(m[Foot], ank, L.ankle[k]);
+    res.sole[k] = ank + rotY({0, -kAnkle * s, -0.045f * s}, yaw, L.ankle[k]);
+    Vec3 sh = L.pel + rotY({side * kShoulderX * s, kShoulderY * s, 0}, yaw, L.lean);
+    Vec3 el = sh + rotY({0, -kUpper * s, 0}, yaw, L.sh[k]);
+    put(m[UpperArm], sh, L.sh[k]);
+    put(m[Forearm], el, L.sh[k] + L.el[k]);
+  }
+  return res;
+}
+
+// ---------------------------------------------------------------- build helpers
+struct Chunker {  // spatially grouped static geometry, ~120 m chunks
+  std::unordered_map<int64_t, Geo> g; float cell = 120;
+  Geo& at(Vec3 p) { return g[PolyIndex::key(int(std::floor(p.x / cell)), int(std::floor(p.z / cell)))]; }
+  void finish(Scene& sc, float farD, size_t& inst) {
+    for (auto& [k, geo] : g) {
+      if (geo.empty()) continue;
+      Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+      Geo::bounds(geo.m, lo, hi);
+      Vec3 c = (lo + hi) * 0.5f;
+      for (auto& v : geo.m.v) v.p = v.p - c;
+      uint32_t id = geo.finish(sc);
+      sc.objects.push_back(Instance{id, c, 0, {1, 1, 1}, {1, 1, 1}, 0, farD});
+      inst++;
+    }
+  }
+};
+const Way* findWay(const MapData& m, int64_t id) { for (auto& w : m.ways) if (w.id == id && w.get("pearl") == "road") return &w; return nullptr; }
+// nearest point on a road way: arc length, lateral signed offset (+ right of way direction), tangent
+struct Snap { float s = 0, lat = 0, dist = 1e9f; Vec3 dir; const Way* w = nullptr; };
+Snap snapTo(const Way& w, float x, float z) {
+  Snap best; float acc = 0;
+  for (size_t i = 1; i < w.pts.size(); i++) {
+    Vec3 a = w.pts[i - 1], b = w.pts[i];
+    float dx = b.x - a.x, dz = b.z - a.z, l = std::hypot(dx, dz);
+    if (l < 1e-6f) continue;
+    float t = std::clamp(((x - a.x) * dx + (z - a.z) * dz) / (l * l), 0.f, 1.f);
+    float px = a.x + dx * t, pz = a.z + dz * t, d = std::hypot(x - px, z - pz);
+    if (d < best.dist) { best.dist = d; best.s = acc + t * l; best.dir = {dx / l, 0, dz / l}; best.lat = (x - px) * (-dz / l) + (z - pz) * (dx / l); best.w = &w; }
+    acc += l;
+  }
+  return best;
+}
+Vec3 wayPoint(const Way& w, float s, Vec3* dir) {
+  float acc = 0;
+  for (size_t i = 1; i < w.pts.size(); i++) {
+    Vec3 a = w.pts[i - 1], b = w.pts[i]; float l = std::hypot(b.x - a.x, b.z - a.z);
+    if (s <= acc + l || i + 1 == w.pts.size()) {
+      float t = l > 1e-6f ? std::clamp((s - acc) / l, 0.f, 1.f) : 0.f;
+      if (dir) *dir = unit(Vec3{b.x - a.x, 0, b.z - a.z});
+      return a + (b - a) * t;
+    }
+    acc += l;
+  }
+  return w.pts.back();
+}
+// pavement point on a road: lateral offset from the kerb (0 = kerb edge, 1 = outer pavement edge), side +1 right of way
+float paveWidth(const Way& w) { int r = roadRank(w); std::string h = w.get("highway"); if (h == "service") return 1.5f; return r <= 3 ? 1.6f : 2.4f; }
+Vec3 pavePoint(const Way& w, float s, float side, float frac) {
+  Vec3 d; Vec3 c = wayPoint(w, s, &d);
+  float hw = roadHalfWidth(w), pw = paveWidth(w);
+  float off = hw + 0.24f + pw * frac;
+  Vec3 rt{-d.z, 0, d.x};
+  Vec3 p = c + rt * (side * off);
+  p.y = wayHeight(w, s, wayLength(w)) + 0.124f + 0.015f * pw * frac;
+  return p;
+}
+}  // namespace
+
+const std::vector<Prop>& props() { return W().props; }
+const std::vector<Boat>& boats() { return W().boats; }
+bool water(float x, float z) { const World& w = W(); return !w.land.contains(x, z) || w.inland.contains(x, z); }
+bool inBuilding(float x, float z) { return W().buildings.contains(x, z); }
+
+std::vector<Body> people(float t) {
+  const World& w = W();
+  std::vector<Body> out;
+  uint32_t seed = 0;
+  for (const Person& p : w.people) {
+    PoseOut po = schedule(w, p, t);
+    Limbs L = limbs(po, t, p.scale, p.talk, seed, po.pos.y, robed(p.outfit) ? 0.76f : 1.f);
+    Placed pl = emitBody(nullptr, w, p, po, L);
+    Body b; b.pelvis = L.pel; b.sole[0] = pl.sole[0]; b.sole[1] = pl.sole[1]; b.yaw = po.yaw; b.ground = po.pos.y;
+    b.walking = po.walking; b.stance[0] = L.stance[0]; b.stance[1] = L.stance[1]; b.outfit = p.outfit; b.route = p.route;
+    out.push_back(b); seed++;
+  }
+  return out;
+}
+std::vector<Boat> movingBoats(float t) {
+  const World& w = W();
+  std::vector<Boat> out;
+  for (size_t i = 0; i < w.boatLanes.size(); i++) {
+    const Route& r = w.boatLanes[i];
+    float v = 2.6f, T = 2 * r.L / v + 20;
+    float tt = std::fmod(t + 37.f * i, T), s;
+    float dir = 1;
+    if (tt < r.L / v) s = tt * v; else if (tt < r.L / v + 10) s = r.L; else if (tt < 2 * r.L / v + 10) { s = r.L - (tt - r.L / v - 10) * v; dir = -1; } else { s = 0; dir = -1; }
+    s = std::clamp(s, 0.f, r.L);
+    Vec3 d; Vec3 p = routeAt(r, s, &d);
+    Boat b; b.p = {p.x, kSea, p.z}; b.yaw = yawOf(d * dir); b.type = 2; b.len = boatDim(2).len; b.beam = boatDim(2).beam; b.phase = float(i);
+    out.push_back(b);
+  }
+  return out;
+}
+
+namespace {
+struct Hot { float x, z, r, dens; };
+const Hot kHot[] = {{-540, -840, 260, 0.8f}, {-980, -60, 330, 1.0f}, {139, 203, 220, 0.9f}, {724, 324, 200, 0.6f},
+                    {-1650, -240, 170, 0.5f}, {-36, -675, 200, 0.5f}};
+float hotDensity(float x, float z) {
+  float d = 0;
+  for (auto& h : kHot) if (std::hypot(x - h.x, z - h.z) < h.r) d = std::max(d, h.dens);
+  return d;
+}
+void finishRoute(Route& r) {
+  r.cum.assign(r.p.size(), 0.f);
+  for (size_t i = 1; i < r.p.size(); i++) r.cum[i] = r.cum[i - 1] + std::hypot(r.p[i].x - r.p[i - 1].x, r.p[i].z - r.p[i - 1].z);
+  r.L = r.cum.empty() ? 0 : r.cum.back();
+}
+// split a dense sample list into valid runs of at least minL
+template <class Ok> void addRuns(std::vector<Route>& out, const std::vector<Vec3>& pts, Ok ok, float minL, int64_t way) {
+  Route cur; cur.way = way;
+  auto flush = [&]() { finishRoute(cur); if (cur.p.size() >= 2 && cur.L >= minL) out.push_back(cur); cur.p.clear(); };
+  for (auto& p : pts) { if (ok(p)) cur.p.push_back(p); else flush(); }
+  flush();
+}
+std::vector<Vec3> resample(const std::vector<Vec3>& in, float step) {
+  std::vector<Vec3> out;
+  for (size_t i = 1; i < in.size(); i++) {
+    Vec3 a = in[i - 1], b = in[i]; float l = std::hypot(b.x - a.x, b.z - a.z);
+    int n = std::max(1, int(std::ceil(l / step)));
+    for (int k = 0; k < n; k++) out.push_back(a + (b - a) * (float(k) / n));
+  }
+  if (!in.empty()) out.push_back(in.back());
+  return out;
+}
+}  // namespace
+
+Stats buildStats(Scene& sc, const MapData& map) {
+  World& w = W();
+  w = World{};
+  Stats st;
+  const size_t m0 = sc.meshes.size(), o0 = sc.objects.size();
+  for (const Way& way : map.ways) {
+    std::string k = way.get("pearl");
+    if (!way.closed) continue;
+    if (k == "land") w.land.add(way.pts);
+    else if (k == "water") w.inland.add(way.pts);
+    else if (k == "building" || k == "buildingpart") { w.buildings.cell = 48; w.buildings.add(way.pts); }
+  }
+  RoadFootprint fp(map);
+  for (int o = 0; o < kOutfits; o++) for (int p = 0; p < PartCount; p++) w.part[o][p] = sc.add(personPart(o, Part(p)));
+  for (int t = 0; t < kBoatTypes; t++) { w.boatNear[t] = sc.add(boat(t, 0)); w.boatMid[t] = sc.add(boat(t, 1)); w.boatFar[t] = sc.add(boat(t, 2)); }
+  const uint32_t mHyd = sc.add(hydrant()), mGuard = sc.add(guardU()), mBin = sc.add(bin()), mPost = sc.add(chainPost()), mCone = sc.add(cone());
+  Chunker furniture, decks, lines;
+  auto prop = [&](PropKind k, Vec3 p, float yaw, Color tint = {1, 1, 1}) {
+    uint32_t mesh = k == PropKind::Hydrant ? mHyd : k == PropKind::Guard ? mGuard : k == PropKind::Bin ? mBin : k == PropKind::ChainPost ? mPost : mCone;
+    p.y -= 0.01f;  // seat into the pavement
+    sc.objects.push_back(Instance{mesh, p, yaw, {1, 1, 1}, tint, 0, 320});
+    w.props.push_back({k, p, yaw});
+  };
+
+  // ---------------- key 1, Street 201 (q294, q310, 01_0290)
+  const Way* s201 = findWay(map, 256499053);
+  const Way* s201b = findWay(map, 256499042);
+  auto onPavement = [&](const Way* way, float hx, float hz, float frac, Vec3 travel, PropKind kind, float guardFrac) {
+    if (!way) { st.notes.push_back("street 201 way missing"); return; }
+    Snap sn = snapTo(*way, hx, hz);
+    float side = sn.lat >= 0 ? 1.f : -1.f;
+    float along = dot(sn.dir, travel) >= 0 ? 1.f : -1.f;  // way direction vs travel direction
+    Vec3 p = pavePoint(*way, sn.s, side, frac);
+    Vec3 d; wayPoint(*way, sn.s, &d);
+    prop(kind, p, yawOf(d * along));
+    if (kind == PropKind::Hydrant) {
+      Vec3 g = pavePoint(*way, sn.s + along * 0.85f, side, guardFrac);
+      prop(PropKind::Guard, g, yawOf(d * along));
+      if (fp.onCarriageway(p.x, p.z, p.y) || !fp.onPaved(p.x, p.z, 0)) st.notes.push_back("hydrant not on pavement");
+    }
+  };
+  // first guarded hydrant (survey -377.8,-810.7), left pavement for northbound, beyond the first crossing
+  onPavement(s201, -377.8f, -810.7f, 0.74f, {0, 0, -1}, PropKind::Hydrant, 0.5f);
+  // second one beyond the bridge, left of travel a few metres before crossing (-315.41,-920.48) (q310)
+  onPavement(s201b ? s201b : s201, -322.8f, -917.9f, 0.7f, unit(Vec3{0.515f, 0, -0.857f}), PropKind::Hydrant, 0.45f);
+  // bins: green on the apartment side before the crossing (q294), black on the park side (01_0290)
+  onPavement(s201, -387.6f, -777.5f, 0.88f, {0, 0, -1}, PropKind::Bin, 0);
+  if (s201) {
+    Snap sn = snapTo(*s201, -376.f, -779.f);
+    Vec3 p = pavePoint(*s201, sn.s, sn.lat >= 0 ? 1.f : -1.f, 0.9f); Vec3 d; wayPoint(*s201, sn.s, &d);
+    prop(PropKind::Bin, p, yawOf(d), {0.28f, 0.22f, 0.26f});
+    // waist-high chain on black and gold posts along the park edge, east side, z -789 .. -761
+    Snap a = snapTo(*s201, -373.5f, -788.5f), b = snapTo(*s201, -381.f, -761.5f);
+    float side = a.lat >= 0 ? 1.f : -1.f;
+    std::vector<Vec3> posts;
+    for (float s = std::min(a.s, b.s); s <= std::max(a.s, b.s) + 1e-3f; s += 2.2f) {
+      Vec3 q = pavePoint(*s201, s, side, 0.96f);
+      if (fp.onCarriageway(q.x, q.z, q.y)) continue;
+      posts.push_back(q);
+    }
+    for (size_t i = 0; i < posts.size(); i++) {
+      Vec3 dd; wayPoint(*s201, snapTo(*s201, posts[i].x, posts[i].z).s, &dd);
+      prop(PropKind::ChainPost, posts[i], yawOf(dd));
+      if (i + 1 < posts.size()) {
+        std::vector<Vec3> ch;
+        Vec3 p0 = posts[i] + Vec3{0, 0.77f, 0}, p1 = posts[i + 1] + Vec3{0, 0.77f, 0};
+        for (int k = 0; k <= 10; k++) { float t = k / 10.f; Vec3 q = p0 + (p1 - p0) * t; q.y -= 0.14f * 4 * t * (1 - t); ch.push_back(q); }
+        furniture.at(p0).pipe(ch, 0.011f, {0.03f, 0.03f, 0.03f}, Metal, 5);
+      }
+    }
+  }
+  // ---------------- key 2, Pearl Boulevard eastbound under the tower footbridge (f3205): cones and a queue at the kerb
+  const Way* pb = findWay(map, 151542337);
+  std::vector<Person> fixedPeople;
+  if (pb) {
+    Snap a = snapTo(*pb, -1703.f, -221.f);
+    for (int k = 0; k < 18; k++) {
+      float s = a.s + 4.f + k * 3.2f;
+      Vec3 q = pavePoint(*pb, s, 1, 0.16f); Vec3 d; wayPoint(*pb, s, &d);
+      if (fp.onCarriageway(q.x, q.z, q.y)) continue;
+      prop(PropKind::Cone, q, yawOf(d) + 0.3f * k);
+    }
+    // queue of four at the kerb near the bridge, facing along the road; a coverall worker by the cones
+    for (int k = 0; k < 4; k++) {
+      float s = a.s + 30.f - k * 0.85f;
+      Vec3 q = pavePoint(*pb, s, 1, 0.55f + 0.08f * float(k % 2)); Vec3 d; wayPoint(*pb, s, &d);
+      Person p; p.sp = q; p.syaw = yawOf(d) + (k == 0 ? -0.9f : 0.12f * float(k % 3) - 0.1f);
+      p.outfit = k == 1 ? 2 : k == 2 ? 0 : k == 3 ? 4 : 1; p.scale = 0.95f + 0.04f * float(k % 3); p.talk = k == 2;
+      fixedPeople.push_back(p);
+    }
+    { Vec3 q = pavePoint(*pb, a.s + 14.f, 1, 0.62f); Vec3 d; wayPoint(*pb, a.s + 14.f, &d);
+      Person p; p.sp = q; p.syaw = yawOf(d) - 1.2f; p.outfit = 5; p.talk = 1; fixedPeople.push_back(p); }
+    // pavement walkers on the same strip
+    std::vector<Vec3> pts;
+    for (float s = std::max(0.f, a.s - 30.f); s < std::min(wayLength(*pb), a.s + 110.f); s += 2.f) pts.push_back(pavePoint(*pb, s, 1, 0.5f));
+    size_t r0 = w.routes.size();
+    addRuns(w.routes, pts, [&](Vec3 q) { return !fp.onCarriageway(q.x, q.z, q.y) && !w.buildings.contains(q.x, q.z); }, 40.f, pb->id);
+    for (size_t r = r0; r < w.routes.size(); r++) {
+      Person p; p.route = int(r); p.outfit = 5; p.v = 1.35f; p.t0 = 3; p.lat = 0.2f; fixedPeople.push_back(p);
+      Person q2 = p; q2.outfit = 3; q2.mirror = true; q2.t0 = 41; q2.v = 1.2f; fixedPeople.push_back(q2);
+    }
+  }
+  // ---------------- the white T-shirt stroller on the right park path (q294), path 771916787
+  for (const Way& way : map.ways) if (way.id == 771916787 && way.get("pearl") == "path") {
+    Route r; r.way = way.id;
+    std::vector<Vec3> pts;
+    for (auto q : way.pts) if (q.z < -745.f && q.z > -814.f) { q.y = -0.018f; pts.push_back(q); }
+    pts = resample(pts, 1.f);
+    std::vector<Route> runs;
+    auto ok = [&](Vec3 q) { for (float dx = -0.8f; dx <= 0.81f; dx += 0.4f) for (float dz = -0.8f; dz <= 0.81f; dz += 0.4f) if (fp.onCarriageway(q.x + dx, q.z + dz, 0.5f) || w.buildings.contains(q.x + dx, q.z + dz)) return false; return true; };
+    addRuns(runs, pts, ok, 15.f, way.id);
+    std::sort(runs.begin(), runs.end(), [](const Route& a, const Route& b) { return a.L > b.L; });
+    if (!runs.empty()) {
+      r = runs[0];
+      w.routes.push_back(r);
+      Person p; p.route = int(w.routes.size() - 1); p.outfit = 3; p.v = 1.15f; p.t0 = 0; p.pa = 6; p.pb = 9; p.lat = 0.25f; p.scale = 1.02f;
+      fixedPeople.push_back(p);
+    }
+  }
+  st.props = w.props.size();
+
+  // ---------------- generic promenades and pavements in the busy quarters
+  std::vector<Route> gen;
+  for (const Way& way : map.ways) {
+    std::string kind = way.get("pearl");
+    if (way.pts.size() < 2 || way.closed) continue;
+    bool isPath = kind == "path", isRoad = kind == "road";
+    if (!isPath && !isRoad) continue;
+    std::string hw = way.get("highway");
+    if (isBridge(way) || isTunnel(way) || way.get("man_made") == "pier" || way.get("footway") == "crossing") continue;
+    if (isPath && !(hw == "footway" || hw == "pedestrian" || hw == "path")) continue;
+    if (isRoad && !(hw == "residential" || hw == "tertiary" || hw == "living_street" || hw == "secondary")) continue;
+    if (way.id == 771916787 || way.id == 151542337) continue;
+    Vec3 mid = way.pts[way.pts.size() / 2];
+    float dens = hotDensity(mid.x, mid.z);
+    if (dens <= 0) continue;
+    float L = wayLength(way);
+    if (L < 30) continue;
+    if (hashf(uint64_t(way.id) * 7 + 1) > (isPath ? 0.75f : 0.3f) * dens) continue;
+    std::vector<Vec3> pts;
+    if (isPath) {
+      for (auto q : resample(way.pts, 2.f)) { q.y = fp.onPaved(q.x, q.z, -0.6f) ? 0.13f : -0.018f; pts.push_back(q); }
+    } else {
+      float side = hashf(uint64_t(way.id) * 13) < 0.5f ? -1.f : 1.f;
+      for (float s = 0; s <= L; s += 2.f) pts.push_back(pavePoint(way, s, side, 0.5f));
+    }
+    auto okAt = [&](Vec3 q) {
+      return !fp.onCarriageway(q.x, q.z, q.y + 0.5f) && !fp.inTrench(q.x, q.z) && !w.buildings.contains(q.x, q.z) && !water(q.x, q.z);
+    };
+    for (size_t i = 0; i < pts.size(); i++) {  // probe both shoulders of the walking line (walkers keep right, groups stand aside)
+      Vec3 d = unit(pts[std::min(i + 1, pts.size() - 1)] - pts[i > 0 ? i - 1 : 0]); Vec3 rt{-d.z, 0, d.x};
+      if (!okAt(pts[i] + rt * 0.7f) || !okAt(pts[i] - rt * 0.7f)) pts[i].y = 1e6f;
+    }
+    addRuns(gen, pts, [&](Vec3 q) { return q.y < 1e5f && okAt(q); }, 25.f, way.id);
+  }
+  // people for generic routes (quiet district: one or two per route, a few chatting pairs)
+  std::vector<Person> genPeople;
+  for (size_t r = 0; r < gen.size() && genPeople.size() < 150; r++) {
+    const Route& R = gen[r];
+    int idx = int(w.routes.size()); w.routes.push_back(R);
+    uint64_t h = uint64_t(R.way) * 31 + r;
+    auto pick = [&](uint64_t k) { float u = hashf(h + k); return u < 0.22f ? 0 : u < 0.32f ? 1 : u < 0.52f ? 2 : u < 0.72f ? 3 : u < 0.92f ? 4 : 5; };
+    Person p; p.route = idx; p.v = 1.1f + 0.35f * hashf(h + 2); p.t0 = 200 * hashf(h + 3); p.pa = 3 + 8 * hashf(h + 4); p.pb = 3 + 8 * hashf(h + 5);
+    p.outfit = pick(6); p.scale = 0.93f + 0.13f * hashf(h + 7); p.lat = 0.35f + 0.2f * hashf(h + 8);
+    if (R.L > 40 && hashf(h + 9) < 0.4f) {  // two walkers meet half way and stop to talk
+      p.chatS = R.L * 0.5f; p.chatDur = 10 + 15 * hashf(h + 10); p.pa = p.pb = 3;
+      Person q = p; q.mirror = true; q.outfit = pick(11); q.scale = 0.93f + 0.13f * hashf(h + 12);
+      genPeople.push_back(p); genPeople.push_back(q);
+    } else {
+      genPeople.push_back(p);
+      if (R.L > 70 && hashf(h + 13) < 0.5f) { Person q = p; q.t0 += 0.5f * (2 * R.L / q.v); q.outfit = pick(14); q.v *= 0.95f; genPeople.push_back(q); }
+    }
+    if (hashf(h + 15) < 0.18f) {  // a standing group of two or three beside the route
+      Vec3 d; Vec3 c = routeAt(R, R.L * (0.25f + 0.5f * hashf(h + 16)), &d);
+      Vec3 rt{-d.z, 0, d.x};
+      Vec3 g = c + rt * 1.6f;
+      auto okG = [&](Vec3 q) { return !fp.onCarriageway(q.x, q.z, q.y + 0.5f) && !w.buildings.contains(q.x, q.z) && !water(q.x, q.z); };
+      int n = 2 + (hashf(h + 17) < 0.4f);
+      std::vector<Person> grp;
+      for (int k = 0; k < n; k++) {
+        float a = 2 * kit::PI * k / n + hashf(h + 18);
+        Person s; s.sp = g + Vec3{0.5f * std::cos(a), 0, 0.5f * std::sin(a)}; s.syaw = yawOf(Vec3{-std::cos(a), 0, -std::sin(a)});
+        s.outfit = pick(20 + k); s.talk = k == 0; s.scale = 0.94f + 0.1f * hashf(h + 30 + k);
+        bool ok = okG(s.sp);
+        for (float rr = 0.3f; rr <= 0.61f && ok; rr += 0.3f) for (int q = 0; q < 8 && ok; q++) ok = okG(s.sp + Vec3{rr * std::cos(q * 0.785f), 0, rr * std::sin(q * 0.785f)});
+        if (ok) grp.push_back(s);
+      }
+      if (grp.size() >= 2) genPeople.insert(genPeople.end(), grp.begin(), grp.end());
+    }
+  }
+  w.people = fixedPeople;
+  w.people.insert(w.people.end(), genPeople.begin(), genPeople.end());
+  {  // sweep every schedule over a full cycle; drop anyone who would leave walkable ground (corners between samples)
+    auto walkable = [&](Vec3 q) { return !fp.onCarriageway(q.x, q.z, q.y + 0.5f) && !w.buildings.contains(q.x, q.z) && !water(q.x, q.z); };
+    std::vector<Person> keep;
+    size_t dropped = 0;
+    for (const Person& p : w.people) {
+      bool ok = true;
+      if (p.route < 0) ok = walkable(p.sp);
+      else {
+        const Route& R = w.routes[p.route];
+        float T = 2 * R.L / p.v + p.chatDur + p.pa + p.pb;
+        for (float t = 0; t < T && ok; t += 0.4f) ok = walkable(schedule(w, p, t - p.t0).pos);
+      }
+      if (ok) keep.push_back(p); else dropped++;
+    }
+    w.people.swap(keep);
+    if (dropped) st.notes.push_back(std::to_string(dropped) + " pedestrians dropped by the walkable sweep");
+  }
+  st.routes = w.routes.size();
+  st.people = w.people.size();
+  for (auto& p : w.people) st.walkers += p.route >= 0;
+
+  // ---------------- pontoons and jetties on the mapped piers (pearl=line, man_made=pier)
+  struct DeckSeg { Vec3 a, b, n; float off, half, y; bool floating; int64_t way; float extSide[2]; };  // extSide: deck edge distance per side (-1 none)
+  std::vector<DeckSeg> dsegs;
+  SegIndex deckIdx;
+  for (const Way& way : map.ways) {
+    if (way.get("pearl") != "line" || way.get("man_made") != "pier" || way.pts.size() < 2) continue;
+    st.pierWays++;
+    bool fl = way.get("floating") == "yes";
+    float y = fl ? kSea + 0.42f : -0.28f;
+    const auto& P = way.pts;
+    size_t n = P.size();
+    for (size_t i = 1; i < n; i++) {
+      Vec3 a = P[i - 1], b = P[i]; a.y = b.y = 0;
+      float l = std::hypot(b.x - a.x, b.z - a.z);
+      if (l < 0.3f) continue;
+      Vec3 d = (b - a) / l, nr{-d.z, 0, d.x};
+      Vec3 m = (a + b) * 0.5f;
+      float gap[2] = {1e9f, 1e9f};
+      for (int s = 0; s < 2; s++) {
+        float sg = s ? 1.f : -1.f;
+        for (float t = 0.4f; t <= 4.5f && gap[s] > 1e8f; t += 0.2f) {
+          Vec3 q = m + nr * (sg * t);
+          for (size_t j = 1; j < n; j++) {
+            if (j + 1 >= i && j <= i + 1) continue;
+            Seg sj{P[j - 1], P[j], 0, 0};
+            if (SegIndex::dist(sj, q.x, q.z) < 0.25f) { gap[s] = t; break; }
+          }
+        }
+      }
+      DeckSeg ds{a, b, nr, 0, fl ? 1.0f : 1.2f, y, fl, way.id, {0, 0}};
+      if (gap[0] < 4.5f || gap[1] < 4.5f) {
+        int s = gap[0] < gap[1] ? 0 : 1; float sg = s ? 1.f : -1.f;
+        float wdt = std::clamp(gap[s] * 0.5f, 0.5f, 2.2f);
+        ds.off = sg * wdt * 0.5f; ds.half = wdt * 0.5f;
+        ds.extSide[s] = -1; ds.extSide[1 - s] = 0;  // the outline side faces open water
+      } else { ds.extSide[0] = ds.extSide[1] = ds.half; }
+      dsegs.push_back(ds);
+      deckIdx.add({a + nr * ds.off, b + nr * ds.off, ds.half, int(dsegs.size() - 1)});
+      st.pontoonM += l;
+    }
+  }
+  for (const DeckSeg& ds : dsegs) {
+    Vec3 d = unit(ds.b - ds.a), nr = ds.n;
+    float ext = std::min(0.45f, ds.half);
+    Vec3 a = ds.a - d * ext + nr * ds.off, b = ds.b + d * ext + nr * ds.off;
+    Vec3 o = nr * ds.half;
+    Vec3 A{a.x - o.x, ds.y, a.z - o.z}, B{b.x - o.x, ds.y, b.z - o.z}, Cc{b.x + o.x, ds.y, b.z + o.z}, D{a.x + o.x, ds.y, a.z + o.z};
+    Geo& g = decks.at(a);
+    g.polygon({A, B, Cc, D}, ds.floating ? Color{0.56f, 0.5f, 0.43f} : Color{0.74f, 0.72f, 0.68f}, ds.floating ? Wood : Concrete);
+    float drop = ds.floating ? 0.5f : 0.35f;
+    Color side = {0.8f, 0.8f, 0.78f};
+    g.quad(A, D, D - Vec3{0, drop, 0}, A - Vec3{0, drop, 0}, side, Concrete);
+    g.quad(Cc, B, B - Vec3{0, drop, 0}, Cc - Vec3{0, drop, 0}, side, Concrete);
+    float L = length(b - a);
+    if (!ds.floating) for (float s = 0.5f; s < L; s += 5.f) for (int k = -1; k <= 1; k += 2) { Vec3 q = a + d * s + nr * (k * (ds.half - 0.2f)); g.tube({q.x, kSea - 1.5f, q.z}, {q.x, ds.y - 0.3f, q.z}, 0.16f, side, Concrete, 6); }
+    if (ds.floating && L > 8) for (float s = 6.f; s < L - 2; s += 12.f) {  // marina service pedestals
+      Vec3 q = a + d * s + nr * (ds.extSide[1] >= 0 ? ds.half - 0.35f : -(ds.half - 0.35f));
+      g.box({q.x, ds.y + 0.4f, q.z}, {0.28f, 0.8f, 0.28f}, {0.92f, 0.92f, 0.9f}, Paint);
+    }
+  }
+  // ---------------- moored boats alongside the pontoons
+  auto boatKey = [&](float x, float z) { return PolyIndex::key(int(std::floor(x / kBoatCell)), int(std::floor(z / kBoatCell))); };
+  auto obbHit = [](const Boat& A, const Boat& B, float pad) {
+    Vec3 ax[4] = {forward(A.yaw), right(A.yaw), forward(B.yaw), right(B.yaw)};
+    Vec3 dlt = B.p - A.p; dlt.y = 0;
+    for (auto& u : ax) {
+      auto ext = [&](const Boat& q) { return std::fabs(dot(forward(q.yaw), u)) * (q.len * 0.5f + 0.6f) + std::fabs(dot(right(q.yaw), u)) * (q.beam * 0.5f); };
+      if (std::fabs(dot(dlt, u)) > ext(A) + ext(B) + pad) return false;
+    }
+    return true;
+  };
+  auto boatFits = [&](const Boat& b) {
+    Vec3 f = forward(b.yaw), r = right(b.yaw);
+    for (int i = 0; i <= 6; i++) for (int j = -1; j <= 1; j++) {
+      float u = (i / 6.f - 0.5f) * (b.len + 0.8f), v = j * 0.5f * b.beam;
+      Vec3 q = b.p + f * u + r * v;
+      if (!water(q.x, q.z) || deckIdx.clearance(q.x, q.z) < 0.22f) return false;
+      Vec3 q2 = b.p + f * (u * 1.08f) + r * (v * 1.6f);   // a little sea room round the hull
+      if (!water(q2.x, q2.z)) return false;
+    }
+    auto it = w.boatGrid.find(boatKey(b.p.x, b.p.z));
+    for (int gx = -1; gx <= 1; gx++) for (int gz = -1; gz <= 1; gz++) {
+      auto jt = w.boatGrid.find(PolyIndex::key(int(std::floor(b.p.x / kBoatCell)) + gx, int(std::floor(b.p.z / kBoatCell)) + gz));
+      if (jt == w.boatGrid.end()) continue;
+      for (int id : jt->second) if (obbHit(b, w.boats[id], 0.35f)) return false;
+    }
+    (void)it;
+    return true;
+  };
+  const size_t kMaxBoats = 900;
+  for (size_t si = 0; si < dsegs.size() && w.boats.size() < kMaxBoats; si++) {
+    const DeckSeg& ds = dsegs[si];
+    float L = length(ds.b - ds.a);
+    if (L < 5.5f) continue;
+    Vec3 d = unit(ds.b - ds.a);
+    for (int s = 0; s < 2; s++) {
+      if (ds.extSide[s] < 0) continue;
+      float sg = s ? 1.f : -1.f;
+      float edge = sg * ds.off < 0 ? ds.half - std::fabs(ds.off) : ds.half + std::fabs(ds.off);
+      if (ds.extSide[s] == 0 && std::fabs(ds.off) > 0) edge = 0;  // outline edge: the deck lies on the other side
+      float u = 1.0f;
+      uint64_t h = uint64_t(ds.way) * 1000003ULL + si * 17 + s;
+      int slot = 0;
+      while (u < L - 4.f) {
+        float r0 = hashf(h + slot * 5);
+        int type;
+        float room = L - u - 0.6f;
+        if (L > 22 && r0 < 0.22f) type = 0; else if (L > 14 && r0 < 0.55f) type = 1; else if (r0 < 0.8f) type = 2; else type = 3;
+        while (type < kBoatTypes - 1 && boatDim(type).len > room) type++;
+        BoatDim bd = boatDim(type);
+        if (bd.len > room) break;
+        if (hashf(h + slot * 5 + 1) < 0.72f) {
+          Boat b; b.type = type; b.len = bd.len; b.beam = bd.beam; b.pier = ds.way;
+          Vec3 c = ds.a + d * (u + bd.len * 0.5f) + ds.n * (sg * (edge + 0.42f + bd.beam * 0.5f));
+          b.p = {c.x, kSea, c.z};
+          b.yaw = yawOf(d * (hashf(h + slot * 5 + 2) < 0.5f ? 1.f : -1.f));
+          b.phase = 6.283f * hashf(h + slot * 5 + 3);
+          if (boatFits(b)) {
+            w.boatGrid[boatKey(b.p.x, b.p.z)].push_back(int(w.boats.size()));
+            w.boats.push_back(b);
+            // two mooring lines from bow and stern cleats to the pontoon edge
+            Vec3 f = forward(b.yaw);
+            for (int e = -1; e <= 1; e += 2) {
+              Vec3 cl = b.p + f * (e * b.len * 0.42f) + ds.n * (-sg * b.beam * 0.42f);
+              cl.y = kSea + (type <= 1 ? 1.5f : 0.9f);
+              Vec3 pe = ds.a + d * (u + bd.len * 0.5f + e * (bd.len * 0.5f + 0.8f)) + ds.n * (sg * edge);
+              pe.y = ds.y + 0.05f;
+              std::vector<Vec3> line;
+              for (int k = 0; k <= 6; k++) { float t = k / 6.f; Vec3 q = cl + (pe - cl) * t; q.y -= 0.25f * 4 * t * (1 - t); line.push_back(q); }
+              lines.at(cl).pipe(line, 0.014f, {0.88f, 0.86f, 0.8f}, Cloth, 4);
+            }
+          }
+        }
+        u += bd.len + 1.2f + 0.8f * hashf(h + slot * 5 + 4);
+        slot++;
+      }
+    }
+  }
+  for (const Boat& b : w.boats) {
+    Color tint{0.97f + 0.03f * std::sin(b.phase), 0.97f + 0.03f * std::sin(b.phase), 0.97f + 0.03f * std::cos(b.phase)};
+    sc.objects.push_back(Instance{w.boatMid[b.type], b.p, b.yaw, {1, 1, 1}, tint, kBoatDyn, kBoatMid});
+    sc.objects.push_back(Instance{w.boatFar[b.type], b.p, b.yaw, {1, 1, 1}, tint, kBoatMid, 1000});
+  }
+  st.boats = w.boats.size();
+  // ---------------- light marina life: slow launches on clear water lanes beside long pontoons
+  for (size_t si = 0; si < dsegs.size() && w.boatLanes.size() < 3; si++) {
+    const DeckSeg& ds = dsegs[si];
+    float L = length(ds.b - ds.a);
+    if (L < 70 || !ds.floating) continue;
+    bool far = true;
+    for (auto& r : w.boatLanes) if (std::hypot(r.p[0].x - ds.a.x, r.p[0].z - ds.a.z) < 250) far = false;
+    if (!far) continue;
+    Vec3 d = unit(ds.b - ds.a);
+    for (int s = 0; s < 2; s++) {
+      float sg = s ? 1.f : -1.f;
+      std::vector<Vec3> pts;
+      for (float u = 0; u <= L; u += 3.f) pts.push_back(ds.a + d * u + ds.n * (sg * 18.f));
+      std::vector<Route> runs;
+      addRuns(runs, pts, [&](Vec3 q) {
+        for (float lat = -4.f; lat <= 4.f; lat += 2.f) {
+          Vec3 qq = q + ds.n * lat;
+          if (!water(qq.x, qq.z) || deckIdx.clearance(qq.x, qq.z) < 4.f) return false;
+          for (int gx = -1; gx <= 1; gx++) for (int gz = -1; gz <= 1; gz++) {
+            auto jt = w.boatGrid.find(PolyIndex::key(int(std::floor(qq.x / kBoatCell)) + gx, int(std::floor(qq.z / kBoatCell)) + gz));
+            if (jt != w.boatGrid.end()) for (int id : jt->second) if (std::hypot(w.boats[id].p.x - qq.x, w.boats[id].p.z - qq.z) < w.boats[id].len * 0.5f + 4.f) return false;
+          }
+        }
+        return true;
+      }, 60.f, ds.way);
+      if (!runs.empty()) { w.boatLanes.push_back(runs[0]); break; }
+    }
+  }
+  st.movingBoats = w.boatLanes.size();
+
+  furniture.finish(sc, 300, st.instances);
+  decks.finish(sc, 2600, st.instances);
+  lines.finish(sc, 260, st.instances);
+  w.built = true;
+  for (size_t i = m0; i < sc.meshes.size(); i++) {
+    st.vertices += sc.meshes[i].v.size(); st.triangles += sc.meshes[i].i.size() / 3;
+    st.bytes += sc.meshes[i].v.size() * sizeof(Vertex) + sc.meshes[i].i.size() * 4;
+  }
+  st.meshes = sc.meshes.size() - m0;
+  st.instances = sc.objects.size() - o0;
+  buildSigns(sc, map);
+  return st;
+}
+}  // namespace streetlife
+
+void buildStreetLife(Scene& sc, const MapData& map) { streetlife::buildStats(sc, map); }
+
+void animateStreetLife(Frame& f, const Camera& cam, float time) {
+  using namespace streetlife;
+  const World& w = W();
+  if (!w.built) return;
+  Vec3 c = cam.p;
+  // people: articulated near, single far figure to kPersonMax
+  uint32_t seed = 0;
+  for (const Person& p : w.people) {
+    uint32_t sd = seed++;
+    Vec3 hint = p.route >= 0 ? w.routes[p.route].p[w.routes[p.route].p.size() / 2] : p.sp;
+    float reach = p.route >= 0 ? w.routes[p.route].L * 0.5f + 2 : 0.f;
+    if (std::hypot(hint.x - c.x, hint.z - c.z) - reach > kPersonMax) continue;
+    PoseOut po = schedule(w, p, time);
+    float dist = std::hypot(po.pos.x - c.x, po.pos.z - c.z);
+    if (dist > kPersonMax) continue;
+    if (dist < kPersonFar) {
+      Limbs L = limbs(po, time, p.scale, p.talk, sd, po.pos.y, robed(p.outfit) ? 0.76f : 1.f);
+      emitBody(&f.dynamic, w, p, po, L);
+    } else {
+      f.dynamic.push_back(Instance{w.part[p.outfit][Far], po.pos, po.yaw, {p.scale, p.scale, p.scale}, {1, 1, 1}, 0, 6000});
+    }
+  }
+  // moored boats near the camera ride the water gently (static copies cover kBoatDyn and beyond)
+  int cx = int(std::floor(c.x / kBoatCell)), cz = int(std::floor(c.z / kBoatCell));
+  int R = int(std::ceil(kBoatDyn / kBoatCell));
+  for (int gx = -R; gx <= R; gx++) for (int gz = -R; gz <= R; gz++) {
+    auto it = w.boatGrid.find(PolyIndex::key(cx + gx, cz + gz));
+    if (it == w.boatGrid.end()) continue;
+    for (int id : it->second) {
+      const Boat& b = w.boats[id];
+      if (std::hypot(b.p.x - c.x, b.p.z - c.z) >= kBoatDyn) continue;
+      float k = std::clamp(8.f / b.len, 0.3f, 1.f), ph = b.phase;
+      Vec3 p = b.p; p.y += 0.035f * k * std::sin(time * 0.9f + ph) + 0.012f * std::sin(time * 1.7f + 2 * ph);
+      float pitch = 0.006f * k * std::sin(time * 0.75f + ph * 1.3f), roll = 0.014f * k * std::sin(time * 0.62f + ph * 0.7f);
+      Color tint{0.97f + 0.03f * std::sin(b.phase), 0.97f + 0.03f * std::sin(b.phase), 0.97f + 0.03f * std::cos(b.phase)};
+      f.dynamic.push_back(Instance{w.boatNear[b.type], p, b.yaw, {1, 1, 1}, tint, 0, kBoatDyn + 20, pitch, roll});
+    }
+  }
+  for (const Boat& b : movingBoats(time)) {
+    float d = std::hypot(b.p.x - c.x, b.p.z - c.z);
+    if (d > 1500) continue;
+    Vec3 p = b.p; p.y += 0.02f * std::sin(time * 1.3f + b.phase);
+    f.dynamic.push_back(Instance{d < kBoatDyn ? w.boatNear[b.type] : d < kBoatMid ? w.boatMid[b.type] : w.boatFar[b.type], p, b.yaw, {1, 1, 1}, {1, 1, 1}, 0, 6000, -0.025f, 0.004f * std::sin(time)});
+  }
+}
+}  // namespace pearl
