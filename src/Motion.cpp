@@ -141,6 +141,7 @@ struct Path {
   std::vector<V2> pts; std::vector<float> h, cum, kap; float len = 0;
   bool conn = false; int edge = -1, laneIdx = 0, from = -1, to = -1, node = -1;
   float inTrim = 0, outTrim = 0, stopTrim = 0, speed = 10, prio = 5, turn = 0; bool ring = false;
+  bool tight = false;  // connector bends tighter than the player car can steer (see makeConnector)
   std::vector<int> nexts, conflicts;
 };
 struct Smp { V2 p, t; float h, k; };
@@ -480,6 +481,15 @@ struct Motion::Impl {
       C.h.push_back(s0.h + (s1.h - s0.h) * t);
     }
     rebuildCum(C);
+    // Tightest circumradius along the curve. The Land Cruiser turns no tighter than about 5.4 m (steerMax 0.5 rad,
+    // wheelbase 2.85 m). An exit off a polygonal ring (Marsa Malaz forecourt, 19143: 141 deg in 6 m, 1.7 m) or any
+    // bend under 3 m cannot be followed: the car swings across the oncoming lane. The autopilot routes round them.
+    float rmin = 1e9f;
+    for (size_t i = 1; i + 1 < C.pts.size(); i++) {
+      V2 a = C.pts[i - 1], b = C.pts[i], c = C.pts[i + 1]; float cr = std::fabs(cross(b - a, c - b));
+      if (cr > 1e-6f) rmin = std::min(rmin, len(b - a) * len(c - b) * len(c - a) / (2 * cr));
+    }
+    C.tight = rmin < 3.0f || (std::fabs(turn) > 2.0f && rmin < 5.4f);
     int id = int(paths.size()); paths.push_back(std::move(C)); paths[pin].nexts.push_back(id); list.push_back(id);
   }
 
@@ -902,7 +912,8 @@ struct Motion::Impl {
     if (P_.nexts.empty()) return -1;
     int best = -1; float bc = 1e9f;
     bool forceExit = goalMode && P_.ring && ringCount >= 4; bool anyExit = false;
-    if (forceExit) for (int c : P_.nexts) if (!paths[c].ring) anyExit = true;
+    // Forced ring exits count only drivable ones: otherwise the car keeps circulating to the next exit.
+    if (forceExit) for (int c : P_.nexts) if (!paths[c].ring && !paths[c].tight) anyExit = true;
     for (int c : P_.nexts) {
       const Path& C = paths[c];
       if (forceExit && anyExit && C.ring) continue;
@@ -911,6 +922,7 @@ struct Motion::Impl {
       else {
         cost = std::fabs(wrap(yawOf(sampleAt(C, C.len).t) - goal));
         if (C.ring) cost += 0.3f;
+        if (C.tight) cost += 8.0f;  // last resort only, when nothing else leaves this lane
         const Path& T_ = paths[C.to]; if (T_.nexts.empty() && T_.len < 60) cost += 1.5f;
         // look past the junction: leaving the connected network means a dead end later; public roads before
         // private compounds and driveways
