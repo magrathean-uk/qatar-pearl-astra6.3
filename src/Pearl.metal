@@ -5,6 +5,7 @@
 #include "Streets.metal.h"
 #include "Probes.metal.h"
 #include "GroundLight.metal.h"
+#include "Shore.metal.h"
 using namespace metal;
 
 enum Material : uint {
@@ -261,6 +262,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                           texture2d_array<float> rearViews [[texture(3)]],
                           texture2d<float> streets [[texture(4)]],
                           texture2d<float> signs [[texture(5)]],
+                          texture2d<float> shore [[texture(6)]],
                           constant TileData& stats [[buffer(1)]]) {
     if (i.mat==passenger::marked) passenger::decode(i,view);
     uint m = i.mat;
@@ -376,6 +378,13 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             float shoal=noise.sample(tiled,rotated*float2(.0062f,.0087f)).r-.5f;
             float3 sandbar=float3(.0026f,.181f,.166f)*(1.f+shoal*.536f+.18f*stain);
             float3 gulf=mix(base*.37f,sandbar,.925f);
+            if (pearlShoreValid(shore)) {
+                // Open Gulf colour from the baked coastal guide (Shore.metal.h). Enclosed canals,
+                // marina basins and inland water keep the calm colour above.
+                PearlShore coast=pearlShore(shore,p.xz);
+                float plume=noise.sample(tiled,p.xz*.0014f).b;
+                gulf=mix(pearlShoreColour(coast.shelf,plume,shoal+.5f),gulf,coast.shelter);
+            }
             float pool=smoothstep(.365f,.47f,base.g);
             gulf=mix(gulf,base*float3(.175f,.75f,.855f),pool);
             base=mix(gulf,float3(.0011f,.056f,.046f)*(1+.31f*stain),shelter);
