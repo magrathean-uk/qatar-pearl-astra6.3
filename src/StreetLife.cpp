@@ -2,6 +2,7 @@
 // articulated pedestrians on pavements and promenades. Portable C++20.
 #include "StreetLife.hpp"
 #include "StreetLifeKit.hpp"
+#include "MarinaFleet.hpp"
 #include "MotionRoad.hpp"
 #include "Roads.hpp"
 #include "Quays.hpp"
@@ -108,11 +109,14 @@ struct World {
   std::vector<Route> boatLanes;    // moving boats
   PolyIndex land, inland, buildings;
   uint32_t part[kOutfits][PartCount]{};
-  uint32_t boatNear[kBoatTypes]{}, boatMid[kBoatTypes]{}, boatFar[kBoatTypes]{};
+  uint32_t boatNear[fleet::kDesigns]{}, boatMid[fleet::kDesigns]{}, boatFar[fleet::kDesigns]{};
+  std::vector<uint8_t> boatDesign;  // fleet design per moored boat (parallel to boats)
+  std::vector<float> boatScale;     // uniform hull scale per moored boat
   bool built = false;
   std::unordered_map<int64_t, std::vector<int>> personGrid, boatGrid;
 };
 World& W() { static World w; return w; }
+constexpr int kMoverDesign = 10;  // the launch that cruises the marina lanes (centre console)
 constexpr float kBoatCell = 96, kBoatDyn = 45, kBoatMid = 130, kPersonFar = 38, kPersonMax = 170;
 
 PoseOut schedule(const World& w, const Person& p, float t) {
@@ -334,7 +338,7 @@ std::vector<Boat> movingBoats(float t) {
     if (tt < r.L / v) s = tt * v; else if (tt < r.L / v + 10) s = r.L; else if (tt < 2 * r.L / v + 10) { s = r.L - (tt - r.L / v - 10) * v; dir = -1; } else { s = 0; dir = -1; }
     s = std::clamp(s, 0.f, r.L);
     Vec3 d; Vec3 p = routeAt(r, s, &d);
-    Boat b; b.p = {p.x, kSea, p.z}; b.yaw = yawOf(d * dir); b.type = 2; b.len = boatDim(2).len; b.beam = boatDim(2).beam; b.phase = float(i);
+    Boat b; b.p = {p.x, kSea, p.z}; b.yaw = yawOf(d * dir); b.type = fleet::design(kMoverDesign).cls; b.len = fleet::design(kMoverDesign).len; b.beam = fleet::design(kMoverDesign).beam; b.phase = float(i);
     out.push_back(b);
   }
   return out;
@@ -387,7 +391,7 @@ Stats buildStats(Scene& sc, const MapData& map) {
   }
   RoadFootprint fp(map);
   for (int o = 0; o < kOutfits; o++) for (int p = 0; p < PartCount; p++) w.part[o][p] = sc.add(personPart(o, Part(p)));
-  for (int t = 0; t < kBoatTypes; t++) { w.boatNear[t] = sc.add(boat(t, 0)); w.boatMid[t] = sc.add(boat(t, 1)); w.boatFar[t] = sc.add(boat(t, 2)); }
+  for (int t = 0; t < fleet::kDesigns; t++) { w.boatNear[t] = sc.add(fleet::yacht(t, 0)); w.boatMid[t] = sc.add(fleet::yacht(t, 1)); w.boatFar[t] = sc.add(fleet::yacht(t, 2)); }
   const uint32_t mHyd = sc.add(hydrant()), mGuard = sc.add(guardU()), mBin = sc.add(bin()), mPost = sc.add(chainPost()), mCone = sc.add(cone());
   Chunker furniture, decks, lines;
   auto prop = [&](PropKind k, Vec3 p, float yaw, Color tint = {1, 1, 1}) {
@@ -639,8 +643,17 @@ Stats buildStats(Scene& sc, const MapData& map) {
     g.polygon({A, B, Cc, D}, ds.floating ? Color{0.56f, 0.5f, 0.43f} : Color{0.74f, 0.72f, 0.68f}, ds.floating ? Wood : Concrete);
     float drop = ds.floating ? 0.5f : 0.35f;
     Color side = {0.8f, 0.8f, 0.78f};
-    g.quad(A, D, D - Vec3{0, drop, 0}, A - Vec3{0, drop, 0}, side, Concrete);
-    g.quad(Cc, B, B - Vec3{0, drop, 0}, Cc - Vec3{0, drop, 0}, side, Concrete);
+    if (ds.floating) {  // dark rubber rubbing strip along the deck edge above the grey float
+      const Vec3 rb{0, 0.14f, 0}, dn{0, drop, 0};
+      Color rub = {0.12f, 0.12f, 0.13f}, flt = {0.6f, 0.61f, 0.6f};
+      g.quad(A, D, D - rb, A - rb, rub, Tyre);
+      g.quad(Cc, B, B - rb, Cc - rb, rub, Tyre);
+      g.quad(A - rb, D - rb, D - dn, A - dn, flt, Concrete);
+      g.quad(Cc - rb, B - rb, B - dn, Cc - dn, flt, Concrete);
+    } else {
+      g.quad(A, D, D - Vec3{0, drop, 0}, A - Vec3{0, drop, 0}, side, Concrete);
+      g.quad(Cc, B, B - Vec3{0, drop, 0}, Cc - Vec3{0, drop, 0}, side, Concrete);
+    }
     float L = length(b - a);
     if (!ds.floating) for (float s = 0.5f; s < L; s += 5.f) for (int k = -1; k <= 1; k += 2) { Vec3 q = a + d * s + nr * (k * (ds.half - 0.2f)); g.tube({q.x, kSea - 1.5f, q.z}, {q.x, ds.y - 0.3f, q.z}, 0.16f, side, Concrete, 6); }
     if (ds.floating && L > 8) for (float s = 6.f; s < L - 2; s += 12.f) {  // marina service pedestals
@@ -677,6 +690,25 @@ Stats buildStats(Scene& sc, const MapData& map) {
     (void)it;
     return true;
   };
+  // fairways kept clear ahead of stern-to rows: no later hull may intrude (bounded by the same boat grid)
+  std::vector<Boat> keep;
+  std::unordered_map<int64_t, std::vector<int>> keepGrid;
+  auto keepClear = [&](const Boat& b) {
+    for (int gx = -1; gx <= 1; gx++) for (int gz = -1; gz <= 1; gz++) {
+      auto jt = keepGrid.find(PolyIndex::key(int(std::floor(b.p.x / kBoatCell)) + gx, int(std::floor(b.p.z / kBoatCell)) + gz));
+      if (jt == keepGrid.end()) continue;
+      for (int id : jt->second) if (obbHit(b, keep[id], 0.2f)) return false;
+    }
+    return true;
+  };
+  auto mooringLine = [&](Vec3 cl, Vec3 pe, float sag) {
+    std::vector<Vec3> line;
+    for (int k = 0; k <= 4; k++) { float t = k / 4.f; Vec3 q = cl + (pe - cl) * t; q.y -= sag * 4 * t * (1 - t); line.push_back(q); }
+    Geo& g = lines.at(cl);
+    g.pipe(line, 0.018f, {0.88f, 0.86f, 0.8f}, Cloth, 3);
+  };
+  auto deckCleat = [&](Vec3 p, Vec3 along) { lines.at(p).box({p.x, p.y + 0.06f, p.z}, {0.09f, 0.1f, 0.3f}, {0.8f, 0.81f, 0.83f}, Chrome, yawOf(along)); };
+  const float kCleatY[kBoatTypes] = {2.5f, 1.8f, 1.1f, 0.8f};
   const size_t kMaxBoats = 900;
   for (size_t si = 0; si < dsegs.size() && w.boats.size() < kMaxBoats; si++) {
     const DeckSeg& ds = dsegs[si];
@@ -688,48 +720,87 @@ Stats buildStats(Scene& sc, const MapData& map) {
       float sg = s ? 1.f : -1.f;
       float edge = sg * ds.off < 0 ? ds.half - std::fabs(ds.off) : ds.half + std::fabs(ds.off);
       if (ds.extSide[s] == 0 && std::fabs(ds.off) > 0) edge = 0;  // outline edge: the deck lies on the other side
-      float u = 1.0f;
       uint64_t h = uint64_t(ds.way) * 1000003ULL + si * 17 + s;
+      // long open-water pontoon edges carry Mediterranean stern-to rows of big yachts; fingers and short runs berth alongside
+      const bool stern = ds.floating && L > 26 && hashf(h + 991) < 0.6f;
+      float u = stern ? 0.8f : 1.0f;
       int slot = 0;
       while (u < L - 4.f) {
-        float r0 = hashf(h + slot * 5);
-        int type;
-        float room = L - u - 0.6f;
-        if (L > 22 && r0 < 0.22f) type = 0; else if (L > 14 && r0 < 0.55f) type = 1; else if (r0 < 0.8f) type = 2; else type = 3;
-        while (type < kBoatTypes - 1 && boatDim(type).len > room) type++;
-        BoatDim bd = boatDim(type);
-        if (bd.len > room) break;
-        if (hashf(h + slot * 5 + 1) < 0.72f) {
-          Boat b; b.type = type; b.len = bd.len; b.beam = bd.beam; b.pier = ds.way;
-          Vec3 c = ds.a + d * (u + bd.len * 0.5f) + ds.n * (sg * (edge + 0.42f + bd.beam * 0.5f));
+        uint64_t hs = h + slot * 11;
+        float r0 = hashf(hs);
+        int cls;
+        if (stern) cls = r0 < 0.34f ? 0 : r0 < 0.78f ? 1 : 2;
+        else if (L > 34 && r0 < 0.2f) cls = 0; else if (L > 18 && r0 < 0.5f) cls = 1; else if (r0 < 0.78f) cls = 2; else cls = 3;
+        const float room = L - u - 0.6f;
+        bool placed = false;
+        float used = 0;
+        for (int tries = 0; tries < 3 && !placed && cls < kBoatTypes; tries++, cls++) {
+          int di = fleet::pick(cls, hashf(hs + 1 + tries * 3));
+          const fleet::Design& fd = fleet::design(di);
+          float k = 0.9f + 0.18f * hashf(hs + 2 + tries * 3);
+          float bl = fd.len * k, bb = fd.beam * k, along = stern ? bb : bl;
+          if (along > room) { tries--; if (cls + 1 >= kBoatTypes) break; continue; }
+          used = along;
+          if (hashf(hs + 3) > (stern ? 0.9f : 0.82f)) break;  // an empty berth
+          Boat b; b.type = cls; b.len = bl; b.beam = bb; b.pier = ds.way;
+          b.phase = 6.283f * hashf(hs + 4);
+          Vec3 c;
+          if (stern) {
+            c = ds.a + d * (u + bb * 0.5f) + ds.n * (sg * (edge + 1.5f + bl * 0.5f));
+            b.yaw = yawOf(ds.n * sg);  // bow out, stern and passerelle to the pontoon
+          } else {
+            c = ds.a + d * (u + bl * 0.5f) + ds.n * (sg * (edge + 0.42f + bb * 0.5f));
+            b.yaw = yawOf(d * (hashf(hs + 5) < 0.5f ? 1.f : -1.f));
+          }
           b.p = {c.x, kSea, c.z};
-          b.yaw = yawOf(d * (hashf(h + slot * 5 + 2) < 0.5f ? 1.f : -1.f));
-          b.phase = 6.283f * hashf(h + slot * 5 + 3);
-          if (boatFits(b)) {
-            w.boatGrid[boatKey(b.p.x, b.p.z)].push_back(int(w.boats.size()));
-            w.boats.push_back(b);
-            // two mooring lines from bow and stern cleats to the pontoon edge
-            Vec3 f = forward(b.yaw);
+          Vec3 f = forward(b.yaw), r = right(b.yaw);
+          Boat lane = b;  // the fairway ahead of a stern-to bow
+          if (stern) { lane.len = 11.f; lane.beam = bb + 0.6f; Vec3 q = b.p + f * (bl * 0.5f + 6.5f); lane.p = {q.x, kSea, q.z}; }
+          if (!boatFits(b) || !keepClear(b) || (stern && (!boatFits(lane) || !keepClear(lane)))) continue;
+          placed = true;
+          w.boatGrid[boatKey(b.p.x, b.p.z)].push_back(int(w.boats.size()));
+          w.boats.push_back(b);
+          w.boatDesign.push_back(uint8_t(di));
+          w.boatScale.push_back(k);
+          if (stern) {
+            keepGrid[boatKey(lane.p.x, lane.p.z)].push_back(int(keep.size()));
+            keep.push_back(lane);
+          }
+          float cy = kSea + kCleatY[cls] * k;
+          if (stern) {  // crossed stern lines to pontoon cleats, lazy lines from the bow down to the moorings
             for (int e = -1; e <= 1; e += 2) {
-              Vec3 cl = b.p + f * (e * b.len * 0.42f) + ds.n * (-sg * b.beam * 0.42f);
-              cl.y = kSea + (type <= 1 ? 1.5f : 0.9f);
-              Vec3 pe = ds.a + d * (u + bd.len * 0.5f + e * (bd.len * 0.5f + 0.8f)) + ds.n * (sg * edge);
-              pe.y = ds.y + 0.05f;
-              std::vector<Vec3> line;
-              for (int k = 0; k <= 6; k++) { float t = k / 6.f; Vec3 q = cl + (pe - cl) * t; q.y -= 0.25f * 4 * t * (1 - t); line.push_back(q); }
-              lines.at(cl).pipe(line, 0.014f, {0.88f, 0.86f, 0.8f}, Cloth, 4);
+              Vec3 cl = b.p - f * (bl * 0.46f) + r * (e * bb * 0.36f); cl.y = cy;
+              Vec3 pe = ds.a + d * (u + bb * 0.5f - e * (bb * 0.5f + 0.3f)) + ds.n * (sg * (edge - 0.25f)); pe.y = ds.y + 0.05f;
+              mooringLine(cl, pe, 0.3f);
+              deckCleat(pe, d);
+              Vec3 bw = b.p + f * (bl * 0.44f) + r * (e * bb * 0.2f); bw.y = cy + 0.4f * k;
+              Vec3 wt = b.p + f * (bl * 0.5f + 3.5f) + r * (e * bb * 0.45f); wt.y = kSea - 0.05f;
+              mooringLine(bw, wt, 0.15f);
+            }
+          } else {  // bow and stern lines to the pontoon edge
+            for (int e = -1; e <= 1; e += 2) {
+              Vec3 cl = b.p + f * (e * bl * 0.42f) + ds.n * (-sg * bb * 0.42f); cl.y = cy;
+              Vec3 pe = ds.a + d * (u + bl * 0.5f + e * (bl * 0.5f + 0.8f)) + ds.n * (sg * edge); pe.y = ds.y + 0.05f;
+              if (ds.floating) pe = pe - ds.n * (sg * 0.25f);
+              mooringLine(cl, pe, 0.25f);
+              deckCleat(pe, d);
             }
           }
         }
-        u += bd.len + 1.2f + 0.8f * hashf(h + slot * 5 + 4);
+        if (used <= 0) break;
+        u += used + (stern ? 1.0f + 0.6f * hashf(hs + 6) : 1.1f + 0.7f * hashf(hs + 6));
         slot++;
       }
     }
   }
-  for (const Boat& b : w.boats) {
-    Color tint{0.97f + 0.03f * std::sin(b.phase), 0.97f + 0.03f * std::sin(b.phase), 0.97f + 0.03f * std::cos(b.phase)};
-    sc.objects.push_back(Instance{w.boatMid[b.type], b.p, b.yaw, {1, 1, 1}, tint, kBoatDyn, kBoatMid});
-    sc.objects.push_back(Instance{w.boatFar[b.type], b.p, b.yaw, {1, 1, 1}, tint, kBoatMid, 1000});
+  for (size_t i = 0; i < w.boats.size(); i++) {
+    const Boat& b = w.boats[i];
+    int di = w.boatDesign[i]; float k = w.boatScale[i];
+    // low-frequency side tone: sun-warmed, cooler and slightly weathered hulls, never a uniform white row
+    float tv = hashf(uint64_t(i) * 7919 + 13);
+    Color tint = tv < 0.33f ? Color{1.f, 0.985f, 0.95f} : tv < 0.66f ? Color{0.95f, 0.97f, 1.f} : Color{0.93f, 0.93f, 0.92f};
+    sc.objects.push_back(Instance{w.boatMid[di], b.p, b.yaw, {k, k, k}, tint, kBoatDyn, kBoatMid});
+    sc.objects.push_back(Instance{w.boatFar[di], b.p, b.yaw, {k, k, k}, tint, kBoatMid, fleet::design(di).farD});
   }
   st.boats = w.boats.size();
   // ---------------- light marina life: slow launches on clear water lanes beside long pontoons
@@ -741,10 +812,10 @@ Stats buildStats(Scene& sc, const MapData& map) {
     for (auto& r : w.boatLanes) if (std::hypot(r.p[0].x - ds.a.x, r.p[0].z - ds.a.z) < 250) far = false;
     if (!far) continue;
     Vec3 d = unit(ds.b - ds.a);
-    for (int s = 0; s < 2; s++) {
-      float sg = s ? 1.f : -1.f;
+    for (int s = 0; s < 4; s++) {  // beside the pontoon, or outside its stern-to row
+      float sg = s & 1 ? 1.f : -1.f, off = s < 2 ? 18.f : 56.f;
       std::vector<Vec3> pts;
-      for (float u = 0; u <= L; u += 3.f) pts.push_back(ds.a + d * u + ds.n * (sg * 18.f));
+      for (float u = 0; u <= L; u += 3.f) pts.push_back(ds.a + d * u + ds.n * (sg * off));
       std::vector<Route> runs;
       addRuns(runs, pts, [&](Vec3 q) {
         for (float lat = -4.f; lat <= 4.f; lat += 2.f) {
@@ -813,15 +884,16 @@ void animateStreetLife(Frame& f, const Camera& cam, float time) {
       float k = std::clamp(8.f / b.len, 0.3f, 1.f), ph = b.phase;
       Vec3 p = b.p; p.y += 0.035f * k * std::sin(time * 0.9f + ph) + 0.012f * std::sin(time * 1.7f + 2 * ph);
       float pitch = 0.006f * k * std::sin(time * 0.75f + ph * 1.3f), roll = 0.014f * k * std::sin(time * 0.62f + ph * 0.7f);
-      Color tint{0.97f + 0.03f * std::sin(b.phase), 0.97f + 0.03f * std::sin(b.phase), 0.97f + 0.03f * std::cos(b.phase)};
-      f.dynamic.push_back(Instance{w.boatNear[b.type], p, b.yaw, {1, 1, 1}, tint, 0, kBoatDyn + 20, pitch, roll});
+      float tv = hashf(uint64_t(id) * 7919 + 13), k2 = w.boatScale[id];
+      Color tint = tv < 0.33f ? Color{1.f, 0.985f, 0.95f} : tv < 0.66f ? Color{0.95f, 0.97f, 1.f} : Color{0.93f, 0.93f, 0.92f};
+      f.dynamic.push_back(Instance{w.boatNear[w.boatDesign[id]], p, b.yaw, {k2, k2, k2}, tint, 0, kBoatDyn + 20, pitch, roll});
     }
   }
   for (const Boat& b : movingBoats(time)) {
     float d = std::hypot(b.p.x - c.x, b.p.z - c.z);
     if (d > 1500) continue;
     Vec3 p = b.p; p.y += 0.02f * std::sin(time * 1.3f + b.phase);
-    f.dynamic.push_back(Instance{d < kBoatDyn ? w.boatNear[b.type] : d < kBoatMid ? w.boatMid[b.type] : w.boatFar[b.type], p, b.yaw, {1, 1, 1}, {1, 1, 1}, 0, 6000, -0.025f, 0.004f * std::sin(time)});
+    f.dynamic.push_back(Instance{d < kBoatDyn ? w.boatNear[kMoverDesign] : d < kBoatMid ? w.boatMid[kMoverDesign] : w.boatFar[kMoverDesign], p, b.yaw, {1, 1, 1}, {1, 1, 1}, 0, 6000, -0.025f, 0.004f * std::sin(time)});
   }
 }
 }  // namespace pearl
