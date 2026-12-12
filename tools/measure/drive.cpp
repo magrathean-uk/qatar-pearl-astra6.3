@@ -1,0 +1,66 @@
+// Reproduce a road journey without a window or renderer. Units in seconds, metres and degrees.
+#include "Motion.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+
+int main(int argc, char** argv) {
+  using namespace pearl;
+  if (argc < 3) {
+    std::fprintf(stderr,"usage: drive start-index seconds [traffic density] [seed]\n");
+    return 2;
+  }
+  std::ifstream starts("assets/spawns.txt");
+  int key=std::atoi(argv[1]), seconds=std::atoi(argv[2]), row=0;
+  if (!starts || key<1 || seconds<1 || seconds>3600) return 2;
+  float yaw=0;
+  Vec3 x{};
+  for(std::string line;std::getline(starts,line);) {
+    if (line.empty() || line.front()=='#') continue;
+    if (++row==key && !(std::istringstream(line)>>x.x>>x.z>>yaw)) return 2;
+    if (row==key) break;
+  }
+  if(row!=key) return 2;
+  constexpr float deg=3.14159265358979323846f/180.f;
+  auto map=loadMap("assets/pearl.map");
+  Motion m;
+  if(argc>4) m.setSeed(uint32_t(std::strtoul(argv[4],nullptr,10)));
+  m.init(map);
+  if(argc>3) m.setTrafficDensity(std::atof(argv[3]));
+  m.reset(x,yaw*deg);
+  int off=0, held=0, longest=0, endHold=0, priorHits=0;
+  float start=0;
+  for (int i=1;i<=120*seconds;i++) {
+    auto control=m.autopilot();
+    m.step(1.f/120,control);
+    const auto& t=m.telemetry();
+    auto p=m.player();
+    if(!std::isfinite(p.p.x+p.p.y+p.p.z+p.yaw+t.odometer)) return 3;
+    if (!m.onRoad(p.p)) ++off;
+    held=std::abs(p.speed)<.3f?held+1:0;
+    if (held>longest) {longest=held;endHold=i;}
+    if ((i%120)==0 || t.hits!=priorHits || held==120*8) {
+      std::printf("track %d %.3f %.2f %.2f %.2f %.2f %.2f %.2f %d %.1f %.2f %.2f %.2f %.1f %zu\n",
+        key,i/120.f,p.p.x,p.p.y,p.p.z,p.yaw/deg,t.speedKph,t.odometer,
+        t.hits,t.impact,control.throttle,control.brake,control.turn,held/120.f,m.traffic().size());
+    }
+    if ((i%3600)==0) {
+      std::printf("leg %d %d %.1f\n",key,i/120,t.odometer-start);
+      start=t.odometer;
+    }
+    if ((t.hits!=priorHits && t.hits<3) || held==120*8) {
+      std::printf("event %d %.3f %.2f %.2f %.2f %.2f %.2f hits=%d held=%.1f\n",
+                  key,i/120.f,p.p.x,p.p.y,p.p.z,p.yaw/deg,t.speedKph,t.hits,held/120.f);
+      auto info=m.debugState();
+      std::fputs(info.c_str(),stdout);
+    }
+    priorHits=t.hits;
+  }
+  const auto& t=m.telemetry();
+  std::printf("result %d %ds %.1fm %.1fkmh %d-hits %.3fs-off-road %.1fs-slow ending@%.1fs\n",
+             key,seconds,t.odometer,t.speedKph,t.hits,off/120.f,longest/120.f,endHold/120.f);
+  return 0;
+}
