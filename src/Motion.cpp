@@ -147,6 +147,7 @@ struct Path {
   float inTrim = 0, outTrim = 0, stopTrim = 0, speed = 10, prio = 5, turn = 0; bool ring = false;
   float off = 0;  // lane: lateral offset of its centreline from the way polyline, +right of travel (laneOffset)
   bool tight = false;  // connector bends tighter than the player car can steer (see makeConnector)
+  float previewTrim = 0;  // metres off the hands-free driver's pursuit distance only
   std::vector<int> nexts, conflicts;
 };
 struct Smp { V2 p, t; float h, k; };
@@ -733,18 +734,26 @@ struct Motion::Impl {
     // the default while its centreline stays kInside within the carriageways and the body clear of ground solids,
     // else take the handle that is clear and deepest inside, not tighter than the default where that was drivable.
     C.pts = bez(k);
-    if (!solids.empty()) {
-      float in0; bool hit0; sweepScore(C.pts, C.h, in0, hit0);
-      if (hit0 || in0 < kInside) {
-        float r0 = radius(C.pts), bestScore = std::min(in0, kInside) - (hit0 ? 5.0f : 0.0f);
+    const bool narrowRight = turn > 1.3f && edges[A.edge].half - A.off < 1.8f && edges[B.edge].half - B.off < 1.8f;
+    if (!solids.empty() || narrowRight) {
+      float inside; bool hit; sweepScore(C.pts, C.h, inside, hit);
+      if (!solids.empty() && (hit || inside < kInside)) {
+        float r0 = radius(C.pts), bestScore = std::min(inside, kInside) - (hit ? 5.0f : 0.0f);
         for (float f : {0.25f, 0.55f, 0.7f, 0.85f, 1.0f}) {
           std::vector<V2> cand = bez(clampf(f * d, 0.3f, 20.0f)); float in1; bool hit1; sweepScore(cand, C.h, in1, hit1);
           float r1 = radius(cand);
           if (r1 < std::min(r0, 3.0f) || (r0 >= 3.0f && r1 < 3.0f)) continue;
           float sc = std::min(in1, kInside) - (hit1 ? 5.0f : 0.0f);
-          if (sc > bestScore + 0.02f) { bestScore = sc; C.pts = std::move(cand); }
+          if (sc > bestScore + 0.02f) { bestScore = sc; C.pts = std::move(cand); inside = in1; hit = hit1; }
         }
         connFits++;
+      }
+      // Rear-axle pursuit cuts the inside of a narrow right turn. Where the fitted
+      // curve has little margin, bring the target back by the axle-to-centre distance.
+      // With room but a turn of 90 degrees or more, remove just the mean sampling overshoot.
+      if (narrowRight && !hit) {
+        if (inside < kInside) C.previewTrim = LB;
+        else if (turn >= 0.5f * PI) C.previewTrim = 0.5f * kPilotStep;
       }
     }
     rebuildCum(C);
@@ -1413,6 +1422,15 @@ struct Motion::Impl {
     }
   }
 
+  // Steering and the body sweep use the same target rule. Where even full lock
+  // cannot follow the curve, keep enough preview at low speed to make the exit.
+  static constexpr float kPilotStep = 1.5f, kMinLookahead = 4.5f;
+  float pilotLookahead(const FS& f, float ld) const {
+    const Path& path = paths[f.path];
+    ld -= path.previewTrim;
+    return path.tight ? std::max(kMinLookahead, ld) : ld;
+  }
+
   // The rear axle pursues the route and the nose sweeps out
   // nearly four metres ahead of it. Roll the steering forward from the real pose using the same pursuit
   // targets and lock limit. This only predicts occupancy, never moves the player or changes the steering.
@@ -1430,8 +1448,8 @@ struct Motion::Impl {
       float h = route[at].h;
       if (at + 1 < route.size()) h += (route[at + 1].h - h) * (d - route[at].d) / (route[at + 1].d - route[at].d);
       pilotSweep.push_back({{p, f, perp(f), HL, HW}, d, d < 1 ? P.y + d * std::tan(P.slope) : h});
-      float ld = clampf(3.5f + 0.7f * speed, 4.5f, 20.0f);
-      while (target + 1 < route.size() && len(route[target].p - rear) < ld) ++target;
+      float ld = clampf(3.5f + 0.7f * speed, kMinLookahead, 20.0f);
+      while (target + 1 < route.size() && len(route[target].p - rear) < pilotLookahead(route[target], ld)) ++target;
       V2 to = route[target].p - rear;
       if (d > 0) steer = clampf(std::atan2(2 * WB * cross(f, to), std::max(dot(to, to), 1.0f)), -steerMax(speed), steerMax(speed));
       float rate = (0.85f / (1 + speed / 12) + 0.25f) * (std::fabs(steer) < std::fabs(wheel) ? 1.7f : 1.0f);
@@ -2632,10 +2650,10 @@ struct Motion::Impl {
     int nc = paths[loc.path].conn ? -1 : pickNext(loc.path, true, ap.goal, ap.ringCount);
     if (!paths[loc.path].conn) ap.next = nc;
     std::vector<FS> fs; float dStop; int stopConn;
-    walk(loc.path, loc.s, nc, 0.0f, 70.0f, 1.5f, true, ap.goal, ap.ringCount, fs, dStop, stopConn);
-    float sp = std::max(P.u, 0.0f), ld = clampf(3.5f + 0.7f * sp, 4.5f, 20.0f);
+    walk(loc.path, loc.s, nc, 0.0f, 70.0f, kPilotStep, true, ap.goal, ap.ringCount, fs, dStop, stopConn);
+    float sp = std::max(P.u, 0.0f), ld = clampf(3.5f + 0.7f * sp, kMinLookahead, 20.0f);
     V2 rear = P.p - fwd2(P.yaw) * LB, tgt = fs.empty() ? P.p + fwd2(P.yaw) * ld : fs.back().p;
-    for (const FS& f : fs) if (len(f.p - rear) >= ld) { tgt = f.p; break; }
+    for (const FS& f : fs) if (len(f.p - rear) >= pilotLookahead(f, ld)) { tgt = f.p; break; }
     float alpha = wrap(yawOf(tgt - rear) - P.yaw), dl = std::max(len(tgt - rear), 1.0f);
     float delta = std::atan2(2 * WB * std::sin(alpha), dl);
     c.turn = clampf(delta / steerMax(P.u), -1, 1);
