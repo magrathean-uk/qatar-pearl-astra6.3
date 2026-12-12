@@ -1,4 +1,5 @@
 #include "World.hpp"
+#include "AbrajPodium.hpp"
 #include "DistrictsPalazzi.hpp"
 #include <map>
 #include <tuple>
@@ -668,6 +669,7 @@ void populate(Scene& scene,const MapData& map) {
     for (const Way& w:map.ways) if (owned(w)) {
         Ring ring=Geo::cleanRing(w.pts);
         if (ring.size()<3 || !groups.contains(w.id) || buildingHeight(w)<=buildingMinHeight(w)) continue;
+        if (groups.at(w.id).count==1 && podium::build(scene,w)) continue;
         Vec3 centre{};
         for (Vec3 p:ring) centre+=p;
         centre=centre/float(ring.size());
