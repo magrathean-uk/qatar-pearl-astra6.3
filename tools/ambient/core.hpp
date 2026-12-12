@@ -5,6 +5,7 @@ using namespace probes;
 constexpr float X0=-2350.f,Z0=-1640.f,CELL=.5f;constexpr int WIDTH=8900,HEIGHT=6680;
 constexpr float BASE=-12.f,STEP=.125f;constexpr int FOLIAGE=100,LEAVES=12;
 struct Pixel {uint8_t visibility,height;};
+static_assert(sizeof(Pixel)==2);
 HD inline uint32_t hash(uint32_t x){x^=x>>16;x*=0x7feb352dU;x^=x>>15;x*=0x846ca68bU;x^=x>>16;return x;}
 HD inline float radical(uint32_t x){x=(x<<16)|(x>>16);x=((x&0x55555555u)<<1)|((x&0xaaaaaaaau)>>1);x=((x&0x33333333u)<<2)|((x&0xccccccccu)>>2);x=((x&0x0f0f0f0fu)<<4)|((x&0xf0f0f0f0u)>>4);x=((x&0x00ff00ffu)<<8)|((x&0xff00ff00u)>>8);return float(x)*2.3283064365386963e-10f;}
 // Nearest accepted hit, with stochastic partial transmission through leaf cards/crowns.
