@@ -16,11 +16,11 @@ Open Gulf water takes its colour from a baked 2D coastal guide instead of one un
 1. Classifies every texel centre with the Terrain layer's own `TerrainField`, so it follows the rendered coastline, beaches, canal cuts, lagoons and pools exactly.
 2. Exact Euclidean distance transforms to land and to beach.
 3. Shelf: armoured and reclaimed edges `.55 exp(-d/70) + .45 exp(-d/380)`; beaches shelve wider, `exp(-d/150)`; widths vary 0.62-1.52x along the coast with a 1.4 km value noise, so contours never read as rings round the island.
-4. Banks read from the aerials: the pale flats in front of the Lusail shore north-east of the island, a pale bank seaward of the Gewan crescent, and darker reef/seagrass patches between the island tip and the crescent (constants `kBanks`, `kReef*`).
+4. The [Qatar Centre for GIS](https://services.gisqatar.org.qa/server/rest/services/Imagery/QatarSatelitte_WGS84/MapServer) aerial shows a deep band running past Isola Dana. Two bright edges meet south of the islands at approximately (2885, 1650) metres. A softened angular bank, edge noise and mottled sand suggest the same change of water colour. The northern flats and the reef use broader shapes. This is a visual interpretation of colour boundaries. The dataset contains no measured depth or copied aerial texture.
 5. Enclosure: 32 rays to 1.6 km from each water cell of a 4x coarser grid; mean free run below 0.16 is enclosed, above 0.36 open. Canal and inland texels are always enclosed.
 6. 5 x 5 blur (enclosure averaged over water only).
 
-The committed asset was baked on Linux (hostman, GCC 13.3) from the finalised east map `builds/east12road-snap/assets/pearl.map` (6,712 ways), sha256 `aea5829b...ef0c9`. Rebake whenever the coastline changes:
+The committed asset was baked with GCC on Linux from the 6,712 ways in the supplied map. Rebake whenever the coastline changes.
 
 ```sh
 c++ -std=c++20 -O2 -Isrc tools/coast/bake.cpp src/Terrain*.cpp src/Roads.cpp src/Map.cpp -o shore-bake
@@ -31,13 +31,13 @@ c++ -std=c++20 -O2 -Isrc tools/coast/bake.cpp src/Terrain*.cpp src/Roads.cpp src
 
 `src/ShoreMetal.hpp` `pearl::shore::load(device, resourceDir, texture)` validates and uploads one RG8Unorm texture (13.8 MB, no mips; the field is smooth). On any failure it returns false and the renderer binds the 1x1 placeholder, which `pearlShoreValid` reports as off: the previous sea colour, exactly. `Renderer.mm` binds it at fragment texture 6 of the g-buffer pass only.
 
-`src/Shore.metal.h`: `pearlShore(field, xz)` samples the guide and fades to open Gulf within 800 m outside the grid; `pearlShoreColour(shelf, plume, grain)` maps it to linear albedo with soft sediment plumes from the existing world-space noise (one extra sample at a 700 m scale plus the existing 160 m shoal sample). Enclosed water mixes back to the previous colour, so canals, marina, fountains, pools, lagoons and the shallow beach pools keep their look, and the street-shade shelter darkening still applies after it. Cost: two texture samples per water pixel in the g-buffer.
+`src/Shore.metal.h`: `pearlShore(field, xz)` samples the guide and fades to open Gulf within 800 m outside the grid; `pearlShoreColour(shelf, plume, grain)` maps it to linear albedo with soft sediment plumes from the existing world-space noise (two extra samples on rotated axes plus the existing 160 m shoal sample). Enclosed water mixes back to the previous colour, so canals, marina, fountains, pools, lagoons and the shallow beach pools keep their look, and the street-shade shelter darkening still applies after it. The new cost is three texture samples per water pixel in the G-buffer.
 
 Before/after: `PEARL_SHORE=0` skips the load and renders the previous uniform sea.
 
 ## Sources
 
-Colour anchors and bank positions from the aerial references in `/Volumes/4TB/dev/assets/the-pearl-qatar/survey/udc12/refs/view.tsv` (local study copies, not shipped):
+Colour anchors and bank positions from the aerial references listed below (local study copies, not shipped):
 
 - view0.jpg: shutterstock 1739872013 via tripbucket.com (Gewan crescent, pale bank to the south-east, cobalt offshore).
 - view1.jpg: piqsels public-domain photo oekmp (island south coast, teal shelf).

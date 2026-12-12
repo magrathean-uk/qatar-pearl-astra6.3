@@ -84,7 +84,6 @@ struct Bank { float x, z, a, b, rot, peak; };
 constexpr Bank kBanks[] = {
   {1900.f, -2950.f, 900.f, 260.f, -.45f, .78f},   // flats in front of the Lusail shore (view3, right)
   {2900.f, -2350.f, 650.f, 220.f, -.70f, .70f},
-  {3420.f, 520.f, 950.f, 240.f, 1.85f, .74f},     // pale bank seaward of the Gewan crescent (view0 right, view3 foreground)
 };
 // Darker reef and seagrass patches in the shallow water between the island tip and the crescent (view3, centre).
 constexpr float kReefX = 1750.f, kReefZ = 250.f, kReefR = 950.f;
@@ -167,6 +166,22 @@ int main(int argc, char** argv) {
       }
       float reef = 1 - smoothstep(.55f * kReefR, kReefR, std::hypot(wx - kReefX, z - kReefZ));
       s *= 1 - .42f * reef * smoothstep(.56f, .7f, fbm(wx, z, 240.f, 47u));
+      // Two straight dredge lines meet off Isola Dana, then give way to a mottled
+      // sand flat (CGIS and the oblique aerials). No depth measurement is implied.
+      if (wx > 1500.f && z > -950.f && cls[i] == Sea) {
+        float rim = (fbm(wx, z, 92.f, 91u) - .5f) * 37.f;
+        float east = wx + .492f * z - 3691.f, south = z + .426f * wx - 2887.f;
+        float flat = smoothstep(-31.f, 30.f, std::max(east, south) + rim);
+        float fade = smoothstep(1750.f, 2210.f, wx) * smoothstep(-530.f, 510.f, z);
+        float west = smoothstep(2480.f, 2680.f, wx + .425f * z + rim);
+        float channel = std::max(west, smoothstep(1220.f, 1590.f, z));
+        float beach = smoothstep(5.f, 85.f, dBeach[i]);
+        float offshore = smoothstep(1.f, 73.f, dLand[i]);
+        s *= 1.f - (1.f - flat) * fade * channel * (.36f + .43f * offshore) * (.65f + .35f * beach);
+        float mottling = .58f * fbm(wx, z, 190.f, 79u) + .42f * fbm(wx - .44f * z, z, 56.f, 81u);
+        float shoal = .48f + .44f * smoothstep(.21f, .73f, mottling);
+        s = std::max(s, fade * flat * shoal);
+      }
       shelf[i] = std::clamp(s, 0.f, 1.f);
       float sh = shelterAt((x + .5f) / K, (y + .5f) / K);
       if (cls[i] == Canal || cls[i] == Inland) sh = 1;

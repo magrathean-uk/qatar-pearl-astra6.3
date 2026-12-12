@@ -29,6 +29,22 @@ static void properties(const char* name, const Guide& g, const TerrainField& f) 
     CHECK(f.kind(wx, wz) == Ground::Sea, "%s probe %.0f,%.0f is not sea", name, wx, wz);
     CHECK(g.at(x, y)[0] < 70 && g.at(x, y)[1] < 40, "%s open water %.0f,%.0f shelf %d shelter %d", name, wx, wz, g.at(x, y)[0], g.at(x, y)[1]);
   }
+  // Project the two colour breaks on the eastern side of the Isola Dana channel.
+  // These compare continuous mapped water, well clear of any sandy shoreline.
+  auto shelf = [&](float wx, float wz) {
+    int x, y;
+    if (!g.texel(wx, wz, x, y) || f.kind(wx, wz) != Ground::Sea) {
+      CHECK(false, "%s missing sea at %.0f,%.0f", name, wx, wz);
+      return -1;
+    }
+    return int(g.at(x, y)[0]);
+  };
+  for (auto [wx, wz] : {std::pair{3195.f, 1010.f}, std::pair{3060.f, 1280.f}, std::pair{2955.f, 1500.f}}) {
+    int dredged = shelf(wx - 120.f, wz), flat = shelf(wx + 155.f, wz);
+    CHECK(dredged >= 0 && dredged < 95 && flat > dredged + 80,
+          "%s Isola channel too pale at %.0f,%.0f (deep %d, flat %d)", name, wx, wz, dredged, flat);
+  }
+  CHECK(shelf(2530.f, 1960.f) > shelf(2530.f, 1720.f) + 80, "%s southern channel shelf absent", name);
   // Deterministic sample: sheltered canals, pale water at beaches, shelf falling with distance from land.
   uint32_t s = 12345; auto rnd = [&] { s = s * 1664525u + 1013904223u; return float(s >> 8) / 16777216.f; };
   double band[4] = {}; int bandN[4] = {}, canalN = 0, canalLow = 0, beachN = 0, seaN = 0; double beachShelf = 0;
