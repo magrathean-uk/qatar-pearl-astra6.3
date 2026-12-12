@@ -6,6 +6,7 @@
 #include "World.hpp"
 #include "AbrajLandscape.hpp"
 #include "IsolaGarden.hpp"
+#include "VergeTrees.hpp"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -124,7 +125,7 @@ enum Kind : uint8_t { KTree, KPalm, KHedge, KShrub, KBed, KTuft, KLamp, KBench, 
 struct Plc { Kind kind; uint8_t variant; Vec3 p; float yaw; Vec3 scale; Color tint; };
 
 struct Kit {
-  static constexpr int kTreeV = 14, kPalmV = 6, kHedgeV = 6, kShrubV = 8, kBedV = 4, kTuftV = 5, kLampV = 5;
+  static constexpr int kTreeV = 14, kPalmV = 7, kHedgeV = 6, kShrubV = 8, kBedV = 4, kTuftV = 5, kLampV = 5;
   uint32_t tree[kTreeV][3], palm[kPalmV][3], hedge[kHedgeV][2], shrub[kShrubV][2], bed[kBedV][2], tuft[kTuftV], lamp[kLampV][2], bench[2];
   TreeSpec treeSpec[kTreeV]; PalmSpec palmSpec[kPalmV];
   float hedgeH[kHedgeV] = {0.75f, 0.75f, 1.1f, 1.1f, 1.5f, 1.5f};
@@ -144,6 +145,10 @@ TreeSpec familySpec(int v) {
   return s;
 }
 PalmSpec palmSpecOf(int v) {
+  if (v == 6) {   // Street 201 third stem: fan stock with its own crown draw and bend; buildKit limewashes the foot (VergeTrees.hpp)
+    PalmSpec s; s.height = 9.6f; s.baseR = 0.21f + 0.012f * 9.6f; s.bend = 0.55f; s.fronds = 34; s.frondLen = 3.3f + 0.045f * 9.6f; s.seed = 688;
+    return s;
+  }
   static const float H[6] = {5.2f, 7.4f, 9.6f, 11.6f, 8.4f, 6.4f};
   PalmSpec s; s.height = H[v]; s.baseR = 0.21f + 0.012f * H[v]; s.bend = 0.25f + 0.07f * float(v % 4) * H[v] * 0.15f; s.fronds = 34; s.frondLen = 3.3f + 0.045f * H[v]; s.seed = 500 + uint64_t(v) * 31;
   return s;
@@ -423,25 +428,44 @@ void placeKey1(Ctx& c) {
   auto tree = [&](float s, float lat, int fam, float sc) {
     for (float ds : {0.f, 5.f, -5.f, 10.f, -9.f}) { V2 p, d; pos(s + ds, lat, p, d); if (c.tryTree(p, 0.04f, fam, sc, id++, false, lat > 0 ? wi201 : -1, true)) return; }
   };
-  auto palm = [&](float s, float lat, int var, float sc) {
-    for (float ds : {0.f, 2.5f, -2.5f}) { V2 p, d; pos(s + ds, lat, p, d); if (c.tryPalm(p, 0.04f, var, sc, id++, false, -1, true)) return; }
-  };
-  // right: park lawn, row of date palms, spreading shade trees, black lanterns 18 m apart
-  struct PA { float s, lat; int var; float sc; };
-  // q290..q318: the park is planted tight to the verge with many small and medium pruned trees at different heights,
-  // the date palms stand further back with thinner crowns, the big spreading trees well behind them
-  for (PA a : {PA{19, hw + 11.0f, 3, 0.95f}, PA{25.5f, hw + 13.2f, 2, 0.9f}, PA{33, hw + 10.6f, 4, 1.0f}, PA{43, hw + 14.0f, 1, 0.95f}, PA{-9, hw + 12.0f, 3, 0.92f}, PA{58, hw + 11.4f, 3, 0.95f}, PA{66, hw + 13.5f, 2, 0.9f}})
-    palm(a.s, a.lat, a.var, a.sc);
-  for (int i = 0; i < 21; i++) {
-    float s = -14.f + 4.9f * float(i) + 1.8f * hf(id, uint64_t(i) + 300), r = hf(id, uint64_t(i) + 400);
-    int fam = r < 0.42f ? 11 : r < 0.78f ? 12 : r < 0.9f ? 5 : 8;
-    tree(s, hw + 3.4f + 2.6f * hf(id, uint64_t(i) + 500), fam, 0.82f + 0.32f * hf(id, uint64_t(i) + 600));
-  }
-  for (PA a : {PA{4, hw + 19.f, 9, 0.95f}, PA{50, hw + 19.5f, 10, 0.92f}, PA{-6, hw + 20.f, 6, 1.0f}, PA{30, hw + 21.f, 2, 0.95f}, PA{76, hw + 18.f, 12, 1.1f}})
-    tree(a.s, a.lat, a.var, a.sc);
-  for (int i = 0; i < 10; i++) { V2 p, d; pos(-6.f + 9.f * float(i) + 3.f * hf(id, uint64_t(i) + 700), hw + 6.8f + 2.f * hf(id, uint64_t(i) + 800), p, d); float sc = 0.85f + 0.3f * hf(id, uint64_t(i) + 950); int sv = hf(id, uint64_t(i) + 900) < 0.35f ? 7 : int(hash32(id, uint64_t(i)) & 1); c.tryShrub(p, -0.04f, sv, id++, sc, -1); }
   auto lamp = [&](float s, float lat) { for (float ds : {0.f, 2.5f, -2.5f, 5.f}) { V2 p, d; pos(s + ds, lat, p, d); if (c.tryLamp(p, 0.10f, 1, yawOf(d), id++, -1, true)) return; } };
-  for (float s : {10.f, 28.f, 46.f, 64.f, 82.f}) lamp(s, hw + 1.6f);
+  struct PA { float s, lat; int var; float sc; };
+  // right: open park lawn (docs/VergeTrees.md). The four measured fan palm stems stand on the verge between kerb and walk,
+  // a staked sapling before them, the surveyed street and path lanterns; shade trees beyond walk 771916787 and along the
+  // far border, the large spreading one close to the approach. No verge row of small trees, beds or tufts (Q_0870..Q_0894).
+  auto palmTop = [&](int v) { Mesh m = makePalm(palmSpecOf(v), 0); float t = 0; for (const Vertex& q : m.v) t = std::max(t, q.p.y); return t; };
+  for (const verge::Stem& m : verge::kStems) {
+    V2 p{m.x, m.z};
+    if (c.carNear(p)) continue;   // supplied parked cars win (none park on this verge)
+    // foot on the raised verge or pavement top, graded with the Qanat crest like the Roads pavement (VergeSurvey fitted feet 0.15..1.08 m)
+    float y = verge::kKerbTop + qanatCrest(p.z) - 0.03f, sy = m.top / palmTop(m.var), sx = sy * m.widen; uint64_t pid = id++;
+    Color tint{0.95f + 0.08f * hf(pid, 5), 0.96f + 0.06f * hf(pid, 6), 0.94f + 0.08f * hf(pid, 7)};
+    c.out.push_back({KPalm, uint8_t(m.var), {p.x, y, p.z}, 2 * PI * hf(pid, 1), {sx, sy, sx}, tint});
+    c.take(p, 2.4f * sx, 1);
+    c.solids.push_back({{p.x, y - c.crestLift(p), p.z}, 0.2f * sx, LandscapeSolidKind::PalmTrunk});   // emit-time lift restores y
+    c.st.palms++;
+  }
+  c.tryTree({verge::kSapling[0], verge::kSapling[1]}, 0.06f, 13, 0.62f, id++, true, -1, true);
+  auto fixedLamp = [&](V2 p, int kind, float y) {
+    if (c.carNear(p)) return;
+    float s, lat; V2 q, d{0, -1}; if (c.k1Local(p, s, lat)) pos(s, lat, q, d);
+    c.add(KLamp, uint8_t(kind), p, y, yawOf(d), {1, 1, 1}, {1, 1, 1}); c.take(p, 0.25f, 2);
+    c.solids.push_back({{p.x, y, p.z}, 0.22f, LandscapeSolidKind::Lamp}); c.st.lamps++;
+  };
+  {
+    V2 sl{verge::kStreetLantern[0], verge::kStreetLantern[1]};
+    fixedLamp(sl, 1, 0.10f);
+    fixedLamp({verge::kPathLantern[0], verge::kPathLantern[1]}, 0, -0.01f);
+    float s0, lat0;   // the street lantern rhythm continues from the surveyed one
+    if (c.k1Local(sl, s0, lat0)) for (int k = 1; k <= 3; k++) lamp(s0 + verge::kLanternStep * float(k), lat0);
+  }
+  tree(9, hw + 11.5f, 9, 0.95f);   // large deep spreading tree near the approach, top right of the opening view
+  for (PA a : {PA{30, hw + 12.5f, 12, 1.0f}, PA{52, hw + 12.8f, 5, 0.95f}, PA{68, hw + 12.2f, 11, 1.1f}, PA{-4, hw + 12.5f, 12, 0.95f}})
+    tree(a.s, a.lat, a.var, a.sc);   // medium trees beyond the walk
+  for (PA a : {PA{4, hw + 19.f, 9, 0.95f}, PA{50, hw + 19.5f, 10, 0.92f}, PA{-6, hw + 20.f, 6, 1.0f}, PA{30, hw + 21.f, 2, 0.95f}, PA{76, hw + 18.f, 12, 1.1f},
+                PA{17, hw + 19.f, 0, 0.9f}, PA{40, hw + 18.5f, 12, 1.0f}, PA{62, hw + 19.f, 3, 0.95f}})
+    tree(a.s, a.lat, a.var, a.sc);   // trees lining the far border
+  for (int i = 0; i < 7; i++) { V2 p, d; pos(-2.f + 12.f * float(i) + 3.f * hf(id, uint64_t(i) + 700), hw + 12.2f + 0.6f * hf(id, uint64_t(i) + 800), p, d); float sc = 0.85f + 0.3f * hf(id, uint64_t(i) + 950); int sv = hf(id, uint64_t(i) + 900) < 0.35f ? 7 : int(hash32(id, uint64_t(i)) & 1); c.tryShrub(p, -0.04f, sv, id++, sc, -1); }
   for (float s : {14.f, 40.f}) { V2 p, d; pos(s, hw + 11.5f, p, d); c.tryBench(p, -0.04f, yawOf(rightOf(d) * -1.f), id++, 0); }
   // left: apartment side, lanterns on the pavement edge, clipped hedges, two small trees behind the camera only
   for (float s : {5.f, 23.f, 41.f, 59.f, 77.f}) lamp(s, -(hw + 1.2f));
@@ -453,8 +477,10 @@ void placeKey1(Ctx& c) {
   }
   tree(-6, -(hw + 6.0f), 4, 1.0f); tree(-14, -(hw + 6.5f), 7, 0.95f);
   for (float s : {-12.f, 30.f, 52.f}) { V2 p, d; pos(s, -(hw + 5.2f), p, d); c.tryShrub(p, 0.0f, 3, id++, 1.0f, -1); }
-  for (int i = 0; i < 14; i++) { V2 p, d; pos(16 + i * 2.4f, hw + 3.6f + 0.5f * hf(id, uint64_t(i)), p, d); c.tryTuft(p, -0.03f, 0, id++, -1); }
-  for (int i = 0; i < 5; i++) { V2 p, d; pos(20 + i * 7.f, hw + 2.9f, p, d); c.tryBed(p, -0.02f, yawOf(d), i, id++); }
+  for (int i = 0; i < 10; i++) { V2 p, d; pos(-2 + i * 7.3f, hw + 12.6f + 0.4f * hf(id, uint64_t(i)), p, d); c.tryTuft(p, -0.03f, 0, id++, -1); }   // grasses at the hedge foot
+  // keep the lawn between kerb and walk open: later generic stages (areas, roads, mapped nodes) see these discs as taken
+  for (float s = -6; s <= 66; s += 6) { V2 p, d; pos(s, 8.5f, p, d); c.take(p, 6.0f, 6); }
+  for (float s : {-8.f, 2.f, 12.f}) { V2 p, d; pos(s, 18.f, p, d); c.take(p, 4.0f, 6); }   // no generic tall palm behind the big tree
   c.st.key1Items = c.out.size() + c.solids.size() - before;
 }
 
@@ -921,7 +947,10 @@ void placeAreas(Ctx& c) {
 // ---------------------------------------------------------------- templates and instances
 void buildKit(Scene& sc, Kit& k) {
   for (int v = 0; v < Kit::kTreeV; v++) { k.treeSpec[v] = familySpec(v); for (int l = 0; l < 3; l++) k.tree[v][l] = sc.add(makeTree(k.treeSpec[v], l)); }
-  for (int v = 0; v < Kit::kPalmV; v++) { k.palmSpec[v] = palmSpecOf(v); for (int l = 0; l < 3; l++) k.palm[v][l] = sc.add(makePalm(k.palmSpec[v], l)); }
+  for (int v = 0; v < Kit::kPalmV; v++) {
+    k.palmSpec[v] = palmSpecOf(v);
+    for (int l = 0; l < 3; l++) { Mesh m = makePalm(k.palmSpec[v], l); if (v == 6) verge::whitewashFoot(m, verge::kWhitewashH); k.palm[v][l] = sc.add(std::move(m)); }
+  }
   for (int v = 0; v < Kit::kHedgeV; v++) for (int l = 0; l < 2; l++) k.hedge[v][l] = sc.add(makeHedge(2.0f, k.hedgeH[v], 0.60f + 0.06f * float(v / 2) + 0.03f * float(v % 2), 900 + uint64_t(v), l));
   for (int v = 0; v < Kit::kShrubV; v++) for (int l = 0; l < 2; l++) k.shrub[v][l] = sc.add(makeShrub(v / 2, uint64_t(v % 2) + 1, l));
   for (int v = 0; v < Kit::kBedV; v++) for (int l = 0; l < 2; l++) k.bed[v][l] = sc.add(makeBed(v, 7 + uint64_t(v), l));
