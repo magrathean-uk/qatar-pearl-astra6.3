@@ -119,3 +119,9 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 22:57 GMT · Retain the new canal ripples after six lighting trials. Use an aerial trace for the west basin and keep the central waterway open. Show positions and evidence side by side in the harbour study.
 
 12 Dec 23:02 GMT · Under power 39 of 40 crosswise starts escaped from the four elevated or ramp ways on the 7f307ca map. Ten further starts were on an open causeway road and must stay open. Supply vertical faces from the actual road mesh to Motion, including their own bottom and top at both ends. Preserve the street beneath an elevated deck.
+
+12 Dec 23:07 GMT · Use the paired finial and cornice measurements from video 01 for the permanent Corso Venezia lions. Keep the public left turn. The construction screens and contraflow in the film are temporary.
+
+12 Dec 23:12 GMT · Put the H key on the optional humid morning and keep clear sky as default. Across seven Qanat pairs, haze reduced the median sky brightness difference from 17.8 to 1.8 on a 255-point scale. Across the entrance sequence its tendency to lighten the façades is too strong for the sky in the other film. Keep each of the three sun positions independently selectable.
+
+12 Dec 23:16 GMT · Looked down on the two unobstructed Gewan exit sections. Both lie on the open merge after the parapets end. Keep them as open-road checks and exercise the other 38 both ways. Include ten lateral starts over the open causeway as controls. A new 100-run check distinguishes free travel from hitting the drawn wall. The full scene matrix also needs the same wall faces.
