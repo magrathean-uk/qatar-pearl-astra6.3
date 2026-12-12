@@ -53,8 +53,8 @@ const std::array<Spec, kCarStyles>& specs() { static const auto t = [] { std::ar
 // Colours (sRGB 0-1 vertex values).
 const Color kBlack{0.035f, 0.035f, 0.038f}, kGlass{0.05f, 0.065f, 0.08f}, kTyre{0.03f, 0.03f, 0.032f};
 const Color kWhite{1, 1, 1}, kChrome{0.86f, 0.87f, 0.88f}, kSteel{0.55f, 0.56f, 0.58f};
-const Color kLeather{0.040f, 0.032f, 0.028f}, kSeat{0.052f, 0.042f, 0.036f}, kStitch{0.50f, 0.45f, 0.36f}, kHeadliner{0.60f, 0.57f, 0.51f};
-const Color kCarpet{0.060f, 0.055f, 0.050f}, kTrimDark{0.075f, 0.068f, 0.062f};
+const Color kLeather{0.080f, 0.064f, 0.054f}, kSeat{0.100f, 0.080f, 0.068f}, kStitch{0.50f, 0.45f, 0.36f}, kHeadliner{0.60f, 0.57f, 0.51f};
+const Color kCarpet{0.085f, 0.078f, 0.070f}, kTrimDark{0.115f, 0.105f, 0.095f};
 
 float lerp(float a, float b, float t) { return a + (b - a) * t; }
 float clampf(float v, float a, float b) { return std::max(a, std::min(b, v)); }
@@ -90,7 +90,7 @@ Color paintColour(uint32_t style, uint32_t seed) {
 
 Vec3 wheelCentre(const Spec& S, int w) {
   float zf = -S.L * 0.5f + S.axleF, zr = zf + S.wheelbase;
-  float x = S.W * 0.5f - S.tyreW * 0.5f - 0.035f;
+  float x = S.W * 0.5f - S.tyreW * 0.5f + 0.012f;   // outer tyre face just proud of the body side, as on real SUVs
   return {(w & 1) ? x : -x, S.wr, (w & 2) ? zr : zf};
 }
 Vec3 carToWorld(const Pose& p, Vec3 v) {
@@ -248,7 +248,7 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
       for (int w = 0; w < 4; w++) {
         Vec3 wc = wheelCentre(S, w); float sx = wc.x > 0 ? 1.f : -1.f, x = sx * (hw0 + 0.004f), zc = wc.z;
         float clipY = c + 0.012f;
-        archFan(P, x, zc, S.wr, Ra * 0.955f, Ra * 1.085f, clipY, suv || pick ? kBlack : Color{0.02f, 0.02f, 0.02f}, Tyre, sx);
+        archFan(P, x, zc, S.wr, Ra * 0.80f, Ra * 1.09f, clipY, suv || pick ? kBlack : Color{0.02f, 0.02f, 0.02f}, Tyre, sx);
         archFan(TT, sx * (hw0 - 0.36f), zc, S.wr, 0, Ra * 0.97f, clipY, {0.015f, 0.015f, 0.015f}, Tyre, -sx);
         archTunnel(TT, sx * (hw0 - 0.36f), sx * (hw0 + 0.001f), zc, S.wr, Ra * 0.968f, clipY, {0.02f, 0.02f, 0.02f});
       }
@@ -478,7 +478,7 @@ Mesh buildCockpit() {
     Vec3 b{sx * 0.90f, 1.349f, -0.66f}, t{sx * 0.78f, 1.90f, -0.15f}, o{sx * 0.05f, 0, 0};   // inner edge calibrated to the approved mock (left pillar enters the frame low on the left)
     g.beam(b + o + Vec3{0, 0, -0.02f}, t + o, 0.09f, 0.075f, kTrimDark, Interior);
     g.beam(Vec3{sx * 0.975f, 1.05f, -0.80f}, b + o + Vec3{0, 0, -0.02f}, 0.05f, 0.05f, kTrimDark, Interior);
-    g.roundedBox({sx * 0.96f, 0.72f, -1.15f}, {0.07f, 0.56f, 0.9f}, 0.03f, paint, Paint, 0, 1);   // front wing top, level with the hood
+    g.roundedBox({sx * 0.955f, 0.64f, -1.15f}, {0.07f, 0.56f, 0.9f}, 0.03f, paint, Paint, 0, 1);   // front wing top, level with the hood
   }
   g.pipe({{-0.78f, 1.92f, -0.15f}, {-0.45f, 1.96f, -0.40f}, {0, 1.965f, -0.50f}, {0.45f, 1.96f, -0.40f}, {0.78f, 1.92f, -0.15f}}, 0.028f, kTrimDark, Interior, 8);
   g.roundedBox({-0.02f, 1.94f, -0.40f}, {0.20f, 0.055f, 0.07f}, 0.02f, kTrimDark, Interior, 0, 1);   // interior mirror, tucked above the frame

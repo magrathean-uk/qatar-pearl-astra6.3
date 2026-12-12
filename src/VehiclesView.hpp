@@ -84,8 +84,11 @@ inline void ground(Image& im, const Camera& cam, float aspect) {
   const float tv = std::tan(cam.fov * 0.5f), th = tv * aspect;
   for (int y = 0; y < im.h; y++) for (int x = 0; x < im.w; x++) {
     Vec3 d = cr * ((x + 0.5f) / im.w * 2 - 1) * th + cu * (1 - (y + 0.5f) / im.h * 2) * tv + cf;
-    if (d.y >= -1e-4f) continue; float t = -cam.p.y / d.y; if (t <= 0) continue;
-    size_t idx = size_t(y) * im.w + x; if (t * length(d) * 0 + t >= im.depth[idx]) continue;
+    if (d.y >= -1e-4f) continue;
+    float t = -cam.p.y / d.y;
+    if (t <= 0) continue;
+    size_t idx = size_t(y) * im.w + x;
+    if (t >= im.depth[idx]) continue;
     Vec3 p = cam.p + d * t; float dist = t * length(d); (void)dist;
     float g = 0.23f; bool mark = std::fabs(p.x + 0.0f) < 0.07f && std::fmod(std::fabs(p.z), 6.f) < 3.f;
     float lane = std::fabs(std::fabs(p.x) - 3.5f) < 0.07f; if (std::fabs(p.x) > 5.f) g = 0.42f;

@@ -136,7 +136,8 @@ static void testDraw(const Fleet& fl) {
   std::vector<TrafficCar> a(5); for (int i = 0; i < 5; i++) { a[i].style = 1; a[i].pose.p = {float(i) * 12.f, 0, -20}; a[i].pose.speed = 10; }
   Frame f0 = draw(fl, p, a, false, 10.f); auto tints = [&](const Frame& fr) { std::vector<Color> v; for (auto& i : fr.dynamic) if (i.mesh == fl.body[1] && length(i.p - p.p) > 1) v.push_back(i.tint); return v; };
   auto t0 = tints(f0);
-  for (auto& c : a) c.pose.p.z -= 0.15f; a.erase(a.begin() + 1);
+  for (auto& c : a) c.pose.p.z -= 0.15f;
+  a.erase(a.begin() + 1);
   Frame f1 = draw(fl, p, a, false, 10.016f); auto t1 = tints(f1);
   CHECK(t0.size() == 5 && t1.size() == 4, "tint counts %zu %zu", t0.size(), t1.size());
   bool same = t1.size() == 4 && t0.size() == 5; for (size_t k = 0; same && k < 4; k++) { const Color& x = t1[k]; const Color& y = t0[k < 1 ? 0 : k + 1]; same = x.x == y.x && x.y == y.y && x.z == y.z; }
