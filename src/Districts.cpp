@@ -3,6 +3,7 @@
 #include "DistrictsPalazzi.hpp"
 #include "EntranceMosque.hpp"
 #include "MarinaTowers.hpp"
+#include "Shopfronts.hpp"
 #include <map>
 #include <tuple>
 
@@ -165,6 +166,7 @@ std::array<uint32_t,N> storeVariants(Scene& scene,std::array<Geo,N> variants) {
 
 struct Library {
     Scene& scene;
+    shops::Fittings fittings;
     std::map<std::pair<Bay,int>,std::array<uint32_t,4>> bays;
     std::map<Head,std::array<uint32_t,2>> heads;
     std::map<std::pair<marina::Stack,int>,std::array<uint32_t,4>> stacks;
@@ -212,6 +214,8 @@ struct Library {
         if (b==Bay::Planter) ranges[1]=127.f;
         for (size_t i=0;i<(towerGrid?4u:b==Bay::Planter?1u:3u);++i)
             scene.objects.push_back({it->second[i],p,yaw,scale,{t,t,t},ranges[i],ranges[i+1]});
+        // One fitting per chosen ground bay, after all its contiguous LODs.
+        if (b<=Bay::Plant) fittings.fit(scene,site.id,b,p,yaw,width,height);
     }
     void cap(Head h, Vec3 p, float yaw, float size=1, float height=1) {
         auto [it,newKit]=heads.try_emplace(h);
