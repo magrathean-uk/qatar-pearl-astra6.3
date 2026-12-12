@@ -262,6 +262,11 @@ struct Motion::Impl {
   // autopilot memory
   struct Ap { float goal = 0; int lastPath = -1; int ringCount = 0; int ringEdge = -1; int next = -1; uint32_t passId = 0; } ap;
   std::vector<uint8_t> mainNet;  // from this path the car can keep driving through the network (no dead-end trap)
+  // Closed barriers: no lane leads through them and a boom spans the carriageway. Special case by node id, one
+  // entry: the Marina Drive lift gate (node 9476461845, -280.66,-967.92) into the private enclave past Street 213,
+  // built as a closed boom by the Signs layer. The other 153 mapped gates stay open (paths, staffed open drives).
+  static bool closedGate(const Way& w) { return w.id == 9476461845LL && w.pts.size() == 1 && !w.get("barrier").empty(); }
+  std::vector<V2> gates;
 
   std::vector<int> qbuf;
 
@@ -283,6 +288,8 @@ struct Motion::Impl {
     struct W { const Way* w; std::vector<V2> pts; bool closed; };
     std::vector<W> roads;
     std::unordered_map<int64_t, int> cnt;
+    gates.clear();
+    for (const Way& w : map.ways) if (closedGate(w)) { gates.push_back(xz(w.pts[0])); cnt[nodeKey(gates.back())] += 2; }  // split the road there
     for (const Way& w : map.ways) {
       if (!isDrivable(w)) continue;
       W r{&w, {}, w.closed && w.pts.size() > 2};
@@ -363,7 +370,10 @@ struct Motion::Impl {
     std::vector<std::vector<int>> inE(nodePos.size()), outE(nodePos.size());
     for (int i = 0; i < int(edges.size()); i++) { outE[edges[i].from].push_back(i); inE[edges[i].to].push_back(i); }
     std::vector<std::vector<int>> nodeConns(nodePos.size());
+    std::vector<uint8_t> shut(nodePos.size(), 0);
+    for (V2 g : gates) { auto it = nodeId.find(nodeKey(g)); if (it != nodeId.end()) shut[it->second] = 1; }
     for (int nd = 0; nd < int(nodePos.size()); nd++) {
+      if (shut[nd]) continue;  // closed gate: its lanes end at the boom, for traffic and the autopilot alike
       for (int ei : inE[nd]) for (int eo : outE[nd]) {
         if (edges[ei].rev == eo) continue;
         Edge& A = edges[ei]; Edge& B = edges[eo];
@@ -571,6 +581,14 @@ struct Motion::Impl {
           addSolidEdge(a, b, perp(norm(b - a)), true);
         }
       }
+    }
+    for (V2 g : gates) {  // the boom: kerb to kerb across the widest road ending at the gate, two-sided, never cut
+      float half = 0; V2 t{0, 0};
+      for (const Edge& e : edges) {
+        size_t n = e.pts.size(); bool f = len(e.pts[0] - g) < 0.05f, b = len(e.pts[n - 1] - g) < 0.05f;
+        if ((f || b) && e.half > half) { half = e.half; t = f ? norm(e.pts[1] - e.pts[0]) : norm(e.pts[n - 1] - e.pts[n - 2]); }
+      }
+      if (half > 0) solids.push_back({g - perp(t) * (half + 0.3f), g + perp(t) * (half + 0.3f), t, true});
     }
     for (int i = 0; i < int(solids.size()); i++) solidGrid.addSeg(i, solids[i].a, solids[i].b);
   }
@@ -916,6 +934,11 @@ struct Motion::Impl {
     bool forceExit = goalMode && P_.ring && ringCount >= 4; bool anyExit = false;
     // Forced ring exits count only drivable ones: otherwise the car keeps circulating to the next exit.
     if (forceExit) for (int c : P_.nexts) if (!paths[c].ring && !paths[c].tight) anyExit = true;
+    // A tight bend is the last resort only while a gentler exit keeps the car in the connected network. When every
+    // other exit dead-ends (Marina Drive at its closed gate: the public way on is the 141 deg hairpin onto Street 213)
+    // the bend is taken as before.
+    bool gentle = false;
+    for (int c : P_.nexts) if (!paths[c].tight && (mainNet.empty() || mainNet[paths[c].to])) gentle = true;
     for (int c : P_.nexts) {
       const Path& C = paths[c];
       if (forceExit && anyExit && C.ring) continue;
@@ -924,7 +947,7 @@ struct Motion::Impl {
       else {
         cost = std::fabs(wrap(yawOf(sampleAt(C, C.len).t) - goal));
         if (C.ring) cost += 0.3f;
-        if (C.tight) cost += 8.0f;  // last resort only, when nothing else leaves this lane
+        if (C.tight && gentle) cost += 8.0f;
         const Path& T_ = paths[C.to]; if (T_.nexts.empty() && T_.len < 60) cost += 1.5f;
         // look past the junction: leaving the connected network means a dead end later; public roads before
         // private compounds and driveways

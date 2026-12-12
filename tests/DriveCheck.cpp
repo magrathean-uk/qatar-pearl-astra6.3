@@ -65,6 +65,40 @@ int main(int argc,char** argv) {
         std::printf("Bridge manual: z %.1f, %d hits, lane error max %.2f m\n",p.p.z,m.telemetry().hits,worst);
         if (p.p.z>-875.f || m.telemetry().hits || worst>1.2f) { std::printf("FAIL: manual drive did not clear the Street 201 bridge\n"); return 8; }
     }
+    // Marina Drive lift gate 9476461845 (-280.66,-967.92) is closed. Hands free from the Qanat starts the car takes the
+    // public hairpin onto Street 213 (1029062025, -286.24,-961.22 to -302.14,-965.29) and never passes the boom; it took
+    // the enclave once the tight-bend penalty outweighed the bend. No traffic car crosses the boom line either.
+    {
+        const float gx=-280.66f, gz=-967.92f, tx=0.640f, tz=-0.768f;  // along Marina Drive into the enclave
+        auto ahead=[&](float x,float z){ return std::hypot(x-gx,z-gz)<25.f ? (x-gx)*tx+(z-gz)*tz : -1e9f; };
+        const float st[][3]={{-382.65f,-770.f,13.13f},{-386.3f,-755.f,13.31f},{-389.f,-744.f,11.5f}};
+        int crossed=0;
+        for (auto& s0:st) {
+            m.reset({s0[0],0,s0[1]},s0[2]*rad);
+            float past=-1e9f, tOn=-1; std::vector<std::pair<uint32_t,float>> side;
+            for (int i=0;i<90*120 && (tOn<0 || i<tOn+5*120);i++) {
+                m.step(1.f/120.f,m.autopilot()); auto p=m.player();
+                past=std::max(past,ahead(p.p.x,p.p.z));
+                if (tOn<0 && p.p.x<-296.f && p.p.x>-304.f && p.p.z>-968.f && p.p.z<-960.f) tOn=float(i);
+                for (size_t k=0;k<m.traffic().size();k++) {
+                    float a=ahead(m.traffic()[k].pose.p.x,m.traffic()[k].pose.p.z); if (a<-1e8f) continue;
+                    uint32_t id=m.trafficIds()[k]; bool seen=false;
+                    for (auto& [sid,sa]:side) if (sid==id) { seen=true; if ((sa<-0.3f && a>0.3f) || (sa>0.3f && a<-0.3f)) ++crossed; sa=a; }
+                    if (!seen) side.push_back({id,a});
+                }
+            }
+            std::printf("Marina gate from %.1f %.1f: Street 213 at %.1fs, furthest past boom %.1f m, %d hits\n",s0[0],s0[1],tOn/120.f,past,m.telemetry().hits);
+            if (tOn<0 || past>-2.f || m.telemetry().hits) { std::printf("FAIL: autopilot went for the closed Marina Drive gate\n"); return 13; }
+        }
+        if (crossed) { std::printf("FAIL: %d traffic crossings of the closed Marina Drive gate\n",crossed); return 14; }
+        m.setTrafficDensity(0); Pose s=m.spawnNear({-292.f,0,-953.6f},37.f*rad); m.reset(s.p,s.yaw);
+        float past=-1e9f;
+        for (int i=0;i<8*120;i++) { auto p=m.player(); float want=std::atan2(gx+tx*10.f-p.p.x,-(gz+tz*10.f-p.p.z)), err=std::remainder(want-p.yaw,2*3.14159265f);
+            Controls c; c.throttle=0.6f; c.turn=std::clamp(2.f*err,-1.f,1.f); m.step(1.f/120.f,c); past=std::max(past,ahead(m.player().p.x,m.player().p.z)); }
+        std::printf("Marina gate manual: furthest past boom %.2f m, %d hits\n",past,m.telemetry().hits);
+        m.setTrafficDensity(1);
+        if (past>-1.f || !m.telemetry().hits) { std::printf("FAIL: manual car drove through the closed Marina Drive gate\n"); return 15; }
+    }
     for (std::string s; std::getline(starts,s);) {
         if(s.empty() || s[0]=='#') continue;
         Vec3 v;
