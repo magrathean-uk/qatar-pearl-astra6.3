@@ -4,6 +4,7 @@
 #include "Roads.hpp"
 #include "Geo.hpp"
 #include "MotionRoad.hpp"
+#include "RoadsUnderpass.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -109,6 +110,9 @@ struct Road {
   float pave = 2.4f; bool paveL = true, paveR = true; bool service = false;
   std::vector<float> cum;
 };
+// The detailed underpass profile (RoadsUnderpass.hpp): Pearl Boulevard under the Abraj roundabout. Car park drives,
+// service tunnels and the other mapped tunnels keep the plain wall; the road layer has about 0.4 MB of its 95 MB left.
+inline bool heavyTunnel(const Road& r) { return isAbrajUnderpass(*r.w); }
 
 // Project the surveyed paint onto the finished fork, including triangles
 // between the trimmed arms. Nearest-centreline sampling alone loses the
@@ -795,6 +799,7 @@ struct Builder {
       size_t j = i; while (j + 1 < rows.size() && rows[j + 1].kerb && rows[j + 1].kind == rows[i].kind) j++;
       if (j == i) { i++; continue; }
       int kind = rows[i].kind;
+      if (kind == 2 && rows[i].road >= 0 && heavyTunnel(roads[rows[i].road])) { i = j; continue; }  // built by underpass::build
       // Street 201 crest (Q_0906, v02-1025): the parapet run takes the adjoining pavement row, so footway and wall continue
       // with no gap over open air; the low wall (0.70 m) tapers to the pavement at both ends
       const bool crest = kind == 1 && rows[i].road >= 0 && isQanatCrest(*roads[rows[i].road].w);
@@ -1170,13 +1175,24 @@ struct Builder {
       if (blocked) continue;
       box(detail.at(v.p), c0, v.r, v.t, {std::max(1.0f, v.hw * 0.55f), h * 0.5f, 0.6f}, {0.74f, 0.72f, 0.68f}, Concrete);
     }
-    // tunnel roof (cut and cover) and portal headwalls
+    // large underpass: walls, ceiling, portals and fixtures from the centre samples (RoadsUnderpass.hpp)
+    {
+      std::vector<underpass::Sample> us; bool any = false;
+      for (const TV& v : tv) {
+        bool hv = heavyTunnel(roads[v.road]); any |= hv; underpass::Sample u{v.p, v.r, v.hw, v.a, hv};
+        // a neighbouring carriageway just beyond the edge (merge or diverge): no wall on that side
+        if (hv && v.p.y < underpass::kYOpen) for (int k = 0; k < 2; k++) for (float o : {0.03f, 0.15f, 0.45f, 0.9f}) u.open[k] = u.open[k] || cover.covered(v.p + v.r * ((k ? 1.f : -1.f) * (v.hw + o)), 0.0f);
+        us.push_back(u);
+      }
+      if (any) for (const auto& run : underpass::runs(us)) underpass::build(detail, marks, run, uint32_t(ci));
+    }
+    // tunnel roof (cut and cover) and portal headwalls of the plain (car park and service) tunnels
     {
       bool inRoof = false;
       std::vector<std::vector<Vertex>> roof;
       auto closeRoof = [&]() { if (roof.size() >= 2) strip(detail, roof, {1, 0, 1}); roof.clear(); };
       for (size_t i = 0; i < tv.size(); i++) {
-        const TV& v = tv[i]; bool cov = roads[v.road].tunnel && v.p.y < -4.6f;
+        const TV& v = tv[i]; bool cov = roads[v.road].tunnel && !heavyTunnel(roads[v.road]) && v.p.y < -4.6f;
         Color conc{0.66f, 0.65f, 0.62f};
         if (cov != inRoof) {
           // portal headwall facing the open trench
