@@ -1,6 +1,7 @@
 #pragma once
 #include "CameraTrack.hpp"
 #include "Pearl.hpp"
+#include "Tour.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -23,6 +24,16 @@ struct Options {
   Camera freeCamera;
   float timeOffset = 0, lookYaw = 0, lookPitch = 0, vfov = 50;
   std::string shot, shots, video, audio, track;
+  bool causeway = false;
+
+  // Called on a key press as well as on each physics tick, so a short
+  // brake or reverse tap releases either script before the next step.
+  bool takeOver(const Controls &manual) {
+    if (!demo || !pearl::tour::takeover(manual))
+      return false;
+    demo = tour = causeway = false;
+    return true;
+  }
 };
 inline bool number(const std::string &s, float &v) {
   char *end = nullptr;
@@ -45,6 +56,9 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
       o.demo = true;
     else if (a == "--tour" && !line) {
       o.tour = true;
+      o.demo = true;
+    } else if (a == "--causeway" && !line) {
+      o.causeway = true;
       o.demo = true;
     } else if (a == "--pose" && i + 3 < args.size()) {
       o.pose = true;
@@ -133,6 +147,9 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
     } else
       return false;
   }
+  // The Isola drive owns the start, including for inherited manifest options.
+  if (o.causeway && (o.tour || o.pose))
+    return false;
   if (!line && ((!o.audio.empty() && o.video.empty()) ||
                 (!o.shots.empty() && (!o.shot.empty() || !o.video.empty() ||
                                       !o.audio.empty() || o.frames))))
