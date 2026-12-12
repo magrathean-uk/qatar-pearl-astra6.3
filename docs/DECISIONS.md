@@ -85,3 +85,13 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 20:57 GMT · Respect the actual mainland under West Bay and Lusail. The native A/B renders exposed a crack mask where the coastal guide wanted soft sediment. Use two scales of low-frequency noise and track the broad underwater banks against the public aerial photographs.
 
 12 Dec 20:58 GMT · Keep Qanat as the default. A dedicated I shortcut can now use the completed eastern causeway without modifying the canal tour. A light breeze should affect plant tips only. Test both through the existing engine.
+
+12 Dec 21:05 GMT · The eastern channel appears open at a 1,075 m view distance even though the car can cross the bridge. Inspect the mesh bounds and both visibility ranges. Keep a fixed camera sweep on either side of the gap as the reference for the fix.
+
+12 Dec 21:14 GMT · The worst pause in the driver sample fell to 16.6 seconds after junction protection and controlled reversing. A separate traffic-to-traffic test exposed overlapping cars away from the player, outside the previous scope. Keep both diagnostics, including remote cars. Count initial and persistent overlaps separately.
+
+12 Dec 21:22 GMT · Freeze the Isola preview with independent I and T controls and a refreshed island map. Do not replace either earlier preview with a changed executable. The east drive stops in the surveyed location. The circle at the tip still needs its own paved surface.
+
+12 Dec 21:27 GMT · Video 03 shows the Abraj topiary and the taller group of palms at the island. Match five angles before retaining the change. Keep all drivers and all traffic counts. From the south side, limit the distant hotel work to the correctly identified Al Qassar buildings and use the St Regis elevation for their visible neighbour.
+
+12 Dec 21:30 GMT · Of eleven point features tagged as turning circles only 1643270449 at Isola Dana has an unambiguous large circular paved pad in the Qatar aerial survey. The others include slips, parking courts, miniature aprons and roads stopping at future building plots. Keep their distinct surfaces.
