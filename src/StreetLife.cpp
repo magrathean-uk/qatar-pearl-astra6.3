@@ -891,6 +891,7 @@ void animateStreetLife(Frame& f, const Camera& cam, float time) {
       f.dynamic.push_back(Instance{w.part[p.outfit][Far], po.pos, po.yaw, {p.scale, p.scale, p.scale}, {1, 1, 1}, 0, 6000});
     }
   }
+  quays::guests::animate(f, cam, time);   // seated guests at the Qanat terraces: near upper bodies (src/QuayGuests.hpp)
   // moored boats near the camera ride the water gently (static copies cover kBoatDyn and beyond)
   int cx = int(std::floor(c.x / kBoatCell)), cz = int(std::floor(c.z / kBoatCell));
   int R = int(std::ceil(kBoatDyn / kBoatCell));
