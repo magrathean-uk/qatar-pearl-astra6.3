@@ -155,6 +155,7 @@ void archTunnel(Geo& g, float x0, float x1, float zc, float yc, float r, float c
 
 #include "VehiclesBody.inl"
 #include "VehiclesLC.inl"
+#include "VehiclesVan.inl"
 }  // namespace
 
 // ---------------------------------------------------------------- exterior body
@@ -162,6 +163,7 @@ namespace {
 void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
   const float L = S.L, W = S.W, hw0 = W * 0.5f, z0 = -L * 0.5f, belt = S.belt, c = S.clear, H = S.H;
   Geo& TT = lod ? P : T;
+  if (S.kind == 2) { vanBody(S, lod, P, TT, B); return; }   // dedicated shuttle van (VehiclesVan.inl)
   const bool suv = S.kind == 1, van = S.kind == 2, pick = S.kind == 4, sedan = S.kind == 0, hatch = S.kind == 3;
   const float tCowl = S.cowl * L, tHdr = S.hdr * L, tR0 = S.rdr0 * L, tR1 = S.rdr1 * L, tB = S.bPillar * L, tC = S.cPillar * L;
   const float tEnd = pick ? tR1 : L;
