@@ -32,8 +32,7 @@ static MapData city() {
     if (x == 150) m.ways.push_back(mk(pts, {{"highway", "residential"}, {"parking:lane:right", "parallel"}}));
     else m.ways.push_back(mk(pts, {{"highway", "residential"}}));
   }
-  m.ways.push_back(mk({P(-300, 0), P(-300, 100), P(-300, 200), P(-300, 300)}, {{"highway", "secondary"}, {"bridge", "yes"}, {"layer", "1"}}));
-  // roundabout (north-up clockwise in the data on purpose: motion must fix it)
+  m.ways.push_back(mk({P(-300, 0), P(-300, 100), P(-300, 200), P(-300, 300)}, {{"highway", "secondary"}, {"bridge", "yes"}, {"layer", "1"}}));  // roundabout (north-up clockwise in the data on purpose: motion must fix it)
   std::vector<Vec3> ring;
   for (int k = 0; k < 16; k++) { float a = -2 * 3.14159265f * k / 16 + 3.14159265f; ring.push_back(P(450 + 20 * std::cos(a), 300 + 20 * std::sin(a))); }
   m.ways.push_back(mk(ring, {{"highway", "residential"}, {"junction", "roundabout"}}, true));
@@ -61,6 +60,7 @@ static MapData city() {
   m.ways.push_back(mk({P(-2000, 1200), P(3000, 1200)}, {{"highway", "primary"}, {"lanes", "4"}}));
   rect(m, 500, 1190, 560, 1195, "building", "yes");  // wall-ish building beside the second straight? keeps car off
   rect(m, 1500, 1190 - 60, 1600, 1170, "building", "yes");
+  rect(m, -340, 5, -280, 13, "natural", "water");  // canal under the low end of the bridge x=-300; long edges cross the deck off-centre (added last: keeps way ids)
   return m;
 }
 struct Sim {
@@ -177,10 +177,17 @@ int main() {
     int onr = 0; for (auto& c : pk) if (s.mo.onRoad(c.pose.p)) onr++;
     CHECK(onr == 0, "parked cars on carriageway: %d", onr);
     // drive into one head-on along x=150 parking lane (right side of southbound travel is west... use first parked car)
-    Pose c0; bool found = false; for (auto& c : pk) if (std::fabs(c.pose.p.x - 150) < 6 && c.pose.p.z > 20 && c.pose.p.z < 140) { c0 = c.pose; found = true; break; }
+    // way ids come from a counter shared by every Sim, so pick a car with a clear 16 m run-up rather than the first one
+    Pose c0; bool found = false;
+    for (auto& c : pk) {
+      if (std::fabs(c.pose.p.x - 150) >= 6 || c.pose.p.z <= 20 || c.pose.p.z >= 140) continue;
+      bool clear = true;
+      for (auto& o : pk) if (&o != &c && std::fabs(o.pose.p.x - c.pose.p.x) < 3 && o.pose.p.z < c.pose.p.z && o.pose.p.z > c.pose.p.z - 17) clear = false;
+      if (clear) { c0 = c.pose; found = true; break; }
+    }
     CHECK(found, "parked car on x=150");
     if (found) {
-      Vec3 start = {c0.p.x, 0, c0.p.z - 30}; s.mo.reset(start, 0);
+      Vec3 start = {c0.p.x, 0, c0.p.z - 12}; s.mo.reset(start, 0);
       // face the car: yaw so car is ahead
       float yaw = std::atan2(c0.p.x - start.x, -(c0.p.z - start.z)); s.mo.reset(start, yaw);
       for (float t = 0; t < 8; t += 1.0f / 60) { Controls c; c.throttle = 0.5f; s.mo.step(1.0f / 60, c); }
@@ -203,6 +210,13 @@ int main() {
     s.mo.reset(P(-300, 120), 0); s.mo.step(0.05f, Controls{});
     CHECK(s.mo.player().p.y > 4.0f, "player on deck y=%.2f", s.mo.player().p.y);
     CHECK(s.mo.groundHeight(P(-300, 2), 0) < 1.0f, "ramp start low");
+  }
+  // 5b. a canal polygon whose edges cross the bridge deck must not wall it off
+  {
+    Sim s; s.mo.reset(P(-298.5f, 1.5f), 3.14159265f);
+    for (float t = 0; t < 8; t += 1.0f / 60) { Controls c; c.throttle = s.mo.player().speed < 8 ? 0.4f : 0.1f; s.mo.step(1.0f / 60, c); }
+    std::printf("bridge over canal: z=%.1f hits=%d\n", s.mo.player().p.z, s.mo.telemetry().hits);
+    CHECK(s.mo.player().p.z > 40 && s.mo.telemetry().hits == 0, "crossed canal on bridge z=%.1f hits=%d", s.mo.player().p.z, s.mo.telemetry().hits);
   }
   // 6. traffic: population, lanes, no overlaps, no running through a stationary player
   {

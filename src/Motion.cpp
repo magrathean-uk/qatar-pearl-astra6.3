@@ -132,7 +132,7 @@ inline bool satSeg(const Obb& o, const Solid& s, V2& n, float& depth) {
 // ---- road graph -------------------------------------------------------------------------------
 struct Edge {
   int way = -1; std::vector<V2> pts; std::vector<float> h, cum; float len = 0;
-  int from = -1, to = -1, rev = -1, nLanes = 1; float lw = 3, half = 3, speed = 10; int rank = 5; bool ring = false, oneway = false;
+  int from = -1, to = -1, rev = -1, nLanes = 1; float lw = 3, half = 3, speed = 10; int rank = 5; bool ring = false, oneway = false, aisle = false;
   std::vector<int> lane;
 };
 struct Path {
@@ -326,7 +326,7 @@ struct Motion::Impl {
           e.pts = g; e.h = hh; if (!fwd) { std::reverse(e.pts.begin(), e.pts.end()); std::reverse(e.h.begin(), e.h.end()); }
           e.from = fwd ? fa : fb; e.to = fwd ? fb : fa;
           e.nLanes = lanesPerDirection(w); e.lw = laneWidth(w); e.half = roadHalfWidth(w); e.speed = speedLimit(w); e.rank = roadRank(w);
-          e.ring = isRoundabout(w); e.oneway = one;
+          e.ring = isRoundabout(w); e.oneway = one; e.aisle = w.get("service") == "parking_aisle";
           return e;
         };
         int ia = int(edges.size()); edges.push_back(mk(true));
@@ -424,6 +424,19 @@ struct Motion::Impl {
     for (int i : q) if (segDist(p, rsegs[i].a, rsegs[i].b) < rsegs[i].half - shrink) return true;
     return false;
   }
+  // A mapped edge (wall, shore, footprint) is solid except where a road crosses or runs over it: bridges over water,
+  // gates in walls. Cut the edge into ~1 m pieces, drop those under a carriageway, merge the survivors.
+  void addSolidEdge(V2 a, V2 b, V2 n, bool two) {
+    float L = len(b - a); if (L < 1e-3f) return;
+    int k = std::max(1, int(std::ceil(L / 1.0f)));
+    int run = -1;
+    for (int i = 0; i <= k; i++) {
+      bool keep = false;
+      if (i < k) { V2 m = a + (b - a) * ((i + 0.5f) / float(k)); keep = !insideRoad(m, 0.3f); }
+      if (keep && run < 0) run = i;
+      if (!keep && run >= 0) { solids.push_back({a + (b - a) * (float(run) / float(k)), a + (b - a) * (float(i) / float(k)), n, two}); run = -1; }
+    }
+  }
   void addPoly(std::vector<V2> poly, bool freeOutside, bool isBuilding) {
     if (poly.size() < 3) return;
     bool ccw = polyArea(poly) > 0;
@@ -433,8 +446,7 @@ struct Motion::Impl {
       V2 n = ccw ? V2{d.z, -d.x} : V2{-d.z, d.x};  // outward
       if (!freeOutside) n = -n;
       (void)isBuilding;
-      { V2 mid = (a + b) * 0.5f; if (insideRoad(a, 0.3f) || insideRoad(b, 0.3f) || insideRoad(mid, 0.3f)) continue; }
-      solids.push_back({a, b, n, false});
+      addSolidEdge(a, b, n, false);
     }
   }
   void buildSolids(const MapData& map) {
@@ -454,8 +466,7 @@ struct Motion::Impl {
         size_t n = pts.size(); size_t cnt = w.closed ? n : n - 1;
         for (size_t i = 0; i < cnt; i++) {
           V2 a = pts[i], b = pts[(i + 1) % n]; if (len(b - a) < 1e-3f) continue; V2 d = norm(b - a);
-          V2 mid = (a + b) * 0.5f; if (insideRoad(mid, 0.3f)) continue;
-          solids.push_back({a, b, V2{d.z, -d.x}, false});  // land (free side) on the left of travel
+          addSolidEdge(a, b, V2{d.z, -d.x}, false);  // land (free side) on the left of travel
         }
         continue;
       }
@@ -463,9 +474,8 @@ struct Motion::Impl {
       if (bar == "wall" || bar == "fence" || bar == "hedge" || bar == "retaining_wall" || bar == "guard_rail" || bar == "jersey_barrier" || bar == "city_wall") {
         size_t n = pts.size(); size_t cnt = w.closed ? n : n - 1;
         for (size_t i = 0; i < cnt; i++) {
-          V2 a = pts[i], b = pts[(i + 1) % n]; if (len(b - a) < 1e-3f) continue; V2 mid = (a + b) * 0.5f;
-          if (insideRoad(mid, 0.3f)) continue;
-          solids.push_back({a, b, perp(norm(b - a)), true});
+          V2 a = pts[i], b = pts[(i + 1) % n]; if (len(b - a) < 1e-3f) continue;
+          addSolidEdge(a, b, perp(norm(b - a)), true);
         }
       }
     }
@@ -473,18 +483,31 @@ struct Motion::Impl {
   }
 
   // ---- parked cars ----
-  void addParked(V2 c, float yaw, uint32_t style) {
+  // Signed clearance of q from the nearest carriageway edge (negative = on it). Inside a mapped car park the aisle's
+  // tagged width includes manoeuvring space beside the bays, so a bay car only has to stay clear of the aisle's lanes.
+  float roadClear(V2 q, bool lot) const {
+    std::vector<int> r; roadGrid.query(q, 0, r); float best = 1e9f;
+    for (int i : r) {
+      const Edge& e = edges[rsegs[i].edge];
+      float half = (lot && e.aisle) ? std::min(rsegs[i].half, 0.5f * e.lw + 1.0f) : rsegs[i].half;
+      best = std::min(best, segDist(q, rsegs[i].a, rsegs[i].b) - half);
+    }
+    return best;
+  }
+  bool addParked(V2 c, float yaw, uint32_t style, bool lot = false) {
     CarDims d = kDims[style % kCarStyles];
     Obb o = mkObb(c, yaw, d.length * 0.5f, d.width * 0.5f);
     V2 cs[4]; corners(o, cs);
-    for (V2 q : cs) { if (insideRoad(q, 0.1f)) return; }
+    for (V2 q : cs) { if (roadClear(q, lot) < -0.1f) return false; }
     std::vector<int> qb; solidGrid.query(c, 4, qb);
-    for (int i : qb) { V2 n; float dp; if (satSeg(o, solids[i], n, dp)) return; }
-    for (const Obb& e : parkedObb) if (len(e.c - c) < 6.5f) { V2 n; float dp; if (satObb(o, e, n, dp)) return; }
+    for (int i : qb) { V2 n; float dp; if (satSeg(o, solids[i], n, dp)) return false; }
+    std::vector<int> qp; parkGrid.query(c, 7, qp);
+    for (int i : qp) { V2 n; float dp; if (satObb(o, parkedObb[i], n, dp)) return false; }
     int id = int(parkedPub.size());
     TrafficCar t; t.pose.p = {c.x, 0, c.z}; t.pose.yaw = yaw; t.style = style;
     parkedPub.push_back(t); parkedObb.push_back(o); parkGrid.add(id, c);
     parkGrid.add(id, c + o.f * o.hl); parkGrid.add(id, c - o.f * o.hl);
+    return true;
   }
   void buildParked(const MapData& map) {
     for (int wi = 0; wi < int(map.ways.size()); wi++) {
@@ -533,11 +556,25 @@ struct Motion::Impl {
         for (float a = minA + 1.3f; a < maxA; a += 2.6f) for (float b = minB + 2.6f; b < maxB; b += 5.2f) {
           V2 c = best * a + pr * b;
           if (!pointInPoly(c, poly)) continue;
-          Obb o = mkObb(c, yaw, 2.4f, 1.0f); V2 cs[4]; corners(o, cs); bool ok = true; for (V2 q : cs) if (!pointInPoly(q, poly)) ok = false;
-          if (!ok) continue;
           uint32_t h = hash32(uint64_t(w.id), uint64_t(std::llround(a * 10)) * 7919 + uint64_t(std::llround(b * 10)));
           if ((h & 1023) / 1024.0f > 0.55f) continue;
-          addParked(c, yaw, (h >> 12) % kCarStyles);
+          // Pull the car into the bay, away from the nearest carriageway. Mapped bay outlines are often offset from the
+          // road centreline by up to a metre, so a car may overhang the far (kerb) edge of the bay by up to 1 m;
+          // buildings, walls and trees there still reject it in addParked.
+          auto nearPoly = [&](V2 q) {
+            if (pointInPoly(q, poly)) return true;
+            for (size_t i = 0; i < poly.size(); i++) if (segDist(q, poly[i], poly[(i + 1) % poly.size()]) < 1.0f) return true;
+            return false;
+          };
+          V2 bestC{}; float bestClr = -1e9f;
+          for (float sh = -1.2f; sh <= 1.21f; sh += 0.15f) {
+            V2 cc = c + pr * sh; if (!pointInPoly(cc, poly)) continue;
+            Obb o = mkObb(cc, yaw, 2.4f, 1.0f); V2 cs[4]; corners(o, cs);
+            bool ok = true; float clr = 1e9f;
+            for (V2 q : cs) { if (!nearPoly(q)) ok = false; clr = std::min(clr, roadClear(q, true)); }
+            if (ok && clr > bestClr + 1e-3f) { bestClr = clr; bestC = cc; }
+          }
+          if (bestClr > -1e8f) addParked(bestC, yaw, (h >> 12) % kCarStyles, true);
         }
       }
     }

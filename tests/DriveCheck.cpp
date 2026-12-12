@@ -20,6 +20,22 @@ int main(int argc,char** argv) {
     int visible=0;
     for (auto& c:m.parked()) if(c.pose.p.x>-400 && c.pose.p.x<-370 && c.pose.p.z>-839 && c.pose.p.z<-768) ++visible;
     std::printf("Street 201 parking area %d cars\n",visible);
+    if (visible<5) { std::printf("FAIL: mapped bays 1034551142 hold %d parked cars\n",visible); return 6; }
+    // Street 201 bridge, way 256498981 (-361,-837 to -343.6,-873.6) over the Qanat canal (docs/Direction.md, 01_0290).
+    // Autopilot from the Qanat Quartier start under default traffic, then a manual straight run along the deck.
+    {
+        m.reset({-382.65f,0,-770.0f},13.13f*rad);
+        float minZ=1e9f;
+        for (int i=0;i<40*120 && minZ>-880.f;i++) { m.step(1.f/120.f,m.autopilot()); minZ=std::min(minZ,m.player().p.z); }
+        std::printf("Bridge autopilot: reached z %.1f, %d hits, %zu traffic\n",minZ,m.telemetry().hits,m.traffic().size());
+        if (minZ>-880.f || m.telemetry().hits) { std::printf("FAIL: autopilot did not clear the Street 201 bridge\n"); return 7; }
+        Pose s=m.spawnNear({-358.f,0,-831.f},25.6f*rad);
+        m.reset(s.p,s.yaw);
+        for (int i=0;i<8*120;i++) { Controls c; c.throttle=m.player().speed<8.f?0.4f:0.1f; m.step(1.f/120.f,c); }
+        auto p=m.player();
+        std::printf("Bridge manual: z %.1f, %d hits\n",p.p.z,m.telemetry().hits);
+        if (p.p.z>-875.f || m.telemetry().hits) { std::printf("FAIL: manual drive did not clear the Street 201 bridge\n"); return 8; }
+    }
     for (std::string s; std::getline(starts,s);) {
         if(s.empty() || s[0]=='#') continue;
         Vec3 v;
