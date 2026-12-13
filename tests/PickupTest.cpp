@@ -26,8 +26,9 @@ static uint64_t fingerprint(const CarParts& c) {
   }
   return h;
 }
-// Baseline before this pass (commit 6cbaef2), every style but the pickup.
-static const uint64_t kFp[8] = {0x36b5b7c6fe04826dull, 0x697dc09909cb4991ull, 0x10d48d9dd3a644bfull, 0xe3e2f775bb29c085ull, 0xa3e73ae9174d4526ull, 0x31b2ff38b38912cdull, 0, 0xaca6979874f529f4ull};
+// Baseline before this pass (commit 6cbaef2), every style but the pickup. Style 7 is the executive saloon body from
+// src/VehiclesExecutive.inl (tests/ExecutiveTest.cpp checks it); its value was re-baselined there, the others are unchanged.
+static const uint64_t kFp[8] = {0x36b5b7c6fe04826dull, 0x697dc09909cb4991ull, 0x10d48d9dd3a644bfull, 0xe3e2f775bb29c085ull, 0xa3e73ae9174d4526ull, 0x31b2ff38b38912cdull, 0, 0x40b46ce8408eaf93ull};
 
 // First hit of a ray against a mesh (Moller-Trumbore); returns t or 1e9. Optional material filter.
 static float ray(const Mesh& m, Vec3 o, Vec3 d, int mat = -1, int* hitMat = nullptr) {
