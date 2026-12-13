@@ -3,6 +3,7 @@
 #define main pearlApplicationMain
 #include "../src/App.mm"
 #undef main
+#include "ReverseInputScenario.hpp"
 
 static int failures;
 static void check(bool ok, const char *label) {
@@ -545,13 +546,16 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
 
   for (Key k : {wKey, aKey, sKey, dKey, up, left, down, rightKey, space, reverseKey}) {
     tap(w, demo);
+    // S or Down at rest backs up at once (src/ReverseInput.hpp); while moving they brake.
+    const bool back = k.code == 1 || k.code == 125,
+               rest = std::fabs(e.motion.player().speed) < reverseinput::kStill;
     press(w, k);
     e.step();
     Controls c = e.controls;
-    check(!e.opt.demo && c.throttle == (k.code == 13 || k.code == 126) &&
-              c.brake == (k.code == 1 || k.code == 125) &&
+    check(!e.opt.demo && c.throttle == (k.code == 13 || k.code == 126 || (back && rest)) &&
+              c.brake == (back && !rest) &&
               c.turn == int(k.code == 2 || k.code == 124) - int(k.code == 0 || k.code == 123) &&
-              c.handbrake == (k.code == 49) && c.reverse == (k.code == 15),
+              c.handbrake == (k.code == 49) && c.reverse == (k.code == 15 || (back && rest)),
           "manual takeover, keyboard mapping and arrows");
     release(w, k);
     e.step();
@@ -668,6 +672,62 @@ static bool onExit(const MapData &map, const Pose &p, int64_t wayID) {
   return false;
 }
 
+// S or Down as the single backwards key, through Cocoa key events and the
+// production Engine::step: the shared drive in ReverseInputScenario.hpp
+// (replayed on Linux by tests/check-reverseinput.sh), then a P takeover.
+struct CocoaDriver {
+  PearlView *v;
+  Engine &e;
+  void key(unsigned short code, bool pressed) {
+    const Key k = code == 13 ? wKey : code == 1 ? sKey : code == 15 ? reverseKey : code == 49 ? space : down;
+    pressed ? press(v.window, k) : release(v.window, k);
+  }
+  void step() { e.step(); }
+  Pose pose() const { return e.motion.player(); }
+  Controls controls() const { return e.controls; }
+  int gear() const { return e.motion.telemetry().gear; }
+  bool held() const { return e.holdAtStart; }
+  void restart() { tap(v.window, resetKey); }
+  void blur() {
+    AppDelegate *delegate = (AppDelegate *)v.window.delegate;
+    [delegate windowDidResignKey:[NSNotification notificationWithName:NSWindowDidResignKeyNotification
+                                                               object:v.window]];
+    [v setGameActive:YES];
+    v.paused = YES;
+  }
+};
+static void reverseChecks(PearlView *v) {
+  Engine &e = *v->engine;
+  Options o;
+  o.pose = true;
+  o.start.p = {989.72f, 0, -227.30f};
+  o.start.yaw = -67.41f * pearlPi / 180;
+  e.prepare(o);
+  CocoaDriver d{v, e};
+  reversecheck::run(d, check);
+  fprintf(stderr, "reverse drive hits=%d on_road=%d\n", e.motion.telemetry().hits, e.motion.telemetry().onRoad);
+  check(!e.motion.telemetry().hits, "reverse drive without collisions");
+  // P drives off; S takes over, brakes while moving, then backs up in the same hold.
+  tap(v.window, demo);
+  for (int i = 0; i < 240; ++i) e.step();
+  const Pose moving = e.motion.player();
+  press(v.window, sKey);
+  check(!e.opt.demo, "S takes over P between ticks");
+  e.step();
+  check(moving.speed > reverseinput::kStill && e.controls.brake == 1 && !e.controls.reverse,
+        "S brakes the moving car it took over");
+  int n = 0;
+  while (n < 600 && !(e.motion.player().speed < -.5f)) {
+    e.step();
+    ++n;
+  }
+  fprintf(stderr, "P takeover: %.3f m/s, backing after %d ticks\n", moving.speed, n);
+  check(e.motion.telemetry().gear == -1 && e.motion.player().speed < -.5f, "S after the P takeover backs up");
+  release(v.window, sKey);
+  e.step();
+  check(e.holdAtStart && !tour::takeover(e.controls), "releasing S parks under manual control");
+}
+
 static void driveChecks(PearlView *v, const std::string &out) {
   Engine &e = *v->engine;
   NSWindow *w = v.window;
@@ -774,6 +834,7 @@ static void driveChecks(PearlView *v, const std::string &out) {
   }
   csv.close();
   check(bool(csv), "manual trace written");
+  reverseChecks(v);
   [v setGameActive:NO];
 }
 
