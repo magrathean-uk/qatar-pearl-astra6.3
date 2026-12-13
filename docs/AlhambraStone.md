@@ -17,4 +17,4 @@ The shader projects the unwrapped screen derivatives onto each joint normal to f
 ## Focused checks
 
 - Linux runs `bash tests/check-alhambrastone.sh` and `bash tests/check-roads.sh`. The first compares the full road layer with those nine surface tags changed to asphalt.
-- Mac runs `bash tools/native-alhambrastone.sh`. It takes a small xcode slot or reuses an existing one and enables Metal API and shader validation. It renders isolated panels with the production renderer, checks a control library without the hooks and writes PNGs under `CLEAN_DEV_BUILDS`. The release runner discovers only `tests/native-*.sh`, so invoke this tool separately.
+- Mac runs `bash tests/native-alhambrastone.sh`. It takes a small xcode slot or reuses an existing one and enables Metal API and shader validation. It renders isolated panels with the production renderer, checks a control library without the hooks and writes PNGs under `CLEAN_DEV_BUILDS`. The release runner discovers only `tests/native-*.sh`, so invoke this tool separately.
