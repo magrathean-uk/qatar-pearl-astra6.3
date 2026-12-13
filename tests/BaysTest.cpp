@@ -2,6 +2,7 @@
 // its neighbours, with wheels on the visible surface? Classifies every car from the map alone (no renderer, no Terrain
 // link) and prints counts for the whole map, the Qanat district round Street 201 and the ten starts.
 // Usage: bays-test [--report]   (exit != 0 when an acceptance limit fails)
+#include "ArrivalParking.hpp"
 #include "Map.hpp"
 #include "Motion.hpp"
 #include <algorithm>
@@ -59,6 +60,17 @@ int main(int argc, char** argv) {
   MapData map = loadMap("assets/pearl.map");
   Motion m; m.init(map);
   const auto& pk = m.parked();
+  // The hotel apron sits above the ground-level paths and planting.
+  // Use its plan, independent of the parked car's reported Y.
+  std::vector<Poly> apron;
+  if (regis::matches(map) && arrivalparking::hotelPresent(map)) {
+    const auto& court = arrivalparking::plan();
+    for (const auto* ring : {&court.main, &court.walk}) {
+      Way w;
+      w.pts = *ring;
+      apron.push_back(mkPoly(w));
+    }
+  }
   std::vector<Poly> lots, spaces, greens, buildings; std::vector<Line> roads, paths;
   for (const Way& w : map.ways) {
     if (w.closed && w.pts.size() >= 3) {
@@ -92,6 +104,7 @@ int main(int argc, char** argv) {
   auto onPathLine = [&](P2 q) { for (const Line& l : paths) if (segD(q, l.a, l.b) < l.half) return true; return false; };
   // surface the renderer shows at q: carriageway at its deck, kerb and pavement band beside it, lot pavers, lawn, land
   auto surface = [&](P2 q, float roadY, int* cls) {
+    if (inside(apron, q)) { *cls = 2; return arrivalparking::level; }
     bool bay = inside(lots, q) || inside(spaces, q);
     float band = 0; float c = roadClr(q, nullptr, &band);
     if (c < 0) { *cls = 0; return roadY; }
@@ -112,7 +125,7 @@ int main(int argc, char** argv) {
     P2 ctr{p.p.x, p.p.z}, f{std::sin(p.yaw), -std::cos(p.yaw)}, r{std::cos(p.yaw), std::sin(p.yaw)};
     auto at = [&](float a, float l) { return P2{ctr.x + f.x * a + r.x * l, ctr.z + f.z * a + r.z * l}; };
     float roadY = m.groundHeight(p.p, p.p.y);
-    bool inLot = inside(lots, ctr), inSpace = inside(spaces, ctr);
+    bool inLot = inside(lots, ctr), inSpace = inside(spaces, ctr) || inside(apron, ctr);
     // wheels: contact patches 0.8 m in from each end, 0.2 m in from each side
     float wa = hl - 0.8f, wl = hw - 0.2f, lo = 1e9f, hi = -1e9f, dmax = -1e9f, dmin = 1e9f; int cls0 = -1; bool mixed = false, foot = false;
     for (float sa : {-1.f, 1.f}) for (float sl : {-1.f, 1.f}) {
@@ -126,10 +139,11 @@ int main(int argc, char** argv) {
     bool green = false, path = false, over = false;
     std::vector<P2> body{ctr, at(hl, hw), at(hl, -hw), at(-hl, hw), at(-hl, -hw), at(hl, 0), at(-hl, 0)};
     for (P2 q : body) {
-      bool bay = inside(lots, q) || inside(spaces, q);
+      bool bay = inside(lots, q) || inside(spaces, q) || inside(apron, q);
       if (!bay && inside(greens, q)) green = true;
       if (!bay && onPathLine(q)) path = true;
-      if ((inLot || inSpace) && !inside(lots, q, 0.3f) && !inside(spaces, q, 0.3f)) over = true;
+      if ((inLot || inSpace) && !inside(lots, q, 0.3f) && !inside(spaces, q, 0.3f) &&
+          !inside(apron, q, 0.3f)) over = true;
     }
     bool touch = false;
     for (size_t j = 0; j < pk.size() && !touch; j++) {
