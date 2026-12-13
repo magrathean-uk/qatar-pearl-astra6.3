@@ -2045,6 +2045,7 @@ struct Motion::Impl {
   }
 
 #include "ShortCrossing.inl"
+#include "CrossApproach.inl"
 #include "TurnStand.inl"
 
   void brakeForTraffic(DrvOut& o) const {
@@ -2054,7 +2055,7 @@ struct Motion::Impl {
       const Car& c = cars[i];
       if (shortCrossingSkip(c)) continue;
       if (len(c.p - P.p) > 8 + u * 0.25f + sq(u) / 8 + c.speed) continue;
-      float gap = c.speed > 1.0f ? mergingGap(c, u) : pilotContact(mkObb(c.p, c.yaw, c.hl, c.hw), c.h, 0.15f);
+      float gap = c.speed > 1.0f ? std::min(mergingGap(c, u), crossApproachGap(c)) : pilotContact(mkObb(c.p, c.yaw, c.hl, c.hw), c.h, 0.15f);
       // When a waiting driver already sees the Cruiser as its obstacle,
       // leave enough space for that driver's swept corner to clear us.
       if (c.speed < 0.5f && c.leaderDbg == -1 && c.backLeft <= 0 && gap < 6)
