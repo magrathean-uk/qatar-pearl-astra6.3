@@ -21,6 +21,22 @@ The earlier native Q_8490 and Q_6978 frames and tower profiles a1 and a4 hide th
 
 The dimensions of the relief, colours and hidden surfaces are estimates. The method keeps the original surveyed plan and height. The meshes contain masonry returns and soffits, inset Glass, Stone and Metal surfaces, turned balusters and a domed roof. No image data ships with the tower.
 
+## Glazing from the street
+
+The rectified Q_8488 and Q_8494 views show bright paired lights beside darker balcony recesses. The earlier gateWing23 frames show the same spacing. Inspection of that model found one glass sheet behind each balcony's bars and continuous glass through the floors behind the pairs.
+
+The revised pairs start 910 mm above each floor and end at 2.69 m, or 2.88 m under the two outer fans. A continuous metal divider passes behind the opaque spandrels. Sliding doors run from the deck surface at 410 mm to the head at 2.34 m. At 215 m the model groups six leaves into three wider ones. Adjacent panes share an edge directly behind each mullion. The lobby and attic panes also divide at their existing transoms.
+
+Each room uses the same tint in all four distance bands. Eight cool and warm variations apply to the instanced glazing units. The rails, slabs and pink walls keep their own colours.
+
+The shaft has 68 pairs of lights and 46 sets of doors. The old measurement of 43 pieces and 867.82 m² included hidden glass through the masonry and missed the top two balcony floors because their origins were above 81 m. The whole shaft has 114 glazed placements per band and 412 individual panes below 215 m, then 274. The fitted width is 34.8843 m across a nominal 35 m. The nominal glass area sums the wide doors, narrow doors, flat pairs and fan pairs.
+
+```
+(38 × 5.26 + 8 × 3.54) × 1.93 + (66 × 1.78 + 2 × 1.97) × 1.64
+```
+
+That gives 637.43 m² of glass after fitting. The area includes the corners concealed by the two fan arches and the glass behind the raised frames.
+
 ## Integration and checks
 
 `buildDistricts` remains the only call. Repeated spandrels, balconies, circular stones, arches and brackets share meshes. All four placement bands use common bounds and the existing 46, 215, 938 and 16,000 m limits. The longer views simplify the rail profiles and retain the openings, projecting piers and inset glass.
@@ -29,4 +45,6 @@ On Linux run `bash tests/check-marinatwelve.sh`. An optional output directory sa
 
 The focused test uses the transformed indexed triangles. It checks first hits through the arches, inside the recesses and across the balcony rails in five distance samples, then uses the actual distance to each mesh for six driver views. It also compares the quay against the generic version, rejects changed inputs and checks the full district storage difference after mesh reuse. The existing marina, district reuse and district scripts cover the plot envelope, all 31 towers, exact mesh reuse, placement continuity and viewing budgets.
 
-The Linux comparison on 13 December 2026 measured 107,719,776 mesh bytes before and 108,188,544 after, an increase of 468,768 bytes (457.8 KiB) plus 558 placements. The 80 starting views peaked at 699,211 opaque triangles and 799 batches. The gate and Corso Venezia routes peaked at 632,235 triangles. The unchanged marina check passed 236 projected elevations. These figures cover this change in isolation.
+`bash tests/check-loggias.sh` runs the original shaft checks on the unsurveyed fallback and the other towers. For the surveyed wall it projects each indexed triangle into the street elevation using the complete instance transform. It checks both halves of each leaf, depth and first hits at the mullions, rails, slabs and spandrels. Each visible column needs at least three distinct colours after instance tinting. The three lowest openings behind the podium pavilions have separate depth probes and do not contribute to the visible colour count.
+
+On Linux on 13 December 2026, the district measured 107,814,612 mesh bytes with the ordinary tower and 108,310,116 with the survey. The difference was 495,504 bytes (483.9 KiB) and 1,014 placements. The corrected district had 137,096 placements. The 80 starting views peaked at 699,886 opaque triangles and 803 batches. The gate and Corso Venezia routes peaked at 632,910 triangles. The marina check covered 236 projected elevations.

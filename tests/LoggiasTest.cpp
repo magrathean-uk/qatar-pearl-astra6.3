@@ -106,32 +106,176 @@ void measure(const Model& model,int tower,float range,bool reverse) {
     require(std::abs(slots-(tower%2?.304f:.289f))<.019f,label+" clear gallery width");
 }
 
-// Porto Arabia Tower 12's surveyed Corso Venezia wall (MarinaTwelve.hpp) is
-// an assembly. Its solid spandrels, round stone tablets, arches, arcades and
-// brackets are instanced apart from the glazed balconies and pier lights.
-constexpr Vec3 east{-623.69f,0,-459.82f}, west{-662.34f,0,-453.62f};
-bool corso(const auto& o) {
-    Vec3 along=unit(west-east), out=cross(along,{0,1,0}), d=o.p-(west+east)*.5f;
-    return dot(forward(o.yaw),out)<-.9999f && std::abs(dot(d,out)+1.3f)<1.7f &&
-           std::abs(dot(d,along))<17.6f;
-}
+using Tint=std::array<int,3>;
+
+// The surveyed end of Tower 12 has separate glazing, piers, spandrels,
+// decks and rails. Work in metres across and out from its inset street
+// wall. The two 2.13 m mitres on the slightly skew plot leave 34.8843 m
+// between corners and shift the midpoint 4.25 mm towards the east.
+struct Corso {
+    static constexpr float fit=34.8843f/35, pitch=(110-13.2f-5.27f)/24, base=5.27f+3*pitch;
+    struct Face { Vec3 a,b,c; Color tint; uint32_t mat; };
+    std::vector<Face> faces;
+    int glazed=0,blank=0,triangles=0;
+    double area=0;
+
+    bool add(const Model& model,const Instance& o,int band) {
+        constexpr Vec3 east{-623.69f,0,-459.82f}, west{-662.34f,0,-453.62f};
+        const Vec3 along=unit(west-east), out=cross(along,{0,1,0});
+        const auto& mesh=model.scene.meshes[o.mesh];
+        auto m=r::place(o,model.bounds[o.mesh]).data;
+        auto point=[&](Vec3 v) {
+            Vec3 p=o.p+r::xyz(m.x)*v.x+r::xyz(m.y)*v.y+r::xyz(m.z)*v.z-(west+east)*.5f;
+            return Vec3{dot(p,along)+.00425f,p.y,dot(p,out)+2.13f};
+        };
+        // Classify the whole indexed piece, never its authoring origin.
+        // Include the two upper floors whose placements are above 81 m.
+        for (auto i:mesh.i) {
+            auto p=point(mesh.v[i].p);
+            if (std::abs(p.x)>18 || p.z<-.4f || p.z>2.1f ||
+                p.y<base-.001f || p.y>base+19*pitch+.6f) return false;
+        }
+        constexpr float cuts[]{0,46,215,938,16000};
+        require(o.nearD==cuts[band] && o.farD==cuts[band+1],"Corso Venezia band");
+        bool glass=false;
+        for (size_t j=0;j<mesh.i.size();j+=3) {
+            const auto &a=mesh.v[mesh.i[j]], &b=mesh.v[mesh.i[j+1]], &c=mesh.v[mesh.i[j+2]];
+            Vec3 p=point(a.p),q=point(b.p),s=point(c.p);
+            Color t=(a.c+b.c+c.c)/3;
+            faces.push_back({p,q,s,{t.x*o.tint.x,t.y*o.tint.y,t.z*o.tint.z},a.mat});
+            if (a.mat==Stone || a.mat==Metal) continue;
+            require(a.mat==Glass,"Corso Venezia unexpected material");
+            require(std::max({p.y,q.y,s.y})-std::min({p.y,q.y,s.y})<4.2f,"tower 12 multi-floor pane");
+            require(std::max({p.x,q.x,s.x})-std::min({p.x,q.x,s.x})<4,"tower 12 unbroken gallery glazing");
+            glass=true;
+            ++triangles;
+            area+=.5*length(cross(q-p,s-p));
+        }
+        if (glass) ++glazed;
+        else ++blank;
+        return true;
+    }
+
+    // Only a complementary pair of triangles filling this exact opening
+    // counts. Two copies of a half-pane have the right area but leave a hole.
+    Tint leaf(float l,float r,float y,float top,float z,const std::string& label) const {
+        int first=0,count=0;
+        Color sum{};
+        auto corner=[&](Vec3 p) {
+            if (std::abs(p.z-z)>.001f) return 0;
+            bool bottom=std::abs(p.y-y)<.001f;
+            if (!bottom && std::abs(p.y-top)>.001f) return 0;
+            if (std::abs(p.x-l)<.001f) return bottom?1:8;
+            if (std::abs(p.x-r)<.001f) return bottom?2:4;
+            return 0;
+        };
+        for (auto& f:faces) if (f.mat==Glass) {
+            int a=corner(f.a), b=corner(f.b), c=corner(f.c);
+            if (!a || !b || !c) continue;
+            int mask=a|b|c;
+            require(cross(f.b-f.a,f.c-f.a).z>0,label+" reversed glass");
+            if (count) require((mask|first)==15 && ((mask&first)==5 || (mask&first)==10),
+                               label+" overlapping leaves");
+            first=mask;
+            ++count;
+            sum+=f.tint;
+        }
+        require(count==2,label+" missing or displaced pane");
+        Color mean=sum*.5f;
+        require(mean.z>mean.x+.28f,label+" lost blue reflection");
+        return {int(mean.x*100),int(mean.y*100),int(mean.z*100)};
+    }
+
+    // First surface on a normal ray through the assembled elevation.
+    struct Hit { float z=-10; uint32_t mat=Count; };
+    Hit hit(float x,float y,float start=3) const {
+        Hit result;
+        for (auto& f:faces) {
+            Vec3 u=f.b-f.a,v=f.c-f.a,w=Vec3{x,y,0}-f.a;
+            float d=cross(u,v).z;
+            if (std::abs(d)<1e-8f) continue;
+            float a=cross(w,v).z/d,b=cross(u,w).z/d;
+            if (a<0 || b<0 || a+b>1) continue;
+            float z=f.a.z+a*u.z+b*v.z;
+            if (z<=start && z>result.z) result={z,f.mat};
+        }
+        return result;
+    }
+
+    void check(int band) const {
+        std::string label="tower 12 Corso Venezia band "+std::to_string(band);
+        int doors=band<2?6:3;
+        std::set<Tint> rooms;
+        auto stack=[&](float centre,float width,int start,int end,bool gallery) {
+            int n=gallery?doors:2;
+            std::array<std::set<Tint>,6> colours;
+            for (int k=start;k<end;++k) {
+                float y=base+k*pitch,x=fit*centre;
+                bool fan=k==18 && std::abs(centre)>14;
+                float bottom=y+(gallery?.41f:.91f),top=y+(gallery?2.34f:fan?2.88f:2.69f);
+                float z=gallery?.113f:.725f;
+                std::string row=label+" at "+std::to_string(centre)+" floor "+std::to_string(k);
+                float step=fit*width/n;
+                // The left pavilion and twin arcade stand across three
+                // ground openings. Start those rays inside the pavilion.
+                bool covered=k==0 && (centre<-14 || (gallery && centre>0));
+                float from=covered?z+.07f:3.f;
+                for (int i=0;i<n;++i) {
+                    float left=x+step*(i-.5f*n);
+                    auto tint=leaf(left,left+step,bottom,top,z,row);
+                    if (!covered) {
+                        colours[i].insert(tint);
+                        if (gallery) rooms.insert(tint);
+                    }
+                    auto light=hit(left+step*.5f,y+1.65f,from);
+                    require(light.mat==Glass && std::abs(light.z-z)<.001f,row+" blocked glass");
+                    if (i) require(hit(left,y+1.65f,from).mat==Metal,row+" missing mullion");
+                }
+                if (gallery) {
+                    auto deck=hit(x,y+.32f,covered?1.7f:3.f),rim=hit(x,y+1.24f,covered?1.7f:3.f);
+                    require(deck.mat==Stone && rim.mat==Stone && deck.z-z>1.35f && rim.z-z>1.35f &&
+                            std::abs(deck.z-1.62f)<.001f && std::abs(rim.z-1.601f)<.001f,
+                            row+" shallow porch or missing rail");
+                } else {
+                    auto jamb=hit(x+fit*.93f,y+1.6f,covered?1.06f:3.f),wall=hit(x,y+3.03f,covered?1.06f:3.f);
+                    require(jamb.mat==Stone && jamb.z-z>.25f && wall.mat==Stone && wall.z-z>.25f,
+                            row+" flush light or missing spandrel");
+                }
+            }
+            for (int i=0;i<n;++i) require(colours[i].size()>=3,label+" repeated vertical glazing");
+        };
+        for (float s:{-1.f,1.f}) {
+            stack(s*14.48f,1.64f,0,19,false);
+            stack(s*1.92f,1.64f,4,19,false);
+            stack(s*7.49f,5.26f,0,19,true);
+            stack(s*2.09f,3.54f,0,4,true);
+        }
+        // 38 wide and 8 narrow balconies, 66 flat pairs and two fan pairs.
+        // Solids comprise 46 rails, 64 spandrels, 38 tablets, four arches,
+        // the piers and five separately placed podium parts.
+        double expected=fit*((38*5.26+8*3.54)*1.93+(66*1.78+2*1.97)*1.64);
+        std::cout<<label<<": "<<glazed<<" glazed pieces, "<<triangles/2<<" leaves, "<<area<<" m2 glass\n";
+        require(glazed==114 && blank==158 && triangles==2*(46*doors+68*2) &&
+                std::abs(area-expected)<.03,label+" assembly count or area");
+        require(rooms.size()>=8,label+" gallery tints");
+    }
+};
 
 // Check the meshes actually placed on each site, including the short stack
 // under the attic. The crown, shops and two-storey salon are outside this cut.
 void checkShaft(const Model& model,int tower,bool surveyed=false) {
     std::string label="tower "+std::to_string(tower);
-    std::array<int,4> counts{}, glazed{};
-    std::array<float,4> area{};
-    using Tint=std::array<int,3>;
+    std::array<int,4> counts{};
+    std::array<Corso,4> street;
     std::set<Tint> rooms;
     bool soffit=false;
     for (const auto& o:model.scene.objects) {
-        if (o.p.y<15 || o.p.y>81 || (o.farD==16000 && o.nearD!=938)) continue;
         int band=o.nearD==0?0:o.nearD==46?1:o.nearD==215?2:3;
+        if (surveyed && street[band].add(model,o,band)) continue;
+        if (o.p.y<15 || o.p.y>81 || (o.farD==16000 && o.nearD!=938)) continue;
         const auto& mesh=model.scene.meshes[o.mesh];
         float front=0,back=10,nearest=0;
         float left=10;
-        bool street=surveyed && corso(o), masonry=true;
         std::set<Tint> stack;
         for (size_t k=0;k<mesh.i.size();k+=3) {
             auto& a=mesh.v[mesh.i[k]];
@@ -140,12 +284,7 @@ void checkShaft(const Model& model,int tower,bool surveyed=false) {
             if (a.mat==Stone && a.n.z>.99f) front=std::max(front,a.p.z);
             if (band==2 && a.mat==Stone && a.n.y<-.9f && std::abs(a.c.y-c.c.y)>.2f) soffit=true;
             if (a.mat==Leaves) require(a.u<=1 && b.u<=1 && c.u<=1,label+" foliage atlas");
-            masonry=masonry && (a.mat==Stone || a.mat==Metal);
             if (a.mat!=Glass && a.mat!=Facade) continue;
-            if (street) {
-                auto s=[&](Vec3 p){return Vec3{p.x*o.scale.x,p.y*o.scale.y,p.z*o.scale.z};};
-                area[band]+=.5f*length(cross(s(b.p)-s(a.p),s(c.p)-s(a.p)));
-            }
             float span=std::max({a.p.y,b.p.y,c.p.y})-std::min({a.p.y,b.p.y,c.p.y});
             require(span*o.scale.y<4.2f,label+" multi-floor pane");
             back=std::min({back,a.p.z,b.p.z,c.p.z});
@@ -162,26 +301,14 @@ void checkShaft(const Model& model,int tower,bool surveyed=false) {
             }
             ++counts[band];
         }
-        // Only solid stone and metal pieces of the surveyed wall may be blank.
-        if (street && back==10) {
-            require(masonry,label+" blank non-masonry piece on Corso Venezia");
-            continue;
-        }
         require(back<10 && nearest+.25f<front,label+" missing or flush glazing");
-        glazed[band]+=street;
         if (back<.2f) {
             require(front-back>1.35f,label+" shallow porch");
             if (band==2) require(stack.size()>=3,label+" repeated vertical glazing");
         }
     }
     require(*std::min_element(counts.begin(),counts.end())>0,label+" missing LOD");
-    // Between 15 and 81 m: 2 x (17 shaft + 4 porch) balconies and the
-    // pier piece carrying the eight paired lights. Losing any pane fails.
-    for (int band=0;surveyed && band<4;++band) {
-        std::cout<<label<<" Corso Venezia band "<<band<<": "<<glazed[band]<<" glazed pieces, "
-                 <<area[band]<<" m2 glass\n";
-        require(glazed[band]==43 && std::abs(area[band]-867.82f)<1,label+" Corso Venezia glazing");
-    }
+    if (surveyed) for (int band=0;band<4;++band) street[band].check(band);
     require(soffit,label+" missing slab shade");
     require(rooms.size()>=8,label+" only "+std::to_string(rooms.size())+" glass tints");
 }
