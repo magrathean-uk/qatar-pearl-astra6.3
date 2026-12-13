@@ -1,4 +1,4 @@
-// Tyre gap: does the rendered tyre hover over or sink into the ground? Measurement only, no fix.
+// Tyre gap: does the rendered tyre hover over or sink into the ground? Shipped rigid wheels vs the opt-in seated path.
 // Real Motion at a fixed 120 Hz step, real drawVehicles wheel instances, real Terrain+Roads triangles.
 // Residual r = lowest wheel-mesh point minus ground under the wheel centre. r>0 hovers, r<0 sinks. Metres.
 //   motion: Motion::groundHeight (the C++ query physics uses)   mesh: topmost rendered triangle (vertical ray)
@@ -69,6 +69,8 @@ struct Series {  // per = samples per frame, so the longest run reads in seconds
                 100.f * over / a.size(), best / 120.f / per, bestEnd);
   }
 };
+// One draw's wheel residuals. "shipped" = pearl::drawVehicles, "seated" = vehicles::drawVehicles with groundOf(Motion).
+struct Stats { Series pm, pr, clean, tm, tr, tbody, first; Stats() { tbody.per = 1; } };
 int main() {
   auto map = loadMap("assets/pearl.map");
   Scene world; buildTerrain(world, map); buildRoads(world, map);
@@ -84,51 +86,56 @@ int main() {
                       {"Flat Al Safliya", -2110.f, -310.f, 106.f, 25, 1}};
   for (const Run& R : runs) {
     Motion m; m.init(map); m.setRoadBarriers(world.barriers); m.reset({R.x, 0, R.z}, R.yawDeg * 3.14159265f / 180);
-    Series pm, pr, tm, tr, first, pitchErr, gdiff, tpitch; pitchErr.per = tpitch.per = 1; uint32_t firstId = 0; float firstT = 0, maxSlope = 0; bool braking = false;
-    std::vector<uint32_t> atStart; struct Row { float t, x, y, z, kph, pitch, fit; }; std::vector<Row> rows;
+    Stats st[2]; Series gdiff, pitchErr; pitchErr.per = 1; uint32_t firstId = 0; float firstT = 0, maxSlope = 0, lastHit = -9; int hits = 0; bool braking = false;
+    std::vector<uint32_t> atStart;
     for (int i = 1; i <= int(120 * R.seconds); i++) {
       const float t = i / 120.f; Controls c = m.autopilot(); const float kph = m.telemetry().speedKph;
       if (R.mode == 1) { c.throttle = kph < 50 ? .6f : 0; c.brake = kph > 56 ? .3f : 0; }
       if (R.mode == 2) { if (kph > 90) braking = true; c.throttle = braking ? 0 : 1; c.brake = braking ? 1 : 0; }
       m.step(1 / 120.f, c);
-      const Pose P = m.player(); Frame f; f.time = t; f.camera.p = P.p + Vec3{0, 2, 0};
-      vehicles::setPlayerBraking(c.brake > .05f); drawVehicles(f, fleet, P, m.traffic(), false);
+      if (m.telemetry().hits != hits) { hits = m.telemetry().hits; lastHit = t; }
+      const bool clean = t - lastHit > 1.f;  // "outside collisions": no wall or car hit in the last second
+      const Pose P = m.player(); vehicles::setPlayerBraking(c.brake > .05f);
       std::map<std::pair<float, float>, const TrafficCar*> byPos; for (auto& tc : m.traffic()) byPos[{tc.pose.p.x, tc.pose.p.z}] = &tc;
       if (i == 1) for (auto& tc : m.traffic()) atStart.push_back(tc.id);  // cars already there are not "passing"
-      const TrafficCar* car = nullptr; bool player = false; uint32_t style = 0;
-      for (const Instance& in : f.dynamic) {
-        for (uint32_t s = 0; s < kCarStyles; s++) if (in.mesh == fleet.body[s]) {
-          style = s; auto it = byPos.find({in.p.x, in.p.z}); car = it == byPos.end() ? nullptr : it->second;
-          player = !car && s == 1 && in.p.x == P.p.x && in.p.z == P.p.z; }
-        if (in.mesh != fleet.wheels[style] || (!player && !car)) continue;
-        if (!player && length(car->pose.p - P.p) > 40) continue;  // close enough to read a tyre gap
-        const float hintY = player ? P.p.y : car->pose.p.y;
-        Pose q; q.yaw = in.yaw; q.pitch = in.pitch; q.roll = in.roll; float low = 1e9f;
-        for (auto& v : cars.meshes[in.mesh].v) low = std::min(low, vehicles::carToWorld(q, v.p).y);
-        low += in.p.y; float hm = m.groundHeight(in.p, hintY), hg;
-        auto& sm = player ? pm : tm; auto& sr = player ? pr : tr; sm.add(low - hm, t, in.p);
-        if (g.height(in.p.x, in.p.z, low, hg)) { sr.add(low - hg, t, in.p); if (player) gdiff.add(hg - hm, t, in.p); }
-        bool fresh = !player && std::find(atStart.begin(), atStart.end(), car->id) == atStart.end();
-        if (!player && fresh && !firstId) { firstId = car->id; firstT = t; }
-        if (!player && car->id == firstId) first.add(low - hm, t, in.p);
+      for (int path = 0; path < 2; path++) {
+        Stats& S = st[path]; Frame f; f.time = t; f.camera.p = P.p + Vec3{0, 2, 0};
+        if (path) vehicles::drawVehicles(f, fleet, P, m.traffic(), false, vehicles::groundOf(m)); else drawVehicles(f, fleet, P, m.traffic(), false);
+        const TrafficCar* car = nullptr; bool player = false; uint32_t style = 0;
+        for (const Instance& in : f.dynamic) {
+          bool body = false;
+          for (uint32_t s = 0; s < kCarStyles; s++) if (in.mesh == fleet.body[s]) {
+            body = true; style = s; auto it = byPos.find({in.p.x, in.p.z}); car = it == byPos.end() ? nullptr : it->second;
+            player = !car && s == 1 && in.p.x == P.p.x && in.p.z == P.p.z; }
+          if (body && car && length(car->pose.p - P.p) < 40) {  // emitted traffic body pitch against its own axle ground
+            const auto& T = vehicles::spec(style); Vec3 tf = forward(car->pose.yaw); float th = .5f * T.wheelbase;
+            float a = m.groundHeight(car->pose.p + tf * th, car->pose.p.y), b = m.groundHeight(car->pose.p - tf * th, car->pose.p.y);
+            S.tbody.add((in.pitch - std::atan2(a - b, T.wheelbase)) * th, t, car->pose.p); }
+          if (in.mesh != fleet.wheels[style] || (!player && !car)) continue;
+          if (!player && length(car->pose.p - P.p) > 40) continue;  // close enough to read a tyre gap
+          const float hintY = player ? P.p.y : car->pose.p.y;
+          Pose q; q.yaw = in.yaw; q.pitch = in.pitch; q.roll = in.roll; float low = 1e9f;
+          for (auto& v : cars.meshes[in.mesh].v) low = std::min(low, vehicles::carToWorld(q, v.p).y);
+          low += in.p.y; float hm = m.groundHeight(in.p, hintY), hg;
+          (player ? S.pm : S.tm).add(low - hm, t, in.p); if (player && clean) S.clean.add(low - hm, t, in.p);
+          if (g.height(in.p.x, in.p.z, low, hg)) { (player ? S.pr : S.tr).add(low - hg, t, in.p); if (player && !path) gdiff.add(hg - hm, t, in.p); }
+          bool fresh = !player && std::find(atStart.begin(), atStart.end(), car->id) == atStart.end();
+          if (!player && fresh && !firstId) { firstId = car->id; firstT = t; }
+          if (!player && car->id == firstId) S.first.add(low - hm, t, in.p);
+        }
       }
-      // Body pitch against the ground plane through the axles: the rigid-wheel pitch share of the residual.
+      // Body pitch against the ground plane through the axles: the rigid-wheel pitch share of the shipped residual.
       const auto& S = vehicles::spec(1); Vec3 fw = forward(P.yaw); float hb = .5f * S.wheelbase;
       float hf = m.groundHeight(P.p + fw * hb, P.p.y), hr = m.groundHeight(P.p - fw * hb, P.p.y), fit = std::atan2(hf - hr, S.wheelbase);
-      pitchErr.add((P.pitch - fit) * hb, t, P.p); maxSlope = std::max(maxSlope, std::fabs(fit)); rows.push_back({t, P.p.x, P.p.y, P.p.z, m.telemetry().speedKph, P.pitch, fit});
-      for (auto& tc : m.traffic()) if (length(tc.pose.p - P.p) < 40) {  // traffic body pitch against its own axle ground
-        const auto& T = vehicles::spec(tc.style % kCarStyles); Vec3 tf = forward(tc.pose.yaw); float th = .5f * T.wheelbase;
-        float a = m.groundHeight(tc.pose.p + tf * th, tc.pose.p.y), b = m.groundHeight(tc.pose.p - tf * th, tc.pose.p.y);
-        tpitch.add((tc.pose.pitch - std::atan2(a - b, T.wheelbase)) * th, t, tc.pose.p); }
+      pitchErr.add((P.pitch - fit) * hb, t, P.p); maxSlope = std::max(maxSlope, std::fabs(fit));
     }
     std::printf("run %s: start %.2f %.2f yaw %.1f, %.0f s, max grade %.1f%%, end speed %.0f km/h, hits %d, first passing car id %u enters 40 m at t %.2f\n",
                 R.name, R.x, R.z, R.yawDeg, R.seconds, 100 * std::tan(maxSlope), m.telemetry().speedKph, m.telemetry().hits, firstId, firstT);
-    pm.print("player motion"); pr.print("player mesh"); gdiff.print("mesh-motion"); pitchErr.print("pitch*hb");
-    tm.print("traffic motion"); tr.print("traffic mesh"); tpitch.print("traffic p*hb"); first.print("first passing");
-    if (!pm.s.empty()) {  // body state around the worst player sample
-      float tw = std::max_element(pm.s.begin(), pm.s.end(), [](auto& p, auto& q) { return std::fabs(p.r) < std::fabs(q.r); })->t;
-      for (auto& r : rows) if (std::fabs(r.t - tw) < .26f && int(std::lround(r.t * 120)) % 6 == 0)
-        std::printf("    t %.2f at %.2f %.3f %.2f %.0f km/h pitch %+.4f ground fit %+.4f\n", r.t, r.x, r.y, r.z, r.kph, r.pitch, r.fit);
-      const Row& e = rows.back(); std::printf("    end t %.2f at %.2f %.3f %.2f %.0f km/h pitch %+.4f ground fit %+.4f\n", e.t, e.x, e.y, e.z, e.kph, e.pitch, e.fit); }
+    gdiff.print("mesh-motion"); pitchErr.print("pitch*hb");
+    for (int path = 0; path < 2; path++) {
+      const Stats& S = st[path]; std::printf(" %s\n", path ? "seated" : "shipped");
+      S.pm.print("player motion"); S.clean.print("player clean"); S.pr.print("player mesh");
+      S.tm.print("traffic motion"); S.tr.print("traffic mesh"); S.tbody.print("traffic p*hb"); S.first.print("first passing");
+    }
   }
 }
