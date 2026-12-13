@@ -39,6 +39,7 @@ constexpr Color plaster{.976f,.896f,.767f}, sand{.931f,.822f,.662f}, white{1,.97
     recess{.177f,.131f,.121f}, timber{.365f,.218f,.182f}, window{.177f,.304f,.389f},
     jadeGlass{.319f,.736f,.683f}, pantile{.647f,.394f,.323f}, milk{1,1,1};
 constexpr float deck=11.55f, pitch=3.96f, distant=16000;
+constexpr float drumTop=12.245f, domeRadius=4.27f, domeRise=2.82f, archRise=2.78f;
 constexpr Vec3 front{0,0,1};
 using Pair=std::array<uint32_t,2>;
 inline float angle(Vec3 v) {return std::atan2(v.z,v.x);}
@@ -94,28 +95,49 @@ struct Panel : Elevation {
         if (keyed) {
             float k=std::min(.37f,w*.71f);
             float h=y+rise;
-            g.quad({-k*.68f,h-.056f,d+.052f},{k*.68f,h-.056f,d+.052f},
-                   {k,h+w+.106f,d+.052f},{-k,h+w+.106f,d+.052f},plaster,Stone);
+            Vec3 a{-k*.68f,h-.056f,d+.052f},b{k*.68f,h-.056f,d+.052f},
+                 c{k,h+w+.106f,d+.052f},f{-k,h+w+.106f,d+.052f};
+            g.quad(a,b,c,f,plaster,Stone);
+            Vec3 last=f,back=front*(d+.052f);
+            for (Vec3 v:{a,b,c,f}) {
+                g.quad(last,last-back,v-back,v,sand,Stone);
+                last=v;
+            }
         }
     }
 };
 
 // The gate is the whole missing wall between map stations 6 and 7.
 // Neither the blue spandrel nor the plaster passes through the opening.
-inline Geo gate(float half) {
-    constexpr float r=3.19f,h=4.91f,depth=1.52f,rise=3.08f;
+inline Geo gate(float half,bool close) {
+    constexpr float r=3.19f,h=4.91f,depth=1.52f,rise=archRise;
     Panel p;
-    p.vault(5.35f,-.25f,h,r,rise,deck,depth,white,window,24);
+    int n=close?24:8;
+    p.vault(5.35f,-.25f,h,r,rise,deck,depth,white,window,n);
     for (float s:{-1.f,1.f}) {
         float x=s*(half+5.35f)*.5f;
         p.face(x,-.25f,half-5.35f,5.33f,0,sand,Stone);
         p.face(x,5.08f,half-5.35f,deck-5.08f,0,sienna);
+        if (!close) continue;
         p.relief(x,4.66f,half-5.35f,.41f,.207f,sand,Stone);
         p.relief(x,.02f,half-5.35f,.44f,.24f,plaster,Stone);
         p.face(s*4.02f,.12f,1.6f,4.4f,.035f,recess,Glass);
         p.relief(s*5.1f,4.82f,.52f,6.41f,.145f,white);
         p.relief(s*4.28f,4.13f,2.14f,.76f,.51f,plaster,Stone);
         p.relief(s*4.28f,4.8f,2.25f,.18f,.62f,white,Stone);
+    }
+    // Cobalt field ends underneath the limestone voussoirs.
+    constexpr float b=4.87f;
+    for (float s:{-1.f,1.f}) p.face(s*(b+r)*.5f,h,b-r,10.91f-h,.06f,blue);
+    auto curve=Geo::archCurve(r,rise,ArchShape::Round,n);
+    for (int j=0;j<n;++j) {
+        auto a=curve[j],q=curve[j+1];
+        p.g.quad({a.x,h+a.y,.06f},{q.x,h+q.y,.06f},{q.x,10.91f,.06f},{a.x,10.91f,.06f},blue);
+    }
+    p.rim(h,r,rise,.88f,.50f,white,n,close);
+    if (!close) {
+        p.g.box({0,12,0},{half*2,.9f,.34f},sand,Stone);
+        return std::move(p.g);
     }
     // Glazed double doors, side lights and a recessed fanlight.
     p.g.quad({-r,.115f,.21f},{r,.115f,.21f},{r,.115f,-depth},{-r,.115f,-depth},sand,Stone);
@@ -130,18 +152,12 @@ inline Geo gate(float half) {
         float t=j*.491f;
         p.strip({0,h,-1.425f},{r*std::sin(t),h+rise*std::cos(t),-1.425f},.068f,timber);
     }
-    // Cobalt field ends underneath the limestone voussoirs.
-    constexpr float b=4.87f;
-    for (float s:{-1.f,1.f}) p.face(s*(b+r)*.5f,h,b-r,10.91f-h,.06f,blue);
-    auto curve=Geo::archCurve(r,rise,ArchShape::Round,24);
-    for (int j=0;j<24;++j) {
-        auto a=curve[j],q=curve[j+1];
-        p.g.quad({a.x,h+a.y,.06f},{q.x,h+q.y,.06f},{q.x,10.91f,.06f},{a.x,10.91f,.06f},blue);
-    }
-    p.rim(h,r,rise,.88f,.50f,white,24);
     p.relief(0,11.24f,half*2,.31f,.31f,plaster);
-    p.relief(0,11.53f,half*2+.33f,.18f,.49f,white);
-    for (float s:{-1.f,1.f}) p.relief(s*(half+4.91f)*.5f,11.71f,half-4.91f,.76f,.178f,sand,Stone,-.31f);
+    p.g.box({0,11.62f,.126f},{half*2+.33f,.18f,.728f},white,Stone);
+    for (float s:{-1.f,1.f}) {
+        p.g.box({s*(half+4.91f)*.5f,12.09f,-.066f},{half-4.91f,.76f,.488f},sand,Stone);
+        p.g.box({s*(half+4.91f)*.5f,12.466f,-.066f},{half-4.85f,.095f,.58f},plaster,Stone);
+    }
     p.g.box({0,12.42f,0},{9.9f,.14f,.36f},plaster,Stone);
     return std::move(p.g);
 }
@@ -156,21 +172,26 @@ inline Geo tiles() {
         float k=i*.703f;
         float a=std::max(0.f,k-4.85f), b=std::min(5.98f,k+4.85f);
         auto line=[&](float u,float v) {
-            if (v-u>.02f) p.strip({sign*(u-k),4.91f+u,.089f},{sign*(v-k),4.91f+v,.089f},
+            float z=.089f+sign*.002f;
+            if (v-u>.02f) p.strip({sign*(u-k),4.91f+u,z},{sign*(v-k),4.91f+v,z},
                                   .049f,{.888f,.914f,.949f},Stone);
         };
-        float q=2*3.81f*3.81f-k*k;
+        float q=2*3.55f*3.55f-k*k;
         if (q<=0) line(a,b);
         else {
             line(a,std::min(b,(k-std::sqrt(q))*.5f));
             line(std::max(a,(k+std::sqrt(q))*.5f),b);
         }
     }
-    auto arc=Geo::archCurve(3.34f,3.23f,ArchShape::Round,24);
+    auto arc=Geo::archCurve(3.34f,archRise+.15f,ArchShape::Round,24);
+    auto inner=Geo::archCurve(3.23f,archRise+.04f,ArchShape::Round,24);
     for (int j=0;j<24;++j) {
         Vec3 a{arc[j].x,4.91f+arc[j].y,.519f},b{arc[j+1].x,4.91f+arc[j+1].y,.519f};
-        p.strip(a,b,.064f,sand,Stone);
-        if (j!=0 && j!=12) p.strip(a,{a.x*1.21f,4.91f+arc[j].y*1.217f,.518f},.019f,sand,Stone);
+        Vec3 c{inner[j].x,4.91f+inner[j].y,.581f},d{inner[j+1].x,4.91f+inner[j+1].y,.581f};
+        p.g.quad(c,d,b,a,plaster,Stone);
+        p.g.quad(c-front*.09f,d-front*.09f,d,c,white,Stone);
+        p.strip(a,b,.054f,sand,Stone);
+        if (j!=0 && j!=12) p.strip(a,{a.x*1.21f,4.91f+arc[j].y*1.239f,.515f},.019f,sand,Stone);
     }
     return std::move(p.g);
 }
@@ -268,7 +289,7 @@ inline Geo nameplate() {
 // the ribs nor the smooth highlights need an extra full dome in the buffer.
 inline Geo gore() {
     Geo g;
-    constexpr float sweep=pi/12.f,radius=4.27f,rise=3.55f;
+    constexpr float sweep=pi/12.f,radius=domeRadius,rise=domeRise;
     auto point=[](float angle,float t,float lift) {
         float r=(radius+lift)*std::cos(t);
         return Vec3{std::sin(angle)*r,(rise+lift)*std::sin(t),std::cos(angle)*r};
@@ -290,6 +311,10 @@ inline Geo gore() {
     Ring rib;
     for (int j=0;j<=9;++j) rib.push_back(point(0,j*(pi*.5f-.032f)/9,.021f));
     g.pipe(rib,.058f,white,Stone,6);
+    // One common centre makes all gores change tessellation together.
+    // Per-sector bounds would leave a crack on the shared arcs at 235 m.
+    g.vtx({-4.5f,0,-4.5f},up,0,0,jadeGlass,Glass);
+    g.vtx({4.5f,0,4.5f},up,0,0,jadeGlass,Glass);
     return g;
 }
 
@@ -328,9 +353,9 @@ inline Geo tracery() {
     // Interlocking squares and lozenges with the dark backing visible.
     Panel p;
     for (int j=0;j<8;++j) {
-        float t=j*pi/4;
-        Vec3 a{.147f*std::sin(t),.147f*std::cos(t),.107f},
-             b{.147f*std::sin(t+pi*.5f),.147f*std::cos(t+pi*.5f),.107f};
+        float t=j*pi/4,z=.107f+.003f*(j%2);
+        Vec3 a{.147f*std::sin(t),.147f*std::cos(t),z},
+             b{.147f*std::sin(t+pi*.5f),.147f*std::cos(t+pi*.5f),z};
         p.strip(a,b,.031f,j%2?white:plaster,Stone);
     }
     return std::move(p.g);
@@ -425,7 +450,8 @@ inline Geo lookoutBay(bool close) {
     p.g.box({0,1.16f,-.096f},{2.56f,.127f,.32f},white,Stone);
     p.relief(0,3.83f,4,.22f,.247f,sand,Stone);
     p.relief(0,4.05f,4,.174f,.464f,white,Stone);
-    p.relief(0,3.441f,.25f,.403f,.214f,sand,Stone);
+    p.relief(0,3.407f,.25f,.451f,.214f,sand,Stone);
+    p.relief(0,3.665f,.294f,.173f,.313f,plaster,Stone);
     return std::move(p.g);
 }
 
@@ -461,12 +487,18 @@ inline Geo gallery(bool close) {
     }
     p.face(0,7.038f,8.28f,.144f,-.873f,timber,Wood);
     for (int j=-3;j<=3;++j) p.face(j*1.021f,5,.162f,2.13f+1.82f*std::sqrt(1-j*j/16.f),-.897f,timber,Wood);
-    p.g.box({0,6.007f,-.021f},{8.38f,.158f,.355f},white,Stone);
     p.relief(0,4.91f,12,.151f,.239f,plaster,Stone);
-    for (int j=-8;j<=8;++j)
-        p.g.lathe({j*.484f,5.047f,-.048f},up,{{.151f,0},{.086f,.237f},{.148f,.371f},
-                  {.072f,.723f},{.147f,.895f}},white,Stone,5,false,82);
     return std::move(p.g);
+}
+
+inline Geo balustrade() {
+    Geo g;
+    g.box({0,6.007f,-.021f},{8.38f,.158f,.355f},white,Stone);
+    g.box({0,5.051f,-.021f},{8.46f,.104f,.362f},plaster,Stone);
+    for (int j=-8;j<=8;++j)
+        g.lathe({j*.484f,5.047f,-.048f},up,{{.151f,0},{.086f,.237f},{.148f,.371f},
+                {.072f,.723f},{.147f,.895f}},white,Stone,5,false,82);
+    return g;
 }
 
 inline Geo eave() {
@@ -487,12 +519,13 @@ inline Geo eave() {
 
 struct Kit {
     Scene& scene;
-    uint32_t turned,roofline,shopfront[2],cap;
+    uint32_t turned,roofline,balcony,shopfront[2],cap;
     Pair windows[5],dome,cover,arcade;
     template<class Store> Kit(Scene& s,Store store):scene(s) {
         turned=spindle().finish(s);
         arcade=store(s,{lookoutBay(true),lookoutBay(false)});
         roofline=eave().finish(s);
+        balcony=balustrade().finish(s);
         shopfront[0]=shop(false).finish(s);
         shopfront[1]=shop(true).finish(s);
         cover=store(s,{gallery(true),gallery(false)});
@@ -501,12 +534,12 @@ struct Kit {
         Geo low;
         for (int i=0;i<3;++i) {
             auto point=[](float t,float a) {
-                float r=4.27f*std::cos(t);
-                return Vec3{std::sin(a)*r,3.55f*std::sin(t),std::cos(a)*r};
+                float r=domeRadius*std::cos(t);
+                return Vec3{std::sin(a)*r,domeRise*std::sin(t),std::cos(a)*r};
             };
             float t=i*pi/8,u=t+pi/8;
             low.quad(point(t,0),point(t,pi/12),point(u,pi/12),point(u,0),jadeGlass,Glass);
-            if (i==2) low.tri(point(u,0),point(u,pi/12),{0,3.55f,0},jadeGlass,Glass);
+            if (i==2) low.tri(point(u,0),point(u,pi/12),{0,domeRise,0},jadeGlass,Glass);
         }
         dome=store(s,{gore(),std::move(low)});
         Panel cornice;
@@ -527,11 +560,11 @@ struct Kit {
         for (int i=0;i<n;++i)
             put(turned,e.at(middle+w*((i+.5f)/n-.5f),base,d),e.yaw,{1,h/.683f,1},148);
     }
-    void portal(const Edge& e) {
-        put(gate(e.width*.5f).finish(scene),e.mid(),e.yaw);
+    template<class Store> void portal(const Edge& e,Store store) {
+        pair(store(scene,{gate(e.width*.5f,true),gate(e.width*.5f,false)}),e.mid(),e.yaw,milk,milk,340);
         put(tiles().finish(scene),e.mid(),e.yaw,milk,212);
-        put(scroll().finish(scene),e.mid(),e.yaw,milk,260);
-        put(nameplate().finish(scene),e.mid(),e.yaw,milk,170);
+        put(scroll().finish(scene),e.mid(.82f),e.yaw,{.903f,.918f,1},260);
+        put(nameplate().finish(scene),e.mid(.82f),e.yaw,{.903f,.918f,1},170);
         rail(e,e.width*.5f,9.77f,27,11.692f,.69f,0);
         auto pillar=shaft().finish(scene),vent=screen().finish(scene),star=tracery().finish(scene);
         for (float side:{-1.f,1.f}) {
@@ -547,18 +580,19 @@ struct Kit {
             }
         }
         Vec3 axis{151,0,30};
-        Geo drum;
+        Geo drum,plain;
         drum.lathe(axis,up,{{4.48f,deck},{4.48f,11.79f},{4.28f,11.83f},{4.28f,12.09f},
                     {4.4f,12.13f},{4.4f,12.26f},{4.26f,12.26f}},white,Stone,24);
-        drum.dome(axis+up*15.75f,{.222f,.116f,.222f},plaster,Stone,12,3);
-        put(drum.finish(scene));
-        for (int i=0;i<24;++i) pair(dome,axis+up*12.245f,i*pi/12,milk,milk,235);
+        drum.dome(axis+up*(drumTop+domeRise-.045f),{.222f,.116f,.222f},plaster,Stone,12,3);
+        plain.lathe(axis,up,{{4.32f,deck},{4.32f,12.26f},{4.2f,12.26f}},plaster,Stone,24);
+        pair(store(scene,{std::move(drum),std::move(plain)}),{},0,milk,milk,350);
+        for (int i=0;i<24;++i) pair(dome,axis+up*drumTop,i*pi/12,milk,milk,235);
     }
 
     void belvedere(Geo& g,const Edge& e) {
         // The triple loggia stands behind a skirt of tiled eaves.
         float w=e.width,half=w*.5f;
-        constexpr float plinth=15.29f,base=15.85f,height=base+4.12f;
+        constexpr float plinth=14.41f,base=14.97f,height=base+4.12f;
         Vec3 a=e.at(0,0),b=e.at(w,0),d=e.z*4.22f;
         g.walls({a,b,b-d,a-d},deck,plinth,plaster);
         roofSlab(g,{a,b,b-d,a-d},plinth,pantile,Tile);
@@ -566,7 +600,13 @@ struct Kit {
         float span=w-.95f;
         Vec3 left=e.at(.475f,0,-.55f),right=e.at(w-.475f,0,-.55f),rear=e.z*3.42f;
         g.walls({left,right,right-rear,left-rear},plinth,base,plaster);
-        g.walls({right,right-rear,left-rear,left},base,height,plaster,Stucco,false);
+        g.walls({right-rear,left-rear},base,height,plaster,Stucco,false);
+        // The short side bays sit inside the two corner piers, clear
+        // of the front reveals. They show up on the oblique approaches.
+        for (Edge end:{Edge(right,right-rear),Edge(left-rear,left)}) {
+            pair(arcade,end.mid(base),end.yaw,{end.width/4,1,.36f},milk,240);
+            rail(end,end.width*.5f,end.width*.60f,4,base+.198f,.908f,-.034f);
+        }
         for (int j=-1;j<=1;++j) {
             float mid=half+j*span/3;
             pair(arcade,e.at(mid,base,-.55f),e.yaw,{span/12,1,1},milk,240);
@@ -607,7 +647,10 @@ struct Kit {
         for (int j=0;j<arches;++j) {
             float mid=w*(j+.5f);
             Color tint=tower?milk:plaza?Color{1,.827f,.564f}:Color{.978f,.957f,.927f};
-            pair(cover,e.at(mid),e.yaw,{w/12,1,plaza?1.f:.46f},tint,plaza?151:87);
+            Vec3 scale{w/12,1,plaza?1.f:.46f};
+            pair(cover,e.at(mid),e.yaw,scale,tint,plaza?151:87);
+            // Leave the limestone pale on the ochre arcades as well.
+            put(balcony,e.at(mid),e.yaw,scale,plaza?136:74);
             if (!tower && plaza) put(roofline,e.at(mid,deck),e.yaw,{w/12,1,1},350);
         }
         if (tower) belvedere(g,e);
@@ -618,7 +661,7 @@ struct Kit {
         roofSlab(g,r,deck,{.838f,.752f,.612f},Stone);
         for (size_t j=0;j<r.size();++j) {
             Edge e(r[j],r[(j+1)%r.size()]);
-            if (j==6) portal(e);
+            if (j==6) continue; // the entire face belongs to portal()
             else if (j==8) {
                 Vec3 corner=e.at(15.19f);
                 shops(g,Edge(r[8],corner),true,true,true);
@@ -626,26 +669,39 @@ struct Kit {
             } else shops(g,e,j>=1 && j<=10,j==4,j>6,j==46);
         }
         put(g.finish(scene));
-        // The low service roof and shallow barrel lights link the entrance
-        // to the rear court. No housing or parapet crosses this strip.
+        // A pale service roof runs to the rear court. A single band of
+        // roof lights crosses it between two banks of low raised ducts.
         Edge spine({153,0,20},r[35]);
         Geo lantern;
+        float run=spine.width-.4f,half=6.39f,bay=3.89f;
+        Vec3 mid=spine.at(run*.5f);
+        lantern.box(mid+up*(deck+.123f),{run,.246f,2*half},white,Concrete,spine.yaw);
+        for (float side:{-1.f,1.f}) {
+            lantern.box(mid+spine.z*(side*half)+up*(deck+.196f),
+                        {run+.13f,.402f,.35f},sand,Stone,spine.yaw);
+            for (float offset:{-1.f,1.f}) {
+                Vec3 p=mid+spine.x*(offset*(run*.25f+bay*.5f))+spine.z*(side*3.61f);
+                lantern.box(p+up*(deck+.436f),{run*.5f-bay-.69f,.386f,1.34f},plaster,Concrete,spine.yaw);
+            }
+        }
+        Edge light(mid-spine.z*half,mid+spine.z*half);
+        float sill=deck+.241f,high=deck+1.08f;
         for (float s:{-1.f,1.f}) {
-            Vec3 a=spine.at(0,deck,s*3.81f),b=spine.at(spine.width,deck,s*3.81f);
-            Vec3 c=spine.at(spine.width,deck+.92f),d=spine.at(0,deck+.92f);
+            Vec3 a=light.at(0,sill,s*bay),b=light.at(light.width,sill,s*bay);
+            Vec3 c=light.at(light.width,high),d=light.at(0,high);
             if (s<0) {std::swap(a,b);std::swap(c,d);}
             lantern.quad(a,b,c,d,{.357f,.528f,.508f},Glass);
-            lantern.box(spine.mid(deck+.262f,s*4.08f),{spine.width,.524f,.57f},plaster,Stone,spine.yaw);
+            lantern.box(light.mid(sill+.118f,s*bay),{light.width,.256f,.29f},plaster,Stone,light.yaw);
         }
-        for (float u:{0.f,spine.width}) {
-            Vec3 a=spine.at(u,deck,-3.81f),b=spine.at(u,deck,3.81f);
+        for (float u:{0.f,light.width}) {
+            Vec3 a=light.at(u,sill,-bay),b=light.at(u,sill,bay);
             if (u>0) std::swap(a,b);
-            lantern.tri(a,b,spine.at(u,deck+.92f),sand,Stone);
+            lantern.tri(a,b,light.at(u,high),sand,Stone);
         }
-        for (int i=0;i<=13;++i) {
-            float u=spine.width*i/13;
+        for (int i=0;i<=7;++i) {
+            float u=light.width*i/7;
             for (float s:{-1.f,1.f})
-                lantern.beam(spine.at(u,deck+.92f),spine.at(u,deck,3.81f*s),.14f,.116f,white,Stone);
+                lantern.beam(light.at(u,high),light.at(u,sill,bay*s),.12f,.096f,white,Stone);
         }
         put(lantern.finish(scene),{},0,milk,760);
     }
@@ -678,7 +734,7 @@ struct Kit {
         auto p=[&](float u,float d){return e.mid(0,d)+e.x*u;};
         // Four sides of each octagon are party walls up to the eaves of
         // the adjoining wing. Reverse exactly those four for its roof cut.
-        float c=east?19.9f:-19.9f;
+        float c=east?21.6f:-22.9f;
         constexpr float h=10.5f,k=4.35f,z=-27.9f;
         Ring tower{p(c-k,z+h),p(c+k,z+h),p(c+h,z+k),p(c+h,z-k),
                    p(c+k,z-h),p(c-k,z-h),p(c-h,z-k),p(c-h,z+k)};
@@ -710,7 +766,7 @@ struct Kit {
         } else {
             wing.insert(wing.end(),r.begin()+36,r.end());
             wing.insert(wing.end(),{r[0],r[1]+(r[0]-r[1])*.315f,p(-55,-6.5f),p(-43,-11.66f),
-                                   p(-33.8f,-17.75f)});
+                                   p(-36.8f,-17.75f)});
         }
         Geo flats;
         for (size_t j=4;j<wing.size();++j) {
@@ -718,7 +774,17 @@ struct Kit {
             bool red=j==4 || j==wing.size()-1;
             storeys(flats,wall,0,false,int(j),red);
         }
-        tiledRoof(flats,wing,deck+4*pitch,pantile);
+        // The western wing pinches to less than a metre between tower
+        // corner 6 and station 54. End both hips at the same short edge,
+        // otherwise the ordinary inset runs outside the wing there.
+        if (east) tiledRoof(flats,wing,deck+4*pitch,pantile);
+        else {
+            auto cut=std::find_if(wing.begin(),wing.end(),[&](Vec3 p){return length(p-r[54])<.01f;});
+            Ring rear(wing.begin()+1,cut+1),street{wing[0],wing[1]};
+            street.insert(street.end(),cut,wing.end());
+            tiledRoof(flats,rear,deck+4*pitch,pantile);
+            tiledRoof(flats,street,deck+4*pitch,pantile);
+        }
         put(flats.finish(scene));
     }
 };
@@ -726,6 +792,7 @@ struct Kit {
 template<class Store>
 inline void build(Scene& scene,const Ring& ring,Store store) {
     Kit kit(scene,store);
+    kit.portal(Edge(ring[6],ring[7]),store);
     kit.podium(ring);
     kit.wing(ring,false);
     kit.wing(ring,true);

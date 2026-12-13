@@ -58,6 +58,16 @@ void registration(const Way& w,const Scene& fitted) {
     copy=w;
     copy.closed=false;
     require(build(copy).objects.empty(),"open ring");
+
+    // The same ID may describe a multipart relation on a different map.
+    copy=w;
+    copy.pts={{325,0,100},{335,0,100},{335,0,90},{325,0,90}};
+    Scene split,control;
+    buildDistricts(split,{{w,copy}});
+    Way plain=w;
+    plain.tags["name"]="Retail";
+    buildDistricts(control,{{plain,copy}});
+    require(bytes(split)==bytes(control) && split.objects.size()==control.objects.size(),"split relation");
 }
 
 struct Face {Vec3 a,b,c; uint32_t material; Color colour;};
@@ -118,17 +128,22 @@ void profile(const Faces& faces,const Way& plot,bool near) {
         }
     }
     float crown=height({151,0,30});
-    require(crown>15.6f && crown<16.1f,"dome crown");
-    for (float x:{-20.f,20.f})
+    require(crown>14.9f && crown<15.3f,"shallow dome crown");
+    for (int j=0;j<24;++j) {
+        auto hit=cast(faces,Vec3{151,18,30}+right((15*j+5)*rad)*3,-up);
+        require(hit.material==Glass && hit.colour.y>2*hit.colour.x && hit.normal.y>.6f &&
+                hit.distance>3.5f && hit.distance<4.15f,"glazing or normal on dome gore "+std::to_string(j));
+    }
+    for (float x:{-22.9f,21.6f})
         require(height(middle+along*x-out*28)>32,"canted tower missing");
     for (int j:{4,8}) {
         Vec3 a=pts[j],x=unit(pts[j+1]-a),z=cross(x,up);
         float w=j==4?length(pts[5]-a):15.19f;
         Vec3 foot=a+x*(w*.5f);
         float h=height(foot-z*2);
-        require(h>20 && h<22,"belvedere hip");
+        require(h>19.9f && h<20.4f,"belvedere hip");
         if (near) for (int i=-1;i<=1;++i) {
-            auto opening=cast(faces,foot+x*(i*(w-.95f)/3)+z+up*17.41f,-z);
+            auto opening=cast(faces,foot+x*(i*(w-.95f)/3)+z+up*16.5f,-z);
             require(opening.distance>2.85f && opening.distance<3.12f,"blind belvedere");
         }
     }
@@ -139,12 +154,17 @@ void profile(const Faces& faces,const Way& plot,bool near) {
         auto h=cast(faces,a+d*.392f+n*.88f+up*.78f,-n);
         require(h.distance<2.55f && dot(n,h.normal)>.45f,"open or reversed base "+std::to_string(j));
     }
-    if (!near) return;
+    Vec3 service=unit(pts[47]-pts[46]),normal=cross(service,up);
+    Vec3 bay=pts[46]+service*18.16f-normal*.67f;
+    auto back=cast(faces,bay+up*1.5f,-normal),soffit=cast(faces,bay+up*2,up);
+    require(back.distance>.5f && back.distance<.91f && std::abs(soffit.distance-2.91f)<.01f &&
+            soffit.normal.y<-.99f,"service bay return or soffit");
     auto front=[&](float x,float y){return cast(faces,middle+along*x+up*y+out*3,-out);};
     auto door=front(.54f,2.41f),ring=front(0,8.32f),blue=front(-4.65f,9.11f);
     require(door.material==Glass && door.distance>4.4f && door.distance<4.6f &&
             ring.material==Stone && ring.distance<2.6f && dot(ring.normal,out)>.95f,"door and arch depth");
     require(blue.colour.z>2*blue.colour.x,"cobalt field");
+    if (!near) return;
     auto screen=front(7.739f,8.67f);
     require(screen.distance<3 && screen.material==Stone,"missing shoulder lattice");
 }
@@ -196,6 +216,7 @@ constexpr Shot shots[]{
     {"u2",{{138.11f,1.62f,81.7f},13.3445f,7.2947f,0,49}},
     {"u10",{{170,1.63f,72},-26.6888f,8.0677f,0,44}},
     {"u11",{{117,1.57f,58},56.2331f,8.1552f,0,48}},
+    {"u13",{{155,133,2},180,-89.9913f,0,53}},
     {"u14",{{152,75,104},0,-33.4078f,0,56}},
     {"u15",{{162,2.8f,-67},180,4.1888f,0,42}},
     {"gate",{{147.81f,2.4f,49.84f},14,20,0,45}}
@@ -294,7 +315,10 @@ int main() try {
     Scene city;
     buildDistricts(city,map);
     std::cout<<"Districts "<<old<<" -> "<<bytes(city)<<" bytes, "<<city.objects.size()<<" placements\n";
-    require(bytes(city)<old+478452 && bytes(city)<110000000 && city.objects.size()<=140000,"Districts growth");
+    // Reserve Marsa's share of the pre-integration headroom. Apply that
+    // allowance only to the Souq delta so it is not charged twice later.
+    constexpr size_t allowance=110000000-108406548-1115000;
+    require(bytes(city)<=old+allowance && bytes(city)<110000000 && city.objects.size()<=140000,"Districts growth");
     return 0;
 } catch (const std::exception& e) {
     std::cerr<<"Medina Souq failed: "<<e.what()<<'\n';
