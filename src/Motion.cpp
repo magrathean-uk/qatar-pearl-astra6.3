@@ -1653,17 +1653,21 @@ struct Motion::Impl {
     float Fx = Fxb - drag - roll - grav;
     float uPrev = p.u;
     p.u += (Fx / (M * 1.08f) + p.v * p.r) * h;
-    // Static brake hold. sgnU fades the brakes towards zero speed, so a braked car crept down any grade its faded
-    // force could not hold (0.09 m/s on the 16% St Regis fork). Apply the faded share as Coulomb friction instead:
-    // it opposes motion up to the traction-limited service and parking brake force and stops the car within the
-    // step without reversing it, so a car stays still while gravity and drive are below that force and rolls off
-    // when they exceed it. It is zero without brake or handbrake and fades out linearly by 0.25 m/s (above the
-    // 0.09 m/s creep) so ordinary braking from speed is unchanged. Throttle fades it out over the idle creep band, so
-    // overlapping pedals (the autopilot's pull-away) keep the faded brake.
-    float holdF = std::min(bf, mu * Fzf * 0.98f) * cd + std::min(br + hb, mu * Fzr * 0.98f);
-    float holdDu = holdF * (1 - std::fabs(sgnU)) * clampf(1 - std::fabs(p.u) / 0.25f, 0, 1) *
-                   clampf(1 - p.thr / 0.04f, 0, 1) * h / (M * 1.08f);
-    p.u = std::fabs(p.u) <= holdDu ? 0.0f : p.u - std::copysign(holdDu, p.u);
+    // Keep the original flat-road stop and creep response on gentle slopes.
+    const bool gentle = std::fabs(grav) < M * G * 0.06f;
+    if (!gentle) {
+      // Static brake hold. sgnU fades the brakes towards zero speed, so a braked car crept down any grade its faded
+      // force could not hold (0.09 m/s on the 16% St Regis fork). Apply the faded share as Coulomb friction instead:
+      // it opposes motion up to the traction-limited service and parking brake force and stops the car within the
+      // step without reversing it, so a car stays still while gravity and drive are below that force and rolls off
+      // when they exceed it. It is zero without brake or handbrake and fades out linearly by 0.25 m/s (above the
+      // 0.09 m/s creep) so ordinary braking from speed is unchanged. Throttle fades it out over the idle creep band, so
+      // overlapping pedals (the autopilot's pull-away) keep the faded brake.
+      float holdF = std::min(bf, mu * Fzf * 0.98f) * cd + std::min(br + hb, mu * Fzr * 0.98f);
+      float holdDu = holdF * (1 - std::fabs(sgnU)) * clampf(1 - std::fabs(p.u) / 0.25f, 0, 1) *
+                     clampf(1 - p.thr / 0.04f, 0, 1) * h / (M * 1.08f);
+      p.u = std::fabs(p.u) <= holdDu ? 0.0f : p.u - std::copysign(holdDu, p.u);
+    }
     p.v += (Fyb / M - p.u * p.r) * h;
     p.r += (N / IZ - 0.15f * p.r) * h;
     // low-speed kinematic blend (removes singularities, kills creep slides)
@@ -1674,7 +1678,7 @@ struct Motion::Impl {
     }
     bool holding = p.brk > 0.05f || c.handbrake;
     if (uPrev * p.u < 0 && (holding || std::fabs(drive) < 400)) p.u = 0;
-    if (std::fabs(p.u) < 0.04f && (holding || std::fabs(drive) < 150) && std::fabs(grav) < M * G * 0.06f) p.u = 0;
+    if (std::fabs(p.u) < 0.04f && (holding || std::fabs(drive) < 150) && gentle) p.u = 0;
     p.aLong += ((Fx / M) - p.aLong) * std::min(1.0f, 8 * h);
     p.aLat += ((Fyb / M) - p.aLat) * std::min(1.0f, 8 * h);
     V2 f = fwd2(p.yaw), rg = rgt2(p.yaw);
