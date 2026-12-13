@@ -6,7 +6,7 @@
 #include <span>
 
 namespace pearl::districts::canal {
-constexpr Color powder{.562f,.705f,.714f}, sky{.507f,.652f,.685f}, blush{.812f,.684f,.659f},
+constexpr Color powder{.536f,.700f,.775f}, sky{.472f,.646f,.749f}, blush{.812f,.684f,.659f},
                 lime{.627f,.732f,.525f}, salmon{.749f,.441f,.436f}, apricot{.783f,.453f,.443f};
 constexpr Color cream{.989f,.951f,.875f}, enamel{.081f,.109f,.097f};
 constexpr float deckLevel=.174f;

@@ -116,7 +116,7 @@ void checkWall(const Way& w,const Scene& s,const Survey& survey,float distance,C
             if (std::abs(d)>.002f || r-l<1.f) return;
             bool blue=!red && (carnival ? mid>14 && mid<69 : !stepped || mid<21);
             Color expected=red ? Color{.783f,.453f,.443f} :
-                           blue ? (carnival ? Color{.507f,.652f,.685f}:Color{.562f,.705f,.714f}) :
+                           blue ? (carnival ? Color{.472f,.646f,.749f}:Color{.536f,.700f,.775f}) :
                            !carnival ? Color{.812f,.684f,.659f} :
                            mid>69 ? Color{.627f,.732f,.525f}:Color{.97f,.857f,.595f};
             if (crosses(survey.ground+1)) {
