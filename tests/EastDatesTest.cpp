@@ -4,6 +4,7 @@
 // measured median changed. Portable C++20, Linux test lane.
 #include "EastDates.hpp"
 #include "EastBaskets.hpp"
+#include "SevillaLamp.hpp"
 #include "Landscape.hpp"
 #include "Signs.hpp"
 #include "Terrain.hpp"
@@ -19,6 +20,7 @@
 namespace {
 using namespace pearl;
 namespace ed = eastdates;
+namespace sl = sevillalamp;
 int fails = 0;
 void check(bool ok, const char* what, double a = 0, double b = 0) {
   if (ok) return;
@@ -51,12 +53,15 @@ int main(int argc, char** argv) {
   const LandscapeStats st0 = landscapeStats();
   const std::vector<LandscapeSolid> solids0 = landscapeSolids();
   check(!ed::stats().registered, "control placed rows");
+  const sl::Stats sl0 = sl::stats();   // the Street 181 standard registers on this frame too, so the control drops it
+  check(!sl0.registered && !sl0.placed, "control placed the Street 181 standard");
 
   Scene planted; buildLandscape(planted, map);
   const LandscapeStats st = landscapeStats();
   const std::vector<LandscapeSolid> solids = landscapeSolids();
   const ed::Stats es = ed::stats();
   check(es.registered, "shipped map placed no rows");
+  const sl::Stats sv = sl::stats();
 
   // ---- budgets (no threshold change): strictly < 64,700 instances, < 35 MiB. The only new meshes are the two LODs of
   // the standards' basket and flag dressing, appended last: under 110,000 bytes and under 155 instances over the
@@ -72,16 +77,55 @@ int main(int argc, char** argv) {
   for (size_t i = 0; i < planted.meshes.size() && i < before.meshes.size(); ++i)
     if (planted.meshes[i].v.size() != before.meshes[i].v.size() || planted.meshes[i].i != before.meshes[i].i) { check(false, "mesh differs", double(i)); break; }
 
-  // ---- outside the measured median nothing moved, vanished or reordered
-  std::vector<Instance> outA, outB; size_t medA = 0, medB = 0;
-  for (const auto& o : before.objects) (f.inMedian(o.p) ? ++medB : (outB.push_back(o), 0));
-  for (const auto& o : planted.objects) (f.inMedian(o.p) ? ++medA : (outA.push_back(o), 0));
+  // ---- the one genuine addition outside the stretch: the dressed double standard at the Street 181 mouth
+  // (SevillaLamp.hpp, docs/SevillaLamp.md). It is placed only when this frame registers, so it is on the shipped map and
+  // absent on the control. Exactly its four instances (kit pole near/far, shared dressing near/far, in that order and
+  // contiguous) and its one Lamp solid at the surveyed seat are accounted for here and nowhere else.
+  const Vec3 seat = sl::seat();
+  check(sv.registered && sv.placed && length(sv.foot - seat) == 0 && !f.inMedian(seat), "Street 181 standard on its seat outside the stretch",
+        double(sv.placed), double(f.inMedian(seat)));
+  uint32_t pole1684[2] = {~0u, ~0u};   // the kit double at the first east standard: near 0..95, far 89..560
+  for (const auto& o : planted.objects)
+    if (!es.lampFeet.empty() && length(o.p - es.lampFeet[0]) == 0 && o.mesh < nm) {
+      if (o.nearD == 0 && o.farD == 95 && pole1684[0] == ~0u) pole1684[0] = o.mesh;
+      if (o.nearD == 89 && o.farD == 560 && pole1684[1] == ~0u) pole1684[1] = o.mesh;
+    }
+  check(sv.pole[0] == pole1684[0] && sv.pole[1] == pole1684[1], "Street 181 pole is the east kit double", double(sv.pole[0]), double(sv.pole[1]));
+  check(sv.dress[0] != sv.dress[1] && sv.dress[0] >= nm && sv.dress[1] >= nm, "Street 181 dressing is the shared pair", double(sv.dress[0]), double(sv.dress[1]));
+  const Vec3 slScale{ed::kLampScale, ed::kLampScale, ed::kLampScale};
+  const Instance slWant[4] = {{sv.pole[0], seat, sv.yaw, slScale, {1, 1, 1}, 0, 95},
+                              {sv.pole[1], seat, sv.yaw, slScale, {1, 1, 1}, 89, 560},
+                              {sv.dress[0], seat, sv.yaw, slScale, sv.bloom, eastbaskets::kNear0, eastbaskets::kNear1},
+                              {sv.dress[1], seat, sv.yaw, slScale, sv.bloom, eastbaskets::kFar0, eastbaskets::kFar1}};
+
+  // ---- outside the measured median nothing moved, vanished or reordered (but for those four instances)
+  std::vector<Instance> outA, outB; size_t medA = 0, medB = 0, slN = 0, slAt = 0, slCtl = 0;
+  for (const auto& o : before.objects) { slCtl += length(o.p - seat) == 0; (f.inMedian(o.p) ? ++medB : (outB.push_back(o), 0)); }
+  for (size_t i = 0; i < planted.objects.size(); ++i) {
+    const Instance& o = planted.objects[i];
+    if (f.inMedian(o.p)) { ++medA; continue; }
+    if (length(o.p - seat) != 0) { outA.push_back(o); continue; }
+    if (!slN) slAt = i;
+    check(slN < 4 && i == slAt + slN && same(o, slWant[slN]), "Street 181 standard instance (role, order, placement)", double(slN), double(i - slAt));
+    ++slN;
+  }
+  check(slN == 4 && slCtl == 0, "Street 181 standard: four instances, none on the control", double(slN), double(slCtl));
   check(outA.size() == outB.size() && std::equal(outA.begin(), outA.end(), outB.begin(), same), "placement outside the stretch changed",
         double(outA.size()), double(outB.size()));
   check(medA == es.addedInstances && medB == es.removedInstances, "median instances not all ours", double(medA), double(medB));
-  size_t solOutA = 0, solOutB = 0;
-  for (const auto& s : solids) solOutA += !f.inMedian(s.p);
-  for (const auto& s : solids0) solOutB += !f.inMedian(s.p);
+  check(st.instances + es.removedInstances == st0.instances + es.addedInstances + 4, "instance ledger: rows plus the Street 181 four",
+        double(st.instances), double(st0.instances));
+  size_t solOutA = 0, solOutB = 0, slSolid = 0, slSolidCtl = 0;
+  for (const auto& s : solids) if (!f.inMedian(s.p)) {
+    if (length(s.p - seat) < 1e-4f) {
+      ++slSolid;
+      check(s.kind == LandscapeSolidKind::Lamp && s.radius == sl::kSolidR, "Street 181 contact kind and radius", double(s.radius));
+      continue;
+    }
+    ++solOutA;
+  }
+  for (const auto& s : solids0) if (!f.inMedian(s.p)) { ++solOutB; slSolidCtl += std::hypot(s.p.x - seat.x, s.p.z - seat.z) < .5f; }
+  check(slSolid == 1 && slSolidCtl == 0, "Street 181 standard: one Lamp solid, none on the control", double(slSolid), double(slSolidCtl));
   check(solOutA == solOutB, "solids outside the stretch changed", double(solOutA), double(solOutB));
 
   // ---- the rows: all surveyed palms and standards, two triples
@@ -207,6 +251,8 @@ int main(int argc, char** argv) {
   std::printf("EastDates: %zu dates, %zu standards (%zu triple), removed %zu generic instances (%zu palms, %zu trees, %zu lamps, %zu low) and %zu solids, added %zu\n",
               es.palms, es.lamps, es.triples, es.removedInstances, es.removedPalms, es.removedTrees, es.removedLamps, es.removedLow, es.removedSolids, es.addedInstances);
   std::printf("Landscape %zu -> %zu instances (cap <64700), %zu -> %zu bytes (cap %u), dressing %zu B\n", st0.instances, st.instances, st0.meshBytes, st.meshBytes, 35u * 1048576u, dressBytes);
+  std::printf("Street 181 standard s%.1f d%.2f at (%.3f, %.4f, %.3f) yaw %.4f: %zu instances, %zu solid outside the stretch, control %zu / %zu\n",
+              sl::kS, sl::kD, seat.x, seat.y, seat.z, sv.yaw, slN, slSolid, slCtl, slSolidCtl);
   std::printf("tips %.2f..%.2f m, station fit %.3f m, trunk-kerb min %.2f m, pole-kerb min %.2f m, low fronds min %.2f m, signs min %.2f m, fixtures min %.2f m\n",
               hMin, hMax, fit, minEdge, minLampEdge, minLow, minSign, minSolid);
   std::printf("stem foot vs ground max %+.3f m, plinth vs max(ground,.17) max %+.3f m, turned %zu, trimmed %zu, signs %zu\n",

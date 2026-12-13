@@ -60,3 +60,7 @@ The control map changes only the surface tag of 151530018, which this registrati
 - Mesh headroom under 35 MiB is now 20,108 bytes.
 - tests/check-clockgarden.sh fails "clock and eight near jets" on the unmodified branch head as well. That failure is not from this layer.
 - There are 211 instances of headroom left. Groups with only two surveyed dates (1880, 2017, 2129 and similar) could take a third palm at 3 instances each. That would add unsurveyed stations, so I did not add them.
+
+## Addendum: the Street 181 standard (13 December 2026)
+
+`src/SevillaLamp.hpp` places one more dressed standard at s 1635.0, d -4.70 (149.150, 0.1396, -130.310), outside this measured median. It registers only on this frame, so the control map drops it as well. `tests/EastDatesTest.cpp` accounts for exactly that addition and nothing broader: its four instances at the surveyed seat, contiguous and in place order (kit double pole near 0 to 95 m and far 89 to 560 m, the same meshes as the 1684 standard; then the shared dressing near and far on this pass's two meshes), at the 1.25 scale with one yaw; its one Lamp solid of radius `sevillalamp::kSolidR`; none of either on the control. Every other instance outside the median is still compared byte for byte and in order, the solid count outside the median is unchanged, and the instance ledger is the rows plus those four. All existing limits stand. Run 13 December 2026: Landscape 64,648 to 64,445 instances (cap < 64,700), 36,680,052 bytes.
