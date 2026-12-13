@@ -158,7 +158,7 @@ void registration(MapData m,const std::vector<Placement>& plan,const Stats& stat
   check(stats.bytes-before.bytes<170*1024 && stats.bytes<2u*1024*1024 && stats.templates<80,"Signs budget");
   check(stats.atlasTriangles==before.atlasTriangles,"atlas use changed");
   way(m,es::boulevard).tags.erase("maxspeed:hgv");
-  check(owned(planSigns(m))==4,"restored map");
+  check(owned(planSigns(m))==5,"restored map");
   auto change=[&](int64_t id,auto edit) {
     Way& w=way(m,id);
     auto old=w;
@@ -176,11 +176,15 @@ void registration(MapData m,const std::vector<Placement>& plan,const Stats& stat
   Vec3 a=es::frame(1641.5f-6,-4.7f),b=es::frame(1641.5f+6,-4.7f);
   m.ways.push_back({-281,false,{a,b},{{"pearl","road"},{"highway","service"},{"service","driveway"}}});
   check(owned(planSigns(m))==0,"blocked seat"); m.ways.pop_back();
+  a=es::frame(1645.25f-6,7.95f); b=es::frame(1645.25f+6,7.95f);
+  m.ways.push_back({-282,false,{a,b},{{"pearl","road"},{"highway","service"},{"service","driveway"}}});
+  check(owned(planSigns(m))==0,"blocked right seat"); m.ways.pop_back();
+  check(owned(planSigns(m))==5,"restored after seat controls");
   check(owned(planSigns(MapData{}))==0,"empty map");
 }
 
 // Readability from the simulator eye at 10 to 25 m in both lanes.
-void artwork(const Placement& p,const Faces& world) {
+void artwork(const Placement& p,const Faces& world,bool farSide) {
   const float k=es::radius/.45f;
   Vec3 front=-forward(p.yaw),east=right(p.yaw);
   struct Ink { float x,y; char c; };
@@ -189,7 +193,7 @@ void artwork(const Placement& p,const Faces& world) {
     {.215f,.136f,'w'},{.253f,.136f,'k'},{.215f,-.136f,'w'},{.253f,-.136f,'k'},
     {.088f,.17f,'w'},{.088f,.137f,'k'},{.088f,-.162f,'w'},{.121f,-.162f,'k'},{.053f,-.12f,'k'}};
   for (float d:{-2.065f,1.335f}) for (float back:{10.f,15.f,20.f,25.f}) {
-    Vec3 eye=es::frame(1645.f-back,d); eye.y=1.635f;
+    Vec3 eye=es::frame(es::station(p.p).s-back,d); eye.y=1.635f;
     int ok=0,blocked=0;
     for (auto ink:inks) {
       Vec3 target=p.p+east*(ink.x*k)+up*(es::centre+ink.y*k)+front*.088f;
@@ -207,7 +211,8 @@ void artwork(const Placement& p,const Faces& world) {
       }
       else { std::fprintf(stderr,"ink (%g,%g) wrong colour %g %g %g\n",ink.x,ink.y,h.colour.x,h.colour.y,h.colour.z); check(false,"ink colour"); }
     }
-    std::printf("  eye d %+.2f, %2.0f m before: %d/%zu inks visible\n",d,back,ok,inks.size());
+    std::printf("  %s disc, eye d %+.2f, %2.0f m before: %d/%zu inks visible\n",farSide?"right":"left",d,back,ok,inks.size());
+    if (farSide) { check(ok==int(inks.size()),"right face not readable"); continue; }
     // Q_8658 (about 25 m) shows the column hiding the left third of the
     // disc from the median lane; Q_8660 (about 20 m) shows it at the rim.
     if (d>0 || back<=15) check(ok==int(inks.size()),"face not readable");
@@ -259,7 +264,7 @@ int main() {
   Scene scene;
   auto plan=planSigns(map);
   auto stats=buildSignsStats(scene,map);
-  check(scene.objects.size()==plan.size() && owned(plan)==4,"plan to scene");
+  check(scene.objects.size()==plan.size() && owned(plan)==5,"plan to scene");
   registration(map,plan,stats);
 
   Scene garden,roads,terrain;
@@ -271,6 +276,7 @@ int main() {
   std::vector<Fixture> ours;
   float laneGap=100,solidGap=100,signGap=100,plantGap=100;
   int counts[3]{};
+  std::vector<size_t> discs;
   for (size_t i=0;i<plan.size();++i) {
     const auto& p=plan[i];
     if (!es::owns(p.key)) continue;
@@ -281,7 +287,11 @@ int main() {
     bool disc=p.key==es::disc, column=p.key==es::column;
     ++counts[disc ? 0 : column ? 1 : 2];
     check(!p.node && length(p.p-o.p)==0 && p.yaw==o.yaw && o.nearD==0 && o.farD>=200 && o.farD<=330,"instance");
-    if (disc) check(std::abs(f.s-1645.f)<.15f && std::abs(f.d+4.75f)<.15f && p.way==es::boulevard,"disc survey fit");
+    bool pair=disc && f.d>0;
+    if (disc && !pair) check(std::abs(f.s-1645.f)<.15f && std::abs(f.d+4.75f)<.15f && p.way==es::boulevard,"disc survey fit");
+    if (pair) check(std::abs(f.s-1645.25f)<.15f && std::abs(f.d-7.95f)<.15f && p.way==es::boulevard &&
+                     length(o.p-es::pairSeat)==0,"right disc survey fit");
+    if (disc) discs.push_back(i);
     if (column) check(std::abs(f.s-1641.5f)<.15f && std::abs(f.d+4.70f)<.15f,"column survey fit");
     if (!disc && !column) check(std::abs(std::abs(f.s-es::station(es::columnSeat).s)-es::pinSpacing)<.01f && std::abs(f.d+4.70f)<.15f,"pin seat");
     // Eastbound drivers see the front.
@@ -306,7 +316,7 @@ int main() {
     // Lane gap: walk across from the seat to the first carriageway cell.
     for (float s:{1.f,-1.f}) {
       Vec3 r=es::rightOf(t)*s; float gap=0;
-      while (gap<4 && !fp.onCarriageway(o.p.x+r.x*gap,o.p.z+r.z*gap)) gap+=.01f;
+      while (gap<12 && !fp.onCarriageway(o.p.x+r.x*gap,o.p.z+r.z*gap)) gap+=.01f;
       float reach=0;
       for (const auto& v:placed.m.v) reach=std::max(reach,dot(v.p-o.p,r));
       laneGap=std::min(laneGap,gap-reach);
@@ -328,10 +338,16 @@ int main() {
     check(o.p.y-hi<.008f && lo-o.p.y<.03f,"floating or sunk seat");
     if (disc) {
       Faces world; collect(world,scene,o.p,40.f); collect(world,garden,o.p,40.f);
-      artwork(p,world);
+      artwork(p,world,pair);
     }
   }
-  check(counts[0]==1 && counts[1]==1 && counts[2]==2,"site count");
+  check(counts[0]==2 && counts[1]==1 && counts[2]==2 && discs.size()==2,"site count");
+  {
+    // One template, two seats: same mesh, same facing, the full road between them.
+    const auto &l=scene.objects[discs[0]],&r=scene.objects[discs[1]];
+    check(l.mesh==r.mesh && l.yaw==r.yaw && l.scale.x==r.scale.x && flat(l.p,r.p)>12.f,"paired disc reuse");
+    std::printf("Pair: same mesh %u, %.2f m apart across the carriageway\n",l.mesh,flat(l.p,r.p));
+  }
   std::printf("Clearance: lane %.3f m, other sign contacts %.3f m, landscape solids %.3f m, landscape geometry %.3f m\n",
       laneGap,signGap,solidGap,plantGap);
   check(laneGap>.8f && signGap>.3f && solidGap>.3f && plantGap>.05f,"collision clearance");
