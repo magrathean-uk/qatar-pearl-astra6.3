@@ -7,6 +7,7 @@
 #include "AbrajLandscape.hpp"
 #include "GatewayPoles.hpp"
 #include "IsolaGarden.hpp"
+#include "MalazLanterns.hpp"
 #include "VergeTrees.hpp"
 #include "ParkGrade.hpp"
 #include "VeneziaPosts.hpp"
@@ -129,7 +130,8 @@ struct Plc { Kind kind; uint8_t variant; Vec3 p; float yaw; Vec3 scale; Color ti
 
 struct Kit {
   static constexpr int kTreeV = 14, kPalmV = 7, kHedgeV = 6, kShrubV = 8, kBedV = 4, kTuftV = 5, kLampV = 5;
-  uint32_t tree[kTreeV][3], palm[kPalmV][3], hedge[kHedgeV][2], shrub[kShrubV][2], bed[kBedV][2], tuft[kTuftV], lamp[kLampV][2], bench[2];
+  static constexpr int kMalazLamp = kLampV;  // private surveyed variant, added only on the causeway map
+  uint32_t tree[kTreeV][3], palm[kPalmV][3], hedge[kHedgeV][2], shrub[kShrubV][2], bed[kBedV][2], tuft[kTuftV], lamp[kLampV + 1][2], bench[2];
   TreeSpec treeSpec[kTreeV]; PalmSpec palmSpec[kPalmV];
   float hedgeH[kHedgeV] = {0.75f, 0.75f, 1.1f, 1.1f, 1.5f, 1.5f};
   // Abraj entrance (AbrajLandscape.hpp): 0,1 waist-high box hedge, 2,3 cone topiary, 4..6 flower ribbon, 7 dressed lamp, 8 low island hedge,
@@ -195,8 +197,9 @@ struct Ctx {
     (void)dir; return h;
   }
   struct Frame1 { std::vector<V2> pts; std::vector<float> arc; float sCam = 0; bool ok = false; } k1;
-  const bool lions;
-  explicit Ctx(const MapData& m) : w(m), lions(venezia::present(m)) {}
+  const bool lions, hasMalaz;
+  int replacedLamps = 0;
+  explicit Ctx(const MapData& m) : w(m), lions(venezia::present(m)), hasMalaz(malazlamps::present(m)) {}
   void loadAvoid() { for (Vec3 v : g_avoid) take(xz(v), 0.f, 5); }
   bool carNear(V2 p) const { bool hit = false; takenGrid.query(p, 3.f, [&](int i) { const Taken& t = taken[size_t(i)]; if (t.kind == 5 && len2(p - t.p) < 2.2f) hit = true; }); return hit; }
 
@@ -300,16 +303,19 @@ struct Ctx {
   bool tryLamp(V2 p, float y, int kind, float yaw, uint64_t id, int exclWay, bool key1 = false) {
     (void)id; float crossM = key1 ? 1.4f : 3.2f;
     if (zoneBlocked(p) || (gateway(p) && kind == 1)) return false;
-    if (!w.onLand(p) || w.inWater(p) || w.parking.containing(p) >= 0) return false;
+    // Only the measured seats have a verified road deck above the sea.
+    const bool surveyed = kind == Kit::kMalazLamp;
+    if (!surveyed && (!w.onLand(p) || w.inWater(p))) return false;
+    if (w.parking.containing(p) >= 0) return false;
     if (w.roadClear(p, exclWay) < 0.9f) return false;
     if (w.buildings.clear(p, 2.f) < 0.5f) return false;
     if (w.pathClear(p, 8.f, true) < 0.3f) return false;
     if (w.crossDist(p) < crossM) return false;
+    if (hasMalaz && !surveyed && malazlamps::corridor({p.x, 0, p.z})) { ++replacedLamps; return false; }
     if (!spacingOk(p, 0.2f, 2)) { st.rejected++; return false; }
-    (void)key1;
     add(KLamp, uint8_t(kind), p, y, yaw, {1, 1, 1}, {1, 1, 1});
     take(p, 0.25f, 2);
-    solids.push_back({{p.x, y, p.z}, 0.22f, LandscapeSolidKind::Lamp});
+    solids.push_back({{p.x, y, p.z}, surveyed ? malazlamps::foot : .22f, LandscapeSolidKind::Lamp});
     st.lamps++; return true;
   }
   bool tryBench(V2 p, float y, float yaw, uint64_t id, int kind) {
@@ -493,6 +499,17 @@ void placeKey1(Ctx& c) {
   for (float s = -6; s <= 66; s += 6) { V2 p, d; pos(s, 8.5f, p, d); c.take(p, 6.0f, 6); }
   for (float s : {-8.f, 2.f, 12.f}) { V2 p, d; pos(s, 18.f, p, d); c.take(p, 4.0f, 6); }   // no generic tall palm behind the big tree
   c.st.key1Items = c.out.size() + c.solids.size() - before;
+}
+
+// ---------------------------------------------------------------- Marsa Malaz bridge and western approach
+void placeMalaz(Ctx& c, Scene& scene) {
+  if (!c.hasMalaz) return;
+  using namespace malazlamps;
+  for (int l = 0; l < 2; ++l) c.kit.lamp[Kit::kMalazLamp][l] = scene.add(lantern(l != 0));
+  for (auto [t, d] : seats) {
+    V2 p = xz(east + axis * t + lateral * d);
+    c.tryLamp(p, seatY, Kit::kMalazLamp, yawOf(xz(axis)), 0, -1);
+  }
 }
 
 // ---------------------------------------------------------------- mapped nodes, barriers
@@ -1110,8 +1127,13 @@ void thin(Ctx& c) {
   // keep the instance budget: every placement costs 1..3 instances; shed the least important decoration first (deterministic)
   const long cap = 61500;
   static const int mult[9] = {3, 3, 2, 2, 2, 1, 2, 1, 2};
-  // the measured gateway poles (KAbraj 9..12) stand outside the decorative budget: adding them sheds nothing elsewhere
-  long total = 0; for (const Plc& p : c.out) total += (p.kind == KAbraj && p.variant >= 9) ? 0 : mult[p.kind];
+  // Surveyed poles stand outside the decorative budget. Charge only the
+  // generic lamps they replace so the bridge does not thin other districts.
+  long total = mult[KLamp] * c.replacedLamps;
+  for (const Plc& p : c.out) {
+    if ((p.kind == KAbraj && p.variant >= 9) || (p.kind == KLamp && p.variant == Kit::kMalazLamp)) continue;
+    total += mult[p.kind];
+  }
   if (total <= cap) return;
   for (Kind kind : {KTuft, KHedge, KShrub, KBed}) {
     for (int pass = 0; pass < 3 && total > cap; pass++) {
@@ -1220,6 +1242,7 @@ void buildLandscape(Scene& scene, const MapData& map) {
   placeGateway(c);
   placeAbraj(c);
   placeGatewayPoles(c);
+  placeMalaz(c, scene);
   placeMapped(c);
   placeMedians(c);
   placeRoundabouts(c);
