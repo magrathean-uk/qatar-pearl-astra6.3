@@ -9,6 +9,7 @@
 #include "MarinaParking.hpp"
 #include "ParkingSupport.hpp"
 #include "TeatroSite.hpp"
+#include "NobiliCourtFit.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -955,8 +956,12 @@ struct Motion::Impl {
   }
   void buildSolids(const MapData& map) {
     const Way* teatro = teatrofront::fit(map);
+    const Way* court = nobilicourt::fit(map);
     for (const Way& w : map.ways) {
-      std::vector<V2> pts; for (Vec3 p : w.pts) pts.push_back(xz(p));
+      std::vector<V2> pts;
+      if (&w == court)
+        for (Vec3 p : nobilicourt::Plan(w).outline()) pts.push_back(xz(p));
+      for (size_t i = &w == court ? 2 : 0; i < w.pts.size(); ++i) pts.push_back(xz(w.pts[i]));
       if (&w == teatro) {
         const teatrofront::Wing wing(w);
         pts.insert(pts.begin() + 3, {xz(wing.south), xz(wing.north), xz(wing.heel)});

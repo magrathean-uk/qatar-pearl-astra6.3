@@ -15,6 +15,7 @@
 #include "MarsaShowroom.hpp"
 #include "MedinaGalleries.hpp"
 #include "MedinaSouq.hpp"
+#include "NobiliCourt.hpp"
 #include "PearlGarages.hpp"
 #include "PortoArcades.hpp"
 #include "PortoDriveways.hpp"
@@ -640,7 +641,7 @@ void fittedWall(Library& lib,const Site& s,const Segment& wall,const Ring& ring,
 
 void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,const Ring& ring,
                 const setbacks::Plan& plan={},canal::Front front=canal::Front::None,
-                bool teatroBase=false) {
+                bool teatroBase=false,int firstBay=0) {
     float length=wall.length;
     auto modules=s.street201() || s.corso()?reference(s,wall):Pattern{};
     if (modules.empty()) {
@@ -662,6 +663,7 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,con
         if (teatroBase && j==n-1) break; // Two low ramp openings at the landing.
         const auto& mod=modules[j];
         float end=j+1==n?length:cursor+length*mod.weight/sum;
+        if (j<firstBay) {cursor=end; continue;}
         float mid=(cursor+end)*.5f, width=end-cursor;
         Geo& g=lib.block(wall.at(mid));
         Vec3 a=wall.at(cursor), b=wall.at(end);
@@ -1230,6 +1232,7 @@ void populate(Scene& scene,const MapData& map) {
     Library lib(scene);
     venezia::Kit veneziaKit{scene,storeVariants<3>};
     const Way* teatro=teatrofront::fit(map);
+    const Way* nobiliCourt=nobilicourt::fit(map);
     abrajbay::Kit abrajBay{scene,storeVariants<3>,storeVariants<2>};
     andalucia::Kit homes{scene,storeVariants<3>};
     const marsa::Plan passage(map);
@@ -1338,6 +1341,14 @@ void populate(Scene& scene,const MapData& map) {
         }
         bool covered=false;
         for (size_t j=0;j<ring.size();++j) {
+            if (&w==nobiliCourt && j==0) {
+                upper=court::build<Segment>(lib,veneziaKit,w,ring,site.top,storeVariants<2>);
+                // Resume the original south return at its first bay joint.
+                streetWall(lib,site,Segment(ring[1],ring[2]),mix(site.seed+1),ring,
+                           {},canal::Front::None,false,1);
+                j=1;
+                continue;
+            }
             if (plot==venezia::Plot::Teatro && j==2) {
                 if (&w==teatro) {
                     auto access=[&](const Segment& wall,float mid) {
