@@ -1,4 +1,5 @@
 #include "Motion.hpp"
+#include "PilotTravel.hpp"
 #include "RouteClearance.hpp"
 #include "TrafficGraph.hpp"
 #include "TurningCircle.hpp"
@@ -292,6 +293,7 @@ struct Motion::Impl {
   struct Footprint { Obb box; float d, h; };
   std::vector<Footprint> pilotSweep;  // only valid between autopilot() and the next traffic step
   struct Ap { float goal = 0; int lastPath = -1; int ringCount = 0; int ringEdge = -1; int next = -1; uint32_t passId = 0;
+              PilotTravel travel;
               uint32_t waitingFor = 0; float held = 0; int follow = -1;
               uint32_t crossingPass = 0;  // car the standing Cruiser was released past
               uint32_t turnStandCar = 0;  // car that handed its connector to the standing Cruiser
@@ -1771,7 +1773,9 @@ struct Motion::Impl {
   struct Drv { int self; V2 p; float yaw, speed; int path; float s; int nextConn; float lat, hl, hw, vScale, T; uint32_t id; };
   struct DrvOut { float acc = 0; bool yielding = false; float gap = 1e9f, leaderV = 0, dStop = -1, vt = 0; int leader = -99; };
 
-  int pickNext(int path, bool goalMode, float goal, int ringCount) const {
+#include "PilotTravel.inl"
+
+  int pickNext(int path, bool goalMode, float goal, int ringCount, PilotTravel* actual = nullptr) const {
     const Path& P_ = paths[path];
     if (P_.nexts.empty()) return -1;
     int best = -1; float bc = 1e9f;
@@ -1810,7 +1814,10 @@ struct Motion::Impl {
       }
       if (cost < bc) { bc = cost; best = c; }
     }
-    return best;
+    if (!goalMode) return best;
+    int choice = travelChoice(path, best);
+    if (actual && choice != best) actual->diverted();
+    return choice;
   }
   // Route class the car is committed to after entering a lane: a short public stub that only leads through a gate
   // into a private compound counts as private. Looks along the directed lane graph up to "budget" metres.
@@ -1881,6 +1888,7 @@ struct Motion::Impl {
     if (!paths[cur].conn && nc >= 0) { dStop = paths[cur].len - std::max(paths[nc].inTrim, paths[cur].stopTrim) - cs; stopConn = nc; }
     for (int guard = 0; guard < 400 && d <= maxD; guard++) {
       const Path& P_ = paths[cur]; Smp sm = sampleAt(P_, cs);
+      if (goalMode && cur == ap.travel.outer) travelSample(sm, cs);
       out.push_back({sm.p + perp(sm.t) * lat, sm.t, d, sm.k, cur, sm.h});
       cs += step; d += step;
       for (int g2 = 0; g2 < 4; g2++) {
@@ -1901,7 +1909,11 @@ struct Motion::Impl {
   static constexpr float kPilotStep = 1.5f, kMinLookahead = 4.5f;
   float pilotLookahead(const FS& f, float ld) const {
     const Path& path = paths[f.path];
-    ld -= path.previewTrim;
+    // After leaving a loop, allow for rear-axle pursuit and a full sample
+    // of overshoot at the sharp new turns, including angled circle exits.
+    if (ap.travel.detour && !path.tight && (path.turn > 1.0f || path.turn < -1.8f))
+      ld = std::max(WB, ld - LB - kPilotStep);
+    else ld -= path.previewTrim;
     return path.tight ? std::max(kMinLookahead, ld) : ld;
   }
 
@@ -3409,10 +3421,11 @@ struct Motion::Impl {
       if (loc.path != plan[1] && loc.path != plan[2]) {
         Loc keep;
         for (int pp : plan) if (pp >= 0) { Loc l = onPath(pp, P.p); if (l.dist < keep.dist) keep = l; }
-        if (keep.path >= 0 && keep.dist < 3.5f) loc = keep;
+        if (keep.path >= 0 && keep.dist < (ap.lastPath == ap.travel.outer ? 5.0f : 3.5f)) loc = keep;
       }
     }
     if (loc.path != ap.lastPath) {
+      travelArrive(loc);
       const Path& lp = paths[loc.path];
       if (lp.conn) {
         V2 et = sampleAt(lp, lp.len).t;
@@ -3423,7 +3436,7 @@ struct Motion::Impl {
       else ap.ringCount = 0;
       ap.lastPath = loc.path;
     }
-    int nc = paths[loc.path].conn ? -1 : pickNext(loc.path, true, ap.goal, ap.ringCount);
+    int nc = paths[loc.path].conn ? -1 : pickNext(loc.path, true, ap.goal, ap.ringCount, &ap.travel);
     if (!paths[loc.path].conn) ap.next = nc;
     std::vector<FS> fs; float dStop; int stopConn;
     walk(loc.path, loc.s, nc, 0.0f, 70.0f, kPilotStep, true, ap.goal, ap.ringCount, fs, dStop, stopConn);
