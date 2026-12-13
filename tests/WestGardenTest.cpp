@@ -108,6 +108,7 @@ bool same(const Mesh& a,const Mesh& b) {
 bool sameTail(const Scene& x,size_t k) {
   const Instance& o=other.objects[other.objects.size()-1-k];
   Instance want; std::memcpy(&want,&o,sizeof o);
+  if (x.meshes.size()<other.meshes.size()) return false;
   if (o.mesh>=westMesh) want.mesh+=uint32_t(x.meshes.size()-other.meshes.size());
   return !std::memcmp(&x.objects[x.objects.size()-1-k],&want,sizeof want);
 }
@@ -122,6 +123,10 @@ size_t tailOf(const Scene& x) {
 size_t outside(const Scene& sc, MapData map, const std::vector<LandscapeSolid>& solids) {
   for (Way& w:map.ways) if (w.id==1034551142) w.id=-1034551142;
   buildLandscape(other,map);
+  if (sc.meshes.size()<=other.meshes.size()) {
+    check(false,"missing West private meshes");
+    return 0;
+  }
   const size_t shift=sc.meshes.size()-other.meshes.size();
   while (westMesh<other.meshes.size() && same(other.meshes[westMesh],sc.meshes[westMesh])) ++westMesh;
   for (size_t i=westMesh;i<other.meshes.size();++i)
@@ -405,8 +410,10 @@ int main() {
     buildLandscape(partial,map);
     const size_t kept=tailOf(partial);
     check(kept==tailObjects && kept<partial.objects.size(),"lamp veto moved shared suffix",lamp,float(kept));
-    const Mesh& dark=partial.meshes[partial.objects[partial.objects.size()-1-std::min(kept,partial.objects.size()-1)].mesh];
+    if (kept!=tailObjects || kept>=partial.objects.size()) return 1;
+    const Mesh& dark=partial.meshes.at(partial.objects[partial.objects.size()-1-kept].mesh);
     check(lit.v.size()==dark.v.size(),"light changed garden geometry");
+    if (lit.v.size()!=dark.v.size()) return 1;
     float here=0,far=0;
     for (size_t i=0;i<dark.v.size() && i<lit.v.size();++i) {
       const Vertex& v=lit.v[i];
