@@ -4,6 +4,7 @@
 #include "GewanSplitter.hpp"
 #include "MarinaGate.hpp"
 #include "MotionRoad.hpp"
+#include "ParkMarker.hpp"
 #include "Roads.hpp"
 #include <algorithm>
 #include <cmath>
@@ -107,6 +108,47 @@ struct Planner {
         add("ped_post", p, yawOf(d), r.w->id, id, side > 0 ? "survey q294 right verge" : "survey q294 left verge", true);
       }
     }
+  }
+  // Q_4136..48. The blue countdown stands just beyond the second zebra.
+  // The narrow strip supporting the screen ends at the first garden drive.
+  void parkMarker() {
+    using namespace parkmarker;
+    auto road = net.byId.find(street), entry = net.byId.find(drive);
+    if (road == net.byId.end() || entry == net.byId.end()) return;
+    const auto& r = net.roads[road->second];
+    const auto& d = net.roads[entry->second];
+    const auto& p = r.w->pts;
+    auto close = [](Vec3 a, Vec3 b) { return length(a-b) < .01f; };
+    if (p.size()!=7 || !close(p[4],crossing) || !close(p[3],{-306.07f,0,-934.95f}) ||
+        !close(p[5],{-327.21f,0,-901.63f}) || !close(p[2],{-303.33f,0,-938.84f}) ||
+        r.oneway || isBridge(*r.w) || isTunnel(*r.w) || std::abs(r.hw-3.1f)>.001f ||
+        d.w->pts.size()!=3 || d.w->get("service")!="driveway" || std::abs(d.hw-2.9f)>.001f ||
+        !close(d.w->pts[0],p[2]) || !close(d.w->pts[1],{-294.77f,0,-933.54f})) return;
+
+    bool marked=false, garden=false, path=false, crossingWalk=false;
+    for (const Way& w : map.ways) {
+      if (w.id==zebra && w.pts.size()==1)
+        marked=w.get("highway")=="crossing" && w.get("crossing")=="marked" && close(w.pts[0],p[4]);
+      if (w.id==1035999942 && w.closed && w.pts.size()>13)
+        garden=w.get("leisure")=="garden" && close(w.pts[12],{-282.25f,0,-956.05f}) &&
+               close(w.pts[13],{-318.29f,0,-909.2f});
+      if (w.id!=772666895 && w.id!=772666890) continue;
+      if (w.get("pearl")!="path" || w.get("highway")!="footway" ||
+          std::abs(motionTagNum(w,"pearl:width",0)-2.f)>.001f) return;
+      constexpr Vec3 turn{-308.57f,0,-915.82f};
+      if (w.id==772666895 && w.pts.size()>9)
+        path=close(w.pts[7],turn) && close(w.pts[8],{-299,0,-928.30f}) && close(w.pts[9],d.w->pts[1]);
+      if (w.id==772666890 && w.pts.size()==3)
+        crossingWalk=w.get("crossing")=="marked" && close(w.pts[1],crossing) && close(w.pts[2],turn);
+    }
+    if (!marked || !garden || !path || !crossingWalk) return;
+    Vec3 north=unit(p[3]-p[4]), east=rightOf(north);
+    auto seat = [&](float s, float offset) { return p[4]+north*s+east*offset+Vec3{0,grass,0}; };
+    Vec3 marker=seat(markerS,markerR);
+    if (add("park_round_100",marker,yawOf(north),street,zebra,"Street 201 roundabout countdown"))
+      roundAt.push_back(marker);
+    if (!perimeter([&](Vec3 q) { return clear(seat(screenS-q.z,screenR+q.x),.25f); })) return;
+    add("park_screen",seat(screenS,screenR),yawOf(north),street,zebra,"garden work screen",false,.25f);
   }
   // ---- generic marked crossings on through streets: plain warning, thinned, never at the surveyed pair ----
   void crossings() {
@@ -353,6 +395,7 @@ struct Planner {
 std::vector<Placement> planSigns(const MapData& map) {
   Planner p(map);
   p.qanatCrossings();
+  p.parkMarker();
   p.gantryOnRoute();
   p.abrajBooths();
   p.gewanFork();
@@ -371,6 +414,10 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
   for (const Placement& p : plan) {
     auto at = [&](float lx, float lz, float r, float h) { Vec3 w = {p.p.x + lx * std::cos(p.yaw) - lz * std::sin(p.yaw), p.p.y, p.p.z + lx * std::sin(p.yaw) + lz * std::cos(p.yaw)}; o.push_back({w, r, h, p.key}); };
     if (p.key.rfind("gantry_", 0) == 0) { float hx = std::atof(p.key.c_str() + 7) / 20.f; at(-hx, 0, 0.45f, 7.4f); at(hx, 0, 0.45f, 7.4f); }
+    else if (p.key == "park_round_100") at(0,0,.15f,parkmarker::finial);
+    else if (p.key == "park_screen") {
+      parkmarker::perimeter([&](Vec3 q) { at(q.x,q.z,parkmarker::radius,q.y); return true; });
+    }
     else if (p.key == "gewan_fork" || p.key == "gewan_30") at(0, 0, .15f, 3.07f);
     else if (p.key == "gewan_unit") at(0, 0, .14f, 2.78f);
     else if (p.key == "gewan_end") at(0, 0, .36f, .84f);
