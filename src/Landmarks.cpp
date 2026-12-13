@@ -6,6 +6,7 @@
 #include "RubbiVillas.hpp"
 #include "MarinaVillas.hpp"
 #include "VeneziaLions.hpp"
+#include "VeneziaSun.hpp"
 #include "NobiliLink.hpp"
 #include "PortoWelcome.hpp"
 #include "LandmarksMarsaSpan.hpp"
@@ -45,5 +46,6 @@ void buildLandmarks(Scene& scene,const MapData& map) {
     marinavillas::build(scene,map);
     nobili::build(scene,map);
     porto::build(scene,map);
+    veneziasun::build(scene,map);
 }
 } // namespace pearl
