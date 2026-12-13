@@ -466,7 +466,7 @@ struct Motion::Impl {
     hasRegisDrive = regis::matches(map);
     court = hasRegisDrive && arrivalparking::hotelPresent(map) ? std::make_unique<Court>() : nullptr;
     edges.clear(); paths.clear(); segRefs.clear(); pathGrid.clear(); rsegs.clear(); roadGrid.clear(); solids.clear(); solidGrid.clear();
-    parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear();
+    parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear(); passHolds.clear();
     laneFits = connFits = islandCuts = 0;
     buildRoads(map); buildSolids(map); finishRoutes(); buildParked(map);
     buildMedinaRoutes();
@@ -3370,7 +3370,7 @@ struct Motion::Impl {
   }
 
   void stepTraffic(float dt) {
-    if (!ready || lanePaths.empty()) { cars.clear(); publish(); return; }
+    if (!ready || lanePaths.empty()) { cars.clear(); passHolds.clear(); publish(); return; }
     simTime += dt;
     PairGrid grid(cars);
     ap.held = !pilotSweep.empty() && std::fabs(P.u) < 0.3f ? ap.held + dt : 0;
@@ -3479,7 +3479,10 @@ struct Motion::Impl {
     for (size_t i = 0; i < cars.size();) {
       Car& c = cars[i]; float dp = len(c.p - P.p);
       bool kill = dp > 300.0f || (c.idle > 6.0f && c.nextConn < 0 && dp > 40.0f) || (c.idle > 60.0f && dp > 120.0f);
-      if (kill) { cars[i] = cars.back(); cars.pop_back(); } else i++;
+      if (kill) {
+        std::erase_if(passHolds, [&](const PassHoldMem& h) { return h.id == c.id || h.partner == c.id; });
+        cars[i] = cars.back(); cars.pop_back();
+      } else i++;
     }
     spawnT -= dt;
     if (spawnT <= 0) { spawnT = 0.4f; refreshNear(100.0f, 230.0f); int target = std::min(kFleetLimit, int(nearLen / 110.0f * density)); if (int(cars.size()) < target) trySpawn(100.0f, 230.0f); }
@@ -3722,7 +3725,7 @@ Motion& Motion::operator=(Motion&&) noexcept = default;
 void Motion::init(const MapData& map) { m->init(map); }
 void Motion::reset(Vec3 position, float yaw) {
   m->medinaTicks = 0;
-  m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->spawnT = 0;
+  m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->passHolds.clear(); m->spawnT = 0;
   m->ap = Impl::Ap(); m->pilotSweep.clear(); m->ap.goal = yaw; m->resetPlayer({position.x, position.z}, yaw, position.y);
   { FixtureStats& f = m->fixStats; f.passes = f.pairTests = f.contacts = f.hits = 0; f.maxPairs = 0; }
   m->populate(true); m->publish();

@@ -164,6 +164,10 @@ int main() {
     check("negative: creep forward opens the gap to the passer: no hold", s.passHolder(c) < 0);
   }
 
+  s.passHolds.push_back({409, 446, 11, 1});
+  m.reset(Vec3{kCruiserX, 0, kCruiserZ}, kCruiserYaw);
+  check("new drive starts with no give-way history from reused vehicle IDs", s.passHolds.empty());
+
   std::printf("Scene A, %s, 40 s:\n", kAfterBack.name);
   Outcome before = run(m, kAfterBack, false, 40);
   show("before", before);
