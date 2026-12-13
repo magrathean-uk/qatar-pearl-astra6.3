@@ -11,12 +11,26 @@
 // its commanded deceleration but no more than kRestDecel, is held against the
 // Cruiser's predicted sweep. Only braking cars whose stop reaches a tight
 // connector are judged; the others keep the existing checks unchanged.
-static constexpr float kRestDecel = 6.0f;  // m/s2 a braking car is assumed to achieve at least
-static constexpr float kRestStep = 0.25f;  // metres between forecast bodies
+//
+// A rest pose is only a forecast for a car that is actually stopping: one
+// yielding, closing on a leader (the Cruiser included) or braking at least
+// kRestDecel. A free-running car braking for the bend itself is shedding speed
+// to the connector's curve speed (evalDrv: vt = sqrt(vc^2 + 2*2.2*d), never
+// below 1 m/s) and rolls through it. Its rest pose is fiction, so it is only
+// followed for kRestHorizon, the same one-second look as the merge forecast.
+// Measured: key 9, density 1, seed 3201, t 36.8: a car in the next lane at
+// 13.8 m/s and -4.1 m/s2, 21.7 m short of a tight turn, was forecast to stop
+// 23 m on across the Cruiser's lane and braked it from 57 to 25 km/h.
+static constexpr float kRestDecel = 6.0f;    // m/s2 a braking car is assumed to achieve at least
+static constexpr float kRestStep = 0.25f;    // metres between forecast bodies
+static constexpr float kRestHorizon = 1.0f;  // s followed for a car that is only slowing for the bend
 
 float crossApproachGap(const Car& c) const {
   if (pilotSweep.empty() || c.speed <= 1.0f || c.acc >= -0.7f || c.backLeft > 0 || c.stun > 0) return 1e9f;
-  const float rest = sq(c.speed) / (2 * std::min(-c.acc, kRestDecel));
+  const float decel = std::min(-c.acc, kRestDecel);
+  const bool stopping = c.yielding || c.leaderDbg != -99 || -c.acc >= kRestDecel;
+  const float t = stopping ? c.speed / decel : std::min(kRestHorizon, c.speed / decel);
+  const float rest = c.speed * t - 0.5f * decel * sq(t);  // the full stop when t is the stopping time
   const bool onTight = paths[c.path].conn && paths[c.path].tight;
   const bool intoTight = !paths[c.path].conn && c.nextConn >= 0 && paths[c.nextConn].tight &&
                          paths[c.path].len - paths[c.nextConn].inTrim - c.s < rest;
