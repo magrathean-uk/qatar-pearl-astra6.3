@@ -301,6 +301,7 @@ struct TileData { float4 means[Count+2], modulation[Count+2]; }; // + Merchants,
 #include "Hedge.metal.h"
 #include "LeafLight.metal.h"
 #include "MarsaStone.metal.h"
+#include "AlhambraStone.metal.h"
 // Carriageway UVs repeat every four metres. The survey tile spans 2.35 m.
 inline float2 surfaceUV(uint m,float2 uv) {
     return m==Asphalt ? uv*1.702128f : uv;
@@ -578,6 +579,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         }
     }
     marsaStone::apply(i,view,coarse,fine,base,cavity,n,rough);
+    alhambraStone::apply(i,view,coarse,fine,base,cavity,n,rough);
     // One spare code in the two-bit alpha distinguishes static reflectors
     // from the car. Both stay below the existing .5 temporal exclusion.
     float motionClass=i.dynamicObject ? 0.f : 1.f;
@@ -954,6 +956,7 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
         base*=mix(float3(1),clamp(ratio,float3(.35f),float3(2.f)),.48f)/max(stats.modulation[m].rgb,float3(.01f));
     }
     marsaStone::rear(i,view,base,n);
+    alhambraStone::rear(i,view,base,n);
     if (view.pad0&night::flag) {
         night::Lights lights{grid,emitters,ranges,indices};
         bool lit=night::window(i.pane,m,i.uv,i.room,base);
