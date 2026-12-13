@@ -72,16 +72,19 @@ pearl="./The Pearl Qatar.app/Contents/MacOS/Pearl"
 
 Video and audio are written separately for editing. Read [capture options](docs/Capture.md) and [camera tracks](docs/CameraTrack.md) for custom lenses, stills, light direction, free camera paths and filming from outside the vehicle.
 
-## Recreate the two films
+## Recreate the three films
 
-The following scripts use the same app, plus FFmpeg with ffprobe. Each takes an app and the name of a new output directory. The island film also compiles the [waterfront sound generator](docs/Waterfront.md) with a C++20 compiler.
+Each script takes the app and a new output directory. The recordings use FFmpeg and ffprobe. The island and Corso Venezia films also use C++20 to create the [waterfront](docs/Waterfront.md) and [street sound](docs/VeneziaSound.md) around the driving clips.
 
 ```sh
 bash tools/film/drive.sh "./The Pearl Qatar.app" canal
 bash tools/film/render.sh "./The Pearl Qatar.app" island
+bash tools/film/venezia.sh "./The Pearl Qatar.app" venezia
 ```
 
-The continuous drive runs at 30 fps and saves `canal/drive-sound.mp4`. The ten shots in `island/island.mp4` play at 24 fps. Both last a minute at 3840 by 2160. Add `hd` to the second command for a 1920 by 1080 preview. Each folder retains the camera settings or log, original video, stereo sound and loudness report.
+All three last a minute at 3840 by 2160. The canal drive and Corso Venezia play at 30 frames per second. The island survey plays at 24. Append `hd` to the island or Venezia command for a 1920 by 1080 preview. Each folder retains the camera settings or log, original clips, stereo sound and loudness report.
+
+Open `canal/drive-sound.mp4`, `island/island.mp4` or `venezia/venezia.mp4`. The nine shots in Venezia include the G approach from Porto Arabia and the V crossing in Qanat Quartier. The camera leaves the car for the last three shots, passing the marina before crossing the fountains at Souq Al Medina. The film uses the app's own renderer throughout.
 
 ## Portable checks
 
