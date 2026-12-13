@@ -422,6 +422,15 @@ def main(src, dst, report=None):
                 and tags.get('pearl:height') == '35.0' and tags.get('pearl:min_height') == '0.0'
                 and not (tags.get('building:height') or tags.get('building:levels'))):
             tags = dict(tags, **{'pearl:height': str(giardino_roofs[i])})
+        # Street 181, docs/CoolCorner.md. The industrial default misses
+        # the recessed upper wing. A source height or level count wins.
+        if (i == 489605875 and len(pts) == 14 and tags.get('osm') == 'way'
+                and tags.get('pearl') == 'building' and tags.get('building') == 'industrial'
+                and tags.get('name') == 'Qatar Cool' and tags.get('pearl:height') == '9'
+                and tags.get('pearl:min_height') == '0.0'
+                and not any(tags.get(k) for k in ('height', 'building:height', 'building:levels',
+                                                  'roof:height', 'roof:levels'))):
+            tags = dict(tags, **{'pearl:height': '30.9'})
         return pts, tags
     with open(dst, 'w', encoding='utf-8', newline='\n') as f:
         f.write('PEARLMAP 1\n')
