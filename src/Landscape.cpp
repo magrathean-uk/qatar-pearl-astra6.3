@@ -1363,6 +1363,8 @@ void placeMedinaBowls(Ctx& c, Scene& sc) {
 #include "CanalLamps.hpp"   // Street 201 crest: measured west lanterns, garden path lantern (docs/CanalLamps.md)
 #define PEARL_CANALVERGE_PLACE
 #include "CanalVerge.hpp"   // Street 201 east of the Qanat bridge: hedge on the approach, understorey beyond the water (docs/CanalVerge.md)
+#define PEARL_EASTDATES_PLACE
+#include "EastDates.hpp"   // Pearl Boulevard east median: surveyed dates and dressed standards (docs/EastDates.md)
 namespace pearl {
 namespace {
 #include "BoulevardMedian.hpp"
@@ -1557,6 +1559,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
     westgarden::build(scene, c.kit, c.solids, c.st, [&](Vec3 p) { return c.carNear(xz(p)); });
   boulevard_site::finish(scene, boulevardBeds);   // after every other mesh
   boulevard_median::place(c, scene);
+  eastdates_place::place(c, scene, o0);   // last: replaces only the generic median kit on its measured stretch
   for (LandscapeSolid& s : c.solids) s.p.y += c.crestLift(xz(s.p));   // solids report the same graded base as their instances
   g_solids = std::move(c.solids); g_avoid.clear();
   Layer layer{m0, c.st, {}};
