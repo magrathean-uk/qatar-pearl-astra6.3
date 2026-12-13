@@ -1300,6 +1300,7 @@ void seatGarden(Ctx& c, const Scene& sc, const verge201::Grade& g) {
 #include "Garden201.hpp"
 #include "AlhambraGarden.hpp"
 #include "ClockGarden.hpp"
+#include "PortoGarden.hpp"
 
 // Medina Centrale: the six open root bowls of the dry beds (MedinaBowls.hpp).
 // Shared tree meshes only, no skyline chunk vertices. A bowl already holding
@@ -1342,14 +1343,26 @@ void emit(Ctx& c, Scene& sc, bool westGarden) {
   };
   struct Cell { Mesh m; V2 centre; };
   std::unordered_map<int64_t, Cell> chunks; const float cs = 150.f;
+  auto skyline = [&](Vec3 p) -> Cell& {
+    int ix = int(std::floor(p.x / cs)), iz = int(std::floor(p.z / cs));
+    Cell& cell = chunks[(int64_t(ix) + 10000) * 100003 + iz];
+    cell.centre = {(float(ix) + 0.5f) * cs, (float(iz) + 0.5f) * cs};
+    return cell;
+  };
+  const bool porto = portogarden::place(c, sc);
   for (const Plc& p : c.out) {
+    if (porto && portogarden::omit(c, p)) {
+      // A removed tree can be the first in its cell. Preserve insertion
+      // order and hence unrelated mesh IDs without appending its crown.
+      if (p.kind == KTree || p.kind == KPalm) skyline(p.p);
+      continue;
+    }
     switch (p.kind) {
       case KTree: {
         inst(k.tree[p.variant][0], p, p.scale, 0, 58 * p.detail);
         inst(k.tree[p.variant][1], p, p.scale, 52 * p.detail, 195 * p.detail);
         inst(k.tree[p.variant][2], p, p.scale, 185 * p.detail, 730);
-        int ix = int(std::floor(p.p.x / cs)), iz = int(std::floor(p.p.z / cs)); int64_t key = (int64_t(ix) + 10000) * 100003 + iz;
-        Cell& cell = chunks[key]; cell.centre = {(float(ix) + 0.5f) * cs, (float(iz) + 0.5f) * cs};
+        Cell& cell = skyline(p.p);
         const TreeSpec& s = k.treeSpec[p.variant];
         appendFarTree(cell.m, {p.p.x - cell.centre.x, p.p.y, p.p.z - cell.centre.z}, s.crownR * p.scale.x, s.crownH * p.scale.y, s.trunkH * p.scale.y, p.yaw, {p.tint.x * s.tintR, p.tint.y * s.tintG, p.tint.z * s.tintB}, s.leaf);
         break;
@@ -1358,8 +1371,7 @@ void emit(Ctx& c, Scene& sc, bool westGarden) {
         inst(k.palm[p.variant][0], p, p.scale, 0, 52 * p.detail);
         inst(k.palm[p.variant][1], p, p.scale, 46 * p.detail, 175 * p.detail);
         inst(k.palm[p.variant][2], p, p.scale, 165 * p.detail, 680);
-        int ix = int(std::floor(p.p.x / cs)), iz = int(std::floor(p.p.z / cs)); int64_t key = (int64_t(ix) + 10000) * 100003 + iz;
-        Cell& cell = chunks[key]; cell.centre = {(float(ix) + 0.5f) * cs, (float(iz) + 0.5f) * cs};
+        Cell& cell = skyline(p.p);
         appendFarPalm(cell.m, {p.p.x - cell.centre.x, p.p.y, p.p.z - cell.centre.z}, k.palmSpec[p.variant].height * p.scale.y, p.yaw, p.tint);
         break;
       }
