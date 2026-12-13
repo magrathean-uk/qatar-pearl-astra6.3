@@ -19,6 +19,13 @@ inline constexpr float kFasciaN = -644.82f, kFasciaS = -640.34f, kLinkW = -648.5
 inline constexpr float kCorridor = 12.f;                     // both pavements to the façades, measured square to the way
 inline constexpr float kSouthKeep = 2.f;                     // the junction mouth at the split keeps its own placements
 inline constexpr float kLowCanopy = 4.5f;                    // nothing of the site's trees below this height over the carriageway
+// Teatro 4 street wing (wave22u Teatro fit): its east wall runs x = -644.55 + (z + 634.45) * 1.43 / 41.71 from the
+// north return at z -634.45 south to -599.85, in front of the mapped 912649427 frontage. The garage driveway cut on
+// the asphalt in front of it spans z -634.00 to -621.20.
+inline constexpr float kWingN = -634.45f, kWingS = -599.85f, kApronN = -634.00f, kApronS = -621.20f;
+inline float wingX(float z) { return -644.55f + (z + 634.45f) * (1.43f / 41.71f); }
+// The wing's full-height volume with a 0.3 m skin, between the old frontage and the new wall.
+inline bool inWing(Vec3 p) { return p.z > kWingN - .3f && p.z < kWingS && p.x < wingX(p.z) + .3f && p.x > -650.f; }
 
 // Distance north of the split along 256498987 and the signed offset from its centreline (positive east).
 inline float span() { return std::hypot(kNorth.x - kSplit.x, kNorth.z - kSplit.z); }
@@ -53,7 +60,7 @@ struct Placement { Fixture what; uint8_t variant; P2 foot; float y, scale, sy, y
 // Positions interpret the rectified Q_8460..Q_8498 frames against the link's eight bays, the kerbs and both façades.
 // Tree variants index the shared families in Landscape.cpp; lamp variants are makeLantern kinds.
 inline constexpr Placement kSite[] = {
-  {Fixture::Tree, 5, {-644.70f, -633.20f}, .10f, .86f, 1.20f, 3.456f},   // Q_8476: round dense crown between the rail end and the garage
+  {Fixture::Tree, 5, {-645.60f, -637.10f}, .10f, .51f, 1.20f, 5.0268f},  // Q_8476, Q_8486, Q_7026: round dense crown between the link and the wing's north return
   {Fixture::Tree, 12, {-646.60f, -651.20f}, .10f, .85f, .95f, 2.30f},   // Q_8460, Q_8465: open crown behind the approach balustrade
   {Fixture::Lamp, 2, {-643.40f, -648.60f}, .10f, 1.f, 1.f, 0.f},         // Q_8465: double iron lamp at the balustrade post
   {Fixture::Lamp, 0, {-632.75f, -627.60f}, .10f, 1.f, 1.f, 0.f},         // Q_8471, Q_8476: short slender lantern by the yellow panels
@@ -92,13 +99,14 @@ inline Vec3 place(Vec3 v, const Placement& s, float yaw) {
   return {s.foot.x + x * c - z * n, s.y + y, s.foot.z + x * n + z * c};
 }
 // Vertices of a tree template that would break the site's clearances at this yaw: low foliage or trunk over the
-// carriageway, anything in the link's volume, or anything inside either building ring.
+// carriageway, anything in the link's volume, or anything inside either building ring or the Teatro wing.
 inline int conflicts(const Mesh& m, const Placement& s, float yaw, const std::vector<const Way*>& rings) {
   int bad = 0;
   for (const Vertex& v : m.v) {
     const Vec3 w = place(v.p, s, yaw);
     if (w.y < kLowCanopy && overCarriageway(w, .3f)) ++bad;
     else if (w.y > 2.5f && inLink(w, .6f)) ++bad;
+    else if (w.y > .3f && inWing(w)) ++bad;
     else if (w.y > .3f) for (const Way* r : rings) if (pointInRing(r->pts, w.x, w.z)) { ++bad; break; }
   }
   return bad;

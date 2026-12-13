@@ -164,6 +164,55 @@ int main(int argc, char** argv) {
     CHECK(crown > 5.f && crown < 9.5f, "crown top %.2f", crown);
   }
 
+  // ---- Teatro tree (kSite[0]): north of the Teatro wing's return, every crown band clear of the wing, the link
+  // envelope, the building rings, the carriageway, the west walk (1035349233), the TeatroPosts bollards, hydrant
+  // and guard, and the garage apron; three overlapping bands, so the tree neither pops out nor changes shape.
+  {
+    const ng::Placement& t = ng::kSite[0];
+    CHECK(t.what == ng::Fixture::Tree && t.variant == 5, "Teatro tree kit");
+    CHECK(t.foot.z < ng::kWingN - 2.f && t.foot.z > ng::kFasciaS + 2.f, "Teatro tree foot z %.2f", t.foot.z);
+    CHECK(!(t.foot.z > ng::kApronN - 1.f && t.foot.z < ng::kApronS + 1.f), "Teatro tree stem on the garage apron");
+    CHECK(t.foot.x < ng::wingX(t.foot.z) - .5f, "Teatro tree foot x %.2f", t.foot.x);
+    for (size_t i : a.tall) CHECK(!near2(a.scene.objects[i].p, {-644.70f, -633.20f}, 1.f), "tree left in the resident mouth");
+    auto walkX = [](float z) { return -641.73f + (z + 657.48f) / 61.55f * .89f; };   // 1035349233 centreline
+    const ng::P2 posts[] = {{-642.963f, -637.90f}, {-643.229f, -636.35f}, {-642.896f, -634.85f}};   // docs/TeatroPosts.md
+    std::vector<const Instance*> bands;
+    for (const Instance& o : a.scene.objects) if (o.nearD < 640 && near2(o.p, t.foot, .01f)) bands.push_back(&o);
+    std::sort(bands.begin(), bands.end(), [](const Instance* x, const Instance* y) { return x->nearD < y->nearD; });
+    CHECK(bands.size() == 3, "Teatro tree bands %zu", bands.size());
+    if (bands.size() == 3) {
+      CHECK(bands[0]->nearD == 0 && bands[1]->nearD < bands[0]->farD && bands[2]->nearD < bands[1]->farD && bands[2]->farD > 600,
+            "band ranges %.0f-%.0f %.0f-%.0f %.0f-%.0f", bands[0]->nearD, bands[0]->farD, bands[1]->nearD, bands[1]->farD, bands[2]->nearD, bands[2]->farD);
+      float top0 = 0;
+      for (size_t l = 0; l < 3; ++l) {
+        const Instance& o = *bands[l]; const Mesh& m = a.scene.meshes[o.mesh];
+        CHECK(o.yaw == bands[0]->yaw && o.scale.x == t.scale && o.scale.y == t.sy && o.scale.z == t.scale, "band %zu transform", l);
+        int wing = 0, ring = 0, link = 0, road = 0, walk = 0, post = 0, apron = 0, leaves = 0;
+        float top = -1e9f, leafLow = 1e9f, zlo = 1e9f, zhi = -1e9f, xlo = 1e9f, xhi = -1e9f;
+        for (const Vertex& v : m.v) {
+          const Vec3 w = world(o, v.p); top = std::max(top, w.y);
+          if (v.mat == Leaves) { ++leaves; leafLow = std::min(leafLow, w.y); zlo = std::min(zlo, w.z); zhi = std::max(zhi, w.z); xlo = std::min(xlo, w.x); xhi = std::max(xhi, w.x); }
+          if (w.y > .3f && ng::inWing(w)) ++wing;
+          if (w.y > .3f) for (const Way* r : rings) if (pointInRing(r->pts, w.x, w.z)) { ++ring; break; }
+          if (w.y > 2.5f && ng::inLink(w, .6f)) ++link;
+          if (w.y < ng::kLowCanopy && ng::overCarriageway(w, .3f)) ++road;
+          if (w.y < 2.6f && std::fabs(w.x - walkX(w.z)) < 1.2f) ++walk;
+          for (ng::P2 q : posts) if (w.y < 2.2f && near2(w, q, .5f)) ++post;
+          if (w.y < 2.2f && w.x > -643.30f && w.x < -642.30f && w.z > -637.f && w.z < -635.7f) ++post;   // guard on the road side of the hydrant
+          if (w.y < 3.7f && w.z > ng::kApronN - .3f && w.z < ng::kApronS + .3f && w.x > ng::wingX(w.z) - .1f) ++apron;
+        }
+        if (!l) top0 = top;
+        CHECK(!wing && !ring && !link && !road && !walk && !post && !apron, "Teatro tree band %zu wing %d ring %d link %d road %d walk %d post %d apron %d",
+              l, wing, ring, link, road, walk, post, apron);
+        CHECK(leaves > 50 && leafLow > 1.f && std::fabs(top - top0) < 3.2f, "Teatro tree band %zu leaves %d low %.2f top %.2f", l, leaves, leafLow, top);
+        CHECK(zhi - zlo > 3.5f && xhi - xlo > 3.5f && std::fabs((xlo + xhi) / 2 - t.foot.x) < 1.f && std::fabs((zlo + zhi) / 2 - t.foot.z) < 1.f,
+              "Teatro tree band %zu crown x %.2f..%.2f z %.2f..%.2f", l, xlo, xhi, zlo, zhi);
+        std::printf("teatro tree band %zu: %.0f-%.0f m, crown x %.2f..%.2f z %.2f..%.2f, leaves from %.2f to %.2f m, wing gap %.2f m, link gap %.2f m\n",
+                    l, o.nearD, o.farD, xlo, xhi, zlo, zhi, leafLow, top, ng::kWingN - zhi, zlo - ng::kFasciaS);
+      }
+    }
+  }
+
   // Overhead: no landscape geometry from 0.25 to 4.5 m over the 256498987 carriageway.
   for (const Instance& o : a.scene.objects) {
     if (o.nearD > 0 || o.nearD >= 640 || std::hypot(o.p.x + 638.f, o.p.z + 623.f) > 48.f) continue;
