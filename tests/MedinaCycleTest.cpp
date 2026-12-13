@@ -223,12 +223,9 @@ void stopAndGo(MapData& map, Motion& m, const Approach& a, int delay, float dens
 // With traffic the Cruiser can also hold for red directly behind the
 // car queued at the bar, under the same rule as the Street 181 check.
 bool behindQueue(MapData& map, const Motion& m, const Approach& a, const Pose& p);
-// The default gateway drive stays real and uninjected: any crossing of the
-// eastbound bar must be on green, heading east, and a red hold there must be
-// released. Its arrival phase moves with every traffic change (06ad519 met the
-// queue 2.78 s before green; later revisions stall in an unrelated queue near
-// world (-842, -464)), so the held and cleared events are proven in
-// gatewayQueue with a controlled arrival instead.
+// Traffic shifts the arrival phase. Always require real progress across
+// the bar on green and beyond the junction. gatewayQueue separately proves
+// a long hold on red behind a placed car, followed by a clean release.
 void gateway(MapData& map, Motion& m) {
   start(m, capture::startPose(drivestarts::gateway), 1);
   int held = 0, queue = 0;
@@ -250,8 +247,7 @@ void gateway(MapData& map, Motion& m) {
       crossed = (i + 1) * dt;
     }
   }
-  CHECK(held + queue == 0 || crossed > 0);
-  CHECK(crossed < 0 || u(m.player().p) > 40);
+  CHECK(crossed > 0 && u(m.player().p) > 40 && m.telemetry().odometer > 1550);
   std::printf("Gateway held %.2f s at the bar and %.2f s behind its queue, crossed at %.2f s (nearest %.1f m), drove %.1f m in 165 s\n",
               held * dt, queue * dt, crossed, nearest, m.telemetry().odometer);
 }
