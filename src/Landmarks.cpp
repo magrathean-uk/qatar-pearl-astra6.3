@@ -7,6 +7,7 @@
 #include "VeneziaLions.hpp"
 #include "LandmarksMarsaSpan.hpp"
 #include "RegisPodium.hpp"
+#include "RegisMonuments.hpp"
 #include <optional>
 
 namespace pearl {
@@ -35,5 +36,6 @@ void buildLandmarks(Scene& scene,const MapData& map) {
     venezia::build(scene,map);
     marsaspan::build(scene,map);
     regispodium::build(scene,map);
+    regismonuments::build(scene,map);
 }
 } // namespace pearl
