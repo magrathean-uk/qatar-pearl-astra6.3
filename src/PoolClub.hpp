@@ -7,6 +7,7 @@
 // Venue frame: u down the Boulevard, v into the park, heights in world y.
 #include "Geo.hpp"
 #include "PoolSite.hpp"
+#include "PoolDetail.hpp"
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -427,13 +428,20 @@ inline void build(Scene& scene, const MapData& map) {
   const Layout L = layout();
   const float hu = (hall.u0 + hall.u1) * .5f, hv = (hall.v0 + hall.v1) * .5f;
   const float tu = (hut.u0 + hut.u1) * .5f, tv = (hut.v0 + hut.v1) * .5f;
-  put(scene.add(hallMesh(true)), hu, 0, hv, 0, 0, 420);
-  put(scene.add(hallMesh(false)), hu, 0, hv, 0, 420, 3200);
-  put(scene.add(hutMesh(true)), tu, 0, tv, 0, 0, 300);
-  put(scene.add(hutMesh(false)), tu, 0, tv, 0, 300, 1800);
+  const uint32_t hallIds[]{scene.add(hallMesh(true)), scene.add(hallMesh(false))};
+  const uint32_t hutIds[]{scene.add(hutMesh(true)), scene.add(hutMesh(false))};
+  pooldetail::shareBounds(scene, hallIds);
+  pooldetail::shareBounds(scene, hutIds);
+  put(hallIds[0], hu, 0, hv, 0, 0, 420);
+  put(hallIds[1], hu, 0, hv, 0, 420, 3200);
+  put(hutIds[0], tu, 0, tv, 0, 0, 300);
+  put(hutIds[1], tu, 0, tv, 0, 300, 1800);
   put(scene.add(fanMesh(L)), roundU, 0, roundV, 0, 0, 1100);
   uint32_t ln = scene.add(loungerMesh(true)), lf = scene.add(loungerMesh(false));
   uint32_t pn = scene.add(parasolMesh(true)), pf = scene.add(parasolMesh(false));
+  const uint32_t chairs[]{ln, lf}, shades[]{pn, pf};
+  pooldetail::shareBounds(scene, chairs);
+  pooldetail::shareBounds(scene, shades);
   for (const Piece& p : L.loungers) { put(ln, p.u, ps::deck, p.v, p.yaw, 0, 90); put(lf, p.u, ps::deck, p.v, p.yaw, 90, 420); }
   for (const Piece& p : L.parasols) { put(pn, p.u, ps::deck, p.v, p.yaw, 0, 140); put(pf, p.u, ps::deck, p.v, p.yaw, 140, 650); }
 }
