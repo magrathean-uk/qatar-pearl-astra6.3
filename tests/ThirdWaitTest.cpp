@@ -64,7 +64,7 @@ int remap(const Sim& sim, const Graph& g, int path) {
   }
 }
 
-void scene(Motion& m, const Graph& g) {
+void scene(Motion& m, const Graph& g, bool fresh = true) {
   auto& sim = *m.m;
   sim.ap = {};
   sim.pilotSweep.clear();
@@ -72,7 +72,7 @@ void scene(Motion& m, const Graph& g) {
   sim.ap.held = kHeld;
   sim.spawnT = 1e9f;
   sim.cars.clear();
-  sim.thirdWaitId = sim.thirdWaitSeen = 0; sim.thirdWaitConn = -1;
+  if (fresh) sim.thirdWaitReset();
   for (const Row& r : kRows) {
     Car c;
     c.id = r.id; c.path = remap(sim, g, r.path); c.nextConn = r.next < 0 ? -1 : remap(sim, g, r.next); c.s = r.s;
@@ -95,13 +95,80 @@ bool room(Sim& sim, const Graph& g, uint32_t id = 268) {
   const Car& c = sim.cars[k];
   std::vector<Sim::Body> B; sim.buildBodies(B);
   Sim::Drv d{k, c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, c.lat, c.hl, c.hw, c.vScale, c.T, c.id};
-  // First sighting, then the same state after every driver has decided again.
-  const bool first = sim.noRoom(d, g.turn7286, B);
-  sim.simTime += .3f;
+  // Asked at every decision (0.05 s): closed at first sighting and through
+  // the confirmation, open once the proof has held for 0.25 s.
+  bool early = false;
+  for (int i = 0; i < 4; ++i, sim.simTime += .05f) early |= !sim.noRoom(d, g.turn7286, B);
+  sim.simTime += .1f;
   const bool again = sim.noRoom(d, g.turn7286, B);
-  if (!first) std::printf("     released without confirmation\n");
-  return first && !again;
+  if (early) std::printf("     released without confirmation\n");
+  return !early && !again;
 }
+#ifndef THIRDWAIT_CONTROL
+// One ask at the current time, no confirmation stepping.
+bool ask(Sim& sim, const Graph& g, uint32_t id = 268) {
+  const int k = index(sim, id);
+  const Car& c = sim.cars[k];
+  std::vector<Sim::Body> B; sim.buildBodies(B);
+  Sim::Drv d{k, c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, c.lat, c.hl, c.hw, c.vScale, c.T, c.id};
+  return !sim.noRoom(d, g.turn7286, B);
+}
+
+// Stale allowance: every way an episode can end must leave nothing a later
+// car (or the same id after a reset) can ride on.
+void stale(Motion& m, const Graph& g) {
+  auto& sim = *m.m;
+  auto opened = [&] { scene(m, g); return room(sim, g); };
+  check(opened() && ask(sim, g), "open episode stays open on the next decision");
+  // Silence: nobody asks for 1 s (Cruiser out of the 4.5 m test, car gone
+  // quiet), then a fresh stop the open path would not have looked at.
+  sim.simTime += 1;
+  sim.cars[index(sim, 268)].stoppedFor = 1;
+  check(!ask(sim, g), "stale open episode does not survive a silent second");
+  check(opened(), "re-proved after silence");
+  // Cruiser re-held (moved and stopped again: hold restarted).
+  sim.ap.held = 12; sim.cars[index(sim, 268)].stoppedFor = 1;
+  check(!ask(sim, g), "re-held Cruiser ends the episode");
+  // Real Motion::reset, then the same ids on the same turn at once.
+  opened();
+  m.reset(Vec3{kPlayer.x, 0, kPlayer.z}, kPlayerYaw);
+  check(sim.thirdWait.car == 0 && !sim.thirdWait.open, "Motion::reset empties the episode");
+  scene(m, g, false);
+  sim.cars[index(sim, 268)].stoppedFor = 1;
+  check(!ask(sim, g), "reused id after reset is not released");
+  // Stale first sighting: seen once, silence, seen again.
+  scene(m, g);
+  check(!ask(sim, g), "first sighting closed");
+  sim.simTime += 2;
+  check(!ask(sim, g), "old sighting gives no instant release");
+  // Withdrawal ends it; coming back needs the whole proof again.
+  opened();
+  sim.cars[index(sim, 268)].backLeft = .5f;
+  check(!ask(sim, g) && sim.thirdWait.car == 0, "withdrawal ends the episode");
+  sim.cars[index(sim, 268)].backLeft = 0;
+  check(!ask(sim, g), "back at the line it starts over");
+  // The car leaves the world: the next ask by anyone clears its episode.
+  opened();
+  sim.cars.erase(sim.cars.begin() + index(sim, 268));
+  ask(sim, g, 229);
+  check(sim.thirdWait.car == 0, "removed car's episode cleared");
+  // Another turn by the same car ends it.
+  check(opened(), "re-proved for the turn");
+  {
+    Car& c = sim.cars[index(sim, 268)];
+    for (int n : sim.paths[c.path].nexts) if (n != g.turn7286) c.nextConn = n;
+    ask(sim, g);  // 7286 asked for a car now routed elsewhere
+    c.nextConn = g.turn7286; c.stoppedFor = 1;
+  }
+  check(!ask(sim, g), "a different turn does not keep the allowance");
+  // Only one episode: 229 behind 268 cannot open a second one.
+  opened();
+  check(!sim.thirdWaitRoom(Sim::Drv{index(sim, 229), {}, 0, 0, sim.cars[index(sim, 229)].path, 0,
+                                     sim.cars[index(sim, 229)].nextConn, 0, 0, 0, 0, 0, 229},
+                           g.turn7286, sampleAt(sim.paths[sim.paths[g.turn7286].to], 0), Sim::Body{}) &&
+        sim.thirdWait.car == 268, "a second car leaves the running episode alone");
+}
+#endif
 
 void decisions(Motion& m, const Graph& g) {
   auto& sim = *m.m;
@@ -152,9 +219,21 @@ void decisions(Motion& m, const Graph& g) {
 #endif
 }
 
-void replay(Motion& m, const Graph& g) {
+// stale: open 268's episode, reset the world with Motion::reset, rebuild
+// the same ids with the Cruiser held only 5 s, then step real traffic. No
+// release may come before a new episode is proved (hold reaches 10 s).
+void replay(Motion& m, const Graph& g, bool stale = false) {
   auto& sim = *m.m;
   scene(m, g);
+#ifndef THIRDWAIT_CONTROL
+  if (stale) {
+    check(room(sim, g), "stale run: episode open before the reset");
+    m.reset(Vec3{kPlayer.x, 0, kPlayer.z}, kPlayerYaw);
+    scene(m, g, false);
+    sim.ap.held = 5;
+  }
+#endif
+  float still268 = 0;
   const std::vector<Car> base = sim.cars;
   auto find = [](const std::vector<TrafficCar>& v, uint32_t id) -> const TrafficCar* {
     for (const auto& c : v) if (c.id == id) return &c;
@@ -198,21 +277,31 @@ void replay(Motion& m, const Graph& g) {
     if (int k = index(sim, 268); t268 < 0 && sim.cars[k].path != g.lane2876 && len(sim.cars[k].p - start268) > 6) t268 = t;
     if (int k = index(sim, 244); t244 < 0 && sim.cars[k].path != g.turn7284 && len(sim.cars[k].p - start244) > 6) t244 = t;
     if (tPlayer < 0 && len(sim.P.p - p0) > 6) tPlayer = t;
+    if (t < 4.5f) still268 = std::max(still268, len(sim.cars[index(sim, 268)].p - start268));
     if (t268 > 0 && t244 > 0 && tPlayer > 0 && t > tPlayer + 3) break;
   }
-  std::printf("     268 out %.3f s, 244 out %.3f s, Cruiser 6 m %.3f s; min gap all %.4f m, key %.4f m, key-Cruiser %.4f m; step %.4f m; braking %.2f m/s^2; withdrawal ticks %d; hits %d\n",
-              t268, t244, tPlayer, gap, keyGap, cruiserGap, step, braking, backs, m.telemetry().hits);
+  std::printf("     %s268 moved %.3f m in 4.5 s; 268 out %.3f s, 244 out %.3f s, Cruiser 6 m %.3f s; min gap all %.4f m, key %.4f m, key-Cruiser %.4f m; step %.4f m; braking %.2f m/s^2; withdrawal ticks %d; hits %d\n",
+              stale ? "stale run: " : "", still268, t268, t244, tPlayer, gap, keyGap, cruiserGap, step, braking, backs, m.telemetry().hits);
   // Capture-era BrakeWatch (THIRDWAIT_CAPTURE): 244 still sees 268 in
   // its corner envelope, so only the room release can open the cycle.
   // Current BrakeWatch: 244 is free and must keep going first.
   const bool clear = keyGap > .05f && cruiserGap > .3f && step < .3f && braking < 9.6f && !m.telemetry().hits && !backs;
+  // Live: what the current code does with this state, reported and not
+  // required (other guards may open it). The capture witness stays required.
+  const bool locked = t268 < 0 && t244 < 0 && tPlayer < 0;
 #if defined(THIRDWAIT_CONTROL) && defined(THIRDWAIT_CAPTURE)
-  check(t268 < 0 && t244 < 0 && tPlayer < 0, "capture control: all three still stand after 40 s");
-#elif defined(THIRDWAIT_CAPTURE)
-  check(t268 > 0 && t244 > 0 && tPlayer > 0 && t268 < t244 && t244 < tPlayer, "capture fix: 268 turns, then 244, then the Cruiser");
+  check(locked, "capture control: all three still stand after 40 s");
+#elif defined(THIRDWAIT_CONTROL)
+  std::printf("     live (scoped BrakeWatch, no hook): %s\n", locked ? "locked, all three stand 40 s" : "opens by itself");
   check(clear, "clearance, no contact, no jump, no withdrawal");
 #else
-  check(t268 > 0 && t244 > 0 && tPlayer > 0 && t244 < t268 && tPlayer < t268, "current: 244 and the Cruiser leave first, 268 after");
+  if (stale) check(still268 < .3f, "stale run: 268 stays at its line until a new episode is proved");
+#ifdef THIRDWAIT_CAPTURE
+  check(t268 > 0 && t244 > 0 && tPlayer > 0 && t268 < t244 && t244 < tPlayer, "capture fix: 268 turns, then 244, then the Cruiser");
+#else
+  check(t268 > 0 && t244 > 0 && tPlayer > 0, "current: all three leave");
+  std::printf("     live order: %s\n", t268 < t244 ? "268 first (hook opened the cycle)" : "244 first (opened without the hook)");
+#endif
   check(clear, "clearance, no contact, no jump, no withdrawal");
 #endif
 }
@@ -223,6 +312,12 @@ int main() {
   m.init(loadMap("assets/pearl.map"));
   const Graph g = graph(*m.m);
   decisions(m, g);
+#ifndef THIRDWAIT_CONTROL
+  stale(m, g);
+#endif
   replay(m, g);
+#ifndef THIRDWAIT_CONTROL
+  replay(m, g, true);
+#endif
   return failures ? 1 : 0;
 }
