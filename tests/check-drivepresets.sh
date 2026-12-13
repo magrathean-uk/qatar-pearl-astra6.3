@@ -8,9 +8,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${CLEAN_DEV_BUILDS:=${TMPDIR:?TMPDIR or CLEAN_DEV_BUILDS must be set}}"
-out="$CLEAN_DEV_BUILDS/pearl-drivepresets-portable"
-rm -rf "$out"
-mkdir -p "$out"
+mkdir -p "$CLEAN_DEV_BUILDS"
+out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-drivepresets-portable.XXXXXXXX")
+trap 'rm -rf "$out"' EXIT
 cxx=${CXX:-c++}
 secs=${1:-20}
 jobs=${HOSTMAN_JOBS:-4}

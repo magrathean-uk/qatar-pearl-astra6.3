@@ -5,8 +5,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 : "${CLEAN_DEV_BUILDS:=${TMPDIR:?TMPDIR or CLEAN_DEV_BUILDS must be set}}"
-out="$CLEAN_DEV_BUILDS/pearl-drivestarts-portable"
-mkdir -p "$out"
+mkdir -p "$CLEAN_DEV_BUILDS"
+out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-drivestarts-portable.XXXXXXXX")
+trap 'rm -rf "$out"' EXIT
 cxx="${CXX:-c++}"
 "$cxx" -std=c++20 -Wall -Wextra -Werror -O2 -Isrc tests/CameraTrackTest.cpp -o "$out/check-track" &
 "$cxx" -std=c++20 -O2 -Isrc tests/DriveStartsTest.cpp src/Motion.cpp src/Map.cpp -o "$out/check-drivestarts"
