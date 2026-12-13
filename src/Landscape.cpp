@@ -1367,9 +1367,10 @@ void buildLandscape(Scene& scene, const MapData& map) {
   auto uprights = marsa_palms::place(c, scene);
   emit(c, scene, westGarden);
   isolagarden::build(scene, map, c.kit, c.solids);   // Isola Dana islets (x > 2300), appended after the older placement
+  marsa_palms::finish(scene, uprights);
+  // The garden appends its private meshes after the shared kit and all other sites.
   if (westGarden)
     westgarden::build(scene, c.kit, c.solids, c.st, [&](Vec3 p) { return c.carNear(xz(p)); });
-  marsa_palms::finish(scene, uprights);
   LandscapeStats st = c.st;
   st.meshes = scene.meshes.size() - m0; st.instances = scene.objects.size() - o0;
   for (size_t i = m0; i < scene.meshes.size(); i++) { st.vertices += scene.meshes[i].v.size(); st.triangles += scene.meshes[i].i.size() / 3; st.meshBytes += scene.meshes[i].v.size() * sizeof(Vertex) + scene.meshes[i].i.size() * 4; }

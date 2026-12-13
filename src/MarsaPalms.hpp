@@ -73,7 +73,8 @@ Mesh shoots() {
 
 // Append the one new template last so other districts keep their mesh ids.
 void finish(Scene& sc, std::vector<Instance>& uprights) {
-  if (uprights.empty()) return;
+  // Keep this shared foliage slot stable even when a site mask removes every shoot.
+  // Later gardens can then assign their mesh indices independently of the avenue.
   uint32_t id = sc.add(shoots());
   for (auto& i : uprights) i.mesh = id;
   sc.objects.insert(sc.objects.end(), uprights.begin(), uprights.end());

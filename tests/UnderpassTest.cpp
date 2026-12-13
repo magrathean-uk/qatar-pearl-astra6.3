@@ -157,19 +157,34 @@ int main(int argc, char** argv) {
   auto inBox = [&](Vec3 p) { for (const Box& b : boxes) if (p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1) return true; return false; };
   Bins asphalt, wall, ceil;
   int lampsOutside = 0; std::vector<Vertex> fixtures;
+  // Twelve flush lamps in the Via Marsa Arabia floor are independent of tunnel lighting.
+  constexpr float row[] = {.45f, 1.35f, 2.23f, 3.10f, 3.98f, 4.75f};
+  int lens[12]{};
   for (const Instance& in : scene.objects) { const Mesh& m = scene.meshes[in.mesh];
     for (size_t k = 0; k + 2 < m.i.size(); k += 3) {
       const Vertex &a = m.v[m.i[k]], &b = m.v[m.i[k + 1]], &c = m.v[m.i[k + 2]];
       Tri q{a.p + in.p, b.p + in.p, c.p + in.p, a.n, a.mat};
       bool here = inBox(q.a);
-      if (a.mat == Lamp && !here) lampsOutside++;
+      if (a.mat == Lamp && !here) {
+        bool known = false;
+        for (int j = 0; j < 12; ++j) {
+          Vec3 centre = marsa_span::point(-19.67f, row[j % 6] * (j < 6 ? -1.f : 1.f));
+          auto jade = [&](Vec3 p, const Vertex& v) {
+            return length(p - centre) < .077f && std::abs(p.y) < .0112f &&
+                   v.mat == Lamp && v.c.y > .9f && v.c.z > .7f;
+          };
+          if (jade(q.a, a) && jade(q.b, b) && jade(q.c, c)) { ++lens[j]; known = true; break; }
+        }
+        if (!known) ++lampsOutside;
+      }
       if (!here) continue;
       if (a.mat == Asphalt && a.n.y > 0.5f) asphalt.add(q);
       else if (a.mat == Concrete && a.n.y < -0.5f) ceil.add(q);
       if (a.mat != Asphalt && a.mat != RoadMark) wall.add(q);
       if (a.mat == Lamp || a.mat == Metal || a.mat == Tile) for (const Vertex* v : {&a, &b, &c}) { Vertex w = *v; w.p += in.p; fixtures.push_back(w); }
     } }
-  CHECK(lampsOutside == 0, "%d lamp triangles outside the large underpass (car park drives stay plain)", lampsOutside);
+  for (int n : lens) CHECK(n == 24, "expected 24 faces per jade floor lamp, found %d", n);
+  CHECK(lampsOutside == 0, "%d unexpected lamp triangles outside the large underpass (car park drives stay plain)", lampsOutside);
   // nothing in the traffic envelope: no fixture over the carriageway within 4.05 m (the cover datum) of it
   int intrude = 0, unroofed = 0; Vec3 worst{};
   for (const Vertex& v : fixtures) {
