@@ -6,7 +6,7 @@
 #include <array>
 
 namespace pearl::marsa_span {
-inline constexpr float start=-1.8f, nose=-1.f, tail=172.f, landing=178.6f, lip=9.84f, outside=10.04f;
+inline constexpr float start=-1.8f, landing=178.6f, lip=9.84f, outside=10.04f;
 inline constexpr Vec3 up{0,1,0};
 inline constexpr Color cream{.83f,.78f,.67f}, grey{.64f,.63f,.60f}, walk{.78f,.75f,.70f};
 inline constexpr Color brick{.69f,.415f,.335f}, drain{.405f,.387f,.37f}, shade{.49f,.47f,.435f};

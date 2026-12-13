@@ -4,6 +4,7 @@
 // two keep-right discs. Survey marsa-span17 and stregis17. See docs/MarsaPavilions.md.
 #include "LandmarksKit.hpp"
 #include "MotionRoad.hpp"
+#include "MarsaGrade.hpp"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -11,36 +12,11 @@
 namespace pearl::landmarks::marsaspan {
 // The two one-way carriageways the kit is registered to. Nothing is built
 // unless both are present at full length in their surveyed positions.
-constexpr int64_t kInward = 618658227, kReturn = 135192368;
-constexpr Vec3 kOrigin{-929.09f, 0, -29.49f};          // station 0 on the shared centreline
-constexpr Vec3 kAxis{.9491f, 0, .3150f};               // +s towards the island and St Regis
-constexpr Vec3 kRight{-.3150f, 0, .9491f};             // +d to the right of +s
-constexpr float kLength = 188.6f;
-constexpr float kPavement = .14f;                       // walk above the finished deck
-inline const float kYaw = std::atan2(kAxis.x, -kAxis.z); // forward(kYaw) == kAxis
-
-// ======================================================================
-// INTEGRATION HELPER - finished deck height at station s (metres above y=0).
-// Compact copy of the new C1 grade knots, good to about .02 m when linearly
-// interpolated. At integration replace the body with the authoritative
-// wayHeight() of the finished shared deck. Everything below calls only this.
-struct Knot { float s, h; };
-constexpr Knot kGrade[] = {
-    {0, 0}, {39, 0}, {42, .041f}, {48.58f, .231f}, {54.87f, .558f}, {61.29f, 1.029f},
-    {67.77f, 1.526f}, {73.96f, 2.004f}, {79.685f, 2.434f}, {85.31f, 2.663f}, {91.05f, 2.73f},
-    {96.89f, 2.597f}, {102.97f, 2.294f}, {109.6f, 1.777f}, {116.44f, 1.237f}, {124.07f, .627f},
-    {131.81f, .126f}, {139.45f, 0}, {188.7f, 0}};
-inline float deckY(float s) {
-    constexpr size_t n = sizeof(kGrade) / sizeof(kGrade[0]);
-    if (s <= kGrade[0].s) return kGrade[0].h;
-    for (size_t k = 1; k < n; ++k)
-        if (s <= kGrade[k].s) {
-            const Knot a = kGrade[k - 1], b = kGrade[k];
-            return a.h + (b.h - a.h) * (s - a.s) / (b.s - a.s);
-        }
-    return kGrade[n - 1].h;
-}
-// ======================================================================
+constexpr int64_t kInward = marsa_span::inbound, kReturn = marsa_span::outbound;
+constexpr Vec3 kOrigin = marsa_span::origin, kAxis = marsa_span::axis, kRight = marsa_span::across;
+constexpr float kLength = marsa_span::end, kPavement = marsa_span::walkY;
+inline const float kYaw = std::atan2(kAxis.x, -kAxis.z);
+inline float deckY(float s) { return marsa_span::height(s); }
 
 inline float walkY(float s) { return deckY(s) + kPavement; }
 inline Vec3 plan(float s, float d) { return kOrigin + kAxis * s + kRight * d; }
@@ -55,7 +31,7 @@ constexpr float kKioskD = 7.94f, kLampD = 6.04f, kBollardD = 5.80f, kRailD = 9.6
 // flanked at about 7.3 m, which keeps the measured 11 to 15 m rhythm.
 constexpr float kLamps[] = {6.9f, 25.13f, 40.59f, 59.24f, 70.5f, 85.1f, 94.7f, 109.3f,
                             124.6f, 139.2f, 154.65f, 169.25f};
-constexpr float kSigns[] = {1.2f, 187.4f};              // median noses, facing arriving traffic
+constexpr float kSigns[] = {marsa_span::nose + 1.2f, marsa_span::tail - 1.2f};
 constexpr float kRailGap = 1.13f;                       // end post centre from a pavilion's station
 
 inline bool present(const MapData& map) {

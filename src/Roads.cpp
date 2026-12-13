@@ -8,6 +8,7 @@
 #include "GewanWalls.hpp"
 #include "RoadFaces.hpp"
 #include "MalazBorder.hpp"
+#include "MarsaSpan.hpp"
 #include "RoadsUnderpass.hpp"
 #include "TurningCircle.hpp"
 #include "ParkGrade.hpp"
@@ -278,6 +279,7 @@ struct Cover {
 struct Builder {
   const MapData& map;
   RoadFaces faces;
+  marsa_span::Span span;
   std::vector<Road> roads;
   std::vector<Chain> chains;
   std::unordered_map<uint64_t, int> nodeOf;
@@ -369,6 +371,7 @@ struct Builder {
     auto cont = [&](int nd) { return nodeBranches[nd] == 2 && ends[nd].size() == 2; };
     auto appendPiece = [&](std::vector<CV>& raw, const Piece& p, bool rev) {
       const Road& r = roads[p.r]; const Way& w = *r.w; int n = int(w.pts.size());
+      if (r.bridge) span.note(w,int(chains.size()));
       std::vector<int> idx = p.idx; if (rev) std::reverse(idx.begin(), idx.end());
       for (size_t k = 0; k < idx.size(); k++) {
         int i = idx[k];
@@ -524,6 +527,8 @@ struct Builder {
         // a kerb up the lane. Reserve enough of each link for its entire
         // cross-section to clear the kerb, leaving the rest to the far end.
         int64_t id = roads[e.road].w->id;
+        // Keep the St Regis roundabout fillet on land, clear of the last pier.
+        if (id==1043268023 && span.paired()) e.maxTrim=std::min(e.maxTrim,18.f);
         if (id == 617706986 || id == 617706983) {
           const Chain& c = chains[e.chain];
           bool onStreet = std::any_of(J.ends.begin(),J.ends.end(),[&](const End& q) {
@@ -1731,7 +1736,9 @@ struct Builder {
   // ---------- chain emission ----------
   void emitChain(int ci) {
     const Chain& c = chains[ci];
-    std::vector<TV> tv = trimmed(c); if (tv.size() < 2) return;
+    std::vector<TV> tv = trimmed(c);
+    span.trim(ci,tv);
+    if (tv.size() < 2) return;
     bool loop = c.closed && c.trimA == 0 && c.trimB == 0;
     // road surface, 7 columns across: dusty edges, darker wheel paths
     static const float colX[7] = {-1.f, -0.88f, -0.55f, 0.f, 0.55f, 0.88f, 1.f};
@@ -2329,6 +2336,7 @@ struct Builder {
       for (auto& e : J.ends) { best = std::min(best, roads[e.road].rank); rounds += roads[e.road].round; }
       for (auto& e : J.ends) {
         const Road& r = roads[e.road];
+        if (r.w->id==1043268024 && span.paired()) continue; // unmarked hotel landing (Q_5190)
         int ei = int(&e - J.ends.data()); if (goreCorner(J, ei) || goreCorner(J, ei - 1)) continue;  // merges carry no give-way line
         bool gw = (rounds >= 1 && !r.round) || (r.rank > best && r.rank >= 4 && J.ends.size() >= 3);
         if (!gw) continue;
@@ -3028,6 +3036,7 @@ struct Builder {
     headPrepare();
     findCrossings();
     for (int ci = 0; ci < int(chains.size()); ci++) emitChain(ci);
+    span.build(detail,far,faces);
     rasSaihan();
     headEmit();
     emitJunctions();
@@ -3079,8 +3088,12 @@ RoadFootprint::RoadFootprint(const MapData& map) : m(std::make_unique<Impl>(map)
   for (const auto& c : b.chains) for (const auto& v : c.v) if (b.roads[v.r].tunnel && v.p.y < -0.2f) m->trench.push_back(v.p);
 }
 RoadFootprint::~RoadFootprint() = default;
-bool RoadFootprint::onCarriageway(float x, float z, float y) const { return m->b.cover.covered({x, y, z}, 0.0f); }
+bool RoadFootprint::onCarriageway(float x, float z, float y) const {
+  if (m->b.span.covers({x,y,z})) return marsa_span::Span::carriageway({x,y,z});
+  return m->b.cover.covered({x,y,z},0.f);
+}
 bool RoadFootprint::onPaved(float x, float z, float margin) const {
+  if (m->b.span.covers({x,0,z},margin)) return true;
   const float extra = roads_detail::kKerbW + 3.f + margin;
   if (m->b.cover.covered({x,0,z},0.f,extra)) return true;
   // The smooth Malaz walk extends 60 cm beyond the usual footprint.

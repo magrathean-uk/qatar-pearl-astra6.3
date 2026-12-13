@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
               cut.objects.empty(), "no geometry for empty, partial, moved or shortened ways");
     }
     check(std::abs(ms::deckY(91.05f) - 2.73f) < 1e-4f && ms::deckY(-5) == 0 && ms::deckY(200) == 0 &&
-          std::abs(ms::deckY(45.29f) - .136f) < .002f, "grade helper interpolates the C1 knots");
+          std::abs(ms::deckY(45.29f) - .12025f) < .0005f, "pavilion grade includes the deck’s C1 easing");
 
     Scene s; s.add({});
     const uint32_t base = uint32_t(s.meshes.size());
@@ -296,6 +296,8 @@ int main(int argc, char** argv) {
         float st = ms::station(i->p);
         Vec3 n = xf(*i, {0, 0, 1}) - i->p, tip = xf(*i, {.13f, 1.79f, .016f}), centre = xf(*i, {0, 1.92f, .016f});
         bool inward = st < ms::kLength / 2;
+        check(st >= marsa_span::nose && st <= marsa_span::tail &&
+              std::abs(i->p.y - ms::walkY(st)) < .001f, "sign base rests on the raised median");
         float toward = dot(n, ms::kAxis), side = ms::offset(tip) - ms::offset(centre);
         check(inward ? toward < -.99f && side > 0 : toward > .99f && side < 0,
               std::string("keep-right disc at ") + std::to_string(st) + " faces and points correctly");
