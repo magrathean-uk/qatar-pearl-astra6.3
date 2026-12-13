@@ -28,7 +28,7 @@
 static constexpr float kThirdWaitConfirm = 0.25f;  // s, longer than the slowest decision interval (0.09 s)
 static constexpr float kThirdWaitGap = 0.2f;       // s, longest silence an episode survives
 struct ThirdWaitEpisode {
-  uint32_t car = 0; int conn = -1; V2 pilot{}; float pilotYaw = 0, held = 0, since = 0, at = 0; bool open = false;
+  uint32_t car = 0; int conn = -1; float pilotX = 0, pilotZ = 0, pilotYaw = 0, held = 0, since = 0, at = 0; bool open = false;
 };
 mutable ThirdWaitEpisode thirdWait;
 void thirdWaitReset() const { thirdWait = {}; }
@@ -37,7 +37,7 @@ void thirdWaitReset() const { thirdWait = {}; }
 bool thirdWaitLive(uint32_t id, int conn) const {
   const ThirdWaitEpisode& e = thirdWait;
   return e.car != 0 && e.car == id && e.conn == conn && simTime >= e.at && simTime - e.at <= kThirdWaitGap &&
-         ap.held + 1e-4f >= e.held && len(P.p - e.pilot) < 0.05f && std::fabs(wrap(P.yaw - e.pilotYaw)) < 0.01f &&
+         ap.held + 1e-4f >= e.held && len(P.p - V2{e.pilotX, e.pilotZ}) < 0.05f && std::fabs(wrap(P.yaw - e.pilotYaw)) < 0.01f &&
          std::any_of(cars.begin(), cars.end(), [&](const Car& o) { return o.id == id; });
 }
 
@@ -74,7 +74,7 @@ bool thirdWaitRoom(const Drv& d, int conn, const Smp& es, const Body& b) const {
   if (!open && (ap.held < kRecoveryDelay || c.speed > 0.1f || c.waitingFor != kPlayerPass || c.stoppedFor < 1.5f ||
                 !inPilotWaitCycle(c.id)))
     return end();
-  if (!mine) thirdWait = {c.id, conn, P.p, P.yaw, ap.held, simTime, simTime, false};
+  if (!mine) thirdWait = {c.id, conn, P.p.x, P.p.z, P.yaw, ap.held, simTime, simTime, false};
   thirdWait.at = simTime;
   thirdWait.held = ap.held;
   // The cycle must survive a full round of fresh decisions first.
