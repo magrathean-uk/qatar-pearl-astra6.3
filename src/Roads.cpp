@@ -308,6 +308,7 @@ struct Cover {
 #include "SlipParapet.hpp"
 #include "CanalPiers.hpp"
 #include "BoulevardMerge.hpp"
+#include "SevillaIsland.hpp"  // Sevilla Street slip gore and splitter (docs/SevillaIsland.md)
 #include "TeatroApron.hpp"
 #include "MedinaBox.hpp"
 #include "MedinaClear.hpp"
@@ -322,6 +323,7 @@ struct Builder {
   LaneFlare laneFlare;
   HayrTaper hayrTaper;
   BoulevardMerge boulevardMerge;
+  sevillaisland::Island sevillaIsland;
   SlipParapet slipParapet;
   CanalPiers canalPiers;
   TeatroApron teatroApron;  // Corso Venezia garage apron at Teatro Palazzo 4 (TeatroApron.hpp)
@@ -750,6 +752,8 @@ struct Builder {
       }
     }
     teatroApron.fit(*this);  // after every other carriageway and pad is in the cover grid
+    sevillaIsland.fit(*this);  // measures the gore against the finished cover
+    if (!sevillaIsland.ok) st.notes.push_back("sevilla island anchors changed: " + sevillaIsland.why);
     st.junctions = junctions.size();
     if (clampedEnds) st.notes.push_back(std::to_string(clampedEnds) + " junction arms shorter than their corner radius (acute merges, short links); arms clamped to 45-80% of length");
   }
@@ -2334,6 +2338,7 @@ struct Builder {
       hayrTaper.edges(ci,side,er);
       boulevardMerge.edges(ci,side,er);
       teatroApron.edges(ci,side,er);
+      sevillaIsland.edges(er);
       // Keep turf beside the fourth trunk as the footway begins. Its inner
       // paving and the kerb still follow the unmodified crest.
       for (auto& row : er) if (parkSide(row) && grade.s(row.e)>0 && grade.s(row.e)<8.1f)
@@ -2992,6 +2997,12 @@ struct Builder {
       }
       // corner kerbs: ring runs counter-clockwise by angle, outward is the left of travel
       const auto& ks = cornerKerbs[ji].second;
+      // The three corners facing the Sevilla Street gore carry no kerb, walk or patch (SevillaIsland.hpp).
+      auto sevillaCorner = [&](size_t k) {
+        size_t n = J.ends.size(), fa = size_t(J.from[k]) % n;
+        return sevillaIsland.interiorCorner(J.ends[fa].chain, J.ends[(fa + 1) % n].chain) ||
+               sevillaIsland.cutsCorner(ring[k], ring[(k + 1) % ring.size()]);
+      };
       // a corner facing a merge gore (615999327 at the Gewan diverge, beside 133985043) gets asphalt to the neighbour, no kerb
       size_t NR = ring.size(); std::vector<float> gg(NR, 0.f), gyv(NR, J.y); std::vector<Vec3> gn(NR);
       for (size_t k = 0; k < NR; k++) {
@@ -3005,7 +3016,7 @@ struct Builder {
         gg[k] = g; gyv[k] = gy;
       }
       for (size_t k = 0; k < NR; k++) {
-        size_t k1 = (k + 1) % NR; if (!ks[k] || (gg[k] <= 0 && gg[k1] <= 0)) continue;
+        size_t k1 = (k + 1) % NR; if (!ks[k] || (gg[k] <= 0 && gg[k1] <= 0) || sevillaCorner(k)) continue;
         Mesh& m = detail.at(ring[k]); uint32_t b0 = uint32_t(m.v.size());
         auto P = [&](size_t q, bool outer) { Vec3 p = ring[q]; float g = gg[q] > 0 ? gg[q] + 0.3f : 0.06f;
           if (outer) { p = p + gn[q] * g; p.y = (gg[q] > 0 ? gyv[q] : p.y) - 0.004f; } else p.y -= 0.004f; return p; };
@@ -3018,7 +3029,7 @@ struct Builder {
       auto flush = [&]() { if (run.size() >= 2) edgeStrip(run, false, access && street); run.clear(); };
       size_t N = ring.size();
       for (size_t k = 0; k < N; k++) {
-        if (!ks[k] || goreCorner(J, J.from[k]) || gg[k] > 0 || gg[(k + 1) % N] > 0) { if (!run.empty()) { run.push_back(edgeRowAt(J, ks, k, along)); flush(); } continue; }
+        if (!ks[k] || goreCorner(J, J.from[k]) || gg[k] > 0 || gg[(k + 1) % N] > 0 || sevillaCorner(k)) { if (!run.empty()) { run.push_back(edgeRowAt(J, ks, k, along)); flush(); } continue; }
         if (run.empty()) run.push_back(edgeRowAt(J, ks, k, along));
         along += dist2d(ring[k], ring[(k + 1) % N]);
         run.push_back(edgeRowAt(J, ks, (k + 1) % N, along));
@@ -3804,6 +3815,7 @@ struct Builder {
     rasSaihan();
     headEmit();
     emitJunctions();
+    sevillaIsland.emit(*this);  // after every chain and junction surface is in the detail sink
     abrajSlip.emit(*this);
     slipReturns.emit(*this);
     quartier.emit(detail,far);
