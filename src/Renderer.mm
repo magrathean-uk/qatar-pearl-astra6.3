@@ -10,6 +10,7 @@
 #include "GroundLightMetal.hpp"
 #include "ShoreMetal.hpp"
 #include "SignTexture.hpp"
+#include "PhoenixLeaf.hpp"
 #include "Recess.hpp"
 #include "LagoonSpray.hpp"
 #import <CoreGraphics/CoreGraphics.h>
@@ -277,6 +278,7 @@ id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t&
         }
         if (m==merchants) padMerchants(pixels,side);
         else if (!normal) {
+            if (m==Leaves) phoenix::paint(pixels,side);
             double sum[3] = {};
             for (size_t j=0;j<side*side;++j) {
                 float a = pixels[j*4+3]/255.f;
