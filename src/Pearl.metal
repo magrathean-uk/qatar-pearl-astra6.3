@@ -1236,6 +1236,35 @@ float3 specular(float3 n, float3 v, float3 l, float nl, float nv, float rough, f
     float gl = nv*sqrt(nl*nl*(1-a2)+a2);
     return fresnel(f0,saturate(dot(v,h)))*(.5f*d/max(.0001f,gv+gl));
 }
+// Blue-sky daylight, midday23/pearl. Meter the camera, never the receiver.
+struct StreetExposure { float noon, meter; };
+inline float streetGain(StreetExposure e) { return 1.f+e.meter*1.38f; }
+inline StreetExposure streetExposure(texture2d<float> streets, float3 eye, float3 sun, uint flags) {
+    if (!(flags&pearlBlueSkyFlag) || (flags&3u)!=3u || (flags&night::flag) ||
+        sun.y<=.19f || pearlHazeDust(flags,sun)>0.f) return {0.f,0.f};
+    const float2 extent=float2(7837.5f,5706.25f);
+    float2 local=eye.xz+float2(4200.f,3400.f);
+    float2 edge=min(local,extent-local);
+    if (any(edge<=0.f)) return {0.f,0.f};
+    // Fade both effects only where the 10 m footprint crosses the field edge.
+    float noon=smoothstep(.19f,.36f,sun.y)*smoothstep(0.f,5.f,min(edge.x,edge.y));
+    float2 b=local/extent, step5=5.f/extent;
+    float2 other=float2(step5.x,-step5.y);
+    float4 skyRoom=streets.sample(pearlStreetsSampler,b)*.36f+.16f*(
+        streets.sample(pearlStreetsSampler,b+step5)+streets.sample(pearlStreetsSampler,b-step5)+
+        streets.sample(pearlStreetsSampler,b+other)+streets.sample(pearlStreetsSampler,b-other));
+    float height=skyRoom.b*510.f;
+    float ground=1.f-smoothstep(height*.38f,max(height,3.f),eye.y);
+    float tight=1.f-smoothstep(8.f,28.f,skyRoom.a*32.f);
+    return {noon,noon*ground*tight*(1.f-smoothstep(.51f,.92f,skyRoom.r))};
+}
+inline void streetIndirect(thread float3& indirect, StreetExposure e, uint m, float ny, bool protectedMaterial) {
+    if (e.noon<=0.f || protectedMaterial) return;
+    float wall=1.f-smoothstep(.21f,.91f,abs(ny));
+    indirect*=1.f-.34f*e.noon*(1.f-e.meter)*wall;
+    if (m==Leaves || m==Grass || m==Bark) indirect*=1.f-.32f*e.noon;
+    if (m==Asphalt) indirect*=1.f+.17f*e.noon;
+}
 fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
                          constant NightGrid& grid [[buffer(3)]],
                          device const NightEmitter* emitters [[buffer(4)]],
@@ -1261,7 +1290,9 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 unscaled = rayAt(frag.xy*v.viewport.zw+offset,v);
     float3 ray = normalize(unscaled);
     float3 sun = v.sun.xyz;
-    if (raw<=0) return float4(sceneSky(skySpec,golden,ray,sun,v.pad0,0),1);
+    StreetExposure exposure=streetExposure(streets,v.eyeTime.xyz,sun,v.pad0);
+    float gain=streetGain(exposure);
+    if (raw<=0) return float4(sceneSky(skySpec,golden,ray,sun,v.pad0,0)*gain,1);
     float z = eyeDepth(raw,v);
     float3 p = unscaled*z;
     float4 paint = colour.read(px);
@@ -1376,6 +1407,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     // Clear-day material response, tone17e (docs/DayMaterials.md). Exact no-op
     // in full dust or a low sun.
     pearlDayMaterials(albedo,direct,indirect,m,n.y,shadow,signedNL,sun.y,dust,lowSun);
+    streetIndirect(indirect,exposure,m,n.y,ownColour || iron);
     float3 light = albedo*(indirect+direct*(1-f0));
     if(m==Water) light *= 1.06f;
     if (leaf) {
@@ -1429,7 +1461,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         float3 rim=sceneSky(skySpec,golden,safeUnit(float3(ray.x,0,ray.z)),sun,v.pad0,0.f);
         air=mix(air,rim,0.950f*smoothstep(4300.f,15700.f,distance));
     }
-    return float4(mix(air,light,transmission),1);
+    return float4(mix(air,light,transmission)*gain,1);
 }
 
 // Trace reflected rays against this frame's camera depth. A crossing is
