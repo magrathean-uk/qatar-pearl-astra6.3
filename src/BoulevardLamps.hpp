@@ -5,8 +5,10 @@
 // driver's right over the slip. The first three stand on Roads' paved strip beside the slip, the last three in the
 // slip-side flower rows of the kerbed divider bed (BoulevardGarden.hpp). The first section is portable and private to
 // Landscape.cpp and tests/BoulevardLampsTest.cpp. The second section is compiled only inside Landscape.cpp, which
-// defines PEARL_BOULEVARDLAMPS_PLACE. See docs/BoulevardLamps.md.
+// defines PEARL_BOULEVARDLAMPS_PLACE. The posts use their own surveyed standard (BoulevardStandard.hpp): pale pewter
+// grey fluted cast iron with rolled collars, one scrolled arm and pendant, no banner brackets. See docs/BoulevardLamps.md.
 #include "BoulevardGarden.hpp"
+#include "BoulevardStandard.hpp"
 #include "Map.hpp"
 #include <cmath>
 #include <cstdint>
@@ -14,9 +16,10 @@
 namespace pearl::boulevardlamps {
 namespace bg = boulevardgarden;
 
-// Landscape kit lamp 3: tall single swan-neck, pole to 8.3 m, neck crown at 9.07 m, arm and Lamp pendant to local -x.
-inline constexpr int kKind = 3;
-inline constexpr float kScale = 1.26f;        // crown 11.43 m, pendant 10.3 m, reach 1.6 m (lampProf22: 11.3 to 11.6 m)
+// Landscape kit lamp 6, the dedicated slip standard: spike to 9.25, arm crown 8.45, lens centre 7.71 and reach 1.265 on
+// local -x, the same top, pendant and reach as the kit swan-neck it replaces.
+inline constexpr int kKind = boulevardstandard::kKind;
+inline constexpr float kScale = 1.26f;        // top 11.66 m, lens 9.71 m, reach 1.59 m (lampProf22: 11.3 to 11.6 m)
 inline constexpr float kFoot = .28f;          // stem collision radius: the kit plinth (0.23 m) at kScale
 inline constexpr float kPaveY = .14f;         // Roads' paved strip beside the slip: 0.132 to 0.144 across d -2.5 to -3.3
 inline constexpr float kBedY = bg::kBase;     // Terrain's divider surface under the bed mulch (mulch top 0.14)
@@ -67,9 +70,10 @@ namespace {
 namespace boulevard_lamps {
 namespace bl = boulevardlamps;
 
+static_assert(Kit::kSlipStandard == bl::kKind, "the slip standard's kit slot");
 // Runs after boulevard_site::place, so every other selection, the thinning and the garden keep their order. The
-// poles are ordinary kit lamps: emit() gives them the swan-neck bands, the night pass finds their pendants and
-// landscapeSolids() carries their stems to Motion. No mesh is added.
+// poles are kit lamps of the slip standard slot: emit() gives them the swan-neck bands, the night pass finds their
+// lenses and landscapeSolids() carries their stems to Motion. buildKit registers the two meshes on every map.
 void place(Ctx& c) {
   if (!bl::present(c.w.map)) return;
   for (const auto& p : bl::kPoles) {
