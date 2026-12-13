@@ -295,6 +295,7 @@ struct Motion::Impl {
   std::vector<Footprint> pilotSweep;  // only valid between autopilot() and the next traffic step
   struct Ap { float goal = 0; int lastPath = -1; int ringCount = 0; int ringEdge = -1; int next = -1; uint32_t passId = 0;
               PilotTravel travel;
+              int circleLane = -1; float circleUntil = 0;  // missed outer lane and end of entry hold
               uint32_t waitingFor = 0; float held = 0; int follow = -1;
               uint32_t crossingPass = 0;  // car the standing Cruiser was released past
               uint32_t turnStandCar = 0;  // car that handed its connector to the standing Cruiser
@@ -1774,6 +1775,7 @@ struct Motion::Impl {
   struct Drv { int self; V2 p; float yaw, speed; int path; float s; int nextConn; float lat, hl, hw, vScale, T; uint32_t id; };
   struct DrvOut { float acc = 0; bool yielding = false; float gap = 1e9f, leaderV = 0, dStop = -1, vt = 0; int leader = -99; };
 
+#include "CircleFlow.inl"
 #include "PilotTravel.inl"
 #include "LaneSupply.inl"
 
@@ -2839,8 +2841,10 @@ struct Motion::Impl {
     if (gap < 1e8f) acc = std::min(acc, idm(gap, vl));
     // junction yield
     if (stopConn >= 0 && dStop >= -0.5f && dStop < 50.0f) {
-      bool committed = (dStop - d.hl) < u * u / (2 * 5.5f) && u > 2.0f;
-      if (!committed && mustYield(d, stopConn, std::max(0.0f, dStop), B)) {
+      const float brake = u * u / (2 * 5.5f);
+      bool committed = (dStop - d.hl) < brake && u > 2.0f;
+      bool yield = !committed && mustYield(d, stopConn, std::max(0.0f, dStop), B);
+      if (!committed && (circleMeter(d, stopConn, brake, dStop) || yield)) {
         o.yielding = true; o.dStop = dStop;
         acc = std::min(acc, idm((std::max(0.0f, dStop) - d.hl) + 1.2f, 0));
       }

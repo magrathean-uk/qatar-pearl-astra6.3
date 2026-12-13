@@ -68,6 +68,7 @@
   void travelArrive(Loc& loc) {
     auto& t = ap.travel;
     t.inner = t.outer = -1;
+    if (!paths[loc.path].ring) ap.circleLane = -1;
     if (ap.lastPath < 0 || mainNet.empty() || gentleNet.empty()) return;
     const Path& prev = paths[ap.lastPath];
     // A short connector can fall entirely between two lane matches.
@@ -107,7 +108,7 @@
       float gap = HL + q.hl + kStandstillGap + 2 * q.speed;
       if (len(q.p - P.p) > parallel.len + gap + road.lw || std::fabs(q.h - P.y) > 2.5f) continue;
       if (q.path >= 0 && paths[q.path].ring && ringOf(q.path) == ringOf(loc.path)) continue;
-      if (onPath(outer, q.p).dist < gap) return;
+      if (onPath(outer, q.p).dist < gap) { circleMiss(outer); return; }
     }
     t.diverted();
     t.inner = loc.path;
