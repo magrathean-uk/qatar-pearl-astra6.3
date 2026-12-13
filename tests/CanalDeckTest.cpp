@@ -92,6 +92,7 @@ bool scan(const MapData& map,const Surface& road,const Motion& m,bool street) {
           float mesh=road.ray(p);
           float h=m.groundHeight(p,mesh+dir*.12f);
           gap.add(p,h-mesh);
+          gap.add(p,m.groundHeight(p,mesh-dir*.12f)-mesh);
           crest=std::max(crest,h);
           if (have) {
             maxGrade=std::max(maxGrade,std::abs(h-last)*n/l);
@@ -105,6 +106,29 @@ bool scan(const MapData& map,const Surface& road,const Motion& m,bool street) {
   std::printf("crest %.4f, steepest query %.4f mesh %.4f\n",crest,maxGrade,maxMeshGrade);
   return gap.report(street?"Street tracks":"Corso tracks") && gap.samples.size()>4000 &&
     std::abs(crest-(street?2.35f:1.09f))<.01f && maxGrade<.09f && maxMeshGrade<.09f;
+}
+// Continue out through each side opening and back in. A point just off
+// the carriageway must not keep the through grade until the shoulder ends.
+void accessRoads(const MapData& map,const Surface& road,const Motion& m) {
+  float peak=0, step=0;
+  for (int id:{1301449579,1301449674}) {
+    const Way& w=way(map,id);
+    Vec3 a=w.pts.front(), t=unit(w.pts.back()-a), r={-t.z,0,t.x};
+    float wheel=vehicles::wheelCentre(vehicles::spec(1),1).x;
+    float outer=laneOffset(w,0)+wheel;
+    for (float offset:{-outer,-1.9f,-wheel,0.f,wheel,1.9f,outer}) for (int dir:{1,-1}) {
+      float last=0;
+      for (int j=0;j<=140;++j) {
+        Vec3 p=a+t*((dir>0?j:140-j)*.05f)+r*offset;
+        float mesh=road.ray(p), h=m.groundHeight(p,j?last:mesh);
+        peak=std::max(peak,std::abs(mesh-h));
+        if (j) step=std::max(step,std::abs(h-last));
+        last=h;
+      }
+    }
+  }
+  std::printf("driveway openings max %.5f, step per 5 cm %.5f\n",peak,step);
+  require(peak<.04f && step<.01f,"driveway shoulder snap");
 }
 bool drive(Motion& m,const Surface& road,const Scene& cars,const Fleet& fl,
            const char* name,Vec3 from,float degrees,float endZ) {
@@ -160,6 +184,7 @@ int main() {
   Scene cars; Fleet fl; buildVehicles(cars,fl);
   bool ok=scan(map,road,m,true);
   ok &= scan(map,road,m,false);
+  accessRoads(map,road,m);
   ok &= drive(m,road,cars,fl,"Street north",{-386.56f,0,-753.32f},13.31f,-925);
   ok &= drive(m,road,cars,fl,"Street south",{-308,0,-935},210,-788);
   ok &= drive(m,road,cars,fl,"Corso south",{-638.58f,0,-730.6f},180,-651);

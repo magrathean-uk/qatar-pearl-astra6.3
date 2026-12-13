@@ -10,6 +10,10 @@ inline bool crossing(const Way& w) {
 inline bool driveway(const Way& w) {
   return w.id == 1301449579 || w.id == 1301449674;
 }
+inline bool sideRoad(const Way& w) {
+  return driveway(w) || w.id == 771916795 || w.id == 772666892;
+}
+constexpr float edgeStrip = .35f; // outer column of the asphalt ribbon
 inline int panels(float length) {
   return std::max(1, int(std::ceil(length / 3.f)));
 }
@@ -21,17 +25,22 @@ struct Span {
   float len, half;
   std::vector<float> y;
   Vec3 first, last;
+  bool throat;
   float pitch() const { return len/float(y.size()-1); }
-  bool sample(Vec3 p, float& height) const {
+  float offset(Vec3 p) const {
+    Vec3 d=p-a;
+    return std::abs(d.x*along.z-d.z*along.x);
+  }
+  bool sample(Vec3 p, float& height, float extra=0) const {
     Vec3 d = p-a;
     float s = dot(d,along);
-    if (std::abs(d.x*along.z-d.z*along.x) > half) return false;
+    if (offset(p) > half+extra) return false;
     // At a bend the two ribbons meet on a shared transverse line. Use
     // signed distances to that line to avoid a wedge of missing contacts.
     float lo = dot(d,first), hi = dot(b-p,last);
     if (lo < 0 || hi < 0) return false;
     float step=pitch(), row=s/step;
-    if (y.size()==2) row=lo/(lo+hi);
+    if (y.size()==2) row=lo+hi>0 ? lo/(lo+hi) : 0;
     else if (s<step) row=lo/(lo+step-s);
     else if (s>len-step) row=float(y.size()-1)-hi/(hi+step-(len-s));
     int k = std::min(int(row), int(y.size())-2);
@@ -40,9 +49,10 @@ struct Span {
   }
 };
 struct Surface {
-  std::vector<Span> spans;
+  std::vector<Span> street, drives;
   void add(const Way& w) {
-    if (!crossing(w)) return;
+    if (!crossing(w) && !sideRoad(w)) return;
+    auto& spans=sideRoad(w) ? drives : street;
     float s = 0, total = wayLength(w);
     for (size_t i=1; i<w.pts.size(); ++i) {
       Vec3 a=w.pts[i-1], b=w.pts[i];
@@ -50,7 +60,7 @@ struct Surface {
       float len=std::hypot(b.x-a.x,b.z-a.z);
       if (len<1.e-4f) continue;
       Vec3 t=(b-a)/len;
-      Span span{a,b,t,len,roadHalfWidth(w),{},t,t};
+      Span span{a,b,t,len,roadHalfWidth(w),{},t,t,driveway(w)};
       int n=panels(len);
       for (int j=0; j<=n; ++j) span.y.push_back(wayHeight(w,s+len*(float(j)/n),total));
       if (std::any_of(span.y.begin(),span.y.end(),[](float h){ return h!=0; })) {
@@ -64,9 +74,20 @@ struct Surface {
     }
   }
   float height(Vec3 p, float fallback) const {
-    float h;
-    for (const Span& span:spans) if (span.sample(p,h)) return h;
-    return fallback;
+    // On a turn, transfer support from the asphalt edge strip to the
+    // driveway's first mapped joint instead of following a stale shoulder.
+    float drive=0, h;
+    const Span* side=nullptr;
+    for (const Span& span:drives) if (span.sample(p,drive)) { side=&span; break; }
+    if (side && !side->throat) return drive;
+    for (const Span& span:street) if (span.sample(p,h,side ? side->half : 0)) {
+      if (!side) return h;
+      float fromEdge=span.offset(p)-(span.half-edgeStrip);
+      if (fromEdge<=0) return h;
+      float toJoint=dot(side->b-p,side->last);
+      return std::lerp(h,side->y.back(),fromEdge/(fromEdge+toJoint));
+    }
+    return side ? drive : fallback;
   }
 };
 }

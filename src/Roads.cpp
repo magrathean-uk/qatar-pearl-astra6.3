@@ -2915,7 +2915,7 @@ struct Builder {
       if (!canaldeck::driveway(*roads[j.ends[i].road].w)) continue;
       const End& a=j.ends[(i+2)%3], &b=j.ends[(i+1)%3];
       if (!isQanatCrest(*roads[a.road].w) || !isQanatCrest(*roads[b.road].w)) continue;
-      centre=nodeP[j.node]+perpR(unit2(a.d-b.d))*(a.hw-.35f);
+      centre=nodeP[j.node]+perpR(unit2(a.d-b.d))*(a.hw-canaldeck::edgeStrip);
       centre.y=j.y;
       // Only use a fan if the whole perimeter is visible from its hub.
       for (size_t k=0;k<j.ring.size();++k)

@@ -16,6 +16,30 @@ The forced Street 201 script overrides the driver's throttle to target 50 km/h o
 
 ## Fit and coverage
 
-The two driveway openings now triangulate from a point on the through street's outer asphalt strip at the junction height. This keeps the lower corners outside the wheel tracks and preserves each existing mouth and return. A perimeter visibility check rejects a folded fan. The road query stores only non-flat spans of the four through ways, sampled once during graph construction. Each bend shares a transverse cut between neighbouring spans. The 3 m panel limit matches Roads. No scene mesh lookup, per-query allocations or changes to lane subdivision are needed.
+The two driveway openings now triangulate from a point on the through street's outer asphalt strip at the junction height. This keeps the lower corners outside the wheel tracks and preserves each existing mouth and return. A perimeter visibility check rejects a folded fan. The road query stores the non-flat spans of the four through ways and their four short driveway links, sampled once during graph construction. When a wheel turns off the street, its support transfers from the outer strip to the driveway's first mapped joint using distances to both cross-sections. Each bend shares a transverse cut between neighbouring spans. The 3 m panel limit matches Roads. This adds no scene mesh lookup or per-query allocation and leaves lane subdivision alone.
 
 `bash tests/check-canaldeck.sh` builds Roads and Motion on the production map. The independent rays check the actual near asphalt at 5 cm spacing beneath both tracks in both lanes, then include the paint when measuring the lowest emitted seated tyre vertex. The drives use ordinary unmodified autopilot at 120 Hz with road barriers, parked cars and no moving traffic. A separate stacked-road control places an 8 m road across each actual bridge and checks both tiers and reinitialisation.
+
+## Linux results, 13 December 2026 GMT
+
+The seated player completed all four drives without impacts. The measurements below are absolute residuals in millimetres against the near road and paint.
+
+| Crossing | Wheel samples | p95 | Maximum | Largest body height change per 120 Hz step |
+|---|---:|---:|---:|---:|
+| Street 201 north | 10,060 | 1.43 | 12.90 | 7.32 |
+| Street 201 south | 8,824 | 1.81 | 15.24 | 7.32 |
+| Corso Venezia south | 6,368 | 0.50 | 2.10 | 7.66 |
+| Corso Venezia north | 5,948 | 0.50 | 1.65 | 7.32 |
+
+The Street 201 crest remains at 2.350 m and the top of the existing Corso ribbon at 1.090 m. The steepest sampled query grades were 5.10% and 7.43% respectively. Corso's fifteen panels have a level central chord just below the analytic peak. This preserves the existing bridge and both sets of parapets.
+
+The four-track surface scan used both high and low axle hints at each position. Against unpainted asphalt it gave 0.85 / 3.00 mm across 24,790 Street 201 queries and 0.35 / 1.72 mm across 8,824 Corso queries. A separate transverse check followed the two driveways out and back at seven offsets. Its maximum error was 29.16 mm, with at most 6.14 mm of height change per 5 cm of travel. The steeper side returns are approximated between the street and driveway cuts.
+
+The longer `tyre_gap.sh` runs include moving traffic and Terrain. The old ray column uses every distance band on those same frames. Values are p95 / absolute maximum in millimetres, rounded to the nearest millimetre.
+
+| Seated player | Active bands before | Old ray before | Active bands after | Old ray after |
+|---|---:|---:|---:|---:|
+| V start, 40 s | 44 / 60 | 43 / 60 | 0 / 10 | 25 / 44 |
+| Street 201 forced, 25 s | 7 / 312 | 7 / 312 | 1 / 12 | 1 / 12 |
+
+The forced Street 201 run still stops near z -849 before the crest. It registered six hits after the change. Its 4,328 wheel samples before the first hit gave 2 / 12 mm. Neither the repeated impacts nor the stopped portion count as a completed drive. The full V start recorded no hits. The unrestricted ray still sees the distant ribbon at the north abutment, explaining its remaining 44 mm peak.

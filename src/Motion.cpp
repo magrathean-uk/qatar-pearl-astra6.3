@@ -477,7 +477,7 @@ struct Motion::Impl {
   }
 
   void buildRoads(const MapData& map) {
-    canal.spans.clear();
+    canal = {};
     struct W { const Way* w; std::vector<V2> pts; bool closed; };
     std::vector<W> roads;
     std::unordered_map<int64_t, int> cnt;
@@ -538,7 +538,7 @@ struct Motion::Impl {
           e.from = fwd ? fa : fb; e.to = fwd ? fb : fa;
           e.nLanes = lanesPerDirection(w); e.lw = laneWidth(w); e.half = roadHalfWidth(w); e.speed = speedLimit(w); e.rank = roadRank(w);
           e.ring = isRoundabout(w); e.oneway = one; e.aisle = w.get("service") == "parking_aisle"; e.minor = routeClass(w); e.bridge = isBridge(w);
-          e.canal = canaldeck::crossing(w) || canaldeck::driveway(w);
+          e.canal = canaldeck::crossing(w) || canaldeck::sideRoad(w);
           if (r.closed && one && !e.ring && !e.minor && runs.size() > 1)
             e.loopSlots = std::max(1, int(total / 17.0f));
           return e;
