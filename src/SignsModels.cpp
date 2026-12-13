@@ -1,6 +1,7 @@
 // Sign and roadside fitting templates (Signs worker). Local frame: ground at y=0, face towards +z. See Signs.hpp.
 #include "Geo.hpp"
 #include "BoulevardSigns.hpp"
+#include "EastSpeed.hpp"
 #include "GewanSplitter.hpp"
 #include "MarinaGate.hpp"
 #include "MedinaHeads.hpp"
@@ -276,6 +277,90 @@ void boulevardPost(Geo& g,const std::string& key) {
   }
   park::print(g,panel.field,kWhite,outlines);
 }
+// Drive 23 Q_8664: the 0.92 m 80 / 60 disc on a black cast standard, the
+// dark back of a plate facing the other carriageway, a white and dark
+// roadside column and two striped pins. See docs/EastSpeed.md.
+namespace east {
+namespace es=eastspeed;
+namespace bs=boulevardsigns;
+constexpr Color iron{.05f,.052f,.058f}, strap{.34f,.38f,.42f}, plate{.075f,.08f,.085f}, rim{.14f,.15f,.155f};
+constexpr Color white{.92f,.92f,.9f}, yellow{.95f,.74f,.05f}, housing{.09f,.095f,.1f}, lens{.06f,.07f,.1f};
+
+// The Q_8004 plate has the same layout (car beside 80 over lorry beside
+// 60). Scale it about its centre to the measured 0.92 m and raise it.
+bs::Loop fit(bs::Loop q) {
+  const double k=double(es::radius)/bs::radius;
+  for (auto& v:q) { v.x*=k; v.y=(v.y-bs::centre)*k+es::centre; }
+  return q;
+}
+void disc(Geo& g) {
+  const float c=es::centre, top=c+es::radius;
+  // Flared cast foot, ring, fluted lower shaft, turned collar, slim column, acorn finial.
+  g.lathe({},{0,1,0},{{0,-.04f},{es::foot,-.04f},{es::foot,.035f},{.15f,.085f},{.118f,.13f},
+      {.096f,.19f},{.082f,.30f},{.096f,.335f},{.074f,.37f},{.068f,.56f},{.088f,.60f},{.064f,.66f},
+      {.039f,.75f},{.039f,top+.02f},{.052f,top+.045f},{.03f,top+.085f},{.037f,top+.14f},{.016f,top+.23f},
+      {0,es::finial}},iron,Paint,10);
+  for (float h:{c-.17f,c+.17f}) g.box({0,h,.045f},{h>c ? .22f : .40f,.04f,.038f},strap,Metal);
+  auto panel=bs::dualLimit();
+  bs::Loop edge=fit(panel.edge), ring=fit(panel.rim), field=fit(panel.field);
+  park::backing(g,edge);
+  park::print(g,edge,park::iron,{ring});
+  park::print(g,ring,{.87f,.04f,.095f},{field});
+  std::vector<bs::Loop> outlines;
+  for (const auto& mark:panel.marks) {
+    bs::Loop outline=fit(mark.outline);
+    std::vector<bs::Loop> holes;
+    for (const auto& h:mark.holes) holes.push_back(fit(h));
+    park::print(g,outline,kBlackPaint,holes);
+    for (const auto& opening:holes) park::print(g,opening,kWhite);
+    outlines.push_back(outline);
+  }
+  park::print(g,field,kWhite,outlines);
+  // Dark plate behind the standard, seen from the east as a framed back.
+  const float y=es::plateY, w=es::plateW, h=es::plateH;
+  g.box({0,y,-.06f},{w,h,.02f},plate,Paint);
+  for (float s:{-1.f,1.f}) {
+    // Inset 1 mm so no frame face shares a plane with the plate edge.
+    g.box({0,y+s*(h*.5f-.016f),-.047f},{w-.002f,.03f,.01f},rim,Paint);
+    g.box({s*(w*.5f-.016f),y,-.047f},{.03f,h-.064f,.01f},rim,Paint);
+    g.box({0,y+s*.12f,-.036f},{.10f,.04f,.032f},strap,Metal);
+  }
+}
+void column(Geo& g) {
+  std::vector<Vec3> ring;
+  for (int i=0;i<=10;++i) {
+    float a=kPi*float(i)/10.f;
+    ring.push_back({es::columnHalfW*std::cos(a),0,es::columnFront*std::sin(a)});
+  }
+  ring.push_back({-es::columnHalfW,0,-es::columnBack});
+  ring.push_back({es::columnHalfW,0,-es::columnBack});
+  g.prism(ring,{},-.04f,es::columnH+.04f,iron,Paint);
+  std::vector<Vec3> lid;
+  for (Vec3 p:ring) lid.push_back(p*1.04f);
+  g.prism(lid,{},es::columnH,.02f,iron,Paint);
+  // White side panels from the plinth to just under the cap.
+  for (float s:{-1.f,1.f})
+    g.box({s*(es::columnHalfW+.004f),1.86f,-.105f},{.016f,2.40f,.21f},white,Paint);
+  // Two dark housings and a slotted grille on the face to oncoming traffic.
+  g.box({0,2.52f,.19f},{.17f,.15f,.07f},housing,Paint);
+  g.disc({0,2.52f,.2255f},.035f,{0,0,1},lens,Glass,12);
+  g.box({0,2.08f,.185f},{.20f,.15f,.07f},housing,Paint);
+  g.quad({-.08f,2.03f,.2205f},{.08f,2.03f,.2205f},{.08f,2.13f,.2205f},{-.08f,2.13f,.2205f},lens,Glass);
+  for (int i=0;i<4;++i) g.box({-.045f+.03f*float(i),2.95f,.195f},{.012f,.12f,.02f},kBlackPaint,Paint);
+}
+void pin(Geo& g) {
+  const float r=es::pinR;
+  const float bands[]={-.03f,.24f,.38f,.54f,.68f,.84f};
+  for (int i=0;i+1<6;++i)
+    g.lathe({},{0,1,0},{{r,bands[i]},{r,bands[i+1]}},i%2 ? kBlackPaint : yellow,Paint,12);
+  g.lathe({},{0,1,0},{{r,.84f},{r,.93f},{.085f,.97f},{.05f,.993f},{0,es::pinH}},kBlackPaint,Paint,12);
+}
+void model(Geo& g,const std::string& key) {
+  if (key==es::disc) disc(g);
+  else if (key==es::column) column(g);
+  else pin(g);
+}
+}  // namespace east
 void yieldPost(Geo& g) {
   float S = 0.9f, H = S * 0.866f, top = 2.55f, bot = top - H;
   post(g, 0, -0.05f, top - 0.18f, 0.04f, kGalv, Metal);
@@ -759,6 +844,7 @@ Mesh makeTemplate(const std::string& key) {
   else if (key == "round_post") roundPost(g);
   else if (vivapointers::owns(key)) return vivapointers::model(key);
   else if (boulevardsigns::owns(key)) boulevardPost(g,key);
+  else if (eastspeed::owns(key)) east::model(g,key);
   else if (medinaheads::owns(std::string_view(key))) return medinaheads::mastMesh(key);
   else if (has("teatro_")) teatroposts::model(g,key);
   else if (key == "park_round_100") park::countdown(g);
