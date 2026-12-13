@@ -2934,7 +2934,9 @@ struct Motion::Impl {
       bool free = true;
       for (const Car& c : cars) if (len(c.p - sm.p) < 16.0f) { free = false; break; }
       if (!free) continue;
-      Car c; c.id = nextId++; c.style = rng.u() % kCarStyles; CarDims cd = kDims[c.style]; c.hl = cd.length * 0.5f; c.hw = cd.width * 0.5f;
+      Car c; c.style = rng.u() % kCarStyles; CarDims cd = kDims[c.style]; c.hl = cd.length * 0.5f; c.hw = cd.width * 0.5f;
+      if (finalBaySpawnFull(r.path, c.hl)) continue;
+      c.id = nextId++;
       c.path = r.path; c.s = s; c.vScale = 0.82f + 0.24f * rng.f(); c.T = 1.1f + 0.7f * rng.f();
       c.nextConn = chooseTrafficTurn(c); c.speed = P_.speed * c.vScale * 0.8f;
       c.p = sm.p; c.yaw = yawOf(sm.t); c.h = sm.h;
