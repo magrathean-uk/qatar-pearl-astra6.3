@@ -4,6 +4,7 @@
 #include "Geo.hpp"
 #include "GewanSplitter.hpp"
 #include "MarinaGate.hpp"
+#include "MedinaHeads.hpp"
 #include "MotionRoad.hpp"
 #include "ParkMarker.hpp"
 #include "Roads.hpp"
@@ -374,11 +375,13 @@ struct Planner {
   }
   // ---- signals, cameras, bus shelters at mapped nodes ----
   void nodes() {
+    const bool medina = medinaheads::site(map);   // registered crossroads: bespoke masts replace the generic heads
     for (const Way& w : map.ways) {
       if (w.pts.size() != 1) continue;
       std::string hw = w.get("highway"), kind = w.get("pearl");
       bool sig = kind == "signal" || hw == "traffic_signals", cam = hw == "speed_camera", bus = hw == "bus_stop" || (w.get("amenity") == "shelter" && w.get("shelter_type") != "sun_shelter");
       if (!sig && !cam && !bus) continue;
+      if (sig && medina && medinaheads::owns(w.id)) continue;
       if (bus && w.get("amenity") == "shelter" && w.get("shelter_type") == "sun_shelter") continue;
       Hit h = nearest(net, w.pts[0], [](const RoadRef& r) { return r.rank <= 6 && !r.round; }, bus ? 25.f : 14.f); if (h.road < 0) continue;
       const RoadRef& r = net.roads[h.road];
@@ -393,6 +396,7 @@ struct Planner {
       if (cam) add("camera", p, yawOf(d), r.w->id, w.id, "speed camera");
       else add((hash32(uint64_t(w.id)) & 1) ? "signal_r" : "signal_g", p, yawOf(d), r.w->id, w.id, "traffic signal");
     }
+    for (const auto& e : medinaheads::plan(map)) add(e.key, e.p, e.yaw, 0, e.node, e.why, true);
   }
 };
 }  // namespace
@@ -423,6 +427,7 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
     if (p.key.rfind("gantry_", 0) == 0) { float hx = std::atof(p.key.c_str() + 7) / 20.f; at(-hx, 0, 0.45f, 7.4f); at(hx, 0, 0.45f, 7.4f); }
     else if (p.key.starts_with("teatro_")) teatroposts::contacts(p.key,at);
     else if (boulevardsigns::owns(p.key)) at(0,0,boulevardsigns::foot,boulevardsigns::height(p.key));
+    else if (medinaheads::owns(std::string_view(p.key))) at(0, 0, medinaheads::radius(p.key), medinaheads::height(p.key));
     else if (p.key == "park_round_100") at(0,0,.15f,parkmarker::finial);
     else if (p.key == "park_screen") {
       parkmarker::perimeter([&](Vec3 q) { at(q.x,q.z,parkmarker::radius,q.y); return true; });
@@ -442,7 +447,7 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
 Stats buildSignsStats(Scene& scene, const MapData& map) {
   Stats st; std::vector<Placement> plan = planSigns(map); st.placements = plan.size();
   std::unordered_map<std::string, uint32_t> ids; std::unordered_map<std::string, size_t> counts;
-  auto far = [](const std::string& k) { return k.rfind("gantry_", 0) == 0 ? 900.f : k == "shelter" ? 420.f : k.rfind("booth_", 0) == 0 ? 700.f : k == "flagpole" ? 600.f : k == "pennant" ? 420.f : 330.f; };
+  auto far = [](const std::string& k) { return k.rfind("gantry_", 0) == 0 ? 900.f : k == "shelter" ? 420.f : k.rfind("booth_", 0) == 0 ? 700.f : k == "flagpole" ? 600.f : k == "pennant" ? 420.f : medinaheads::owns(std::string_view(k)) ? 520.f : 330.f; };
   for (const Placement& p : plan) {
     auto it = ids.find(p.key);
     if (it == ids.end()) {
