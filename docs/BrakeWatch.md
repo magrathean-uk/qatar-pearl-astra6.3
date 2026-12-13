@@ -31,24 +31,33 @@ side of that window: 578 was hidden between two corridor samples. The cause is
 the 2 m corridor step on a tight bend, not CrossWait; CrossWait only shifted
 the traffic draw so that this encounter occurred (41a0549 passed by luck).
 
-## Rule
+## Rule (narrowed at tightwatch)
 
 After the coarse corridor scan in `evalDrv`:
 
-- Consider only the near stretch: comfortable braking distance from the present
-  speed (`u² / 2 kComfortBrake`) plus `kStandstillGap` plus one coarse step. A
-  hidden body further ahead is found by the coarse scan at most one step later,
-  with room to brake.
-- In that stretch, before the coarse leader, take each coarse interval whose
-  corridor heading turns more than 0.02 rad (radius under about 100 m).
-- Walk the same route (same `walk`, lateral offset and route choice, no random
-  draw) at 0.25 m and test fine samples inside those intervals against every
-  body with the same envelope, deck (2.5 m) and side-lock rules.
-- A closer hit replaces gap, leader and leader speed with the same formulas
-  (`gap = max(0, d - 1)`).
+- Sharp intervals only: a coarse interval on a junction connector whose
+  corridor heading turns more than 0.12 rad (radius under about 17 m). On
+  gentler bends a body no coarse sample meets overlaps the driver's body by
+  at most 0.011 m (17 m) or nothing measurable (20 m and up), inside the
+  envelope's own margins; from 15 m down the overlap reaches 0.08-1.39 m
+  (`BrakeWatchTest --pure`).
+- Near stretch only: comfortable braking distance (`u² / 2 kComfortBrake`)
+  plus `kStandstillGap` plus one coarse step, before the coarse leader, and
+  short of the point where IDM halts behind it (coarse gap less
+  `kStandstillGap`).
+- Unseen bodies only: a body belonging to the coarse leader, or one any coarse
+  sample on the corridor meets, is a known hazard; its gap is not shortened.
+- Walk the same route at 0.25 m into a thread-local buffer (no allocation per
+  call once grown); the fine walk runs only when a sharp interval lies in the
+  near stretch. Same envelope, deck (2.5 m), side-lock, gap and leader-speed
+  formulas.
 
-It only ever finds a leader the coarse scan should have found; it never removes
-one. Straight stretches are untouched.
+The first version (0c704d1) re-checked every interval turning 0.02 rad
+(radius under 100 m) and shortened gaps to bodies the coarse scan already saw,
+so it changed decisions on almost every bend. A tried variant with the near
+stretch at the 9.5 m/s² evalDrv limit instead of comfortable braking let young
+cars meet hidden bodies late (382.63 m/s² key 3, 742.81 m/s² routequeue key 7)
+and was dropped.
 
 ## Evidence (Linux, hostman project pearl-brakewatch)
 
@@ -65,7 +74,23 @@ stops at s 0.57 instead of 1.47; after its 0.25 m back-off it keeps 578 as
 leader and stays put, so 578 can pass. At 511.3 s, standing 6 s on a connector
 more than 40 m from the Cruiser, 641 is retired by the existing despawn rule.
 
-## Open: other gates after the traffic shift
+## Tightwatch gates (Linux, hostman project pearl-tightwatch)
+
+Narrowed rule on 0c704d1, staged src/tests/assets:
+
+- Pass: `check-brakewatch` (pure geometry and key 3 to 514 s: 9.50 m/s², 0 hits),
+  `check-crossflow` (keys 2, 4, 3: peak 9.50, 0 hits), `check-routequeue`
+  (key 7: 8813.1 m, stop 2.58 s, peak 9.50), `check-medinarelease` (seed 7
+  1542.1 m, seed 13 1486.9 m; all four over 900 m).
+- `check-medinacycle` fails at MedinaCycleTest.cpp:246 with BrakeWatch off
+  too (pre-existing).
+- `check-ringaccess`: the unguarded baseline still jams at the clock, but on
+  seed 3201 (1254.1 m, never passes) instead of seed 17 (now passes at
+  137.3 s), so the test's seed 17 negative control reports lost. With
+  BrakeWatch off seed 17 jams (949.0 m). The guarded runs pass the clock on
+  both seeds. The negative control is pinned to one seed's traffic draw.
+
+## Earlier: other gates after the 0c704d1 traffic shift
 
 The fix changes decisions wherever a body hides on a near bend, so later
 traffic differs. Same Linux run, related gates:
