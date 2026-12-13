@@ -4,6 +4,7 @@
 // walk, a narrow planted soil strip in the three flower runs and the muted
 // teal-green lane behind it. Private to Terrain. See docs/EastWalk.md.
 #include "EastLawn.hpp"
+#include "ParkPetals.hpp"  // flower ribbon on the soil strips
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -233,6 +234,7 @@ inline size_t build(Scene& scene,const Surface& surface) {
         }
         first=last;
     }
+    bytes+=parkpetals::build(scene,surface);  // ParkPetals hook: plants on the soil strips
     return bytes;
 }
 } // namespace pearl::eastwalk
