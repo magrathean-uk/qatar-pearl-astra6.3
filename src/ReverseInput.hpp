@@ -7,7 +7,11 @@
 //   W or Up while rolling backwards brakes to a stop before driving forwards.
 //   Letting go of every pedal after reversing parks the car (the App's start hold),
 //   so neither forward nor backward idle creep follows.
-//   Both pedals, the handbrake or R keep their own meaning and never add reverse.
+//   Both pedals, the handbrake, the left trigger or R keep their own meaning and
+//   never add reverse. Any left-trigger brake past its dead zone wins over S or
+//   Down in either order, at its own strength or more.
+//   Parking needs an accepted reverse: gear -1 or rolling back. R or B tapped at
+//   forward speed (the gearbox refuses reverse above 1.5 m/s) just coasts.
 #include "Pearl.hpp"
 #include <algorithm>
 #include <cmath>
@@ -19,19 +23,24 @@ struct State {
   bool held = false;      // S or Down down at the previous tick
   bool quick = false;     // this press began at rest or creeping: back up as soon as stopped
   bool backing = false;   // S or Down now drives backwards
-  bool reversing = false; // the driver has reversed since last driving forwards
+  bool asked = false;     // reverse requested (S, Down, R or B) since last driving forwards
+  bool reversing = false; // and accepted: gear -1 or rolling backwards
   float still = 0;        // seconds stopped while S or Down brakes
   // Keys cleared by focus loss or Command: forget the press, keep the parking intent.
   void release() { held = quick = backing = false; still = 0; }
 };
 // c: keyboard and gamepad as read (S or Down already braking at 1). back: S or
-// Down held. speed: Pose::speed, positive forwards. park is set once when the
-// driver lets go of every pedal after reversing.
-inline Controls drive(State &s, Controls c, bool back, float speed, float dt, bool &park) {
+// Down held. pad: the left trigger after its dead zone, 0 without a controller.
+// speed: Pose::speed, positive forwards. gear: Telemetry::gear from the last
+// step, -1 in reverse. park is set once when the driver lets go of every pedal
+// after an accepted reverse.
+inline Controls drive(State &s, Controls c, bool back, float pad, float speed, int gear, float dt,
+                      bool &park) {
   const bool fresh = back && !s.held, still = std::fabs(speed) < kStill;
   s.held = back;
   park = false;
-  if (!back || c.throttle > 0 || c.handbrake || c.reverse) {
+  c.brake = std::max(c.brake, pad);
+  if (!back || c.throttle > 0 || c.handbrake || c.reverse || pad > 0) {
     s.quick = s.backing = false;
     s.still = 0;
     if (c.throttle > 0 && !c.reverse && speed < -kStill) { // forwards while rolling back: stop first
@@ -54,12 +63,14 @@ inline Controls drive(State &s, Controls c, bool back, float speed, float dt, bo
     }
   }
   if (c.reverse)
-    s.reversing = true;
+    s.asked = true;
   else if (c.throttle > 0)
-    s.reversing = false;
-  else if (s.reversing && c.brake <= 0 && !c.handbrake) {
-    park = true;
-    s.reversing = false;
+    s.asked = s.reversing = false;
+  if (s.asked && (gear < 0 || speed < -kStill))
+    s.reversing = true;
+  if (!c.reverse && c.throttle <= 0 && c.brake <= 0 && !c.handbrake) {
+    park = s.reversing;
+    s.asked = s.reversing = false;
   }
   return c;
 }

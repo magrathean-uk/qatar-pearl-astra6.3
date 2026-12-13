@@ -25,6 +25,39 @@ template <class D, class Check> void run(D &d, Check check) {
     check(speed() < -.5f && along(from) < -.1f && d.gear() == -1, label);
   };
 
+  // R or B tapped at forward speed: the gearbox refuses reverse, so the car
+  // coasts in a forward gear with no hold, no handbrake and no brake.
+  d.restart();
+  d.key(W, true);
+  ticks(145);
+  d.key(W, false);
+  ticks(95);
+  check(speed() > 7, "moving approach for the R tap");
+  d.key(R, true);
+  ticks(6);
+  d.key(R, false);
+  bool coast = true;
+  float was = speed();
+  for (int i = 0; i < 120; ++i) {
+    d.step();
+    coast = coast && d.gear() >= 1 && !d.held() && !d.controls().handbrake && !d.controls().brake &&
+            !d.controls().reverse && speed() > 5;
+  }
+  std::fprintf(stderr, "R tap at %.2f m/s: coasting at %.2f m/s gear=%d\n", was, speed(), d.gear());
+  check(coast, "R tapped at speed coasts on in a forward gear, no handbrake");
+  d.key(Space, true);
+  for (int i = 0; i < 600 && speed() != 0; ++i) d.step();
+  d.key(Space, false);
+  d.step();
+  check(std::fabs(speed()) < .05f && d.gear() >= 1 && !d.held(), "handbrake stop after the R tap, no park latch");
+  // A single-tick R at rest is an accepted reverse: releasing it parks.
+  d.key(R, true);
+  d.step();
+  check(d.gear() == -1, "R at rest engages reverse");
+  d.key(R, false);
+  d.step();
+  check(d.held(), "R released after reverse engaged parks");
+
   d.restart();
   d.step();
   check(d.held() && speed() == 0 && !d.controls().reverse, "Delete parks with the start hold");
