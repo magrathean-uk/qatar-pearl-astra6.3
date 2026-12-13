@@ -508,7 +508,7 @@ void placeMalaz(Ctx& c, Scene& scene) {
   for (int l = 0; l < 2; ++l) c.kit.lamp[Kit::kMalazLamp][l] = scene.add(lantern(l != 0));
   for (auto [t, d] : seats) {
     V2 p = xz(east + axis * t + lateral * d);
-    c.tryLamp(p, seatY, Kit::kMalazLamp, yawOf(xz(axis)), 0, -1);
+    c.tryLamp(p, seatY(t,d), Kit::kMalazLamp, yawOf(xz(axis)), 0, -1);
   }
 }
 

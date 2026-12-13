@@ -20,6 +20,7 @@ void require(bool ok, const char* what, float t = 0) {
 // Independent picks from docs/MalazBridge.md, alternating left then right.
 constexpr float stations[] = {-5.26f,-6.60f,-31.24f,-29.25f,-53.81f,-53.23f,-79.25f,-79.49f,
                              -107.27f,-106.35f,-128.72f,-128.19f,-153.43f,-153.62f,-177.99f,-177.13f,-197.90f};
+constexpr float observed[] = {-6.63f, 6.35f, -6.21f, 6.61f, -6.36f, 6.49f, -6.53f, 6.43f, -6.48f, 6.51f, -6.41f, 6.41f};
 using Row = std::array<LandscapeSolid, std::size(stations)>;
 Row lamps() {
   Row row{};
@@ -30,6 +31,7 @@ Row lamps() {
     size_t j = d < 0 ? 0 : 1;
     while (j < row.size() && std::abs(stations[j] - t) > .002f) j += 2;
     require(j < row.size() && !seen[j], "duplicate or unsurveyed lamp", t);
+    if (j < std::size(observed)) require(std::abs(d - observed[j]) < .002f, "off observed lateral", t);
     seen[j] = true;
     row[j] = s;
   }
@@ -93,10 +95,11 @@ void checkWalk(const Scene& roads, const MapData& map, const Row& row) {
     const auto& m = roads.meshes[o.mesh];
     for (size_t i = 0; i < m.i.size(); i += 3) {
       auto& a = m.v[m.i[i]];
-      if ((a.mat != Pavers && a.mat != Stone) || a.n.y < .9f) continue;
+      if ((a.mat != Pavers && a.mat != Concrete && a.mat != Stone) || a.n.y < .9f) continue;
       Vec3 p = o.p + a.p;
       if (std::abs(offset(p)) > 12 || station(p) < -215 || station(p) > 10) continue;
-      (a.mat == Pavers ? walk : kerb).push_back({p, o.p + m.v[m.i[i+1]].p, o.p + m.v[m.i[i+2]].p});
+      if (a.mat == Stone && p.y > .25f) continue;  // raised bed coping, not a road kerb
+      (a.mat == Stone ? kerb : walk).push_back({p, o.p + m.v[m.i[i+1]].p, o.p + m.v[m.i[i+2]].p});
     }
   }
   float path = 100, wall = 100;
@@ -110,7 +113,10 @@ void checkWalk(const Scene& roads, const MapData& map, const Row& row) {
       require(std::abs(height(walk, p + right(k*.39269908f)*s.radius)-p.y) < .005f, "unsupported rim", t);
     float clear = 100;
     for (auto [a,b,c] : kerb) clear = std::min({clear,segment(p,a,b),segment(p,b,c),segment(p,c,a)});
-    require(clear - s.radius >= 1.19f && clear < 1.43f, "walk width behind kerb", t);
+    if (t > -145.f) {
+      require(clear - s.radius >= 2.69f && std::abs(clear - (std::abs(offset(p))-3.34f)) < .008f,
+              "causeway walk width behind kerb", t);
+    } else require(clear - s.radius >= 1.19f && clear < 1.43f, "approach walk width behind kerb", t);
     path = std::min(path, clear - s.radius);
     for (auto& b : roads.barriers) wall = std::min(wall, segment(p,b.a,b.b)-s.radius);
     std::printf("t %7.2f d %+6.3f x %.4f y %.5f z %.4f\n", t, offset(p), p.x, p.y, p.z);

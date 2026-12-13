@@ -7,18 +7,22 @@ namespace pearl::malazlamps {
 constexpr Vec3 east{-158.87f, 0, -660.92f}, west{-301.10f, 0, -629.34f}, fork{-343.39f, 0, -618.45f};
 inline const Vec3 axis = unit(east - west), lateral{-axis.z, 0, axis.x};
 constexpr float foot = .17f;
-constexpr float seatY = .124f + .015f * (1.63f - .24f);  // Roads::edgeStrip crossfall, measured from back of kerb
+// The widened straight has a continuous crossfall to d = ±6.94 m.
+inline float seatY(float t, float d) {
+  float fromKerb = t > -145.f ? std::abs(d) - 3.34f : 1.39f;
+  return .124f + .015f * fromKerb;
+}
 
 // Station along the straight, fitted offset across it. The last five seats
 // follow the displaced kerbs of the approach and its outbound arm.
 struct Seat { float t, d; };
 constexpr Seat seats[] = {
-    {  -5.26f, -4.73f}, {  -6.60f, 4.73f},
-    { -31.24f, -4.73f}, { -29.25f, 4.73f},
-    { -53.81f, -4.73f}, { -53.23f, 4.73f},
-    { -79.25f, -4.73f}, { -79.49f, 4.73f},
-    {-107.27f, -4.73f}, {-106.35f, 4.73f},
-    {-128.72f, -4.73f}, {-128.19f, 4.73f},
+    {  -5.26f, -6.63f}, {  -6.60f, 6.35f},
+    { -31.24f, -6.21f}, { -29.25f, 6.61f},
+    { -53.81f, -6.36f}, { -53.23f, 6.49f},
+    { -79.25f, -6.53f}, { -79.49f, 6.43f},
+    {-107.27f, -6.48f}, {-106.35f, 6.51f},
+    {-128.72f, -6.41f}, {-128.19f, 6.41f},
     {-153.43f, -4.392f}, {-153.62f, 5.086f},
     {-177.99f, -3.542f}, {-177.13f, 5.900f},
     {-197.90f, -4.32f}
