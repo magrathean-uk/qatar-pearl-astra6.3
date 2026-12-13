@@ -2475,6 +2475,7 @@ struct Motion::Impl {
 
 #include "OpposingTurns.inl"
 #include "ForkReserve.inl"
+#include "ExitOverlap.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
@@ -2604,6 +2605,7 @@ struct Motion::Impl {
     if (q.leaderDbg == self && q.passId != c.id && c.speed < 0.5f && q.speed < 0.5f && c.idle > 1.5f && q.idle > 1.5f &&
         (sideBy(c.p, c.yaw, c.hl, q.p, false) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, false)) &&
         sweepClear(self, q) && (c.id < q.id || !sweepClear(k, c))) c.passId = q.id;
+    else if (exitOverlapPass(self, k)) c.passId = q.id;
   }
   // Nose-to-nose locks that no pass can break. Two bodies that hold each other as leader where neither swept path is
   // clear (sweepClear) cannot both go forward: overlapping lanes where a dual carriageway's one-way ways meet at a
