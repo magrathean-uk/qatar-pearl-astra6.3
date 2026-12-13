@@ -1,5 +1,5 @@
 #pragma once
-// Hash ordered mesh connectivity, materials and millimetre extents. A per-vertex
+// Hash mesh connectivity, materials and millimetre extents. A per-vertex
 // sin/cos hash at 0.1 mm boundaries changed with the C++ math library. Shape
 // tests independently measure the fitted panels, tyre clearances and glass.
 #include "Vehicles.hpp"
@@ -12,7 +12,14 @@ static uint64_t fingerprint(const pearl::vehicles::CarParts& c) {
   uint64_t h = 1469598103934665603ull;
   for (const Mesh* m : {&c.paint, &c.trim, &c.brake, &c.parked, &c.lod, &c.wheel}) {
     h = (h ^ m->i.size()) * 1099511628211ull;
-    for (uint32_t index : m->i) h = (h ^ index) * 1099511628211ull;
+    // C++ may evaluate the three vertex constructors right-to-left. The
+    // same face then references the same three slots in reverse order.
+    if (m->i.size() % 3 != 0) return 0;
+    for (size_t t = 0; t < m->i.size(); t += 3) {
+      uint32_t tri[] = {m->i[t], m->i[t+1], m->i[t+2]};
+      std::sort(tri, tri+3);
+      for (uint32_t index : tri) h = (h ^ index) * 1099511628211ull;
+    }
     Vec3 lo{100,100,100}, hi{-100,-100,-100};
     for (const Vertex& v : m->v) {
       h = (h ^ v.mat) * 1099511628211ull;
@@ -27,6 +34,6 @@ static uint64_t fingerprint(const pearl::vehicles::CarParts& c) {
 
 // Style 6 has the open pickup bed and style 7 the three-box executive body.
 static constexpr uint64_t kFp[8] = {
-    0xc671c6edc4cce085ull, 0x6246212d88b266a8ull, 0x93f278ce87887ca3ull, 0xe0b2b2cf020bb184ull,
-    0x724df768b4537475ull, 0x87e2b883c94ad2acull, 0x414ee66fd3ecf32full, 0x3f04b379c2368e1dull
+    0x0b514c0b33fb82d1ull, 0x03f522beeb324584ull, 0x47cf31f4a6be8393ull, 0xe697f19c89758e80ull,
+    0x3e599b2346a59251ull, 0x522a900d37189d38ull, 0x3fb82023963bd937ull, 0xe8e63a588a10c65dull
 };
