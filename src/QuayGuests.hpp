@@ -97,98 +97,14 @@ inline Dress dress(int d) {
   return r;
 }
 inline int S(int q, int n) { return q ? 4 : std::max(5, (n * 2 + 1) / 3); }
-// Open-fronted cloth drape around a vertical axis through c: rings from y0 (radii r0) down to y1 (radii r1), leaving a front gap
-// of half angle gap0 at the top and gap1 at the bottom; back shifted by zb. Smooth radial normals, two sided by contract.
-inline void drape(Geo& g, Vec3 c, float y0, float y1, Vec3 r0, Vec3 r1, float gap0, float gap1, float zb, Color col, int segs, int rings) {
-  uint32_t base = uint32_t(g.m.v.size());
-  for (int j = 0; j <= rings; j++) {
-    float t = float(j) / rings, y = y0 + (y1 - y0) * t, gap = gap0 + (gap1 - gap0) * t;
-    float rx = r0.x + (r1.x - r0.x) * t, rz = r0.z + (r1.z - r0.z) * t;
-    for (int k = 0; k <= segs; k++) {
-      float a = gap + (2 * PI - 2 * gap) * k / segs;   // a = 0 at the front (-z)
-      Vec3 p = c + Vec3{std::sin(a) * rx, y, -std::cos(a) * rz + zb * t};
-      Vec3 n = unit(Vec3{std::sin(a) / rx, 0.25f, -std::cos(a) / rz});
-      g.vtx(p, n, float(k) / segs, t, col, Cloth);
-    }
-  }
-  for (int j = 0; j < rings; j++) for (int k = 0; k < segs; k++) {
-    uint32_t a = base + j * (segs + 1) + k, b = a + 1, cc = a + segs + 1, d = cc + 1;
-    for (auto [i0, i1, i2] : {std::array<uint32_t, 3>{a, cc, b}, std::array<uint32_t, 3>{b, cc, d}}) {
-      Vec3 fn = cross(g.m.v[i1].p - g.m.v[i0].p, g.m.v[i2].p - g.m.v[i0].p);
-      if (dot(fn, g.m.v[i0].n) < 0) std::swap(i1, i2);
-      g.tri3(i0, i1, i2);
-    }
-  }
-}
 inline float Lu(const Persona& P) { return 0.295f * P.stature; }
 inline float Lf(const Persona& P) { return 0.255f * P.stature; }
 inline Vec3 shoulderL(const Persona& P, int side) { return {side * (P.female ? 0.168f : 0.182f) * P.stature, 0.465f * P.stature, 0.005f}; }
 inline Vec3 neckL(const Persona& P) { return {0, 0.515f * P.stature, 0.012f}; }
 
 // ---------------------------------------------------------------- parts (q 0 detailed, 1 coarse)
-// lower body in the guest frame: seat centre (0, 0, 0) at set ground, faces -z, seat top 0.49, soles at 0
-inline Mesh lowerBody(const Persona& P, int legs, int q) {
-  Geo g; Dress D = dress(P.dress); Color sk = skin(P.skin); float s = P.stature, w = P.female ? 1.04f : 1.0f;
-  Color leg = D.robe ? D.lower : D.lower;
-  g.sphere({0, kHipY - 0.005f, 0.035f}, {0.172f * w, 0.095f, 0.135f}, D.robe ? D.lower : D.lower, Cloth, S(q, 12), S(q, 6));
-  Vec3 hip[2] = {{-0.09f * w, kHipY - 0.01f, 0.0f}, {0.09f * w, kHipY - 0.01f, 0.0f}}, knee[2], ankle[2]; float footPitch[2] = {0, 0};
-  for (int i = 0; i < 2; i++) { float sd = i ? 1.f : -1.f; knee[i] = {sd * 0.105f, 0.535f, -0.40f * s}; ankle[i] = {sd * 0.12f, 0.085f, -0.465f * s}; }
-  if (legs == 1) { knee[1] = {-0.05f, 0.635f, -0.37f * s}; ankle[1] = {-0.19f, 0.31f, -0.43f * s}; footPitch[1] = -0.75f; }
-  if (legs == 2) { knee[0] = {-0.095f, 0.53f, -0.385f * s}; knee[1] = {0.095f, 0.53f, -0.385f * s}; ankle[0] = {0.035f, 0.085f, -0.33f * s}; ankle[1] = {-0.03f, 0.10f, -0.35f * s}; }
-  for (int i = 0; i < 2; i++) {
-    float rT = D.robe ? 0.085f : 0.072f, rK = D.robe ? 0.07f : 0.058f;
-    g.cone(hip[i], knee[i], rT, rK, leg, Cloth, S(q, 10));
-    if (q == 0) g.sphere(knee[i], {rK, rK, rK}, leg, Cloth, S(q, 8), S(q, 4));
-    if (D.robe) g.cone(knee[i], ankle[i] + Vec3{0, 0.01f, 0}, 0.068f, 0.082f, D.lower, Cloth, S(q, 10));
-    else {
-      g.cone(knee[i], ankle[i] + Vec3{0, 0.03f, 0}, 0.052f, 0.043f, leg, Cloth, S(q, 8));
-      if (q == 0 && (P.dress == 6 || P.dress == 7)) g.tube(ankle[i] + Vec3{0, 0.035f, 0}, ankle[i] - Vec3{0, 0.01f, 0}, 0.036f, sk, Cloth, S(q, 6));
-    }
-    // shoe along the foot, toes forward (a dangling crossed foot points down and forward)
-    Vec3 fc = ankle[i] + rot({0, -0.05f, -0.075f}, 0, footPitch[i]);
-    g.obox(fc, {0.092f, 0.072f, 0.245f}, D.shoe, Paint, 0, footPitch[i], 0);
-  }
-  if (D.robe && legs != 1) {   // the skirt between the knees falls straight to the hem
-    float kz = std::min(knee[0].z, knee[1].z) + 0.02f, ky = std::max(knee[0].y, knee[1].y) + 0.03f;
-    float hz = std::min(ankle[0].z, ankle[1].z) - 0.02f;
-    g.quad({-0.16f, ky, kz}, {0.16f, ky, kz}, {0.18f, 0.09f, hz}, {-0.18f, 0.09f, hz}, D.lower * 0.93f, Cloth);
-    g.box({0, kHipY + 0.01f, -0.2f * s}, {0.33f * w, 0.13f, 0.40f * s}, D.lower, Cloth);   // lap
-    if (D.gold && q == 0) for (int i = 0; i < 2; i++) g.cone(ankle[i] + Vec3{0, 0.012f, 0}, ankle[i] + Vec3{0, 0.03f, 0}, 0.083f, 0.081f, {0.78f, 0.60f, 0.28f}, Metal, S(q, 10));
-  }
-  return g.m;
-}
-// torso in its own frame: origin at the hip joint line, faces -z, up +y; includes shoulders and the parts of a shawl on them
-inline Mesh torso(const Persona& P, int q) {
-  Geo g; Dress D = dress(P.dress); float s = P.stature;
-  std::vector<GeoPt> pr = P.female
-      ? std::vector<GeoPt>{{0.001f, -0.03f}, {0.172f, -0.03f}, {0.142f, 0.13f}, {0.152f, 0.27f}, {0.162f, 0.37f}, {0.172f, 0.43f}, {0.11f, 0.48f}, {0.055f, 0.505f}, {0.001f, 0.505f}}
-      : std::vector<GeoPt>{{0.001f, -0.03f}, {0.165f, -0.03f}, {0.152f, 0.12f}, {0.165f, 0.27f}, {0.181f, 0.38f}, {0.186f, 0.44f}, {0.12f, 0.49f}, {0.06f, 0.515f}, {0.001f, 0.515f}};
-  for (auto& p : pr) { p.y *= s; }
-  Geo::Mark mk = g.mark();
-  g.lathe({0, 0, 0}, {0, 1, 0}, pr, D.top, Cloth, S(q, 14), false, 50);
-  g.transform(mk, {0, 0, 0.012f}, 0, 0, 0, {1, 1, 0.64f});
-  // rounded deltoids, set a little in and down so the line from the neck falls to the arm instead of a square corner
-  for (int sd = -1; sd <= 1; sd += 2) g.sphere(shoulderL(P, sd) + Vec3{-sd * 0.014f, -0.004f, 0.002f}, {0.062f, 0.05f, 0.058f}, D.sleeve, Cloth, S(q, 8), q ? 2 : 4);
-  float fz = -0.181f * 0.64f + 0.012f;   // chest front
-  if (q == 1) { if (D.blazer) g.tri({-0.075f, 0.47f * s, fz - 0.006f}, {0, 0.25f * s, fz - 0.012f}, {0.075f, 0.47f * s, fz - 0.006f}, {0.95f, 0.95f, 0.94f}, Cloth); }
-  else if (D.blazer) {   // white shirt V and lapels
-    g.tri({-0.075f, 0.47f * s, fz - 0.006f}, {0, 0.25f * s, fz - 0.012f}, {0.075f, 0.47f * s, fz - 0.006f}, {0.95f, 0.95f, 0.94f}, Cloth);
-    g.tube({0, 0.27f * s, fz - 0.012f}, {0, 0.18f * s, fz - 0.004f}, 0.004f, D.top * 0.7f, Cloth, 4);
-  } else if (D.robe && D.head == 1) {   // thobe collar band and placket
-    g.torus({0, 0.5f * s, 0.012f}, {0, 1, 0}, 0.06f, 0.012f, D.top, Cloth, S(q, 12), 4);
-    g.box({0, 0.4f * s, fz - 0.004f}, {0.02f, 0.18f * s, 0.008f}, D.top * 0.93f, Cloth);
-  } else if (P.dress == 7) {
-    g.torus({0, 0.495f * s, 0.012f}, {0, 1, 0}, 0.068f, 0.016f, D.top * 1.15f, Cloth, S(q, 12), 4);
-  }
-  if (D.head == 2) {   // shayla / hijab falling over the shoulders and the chest
-    drape(g, {0, 0, 0.0f}, 0.515f * s, 0.36f * s, {0.075f, 0, 0.065f}, {0.19f, 0, 0.13f}, 0.0f, 0.0f, 0.0f, D.cover, S(q, 16), q ? 1 : 3);
-  }
-  if (D.pashmina) {   // terracotta pashmina around the shoulders, two ends down the front
-    drape(g, {0, 0, 0.012f}, 0.49f * s, 0.39f * s, {0.105f, 0, 0.085f}, {0.2f, 0, 0.135f}, 0.32f, 0.55f, 0.01f, D.shawl, S(q, 16), q ? 1 : 2);
-    if (q == 0) for (int sd = -1; sd <= 1; sd += 2) g.obox({sd * 0.075f, 0.33f * s, fz - 0.018f}, {0.085f, 0.3f * s, 0.018f}, D.shawl * 0.95f, Cloth, 0, 0.06f, sd * 0.05f);
-  }
-  return g.m;
-}
+#include "GuestTailoring.hpp"
+
 // head in its own frame: origin at the neck base, faces -z. The head itself is src/PersonHead.hpp (docs/Faces.md); the centre,
 // radii (0.077 x 0.108 x 0.096 scaled by the root of the stature) and the neck are the anchors the poses were tuned on.
 inline Vec3 headCentre(const Persona& P) { float s = std::sqrt(P.stature); return {0, 0.15f * s, -0.008f}; }
@@ -212,30 +128,10 @@ inline Mesh head(const Persona& P, int q, personhead::Built* out = nullptr) {
   if (out) *out = b;
   return g.m;
 }
-// upper arm along -z from the shoulder joint (origin)
-inline Mesh upperArm(const Persona& P, int q) {
-  Geo g; Dress D = dress(P.dress); float L = Lu(P), r0 = D.robe ? 0.056f : 0.05f, r1 = D.robe ? 0.054f : 0.041f;
-  if (D.shortSleeve) { g.cone({0, 0, 0}, {0, 0, -0.13f}, 0.058f, 0.054f, D.sleeve, Cloth, S(q, 8)); g.cone({0, 0, -0.12f}, {0, 0, -L}, 0.043f, 0.037f, skin(P.skin), Cloth, S(q, 8)); }
-  else g.cone({0, 0, 0}, {0, 0, -L}, r0, r1, D.sleeve, Cloth, S(q, 8));
-  float re = D.shortSleeve ? 0.037f : r1 * 0.95f;
-  if (q == 0) g.sphere({0, 0, -L}, {re, re, re}, D.shortSleeve ? skin(P.skin) : D.sleeve, Cloth, S(q, 8), S(q, 4));
-  return g.m;
-}
 // forearm and hand along -z from the elbow (origin), palm down (-y); side -1 left, +1 right; prop 2 holds a phone
 inline Mesh forearm(const Persona& P, int side, int prop, int q) {
-  Geo g; Dress D = dress(P.dress); Color sk = skin(P.skin); float L = Lf(P);
-  bool bare = D.shortSleeve;
-  if (q == 1) g.cone({0, 0, 0}, {0, 0, -L}, D.robe ? 0.052f : 0.04f, D.robe ? 0.05f : 0.032f, bare ? sk : D.sleeve, Cloth, 4);
-  else if (D.robe && D.head == 2) {   // abaya sleeve opens to a bell at the wrist
-    g.cone({0, 0, 0}, {0, 0, -L + 0.02f}, 0.05f, 0.062f, D.sleeve, Cloth, S(q, 10));
-    if (D.gold) g.cone({0, 0, -L + 0.0f}, {0, 0, -L + 0.025f}, 0.064f, 0.063f, {0.78f, 0.60f, 0.28f}, Metal, S(q, 10));
-    g.cone({0, 0, -L + 0.03f}, {0, 0, -L - 0.005f}, 0.028f, 0.027f, sk, Cloth, S(q, 6));
-  } else {
-    g.cone({0, 0, 0}, {0, 0, -L}, bare ? 0.038f : (D.robe ? 0.05f : 0.042f), bare ? 0.029f : (D.robe ? 0.046f : 0.034f), bare ? sk : D.sleeve, Cloth, S(q, 8));
-    if (D.blazer) g.cone({0, 0, -L + 0.012f}, {0, 0, -L - 0.008f}, 0.036f, 0.033f, {0.95f, 0.95f, 0.94f}, Cloth, S(q, 8));
-    if (!bare) g.cone({0, 0, -L - 0.008f}, {0, 0, -L - 0.02f}, 0.028f, 0.027f, sk, Cloth, S(q, 6));
-    if (D.watch && side < 0) g.cone({0, 0, -L + 0.03f}, {0, 0, -L + 0.012f}, bare ? 0.034f : 0.04f, bare ? 0.034f : 0.04f, {0.72f, 0.70f, 0.66f}, Metal, S(q, 8));
-  }
+  Geo g; Color sk = skin(P.skin); float L = Lf(P);
+  tailoring::foreSleeve(g,P,side,q);
   // hand: palm and fingers slightly cupped, thumb on the inner side
   if (q == 1) { g.box({0, -0.01f, -L - 0.07f}, {0.075f, 0.03f, 0.13f}, sk, Cloth); return g.m; }
   g.sphere({0, -0.008f, -L - 0.052f}, {0.04f, 0.015f, 0.05f}, sk, Cloth, 6, 4);
