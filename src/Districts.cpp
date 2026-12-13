@@ -6,6 +6,7 @@
 #include "MarinaThirty.hpp"
 #include "MarinaTowers.hpp"
 #include "MarsaPortal.hpp"
+#include "PearlGarages.hpp"
 #include "PortoArcades.hpp"
 #include "Shopfronts.hpp"
 #include "StreetSetbacks.hpp"
@@ -1087,10 +1088,12 @@ void populate(Scene& scene,const MapData& map) {
             edges[cut(a,b)].push_back({&w,a,area,sharedHeight});
         }
     }
+    garages::Kit garages(scene,map,storeVariants<2>);
     for (const Way& w:map.ways) if (owned(w)) {
         Ring ring=Geo::cleanRing(w.pts);
         passage.join(w.id,ring);
         if (ring.size()<3 || !groups.contains(w.id) || buildingHeight(w)<=buildingMinHeight(w)) continue;
+        if (groups.at(w.id).count==1 && garages.build(w,ring)) continue;
         if (groups.at(w.id).count==1 && lodge::fit(w,ring)) {
             lodge::build(scene,lib.block(lodge::axis),lib.detail(lodge::axis),ring,storeVariants<2>);
             continue;
