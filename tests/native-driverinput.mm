@@ -726,6 +726,50 @@ static void reverseChecks(PearlView *v) {
   release(v.window, sKey);
   e.step();
   check(e.holdAtStart && !tour::takeover(e.controls), "releasing S parks under manual control");
+  // Reverse to P: P taken while still rolling backwards brakes to a stop with no
+  // thrust, keeps P selected, then drives forwards without any further key.
+  auto pTakesReverse = [&](std::initializer_list<Key> back, const char *how) {
+    for (Key k : back) press(v.window, k);
+    int ticks = 0;
+    while (ticks < 900 && !(e.motion.telemetry().gear == -1 && e.motion.player().speed < -3)) {
+      e.step();
+      ++ticks;
+    }
+    const float rolling = e.motion.player().speed;
+    check(e.motion.telemetry().gear == -1 && rolling < -3, how);
+    for (Key k : back) release(v.window, k);
+    tap(v.window, demo); // before the next tick
+    check(e.opt.demo, "P selected while rolling backwards");
+    bool braked = true, faster = false;
+    float last = rolling;
+    int stop = 0;
+    while (stop < 600 && e.motion.player().speed < -reverseinput::kStill) {
+      e.step();
+      ++stop;
+      braked &= e.controls.brake == 1 && e.controls.throttle == 0 && !e.controls.reverse &&
+                !e.controls.handbrake && e.opt.demo;
+      faster |= e.motion.player().speed < last - 1e-4f;
+      last = e.motion.player().speed;
+    }
+    const Pose rest = e.motion.player();
+    fprintf(stderr, "%s: %.3f m/s, P stopped after %d ticks\n", how, rolling, stop);
+    check(braked && !faster, "P brakes a rolling reverse with zero thrust, never faster backwards");
+    check(std::fabs(rest.speed) < reverseinput::kStill && e.opt.demo, "P stops the reverse and stays selected");
+    for (int i = 0; i < 360; ++i) e.step();
+    const Pose off = e.motion.player();
+    fprintf(stderr, "P after reverse: gear=%d speed=%.3f forward=%.3f m\n", e.motion.telemetry().gear,
+            off.speed, dot(off.p - rest.p, forward(rest.yaw)));
+    check(e.opt.demo && e.motion.telemetry().gear > 0 && off.speed > .5f &&
+              dot(off.p - rest.p, forward(rest.yaw)) > 1,
+          "P drives forwards after stopping the reverse, no manual throttle");
+    tap(v.window, demo); // back to manual
+    press(v.window, space);
+    for (int i = 0; i < 600 && e.motion.player().speed != 0; ++i) e.step();
+    release(v.window, space);
+    e.step();
+  };
+  pTakesReverse({sKey}, "S alone backs up before P");
+  pTakesReverse({reverseKey, wKey}, "R+W backs up before P");
 }
 
 static void driveChecks(PearlView *v, const std::string &out) {

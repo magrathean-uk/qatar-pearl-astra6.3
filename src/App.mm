@@ -329,6 +329,15 @@ struct Engine {
                      : opt.demo ? motion.autopilot()
                                 : reverseinput::drive(reverser, manual, back, motion.player().speed, dt, park);
     Controls c = director.step(motion.player(), pilot, dt);
+    // P taking over a car still rolling backwards (S, Down or R + W) brakes it to
+    // a stop with no thrust first; the gearbox would otherwise keep reverse
+    // below -1.5 m/s and the forward pilot throttle would drive it backwards.
+    if (opt.demo && !opt.arrival && !opt.causeway &&
+        motion.player().speed < -reverseinput::kStill)
+    {
+      c = {};
+      c.brake = 1;
+    }
     controls = c;
     // Wait for the driver without pausing traffic or changing film playback.
     // Letting go after reversing parks the same way, so no idle creep follows.
