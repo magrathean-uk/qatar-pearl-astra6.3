@@ -1,5 +1,6 @@
 #include "World.hpp"
 #include "DistrictReuse.hpp"
+#include "DistrictPack.hpp" // DistrictPack hook
 #include "AbrajBay.hpp"
 #include "AbrajPodium.hpp"
 #include "AndaluciaHomes.hpp"
@@ -1275,6 +1276,7 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
 } // namespace
 
 void populate(Scene& scene,const MapData& map) {
+    const size_t packFrom=scene.meshes.size(); // DistrictPack hook
     Library lib(scene);
     venezia::Kit veneziaKit{scene,storeVariants<3>};
     const Way* teatro=teatrofront::fit(map);
@@ -1477,6 +1479,7 @@ void populate(Scene& scene,const MapData& map) {
     }
     lib.flush();
     medinaGalleries.build(scene,storeVariants<2>);
+    packMeshes(scene,packFrom); // DistrictPack hook
 }
 } // namespace pearl::districts
 
