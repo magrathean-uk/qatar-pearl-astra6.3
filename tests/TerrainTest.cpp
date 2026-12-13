@@ -4,6 +4,7 @@
 #include "Map.hpp"
 #include "MotionRoad.hpp"
 #include "Roads.hpp"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -41,6 +42,65 @@ struct TriIndex {
   }
 };
 
+static void checkClockPond(const MapData& map, const TerrainField& field, const TriIndex& ti) {
+  auto pond = std::find_if(map.ways.begin(), map.ways.end(), [](const Way& w) { return w.id == 446414603; });
+  bool surveyed = pond != map.ways.end() && pond->closed && pond->pts.size() == 27 && pond->get("water") == "pond";
+  CHECK(surveyed, "clock pond survey missing");
+  if (!surveyed) return;
+  const auto& ring = pond->pts;
+  // Measure the emitted surface independently of the polygon triangulator.
+  double area = 0;
+  for (const auto& t : ti.t) {
+    if (t.mat != Water || t.a.y != .245f || t.b.y != .245f || t.c.y != .245f) continue;
+    Vec3 p = (t.a + t.b + t.c) / 3.f;
+    if (std::abs(p.x + 1322) > 45 || std::abs(p.z + 158) > 30) continue;
+    CHECK(pointInRing(ring, p.x, p.z), "clock water outside survey at %.2f,%.2f", p.x, p.z);
+    area += .5 * cross(t.b - t.a, t.c - t.a).y;
+  }
+  CHECK(std::abs(area - 2169.50) < .05, "clock pond %.3f m2, expected 2169.50", area);
+  auto wet = [&](Vec3 p) {
+    float top = .20f; // Roads' island grass
+    uint32_t mat = Grass;
+    bool bank = false;
+    ti.at(p.x, p.z, [&](float y, uint32_t m, uint32_t) {
+      if (m == Sand && y < -.4f) bank = true;
+      if (y > top) { top = y; mat = m; }
+    });
+    return !bank && mat == Water && std::abs(top - .245f) < .001f && field.kind(p.x, p.z) == Ground::Lagoon &&
+           field.water(p.x, p.z) && !field.sea(p.x, p.z) && field.height(p.x, p.z) == .245f;
+  };
+  CHECK(wet({-1322, 0, -158}), "clock centre not above the island grass");
+  // Probe both sides of every surveyed edge, including the four planting recesses.
+  int edges = 0;
+  for (size_t i = 0; i < ring.size(); ++i) {
+    Vec3 a = ring[i], b = ring[(i + 1) % ring.size()], mid = (a + b) * .5f;
+    Vec3 out = unit(cross(b - a, Vec3{0, 1, 0})) * .10f;
+    if (pointInRing(ring, mid.x + out.x, mid.z + out.z)) out = -out;
+    bool lip = false;
+    ti.at(mid.x + out.x, mid.z + out.z, [&](float y, uint32_t m, uint32_t) {
+      if (m == Stone && std::abs(y - .325f) < .001f) lip = true;
+    });
+    if (lip && wet(mid - out)) ++edges;
+  }
+  CHECK(edges == 27, "clock pond water and stone lip on %d/27 edges", edges);
+  std::printf("clock pond: %.2f m2 above grass, %d/27 edges with water and stone lip\n", area, edges);
+  for (Vec3 p : {Vec3{-1334,0,-170}, Vec3{-1306,0,-177}, Vec3{-1291,0,-160}, Vec3{-1345,0,-149}, Vec3{-1322,0,-132}}) {
+    bool spill = false;
+    ti.at(p.x, p.z, [&](float y, uint32_t m, uint32_t) { if (m == Water && y > -1.4f) spill = true; });
+    CHECK(!spill && !field.water(p.x, p.z), "clock water on dry ground at %.1f,%.1f", p.x, p.z);
+  }
+  Way land{1, true, {{-1400,0,-220}, {-1100,0,-220}, {-1100,0,-100}, {-1400,0,-100}}, {{"pearl","land"}}};
+  MapData dry{{land}};
+  TerrainField absent(dry);
+  CHECK(!absent.water(-1322, -158) && absent.height(-1322, -158) < .20f, "clock pond created without map water");
+  MapData other{{land, *pond, *pond}};
+  other.ways[1].id = 2;
+  for (auto& p : other.ways[2].pts) p.x += 150;
+  TerrainField fallback(other);
+  CHECK(fallback.height(-1322, -158) == -.32f && fallback.height(-1172, -158) == -.32f,
+        "unrelated or relocated pond received the clock datum");
+}
+
 int main(int argc, char** argv) {
   MapData map = loadMap(argc > 1 ? argv[1] : "assets/pearl.map");
   Scene s; s.meshes.push_back({}); size_t m0 = s.meshes.size();
@@ -62,7 +122,12 @@ int main(int argc, char** argv) {
   // water purity and validity
   size_t bad = 0, waterMeshes = 0, tris = 0, flipped = 0, invalidTemplates = 0;
   for (size_t i = m0; i < s.meshes.size(); i++) {
-    const Mesh& m = s.meshes[i]; size_t w = 0; for (auto& v : m.v) w += v.mat == Water;
+    const Mesh& m = s.meshes[i]; size_t w = 0;
+    for (const auto& v : m.v) if (v.mat == Water) {
+      ++w;
+      if (v.p.y == .245f && std::abs(v.p.x + 1322) < 45 && std::abs(v.p.z + 158) < 30)
+        CHECK(v.c.z > v.c.y && v.c.y > .72f && v.c.x < .5f, "clock water missing pool-blue tint");
+    }
     if (w && w != m.v.size()) bad++;
     if (w) waterMeshes++;
     for (size_t k = 0; k + 2 < m.i.size(); k += 3) {
@@ -86,6 +151,7 @@ int main(int argc, char** argv) {
     CHECK(top < -6.2f, "terrain covers the Abraj trench at %.1f,%.1f (y %.2f)", p.x, p.z, top);
   }
   RoadFootprint fp(map); TerrainField tf(map);
+  checkClockPond(map, tf, ti);
   CHECK(tf.kind(-1309.4f, -195.9f) == Ground::Trench, "field: Abraj point not trench");
   // no terrain above any at-grade carriageway
   size_t roadPts = 0, poke = 0;
