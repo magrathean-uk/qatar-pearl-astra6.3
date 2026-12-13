@@ -2,6 +2,7 @@
 #include "DistrictReuse.hpp"
 #include "AbrajPodium.hpp"
 #include "DistrictsPalazzi.hpp"
+#include "CanalColours.hpp"
 #include "EntranceMosque.hpp"
 #include "MalazLodge.hpp"
 #include "MarinaThirty.hpp"
@@ -16,6 +17,7 @@
 #include "StreetSetbacks.hpp"
 #include "VivaArrivals.hpp"
 #include <map>
+#include <optional>
 #include <tuple>
 
 namespace pearl::districts {
@@ -198,6 +200,8 @@ struct Library {
     shops::Fittings fittings;
     std::map<std::pair<Bay,int>,std::array<uint32_t,4>> bays;
     std::map<Head,std::array<uint32_t,2>> heads;
+    std::map<std::pair<canal::Part,int>,std::array<uint32_t,3>> canalBays;
+    std::optional<uint32_t> dentilCourse;
     std::map<std::tuple<marina::Stack,int,bool,int>,std::array<uint32_t,4>> stacks;
     std::map<marina::Crest,std::array<uint32_t,2>> crests;
     std::map<std::pair<portico::Part,int>,std::array<uint32_t,4>> terraces;
@@ -252,6 +256,21 @@ struct Library {
             scene.objects.push_back({it->second[i],p,yaw,scale,{t,t,t},ranges[i],ranges[i+1]});
         // One fitting per chosen ground bay, after all its contiguous LODs.
         if (b<=Bay::Plant) fittings.fit(scene,site.id,b,p,yaw,width,height);
+    }
+    void canalBay(canal::Part part,int rows,Vec3 foot,float yaw,float span,float pitch,float depth=1) {
+        auto [it,first]=canalBays.try_emplace({part,rows});
+        if (first) {
+            auto make=[&](Lod lod){return canal::Panel(part,rows,lod).build();};
+            if (part.rail()) {
+                // Retain the pierced silhouette after the turned near model.
+                auto ids=storeVariants<2>(scene,{make(Lod::Near),make(Lod::Middle)});
+                std::copy(ids.begin(),ids.end(),it->second.begin());
+            } else it->second=storeVariants<3>(scene,{make(Lod::Near),make(Lod::Middle),make(Lod::Far)});
+        }
+        Vec3 scale{span/part.span(),pitch/floorPitch,depth};
+        float ranges[]{0,52,part.rail()?1100.f:204.f,1100};
+        for (int i=0;i<(part.rail()?2:3);++i)
+            scene.objects.push_back({it->second[i],foot,yaw,scale,{1,1,1},ranges[i],ranges[i+1]});
     }
     void cap(Head h, Vec3 p, float yaw, float size=1, float height=1) {
         auto [it,newKit]=heads.try_emplace(h);
@@ -514,8 +533,107 @@ void recessedWall(Geo& g,const Site& s,const Segment& wall,float mid,float width
     g.quad(u+d,v+d,v,u,limestone*.77f,Stucco);
 }
 
+// The four registered survey planes and the blank red cheek at the
+// approach. A matching way number alone must not opt a small test map in.
+canal::Front surveyFront(const Site& s,const Ring& ring,size_t j) {
+    using enum canal::Front;
+    auto matches=[&](Vec3 a,Vec3 b) {
+        return length(ring[j]-a)<.03f && length(ring[(j+1)%ring.size()]-b)<.03f;
+    };
+    if (s.id==10711129 && s.levels==6 && ring.size()==8 && j==1 &&
+        matches({-408.8f,0,-771.26f},{-382.47f,0,-845.70f}))
+        return Carnaval;
+    if (s.id==614021972 && s.levels==6 && ring.size()==16 &&
+        length(ring[4]-Vec3{-360.34f,0,-927.5f})<.03f) {
+        if (j==0 && matches({-409.05f,0,-891.08f},{-368.75f,0,-875.77f})) return Canal;
+        if (j==1 && matches({-368.75f,0,-875.77f},{-339.66f,0,-925.85f})) return Gondola;
+    }
+    if (s.id==614021971 && s.levels==5 && ring.size()==8) {
+        if (j==5 && matches({-335.45f,0,-933.15f},{-314.39f,0,-967.56f})) return Red;
+        if (j==4 && matches({-352.33f,0,-943.38f},{-335.45f,0,-933.15f})) return Blank;
+    }
+    return None;
+}
+
+void fittedWall(Library& lib,const Site& s,const Segment& wall,const Ring& ring,canal::Front front) {
+    using enum canal::Front;
+    using canal::Finish;
+    using enum canal::Style;
+    auto [start,bays]=canal::layout(front);
+    int rows=s.levels-1;
+    float pitch=(s.top-s.ground)/rows;
+    bool terrace=front==Terrace || front==Side || front==Back;
+    bool blueIron=front==Canal || front==Gondola;
+    auto station=[&](float pixel){return wall.length*((pixel-start)/(bays.back().end-start));};
+    // Join the soffit on both sides of the blue corner, around the step
+    // in the rose roof and over the blind red wall on the approach.
+    auto normal=[&](int edge){return Segment(ring[edge],ring[edge+1]).out;};
+    auto mitre=[&](Vec3 other) {
+        float den=1+dot(wall.out,other);
+        return den>.3f ? (wall.out+other)/den : wall.out;
+    };
+    Vec3 left=wall.out,right=wall.out;
+    switch (front) {
+        case Canal:   right=mitre(normal(1)); break;
+        case Gondola: left=mitre(normal(0)); right=mitre(Segment(wall.at(wall.length),ring[4]).out); break;
+        case Upper:   left=mitre(normal(1)); break;
+        case Terrace: right=mitre(normal(2)); break;
+        case Side:    left=mitre(normal(1)); right=mitre(normal(3)); break;
+        case Back:    left=mitre(normal(2)); break;
+        case Blank:   right=mitre(normal(5)); break;
+        case Red:     left=mitre(normal(4)); break;
+        default: break;
+    }
+    float from=0,run=0;
+    for (size_t i=0;i<bays.size();++i) {
+        auto [pixel,part,finish,planter]=bays[i];
+        float to=station(pixel),span=to-from,mid=(from+to)*.5f;
+        bool blue=finish==Finish::Sky || finish==Finish::Powder;
+        if (i+1==bays.size() || bays[i+1].finish!=finish) {
+            Geo& g=lib.block(wall.at(mid));
+            Color paint=finish==Finish::Sky ? canal::sky : finish==Finish::Powder ? canal::powder :
+                        finish==Finish::Rose ? canal::blush : finish==Finish::Pear ? canal::lime :
+                        finish==Finish::Yellow ? lemon : canal::apricot;
+            Vec3 a=wall.at(run), b=wall.at(to);
+            float band=blue?s.top-pitch:s.top;
+            plaster(g,a,b,s.ground,band,paint,Stucco,.968f,.993f);
+            if (blue) plaster(g,a,b,band,s.top,canal::salmon,Stucco,.997f,.884f);
+            canal::eave(g,lib.detail(wall.at(mid)),a+up*s.top,b+up*s.top,run==0?left:wall.out,
+                         i+1==bays.size()?right:wall.out,finish,terrace);
+            if (blue || finish==Finish::Yellow) {
+                if (!lib.dentilCourse) lib.dentilCourse=canal::dentils().finish(lib.scene);
+                int n=std::max(1,int(std::round((to-run)/canal::courseLength)));
+                float span=(to-run)/n;
+                for (int k=0;k<n;++k)
+                    lib.scene.objects.push_back({*lib.dentilCourse,wall.at(run+span*(k+.5f),s.top),
+                        wall.yaw,{span/canal::courseLength,1,1},{1,1,1},0,310});
+            }
+            run=to;
+        }
+        if (part.lights) lib.canalBay(part,rows,wall.at(mid,s.ground),wall.yaw,span,pitch);
+        if (part.gallery) {
+            float width=span*canal::slabWidth(part)/part.span();
+            for (int k=0;k<rows;++k) {
+                float y=s.ground+(k+canal::deckLevel/floorPitch)*pitch;
+                float d=canal::reach(part,k);
+                bool ironwork=part.style==Brick || (blueIron && blue && k+1==rows);
+                lib.canalBay({ironwork?IronRail:StoneRail},1,wall.at(mid,y,d*.939f),wall.yaw,width,pitch,d*.5f);
+                if (planter && k==((front==Gondola || front==Red)?2:rows-1))
+                    lib.bay(Bay::Planter,1,wall.at(mid+width*.255f,y,.926f),wall.yaw,6.6f,3.45f,s,s.seed);
+            }
+        }
+        from=to;
+    }
+    if (terrace) {
+        int n=std::max(1,int(std::round(wall.length/5.f)));
+        for (int k=0;k<n;++k)
+            lib.canalBay({Parapet},1,wall.at(wall.length*(k+.5f)/n,s.top,-.146f),
+                         wall.yaw,wall.length/n,floorPitch);
+    }
+}
+
 void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,const Ring& ring,
-                const setbacks::Plan& plan={}) {
+                const setbacks::Plan& plan={},canal::Front front=canal::Front::None) {
     float length=wall.length;
     auto modules=s.street201() || s.corso()?reference(s,wall):Pattern{};
     if (modules.empty()) {
@@ -527,6 +645,8 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,con
     int n=int(modules.size());
     bool parkingFront=s.style==Style::Qanat &&
         entrance(s,wall,modules[n/2].kind,n/2,n,edge)==Bay::Garage;
+    // Keep the two western canal bays outside the exposed blue span.
+    int firstFit=front==canal::Front::Canal?2:front==canal::Front::None?n:0;
     float cursor=0;
     int rows=s.levels-1;
     float pitch=rows?(s.top-s.ground)/rows:0;
@@ -537,6 +657,8 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,con
         float mid=(cursor+end)*.5f, width=end-cursor;
         Geo& g=lib.block(wall.at(mid));
         Vec3 a=wall.at(cursor), b=wall.at(end);
+        bool measured=j>=firstFit;
+        if (j==firstFit) fittedWall(lib,s,Segment(a,wall.at(length)),ring,front);
         bool qanat=s.style==Style::Qanat;
         bool stone=s.style==Style::Medina || s.style==Style::Marina;
         auto door=entrance(s,wall,mod.kind,j,n,edge);
@@ -553,7 +675,7 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,con
         else if (door==Bay::Parking || door==Bay::Access)
             recessedWall(g,s,wall,mid,width,groundBase,ground,door);
         else plaster(g,a,b,groundBase,s.ground,ground,stone?Stone:Stucco,.815f,.974f);
-        if (rows) {
+        if (rows && !measured) {
             float band=mod.salmonBand?s.top-pitch:s.top;
             Vec3 d=wall.out*mod.projection;
             if (mod.projection>0) {
@@ -572,6 +694,8 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,con
                 lib.bay(door,1,face.at(face.length*.5f,s.base),face.yaw,face.length,
                         s.ground-s.base,s,mix(edge+j),fit->depth);
             } else lib.bay(door,1,wall.at(mid,s.base),wall.yaw,width,s.ground-s.base,s,mix(edge+j));
+        }
+        if (width>=2.81f && !measured) {
             Vec3 foot=wall.at(mid,s.ground,mod.projection);
             if (rows) lib.bay(mod.kind,rows,foot,wall.yaw,width,s.top-s.ground,s,mix(edge+j+12));
             if (s.id==614021972 && mod.kind==Bay::Triple) {
@@ -589,7 +713,7 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,con
         }
         // Butt joints and quoins at returns or colour boundaries. Keep
         // their outer edges within the span, well clear of the fanlights.
-        if (width>3.2f && rows && (qanat || stone || s.style==Style::Modern)) {
+        if (!measured && width>3.2f && rows && (qanat || stone || s.style==Style::Modern)) {
             Geo& trim=lib.detail(wall.at(mid));
             auto pilaster=[&](float pos) {
                 trim.box(wall.at(pos,(s.top+s.ground)*.5f,mod.projection+.055f),{.194f,s.top-s.ground,.24f},ivory,Stucco,wall.yaw);
@@ -612,15 +736,26 @@ Ring northWing(Library& lib,const Site& s,const Ring& ring) {
     Segment street(ring[1],ring[2]);
     Vec3 joint=street.at(dot(ring[4]-ring[1],street.along));
     Ring terrace{joint,ring[2],ring[3],ring[4]};
-    streetWall(lib,s,Segment(ring[1],joint),mix(s.seed+1),ring);
+    auto front=surveyFront(s,ring,1);
+    bool measured=front==canal::Front::Gondola;
+    constexpr canal::Front returns[]{canal::Front::Terrace,canal::Front::Side,canal::Front::Back};
+    streetWall(lib,s,Segment(ring[1],joint),mix(s.seed+1),ring,{},front);
     for (int i=0;i<3;++i)
-        streetWall(lib,low,Segment(terrace[i],terrace[i+1]),mix(s.seed+2+i),ring);
+        streetWall(lib,low,Segment(terrace[i],terrace[i+1]),mix(s.seed+2+i),ring,{},
+                   measured?returns[i]:canal::Front::None);
     Geo& g=lib.block(joint);
     roofSlab(g,terrace,low.top,limestone,Stone);
-    plaster(g,joint,ring[4],low.top,s.top,blush,Stucco);
     Segment end(joint,ring[4]);
-    for (int i=0;i<3;++i)
-        lib.bay(Bay::RosePair,2,end.at(end.length*(i+.5f)/3,low.top),end.yaw,end.length/3,s.top-low.top,s,s.seed+i);
+    if (measured) {
+        Site high=s;
+        high.levels=3;
+        high.ground=low.top;
+        fittedWall(lib,high,end,ring,canal::Front::Upper);
+    } else {
+        plaster(g,joint,ring[4],low.top,s.top,blush,Stucco);
+        for (int i=0;i<3;++i)
+            lib.bay(Bay::RosePair,2,end.at(end.length*(i+.5f)/3,low.top),end.yaw,end.length/3,s.top-low.top,s,s.seed+i);
+    }
     Ring upper{ring[0],ring[1],joint};
     upper.insert(upper.end(),ring.begin()+4,ring.end());
     return upper;
@@ -1200,7 +1335,7 @@ void populate(Scene& scene,const MapData& map) {
                 plaster(lib.block((a+b)*.5f),a,b,site.base,site.top,ivory,Stone);
             else if (site.residence) marinaBase(lib,site,e,hiddenTo,group.count>1,drives);
             else if (site.tower()) towerWall(lib,site,e,Segment(upper[j],upper[(j+1)%ring.size()]),seed,hiddenTo,arrival.at(j));
-            else streetWall(lib,site,e,seed,ring,plan);
+            else streetWall(lib,site,e,seed,ring,plan,surveyFront(site,ring,j));
         }
         if (!covered && site.residence) {
             roofSlab(lib.block(centre),ring,podiumTop(site),limestone,Stone);
