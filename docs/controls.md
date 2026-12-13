@@ -18,6 +18,7 @@
 | I | Start the [Isola Dana drive](Causeway.md) at the Ras Saihan bridge |
 | V | Set off on [Corso Venezia](DriveStarts.md) towards the gold disc |
 | G | Set off from the [Porto gateway](DriveStarts.md) along Pearl Boulevard |
+| E | Drive [east from Street 181](DriveStarts.md) towards Viva Bahriya |
 | J | Take the [St Regis drive](ArrivalDrive.md) from Street 110 to the hotel on Marsa Arabia |
 | N | Switch to [night](NightLights.md) or restore the previous daylight |
 | L | Cycle through morning, dawn, evening and the [Boulevard afternoon](BoulevardDrive.md#afternoon-light-on-l), then morning again |
@@ -30,7 +31,7 @@ L, N, H and B change the light only. Every launch starts in clear morning light 
 
 Letting go of every pedal after reversing parks the car until the next pedal, so it does not creep. Both pedals together or the handbrake never select reverse.
 
-Any driving input takes over from P, T, I, J, V or G immediately. You can still look around during a guided drive. P during a tour returns to manual driving. Resets and jumps centre the view and end a tour. If you selected plain hands-free driving with P, it stays selected across a reset or jump.
+Any driving input takes over from P, T, I, J, V, G or E immediately. You can still look around during a guided drive. P during a tour returns to manual driving. Resets and jumps centre the view and end a tour. If you selected plain hands-free driving with P, it stays selected across a reset or jump.
 
 Click in the view to give it keyboard focus. Switching away, covering the window completely or minimising pauses simulation, drawing and sound. Held keys are cleared. Press them again when you return. Mute survives the pause.
 

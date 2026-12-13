@@ -169,6 +169,7 @@ for n, (k, v) in enumerate(
         ("T / I", "Canal tour / Isola Dana"),
         ("J", "St Regis arrival"),
         ("V / G", "Venezia / Porto gateway"),
+        ("E", "East to Viva Bahriya"),
         ("Delete", "Reset car"),
         ("L", "Cycle four daylight settings"),
         ("N", "Switch night on or off"),
@@ -176,7 +177,7 @@ for n, (k, v) in enumerate(
         ("M", "Mute sound"),
     ]
 ):
-    y = 826 + n * 23.7
+    y = 823 + n * 22.3
     txt(a, y, k, 20, aqua, w=650)
     txt(a + 154, y, v, 20, white, w=450)
 out.append("</svg>")

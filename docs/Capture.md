@@ -1,6 +1,6 @@
 # Capture and tour
 
-Use `--venezia --blue-sky --time 15 --shot venezia.png` to capture the view from the Land Cruiser on Corso Venezia. For the merge onto Pearl Boulevard, use `--gateway --blue-sky --time 24 --shot boulevard.png`. Both [starts](DriveStarts.md) use normal traffic. Each takes the place of a manual starting pose and `--demo`.
+Use `--eastbound --blue-sky --time 10 --shot bahriya.png` for the view towards the domes just past Street 181. Use `--venezia --blue-sky --time 15 --shot venezia.png` for Corso Venezia and `--gateway --blue-sky --time 24 --shot boulevard.png` for the merge onto Pearl Boulevard. All three [starts](DriveStarts.md) use normal traffic. Each takes the place of a manual starting pose and `--demo`.
 
 `--vfov degrees` sets vertical field of view for seated, chase, bonnet and free cameras; its range is 15–100 degrees and the default is 50, which keeps the dashboard as lightly visible as in the approved cockpit mock. `--eye x y z yaw pitch` angles and `--look yaw pitch` offsets use degrees; look offsets also apply to the free camera.
 
