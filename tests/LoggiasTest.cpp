@@ -263,7 +263,7 @@ struct Corso {
 
 // Check the meshes actually placed on each site, including the short stack
 // under the attic. The crown, shops and two-storey salon are outside this cut.
-void checkShaft(const Model& model,int tower,bool surveyed=false) {
+void checkShaft(const Model& model,int tower,bool surveyed=false,const std::vector<bool>* fitted=nullptr) {
     std::string label="tower "+std::to_string(tower);
     std::array<int,4> counts{};
     std::array<Corso,4> street;
@@ -273,6 +273,7 @@ void checkShaft(const Model& model,int tower,bool surveyed=false) {
         int band=o.nearD==0?0:o.nearD==46?1:o.nearD==215?2:3;
         if (surveyed && street[band].add(model,o,band)) continue;
         if (o.p.y<15 || o.p.y>81 || (o.farD==16000 && o.nearD!=938)) continue;
+        if (fitted && (*fitted)[o.mesh]) continue;
         const auto& mesh=model.scene.meshes[o.mesh];
         float front=0,back=10,nearest=0;
         float left=10;
@@ -313,6 +314,108 @@ void checkShaft(const Model& model,int tower,bool surveyed=false) {
     require(rooms.size()>=8,label+" only "+std::to_string(rooms.size())+" glass tints");
 }
 
+
+// Towers 8 to 12 carry surveyed replacement frontages (MarinaEight.hpp to
+// MarinaTwelve.hpp) which Districts.cpp registers by OSM way, name, levels,
+// height and exact plot. A copy renamed "Unsurveyed" builds the original
+// generic tower, which must still pass every generic check in full.
+bool sameMesh(const Mesh& a,const Mesh& b) {
+    if (a.v.size()!=b.v.size() || a.i!=b.i) return false;
+    for (size_t k=0;k<a.v.size();++k) {
+        const auto &x=a.v[k],&y=b.v[k];
+        if (length(x.p-y.p)>1e-6f || length(x.n-y.n)>1e-6f || length(x.c-y.c)>1e-6f ||
+            x.u!=y.u || x.v!=y.v || x.mat!=y.mat) return false;
+    }
+    return true;
+}
+
+// Mark each mesh of the surveyed build that the generic tower never makes.
+// Those, and only those, are the registered replacement pieces.
+struct Registration {
+    std::vector<bool> fitted;
+    std::vector<int> twin; // matching control mesh, or -1
+    int pieces=0;
+    Registration(const Model& model,const Model& control) {
+        for (const auto& m:model.scene.meshes) {
+            int match=-1;
+            for (size_t k=0;k<control.scene.meshes.size() && match<0;++k)
+                if (sameMesh(m,control.scene.meshes[k])) match=int(k);
+            twin.push_back(match);
+            fitted.push_back(match<0);
+            pieces+=match<0;
+        }
+    }
+};
+
+bool shaft(const Instance& o) {return o.p.y>=15 && o.p.y<=81 && !(o.farD==16000 && o.nearD!=938);}
+
+// Every original piece left on the surveyed tower is placed exactly as on
+// the generic control, so the generic checks above cover it unchanged.
+void checkKept(const Model& model,const Model& control,const Registration& reg,int tower) {
+    std::string label="tower "+std::to_string(tower);
+    int kept=0;
+    for (const auto& o:model.scene.objects) {
+        if (!shaft(o) || reg.fitted[o.mesh]) continue;
+        bool found=false;
+        for (const auto& c:control.scene.objects) {
+            if (int(c.mesh)!=reg.twin[o.mesh] && !sameMesh(control.scene.meshes[c.mesh],model.scene.meshes[o.mesh])) continue;
+            found=length(c.p-o.p)<1e-4f && std::abs(c.yaw-o.yaw)<1e-5f && length(c.scale-o.scale)<1e-5f &&
+                  length(c.tint-o.tint)<1e-5f && c.nearD==o.nearD && c.farD==o.farD;
+            if (found) break;
+        }
+        require(found,label+" original piece moved off the generic tower");
+        ++kept;
+    }
+    require(kept>0,label+" lost every original shaft piece");
+    std::cout<<label<<": "<<kept<<" original shaft placements match the generic control\n";
+}
+
+// The replacement pieces in each band: present on the four Marina ranges,
+// glazed in every band, glass behind the masonry and storey-sized panes.
+// Far panes may sit 3 cm proud of the stone in the flat 938 m shell.
+// MarinaNineTest, MarinaTenTest and MarinaElevenTest check the elevations.
+void checkSurvey(const Model& model,const Registration& reg,int tower) {
+    std::string label="tower "+std::to_string(tower)+" surveyed";
+    std::array<int,4> pieces{},glazed{};
+    std::set<std::pair<float,float>> ranges;
+    for (const auto& o:model.scene.objects) {
+        if (!shaft(o) || !reg.fitted[o.mesh]) continue;
+        int band=o.nearD==0?0:o.nearD==46?1:o.nearD==215?2:3;
+        std::string where=label+" band "+std::to_string(band);
+        require((band==3?o.nearD==938 || o.nearD==1100:true) && o.farD>o.nearD &&
+                (o.farD==46 || o.farD==215 || o.farD==938 || o.farD==1100 || o.farD==16000),where+" range");
+        ranges.insert({o.nearD,o.farD});
+        const auto& mesh=model.scene.meshes[o.mesh];
+        require(!mesh.i.empty() && mesh.i.size()%3==0,where+" empty piece");
+        float front=-10,deepest=10,proud=-10;
+        bool glass=false;
+        for (size_t k=0;k<mesh.i.size();k+=3) {
+            auto &a=mesh.v[mesh.i[k]],&b=mesh.v[mesh.i[k+1]],&c=mesh.v[mesh.i[k+2]];
+            if (a.mat==Stone && a.n.z>.99f) front=std::max(front,a.p.z);
+            if (a.mat==Leaves) require(a.u<=1 && b.u<=1 && c.u<=1,where+" foliage atlas");
+            if (a.mat!=Glass && a.mat!=Facade) continue;
+            glass=true;
+            float span=std::max({a.p.y,b.p.y,c.p.y})-std::min({a.p.y,b.p.y,c.p.y});
+            // From 215 m Tower 9 backs each four- or five-storey stack with
+            // one dark pane behind its stone courses. Nearer, one per floor.
+            if (band<2) require(span*o.scale.y<4.2f,where+" multi-floor pane");
+            deepest=std::min({deepest,a.p.z,b.p.z,c.p.z});
+            proud=std::max({proud,a.p.z,b.p.z,c.p.z});
+        }
+        ++pieces[band];
+        if (!glass) continue;
+        ++glazed[band];
+        require(front>-10,where+" glass without a masonry front");
+        require(proud<=front+(band==3?.03f:0.f),where+" glass proud of the stone");
+        // As in the generic test, depth is measured in the piece's own units.
+        if (band<3) require(front-deepest>.25f,where+" flush glazing");
+    }
+    for (int band=0;band<4;++band) {
+        std::cout<<label<<" band "<<band<<": "<<pieces[band]<<" pieces, "<<glazed[band]<<" glazed\n";
+        require(pieces[band]>0 && glazed[band]>0,label+" band "+std::to_string(band)+" missing");
+    }
+}
+
 void preview(const MapData& map) {
     if (const char* dir=std::getenv("LOGGIA_VIEW_DIR"); !dir || !*dir) return;
     Model model(map);
@@ -331,14 +434,26 @@ int main() try {
     }
     for (int n=1;n<=31;++n) {
         Model model(sites[n]);
-        if (n==12) {
-            // Without the survey the full original tower must still pass.
-            auto fallback=sites[12];
-            for (auto& way:fallback.ways) way.tags["name"]="Unsurveyed";
-            checkShaft(Model(fallback),12);
-            std::cout<<"tower 12 unsurveyed fallback passes\n";
+        // Without the survey the full original tower must still pass.
+        auto fallback=sites[n];
+        for (auto& way:fallback.ways) way.tags["name"]="Unsurveyed";
+        Model control(fallback);
+        Registration reg(model,control);
+        bool registered=n>=8 && n<=12;
+        require(registered==(reg.pieces>0),"tower "+std::to_string(n)+" unexpected surveyed registration");
+        if (registered) {
+            checkShaft(control,n);
+            std::cout<<"tower "<<n<<" unsurveyed fallback passes, "<<reg.pieces<<" surveyed meshes\n";
         }
-        checkShaft(model,n,n==12);
+        if (n>=9 && n<=11) {
+            // The slip and end frontages of Towers 9 to 11 have their own
+            // geometry tests. Here the rest of the tower stays generic.
+            checkShaft(model,n,false,&reg.fitted);
+            checkKept(model,control,reg,n);
+            checkSurvey(model,reg,n);
+        } else {
+            checkShaft(model,n,n==12);
+        }
         if (n>4) continue;
         for (float d:{32.f,135.f,390.f,850.f,1200.f}) measure(model,n,d,false);
         measure(model,n,390,true);
