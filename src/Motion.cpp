@@ -2792,7 +2792,8 @@ struct Motion::Impl {
         Loc l = behind(q, x);
         auto [p, yaw, h] = backPose(q, x);
         if (!paths[l.path].conn && l.s < 0.3f) return;
-        if (!reverseClear(j, mkObb(p, yaw, q.hl + 0.3f, q.hw + 0.3f), h, line, x) && !forkLineClear(j, line, x)) return;
+        if (!reverseClear(j, mkObb(p, yaw, q.hl + 0.3f, q.hw + 0.3f), h, line, x) && !forkLineClear(j, line, x) &&
+            !partnerGapClear(j, partner, line, x)) return;
         const float step = partner == -1 ? 0 : sustained ? 0.125f : meetingStep(head, cars[partner]);
         if (partner == -1 ? pilotContact(mkObb(p, yaw, q.hl, q.hw), h, 0.5f) < 1e8f :
                            !sweepClear(partner, p, yaw, q.hl, q.hw, 0.4f, step) ||
@@ -3205,6 +3206,7 @@ struct Motion::Impl {
 #include "LanePinch.inl"
 #include "TurnFork.inl"
 #include "BendMeet.inl"
+#include "PartnerGap.inl"
 
   // On a short link a turn can be inside stopping distance at the
   // instant the route becomes known. If that turn would put the car
