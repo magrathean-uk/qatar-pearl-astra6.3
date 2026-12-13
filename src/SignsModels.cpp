@@ -6,6 +6,7 @@
 #include "MarinaGate.hpp"
 #include "MedinaHeads.hpp"
 #include "ParkMarker.hpp"
+#include "ParkTow.hpp"
 #include "Signs.hpp"
 #include "SignsAtlas.hpp"
 #include "TeatroPosts.hpp"
@@ -361,6 +362,62 @@ void model(Geo& g,const std::string& key) {
   else pin(g);
 }
 }  // namespace east
+// Street 100, Beach Centrale (Q_9102 to Q_9114): the small black cast post
+// with its fluted plinth, bulb and finial, the 0.63 m blue no-parking disc
+// with one red rising stroke, the cream bilingual panel and the white tow
+// plaque. Faces look along +z at the eastbound driver. See docs/ParkTow.md.
+namespace tow {
+namespace pt=parktow;
+constexpr Color iron{.035f,.036f,.04f}, backing{.06f,.062f,.066f};
+constexpr Color red{.80f,.06f,.09f}, blue{.04f,.20f,.62f};
+// Sixteen shallow flutes on a tapering cast plinth, outward normals.
+void fluted(Geo& g,float y0,float y1,float r0,float r1) {
+  constexpr int n=32;
+  auto at=[&](int k,float y,float r) {
+    float a=2*kPi*float(k)/n, s=(k%2) ? .88f : 1.f;
+    return Vec3{r*s*std::cos(a),y,r*s*std::sin(a)};
+  };
+  for (int k=0;k<n;++k)
+    g.quad(at(k+1,y0,r0),at(k,y0,r0),at(k,y1,r1),at(k+1,y1,r1),iron,Paint);
+}
+void flatDisc(Geo& g,Vec3 c,float r,Color colour,float z) {
+  auto start=g.mark();
+  g.disc({c.x,c.y,z},r,{0,0,1},colour,Sign,48);
+  for (size_t i=start.v;i<g.m.v.size();++i) g.m.v[i].u=g.m.v[i].v=.5f;
+}
+void model(Geo& g) {
+  const float c=pt::centre, top=c+pt::discR;
+  // Cast standard: foot ring, fluted plinth, collar, bulb, slim shaft, finial.
+  g.lathe({},{0,1,0},{{0,-.03f},{pt::foot,-.03f},{pt::foot,.02f}},iron,Paint,32);
+  fluted(g,.02f,.30f,.145f,.072f);
+  g.lathe({},{0,1,0},{{.072f,.30f},{.088f,.32f},{.088f,.345f},{.06f,.37f},{.075f,.43f},{.088f,.50f},{.08f,.56f},
+      {.055f,.61f},{.046f,.64f},{.058f,.66f},{.058f,.685f},{pt::shaftR,.70f},{pt::shaftR,top+.015f},{.052f,top+.03f},
+      {.052f,top+.05f},{.03f,top+.065f},{.034f,top+.09f},{.022f,top+.13f},{0,pt::finial}},iron,Paint,16);
+  // Disc: dark back and rolled edge, red field, blue centre, one rising stroke.
+  const float z=pt::face;
+  g.tube({0,c,z-.008f},{0,c,z-.0005f},pt::discR,backing,Metal,48);
+  flatDisc(g,{0,c,0},pt::discR,red,z);
+  flatDisc(g,{0,c,0},pt::discR*.77f,blue,z+.0015f);
+  {
+    const float h=pt::discR*.77f*.985f, w=.072f*.5f;    // lower left to upper right, seen from the road
+    Vec3 d=Vec3{1,1,0}*(1/std::sqrt(2.f)), n{-d.y,d.x,0};
+    Vec3 a=Vec3{0,c,z+.003f}-d*h, b=Vec3{0,c,z+.003f}+d*h;
+    // Square ends stay inside the blue field: corner radius sqrt(h*h+w*w) < 0.77 R.
+    g.quadUV(a-n*w,b-n*w,b+n*w,a+n*w,red,Sign,.5f,.5f,.5f,.5f);
+  }
+  for (float h:{c-.13f,c+.13f}) g.box({0,h,.024f},{.10f,.035f,.02f},backing,Metal);
+  // Cream bilingual panel and white tow plaque on black plates, clamped to the shaft.
+  struct Board { const char* panel; float w,y; };
+  for (Board b:{Board{"tow_no_parking",pt::panelW,pt::panelY},Board{"tow_plaque",pt::plaqueW,pt::plaqueY}}) {
+    const AtlasPanel* p=findPanel(b.panel);
+    if (!p) continue;
+    float h=b.w*float(p->h)/float(p->w);
+    g.box({0,b.y,.034f},{b.w+.012f,h+.012f,.016f},backing,Metal);
+    texQuad(g,{0,b.y,.0435f},{1,0,0},{0,1,0},b.w,h,*p);
+    for (float s:{-1.f,1.f}) g.box({0,b.y+s*h*.3f,.017f},{.11f,.03f,.014f},backing,Metal);
+  }
+}
+}  // namespace tow
 void yieldPost(Geo& g) {
   float S = 0.9f, H = S * 0.866f, top = 2.55f, bot = top - H;
   post(g, 0, -0.05f, top - 0.18f, 0.04f, kGalv, Metal);
@@ -845,6 +902,7 @@ Mesh makeTemplate(const std::string& key) {
   else if (vivapointers::owns(key)) return vivapointers::model(key);
   else if (boulevardsigns::owns(key)) boulevardPost(g,key);
   else if (eastspeed::owns(key)) east::model(g,key);
+  else if (parktow::owns(key)) tow::model(g);
   else if (medinaheads::owns(std::string_view(key))) return medinaheads::mastMesh(key);
   else if (has("teatro_")) teatroposts::model(g,key);
   else if (key == "park_round_100") park::countdown(g);

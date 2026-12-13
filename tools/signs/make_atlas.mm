@@ -16,7 +16,7 @@
 #include <vector>
 
 static const int ROAD = 2048, N = 2 * ROAD, GUT = 14, BLEED = 10;
-struct Row { std::string name, kind, en, ar, opt; int w = 0, h = 0, x = 0, y = 0, pad = 0; bool late = false; };
+struct Row { std::string name, kind, en, ar, opt; int w = 0, h = 0, x = 0, y = 0, pad = 0; bool late = false, fixed = false; };
 static CGContextRef g;
 static void col(double r, double gg, double b, double a = 1) { CGContextSetRGBFillColor(g, r, gg, b, a); CGContextSetRGBStrokeColor(g, r, gg, b, a); }
 static const double RED[3] = {0.78, 0.07, 0.12}, WHITE[3] = {0.97, 0.97, 0.95}, BLACK[3] = {0.05, 0.05, 0.06};
@@ -458,6 +458,64 @@ static void shopTile(const Row& r) {
   }
 }
 
+// Street 100, Beach Centrale (Q_9102 to Q_9114): the cream bilingual No Parking panel and the white tow
+// plaque under the blue no-parking disc. Drawn, not traced. The lower legend is set soft and small, as it
+// reads in the frames; it carries no time limit.
+static void towFrame(double W, double H, double r, double g0, double b) {
+  col(.07, .07, .075); rect(0, 0, W, H);
+  CGPathRef p = CGPathCreateWithRoundedRect(CGRectMake(3, 3, W - 6, H - 6), 5, 5, nullptr);
+  col(r, g0, b); CGContextAddPath(g, p); CGContextFillPath(g); CGPathRelease(p);
+  col(.10, .10, .11); CGContextSetLineWidth(g, 1.6);
+  CGPathRef q = CGPathCreateWithRoundedRect(CGRectMake(6.5, 6.5, W - 13, H - 13), 3.5, 3.5, nullptr);
+  CGContextAddPath(g, q); CGContextStrokePath(g); CGPathRelease(q);
+}
+static void tileNoParking(const Row& r) {
+  const double W = r.w, H = r.h;
+  towFrame(W, H, .93, .90, .80);
+  col(.06, .06, .07);
+  drawText(r.ar, ARAB, 40, W / 2, H * .37, W - 34, H * .40);
+  drawText(r.en, "HelveticaNeue-Medium", 22, W / 2, H * .72, W - 64, H * .19);
+}
+static void towWheel(double x, double y, double rad) {
+  col(.10, .10, .11); disc(x, y, rad); col(.96, .96, .94); disc(x, y, rad * .38);
+}
+static void tileTowPlaque(const Row& r) {
+  const double W = r.w, H = r.h;
+  towFrame(W, H, .955, .955, .94);
+  // Tow truck facing left, its boom lifting the front of a car behind it.
+  CGContextSaveGState(g);
+  CGContextTranslateCTM(g, W / 2 - 66, 13);
+  const double R = .80, G = .09, Bl = .12;
+  col(R, G, Bl);
+  poly({{2, 26}, {2, 15}, {6, 8}, {13, 6}, {22, 6}, {22, 26}});                  // cab
+  col(.96, .96, .94); poly({{7, 15}, {9, 10}, {18, 10}, {18, 15}});              // cab window
+  col(R, G, Bl);
+  poly({{22, 14}, {64, 14}, {64, 26}, {22, 26}});                                // bed
+  poly({{40, 14}, {44, 14}, {72, 4}, {74, 7}});                                  // boom
+  CGContextSetLineWidth(g, 1.6); CGContextBeginPath(g); CGContextMoveToPoint(g, 73, 6); CGContextAddLineToPoint(g, 75, 13); CGContextStrokePath(g);
+  // the towed car, nose up on the hook, tail down to the right
+  poly({{72, 12}, {80, 9}, {88, 3}, {104, 6}, {116, 13}, {128, 18}, {129, 25}, {74, 18}});
+  col(.96, .96, .94); poly({{86, 7}, {90, 5}, {102, 7}, {108, 12}, {86, 10}});
+  towWheel(13, 26, 5); towWheel(50, 26, 5); towWheel(84, 18.5, 4.5); towWheel(118, 23.5, 4.5);
+  CGContextRestoreGState(g);
+  // Soft legend: Arabic over English, two outward arrows at the foot.
+  auto soft = [&](const std::string& s, const char* font, double size, double cy, double maxW, double maxH) {
+    col(.12, .12, .14, .40); drawText(s, font, size, W / 2 + .6, cy + .4, maxW, maxH);
+    col(.12, .12, .14, .80); drawText(s, font, size, W / 2, cy, maxW, maxH);
+  };
+  soft(r.ar, ARAB, 15, 51, W - 44, 12);
+  soft("فقط", ARAB, 13, 64, 40, 11);
+  soft(r.en, "HelveticaNeue-Bold", 12, 79, W - 52, 9.5);
+  soft(r.opt, "HelveticaNeue-Bold", 12, 92, W - 54, 9.5);
+  col(.10, .10, .11);
+  CGContextSetLineCap(g, kCGLineCapButt); CGContextSetLineWidth(g, 2.2);
+  for (int s : {-1, 1}) {
+    double x0 = W / 2 + s * 18, x1 = W / 2 + s * 52, y = H - 16;
+    CGContextBeginPath(g); CGContextMoveToPoint(g, x0, y); CGContextAddLineToPoint(g, x1 - s * 5, y); CGContextStrokePath(g);
+    poly({{x1, y}, {x1 - s * 7, y - 3.6}, {x1 - s * 7, y + 3.6}});
+  }
+}
+
 int main(int argc, char** argv) {
   std::string root = argc > 1 ? argv[1] : ".";
   std::vector<Row> rows;
@@ -468,7 +526,10 @@ int main(int argc, char** argv) {
     std::vector<std::string> f; std::stringstream ss(l); for (std::string t; std::getline(ss, t, '\t');) f.push_back(t);
     while (f.size() < 8) f.push_back("");
     Row r; r.name = f[0]; r.kind = f[1]; r.w = std::atoi(f[2].c_str()); r.h = std::atoi(f[3].c_str()); r.en = f[4]; r.ar = f[5]; r.opt = f[6];
-    r.pad = std::atoi(f[7].c_str()); r.late = !f[7].empty(); rows.push_back(r);
+    r.pad = std::atoi(f[7].c_str()); r.late = !f[7].empty();
+    // "@x,y" pins a late panel to a free road-quadrant pixel rectangle outside the shelves.
+    if (!f[7].empty() && f[7][0] == '@') { r.pad = 0; r.fixed = std::sscanf(f[7].c_str(), "@%d,%d", &r.x, &r.y) == 2; if (!r.fixed) { std::fprintf(stderr, "bad position for %s\n", r.name.c_str()); return 1; } }
+    rows.push_back(r);
   }
   // Preserve every road panel's original pixel rectangle. Give the wider
   // fascias the right half and enamel signs the lower left quadrant.
@@ -477,6 +538,7 @@ int main(int argc, char** argv) {
   Shelf fascias{ROAD,N,N,32,ROAD+16,16}, discs{0,ROAD,N,32,16,ROAD+16};
   int used=0;
   for (Row& r : rows) {
+    if (r.fixed) continue;
     auto& s=r.kind=="fascia" ? fascias : r.kind=="enamel" ? discs : roads;
     s.x+=r.pad;   // optional extra lead-in so a new panel's bleed leaves its neighbour's bleed untouched
     if (s.x+r.w+s.gap/2>s.end) {
@@ -487,6 +549,12 @@ int main(int argc, char** argv) {
     }
     r.x=s.x; r.y=s.y; s.x+=r.w+s.gap; s.height=std::max(s.height,r.h);
     used=std::max(used,r.y+r.h+s.gap/2);
+  }
+  for (const Row& r : rows) if (r.fixed) {
+    bool bad = r.w <= 0 || r.h <= 0 || r.x - BLEED < 0 || r.y - BLEED < 0 || r.x + r.w + BLEED > ROAD || r.y + r.h + BLEED > ROAD;
+    for (const Row& o : rows) if (&o != &r && o.kind != "fascia" && o.kind != "enamel")
+      bad |= r.x - BLEED < o.x + o.w + BLEED && o.x - BLEED < r.x + r.w + BLEED && r.y - BLEED < o.y + o.h + BLEED && o.y - BLEED < r.y + r.h + BLEED;
+    if (bad) { std::fprintf(stderr, "fixed panel %s overlaps or leaves the road quadrant\n", r.name.c_str()); return 2; }
   }
   CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
   std::vector<unsigned char> px(size_t(N) * N * 4, 255);
@@ -515,6 +583,8 @@ int main(int argc, char** argv) {
     else if (r.kind=="stripe") tileStripe(r);
     else if (r.kind=="teatro") tileTeatro(r);
     else if (r.kind=="plaque") tilePlaque(r);
+    else if (r.kind=="noparking") tileNoParking(r);
+    else if (r.kind=="towplaque") tileTowPlaque(r);
     else { std::fprintf(stderr, "unknown kind %s\n", r.kind.c_str()); return 3; }
     CGContextRestoreGState(g);
   }
