@@ -2,6 +2,7 @@
 #include "ArrivalDrive.hpp"
 #include "CaptureOptions.hpp"
 #include "Causeway.hpp"
+#include "DriveStarts.hpp"
 #include "Motion.hpp"
 #include "WorldObstacles.hpp"
 #include "Pearl.hpp"
@@ -80,6 +81,9 @@ struct Engine {
   size_t meshCount = 0, instanceCount = 0, vertexCount = 0, indexCount = 0;
   Controls controls{};
   bool holdAtStart = false;
+  // Interactive V or G drive in progress (src/DriveStarts.hpp id), 0 for none.
+  // The command-line --venezia and --gateway are plain --pose --demo runs.
+  int driveStart = 0;
   SoundParameters sound;
   SoundScene soundScene;
   int soundUpdate = 0;
@@ -168,10 +172,11 @@ struct Engine {
     regisLook = {};
   }
   void endTour() {
-    if (opt.tour || opt.causeway || opt.arrival)
+    if (opt.tour || opt.causeway || opt.arrival || driveStart)
       opt.demo = false;
     director.cancel();
     opt.tour = opt.causeway = opt.arrival = false;
+    driveStart = 0;
   }
   // Delete: stop a scripted tour, preserve an explicitly selected plain drive.
   void resetInteractive() {
@@ -183,6 +188,7 @@ struct Engine {
   // T: the full tour from spawn 1, hands-free, camera centred, seamless (no HUD).
   void startTour() {
     opt.causeway = opt.arrival = false;
+    driveStart = 0;
     if (!locations.empty())
       motion.reset(locations[0].p, locations[0].yaw);
     else
@@ -207,6 +213,17 @@ struct Engine {
     centreView();
     opt.demo = opt.arrival = true;
     regisLook.enabled = true;
+  }
+  // V and G: the measured start of "--pose x z yaw --demo" (docs/DriveStarts.md).
+  // Ends any other drive, centres the view and arms the plain P autopilot.
+  // Light, camera choice and audio stay; Delete returns to the launch start.
+  void startDrive(const drivestarts::Start &s) {
+    const Pose at = capture::startPose(s);
+    endTour();
+    motion.reset(at.p, at.yaw);
+    centreView();
+    opt.demo = true;
+    driveStart = s.id;
   }
   // P: simple hands-free drive on/off; ends any tour script.
   void toggleDemo() {
@@ -244,6 +261,7 @@ struct Engine {
     if (o.tour)
       director.start();
     soundUpdate = 0;
+    driveStart = 0;
     controls = {};
     std::fill(std::begin(keys), std::end(keys), false);
     reset();
@@ -266,8 +284,10 @@ struct Engine {
     return manual;
   }
   void takeOver(const Controls &manual) {
-    if (opt.takeOver(manual))
+    if (opt.takeOver(manual)) {
       director.cancel();
+      driveStart = 0;
+    }
   }
   void step(GCExtendedGamepad *g = nil) {
     Controls manual = keyboard();
@@ -561,6 +581,8 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     engine->startCauseway();
   if (k == 38)
     engine->startArrival();
+  if (const auto *start = drivestarts::byKey(k)) // V (9) Venezia, G (5) Gateway
+    engine->startDrive(*start);
   if (k == 45) // N restores the last daylight setting on a second press
     engine->night = !engine->night;
   if (k == 37) { // L selects daylight even after dark
@@ -1037,7 +1059,7 @@ int main(int argc, const char **argv) {
       fprintf(stderr,
               "Usage: Pearl [--pose x z yaw-degrees] [--size W H] [--30fps | --60fps] "
               "[--shot file.png | --shots manifest] [--benchmark frames] "
-              "[--demo | --tour | --causeway | --arrival] [--time seconds] "
+              "[--demo | --tour | --causeway | --arrival | --venezia | --gateway] [--time seconds] "
               "[--vfov degrees] [--eye x y z yaw pitch [--show-car]] "
               "[--video file.mp4 [--audio file.wav] --seconds N --fps N] "
               "[--track file] [--sun x y z] [--haze] [--blue-sky] [--night]\n");

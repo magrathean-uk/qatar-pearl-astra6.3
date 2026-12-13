@@ -310,6 +310,174 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
           "J and N checks end parked at the default start");
   }
 
+  // V and G (docs/DriveStarts.md): the measured starts of "--pose x z yaw
+  // --demo" through the same keyDown path. A fresh press ends T, I, J, P and
+  // look offsets, places the car, centres the view and arms the plain
+  // autopilot; repeats and Command are ignored; light, camera and audio stay.
+  // Manual keys take over in place, P, T, I, J and the number keys replace it,
+  // Delete parks at the launch start. A --venezia or --gateway launch is a
+  // plain --pose --demo run, so Delete there restarts at the measured point.
+  {
+    const Key veneziaKey{9, @"v"}, gatewayKey{5, @"g"}, regisKey{38, @"j"}, nightKey{45, @"n"},
+        blueKey{11, @"b"}, hazeKey{4, @"h"};
+    auto same = [](const Pose &a, const Pose &b) { return std::memcmp(&a, &b, sizeof(Pose)) == 0; };
+    // Reference: what each command-line form places, from a fresh prepare.
+    Options vPose, gPose, vFlag, gFlag;
+    check(capture::parse({"--pose", "-638.58", "-730.6", "180", "--demo"}, vPose) &&
+              capture::parse({"--pose", "-1264.1", "-179.92", "37", "--demo"}, gPose) &&
+              capture::parse({"--venezia"}, vFlag) && capture::parse({"--gateway"}, gFlag),
+          "parse --venezia, --gateway and their --pose --demo forms");
+    e.prepare(vPose);
+    const Pose vRef = e.motion.player();
+    e.prepare(gPose);
+    const Pose gRef = e.motion.player();
+    for (const Options *o : {&vFlag, &gFlag}) {
+      e.prepare(*o);
+      const Pose ref = o == &vFlag ? vRef : gRef;
+      check(same(e.motion.player(), ref) && e.opt.demo && e.opt.pose && !e.driveStart,
+            "--venezia/--gateway launch places exactly the --pose --demo start");
+      for (int i = 0; i < 240; ++i) e.step();
+      tap(w, resetKey);
+      check(same(e.motion.player(), ref) && e.opt.demo && !e.driveStart,
+            "Delete in a --venezia/--gateway launch restarts there, hands-free as --pose --demo");
+    }
+    e.prepare(Options{});
+    tap(w, resetKey);
+    const Pose parked = e.motion.player();
+    check(!e.opt.pose && !e.opt.demo && !e.driveStart && e.holdAtStart, "back to the default launch");
+    const bool night0 = e.night, haze0 = e.haze, blue0 = e.blueSky, muted0 = output->muted;
+    const int slot0 = e.sunSlot, view0 = e.camera;
+    auto kept = [&](const char *label) {
+      check(e.night == night0 && e.haze == haze0 && e.blueSky == blue0 && e.sunSlot == slot0 &&
+                e.camera == view0 && output->muted == muted0 && e.frame().blueSky == blue0,
+            label);
+    };
+    auto onStart = [&](const Pose &ref, int id, const char *label) {
+      check(e.opt.demo && same(e.motion.player(), ref) && e.driveStart == id && !e.opt.tour &&
+                !e.opt.causeway && !e.opt.arrival && !e.director.active() && !e.regisLook.enabled &&
+                !e.lookYaw && !e.lookPitch && !e.orbitYaw && !e.stickYaw,
+            label);
+    };
+    [w sendEvent:event(w, veneziaKey, NSEventTypeKeyDown, false, NSEventModifierFlagCommand)];
+    [w sendEvent:event(w, gatewayKey, NSEventTypeKeyDown, false, NSEventModifierFlagCommand)];
+    check(!e.opt.demo && !e.driveStart && !e.keys[9] && !e.keys[5] && same(e.motion.player(), parked),
+          "Command-V and Command-G are not game keys");
+
+    // V from a J drive with a look offset: J and the look end, V starts.
+    tap(w, regisKey);
+    for (int i = 0; i < 120; ++i) e.step();
+    [v mouseDragged:drag()];
+    check(e.opt.arrival && e.lookYaw, "J with a look offset before V");
+    press(w, veneziaKey);
+    [w sendEvent:event(w, veneziaKey, NSEventTypeKeyDown, true)];
+    release(w, veneziaKey);
+    onStart(vRef, 1, "V replaces J at exactly the --venezia pose, view centred, repeat ignored");
+    kept("V keeps night, haze, blue sky, sun slot, camera and mute");
+    int offRoad = 0;
+    for (int i = 0; i < 20 * 120; ++i) {
+      e.step();
+      offRoad += !e.motion.telemetry().onRoad;
+    }
+    const Pose rolling = e.motion.player();
+    fprintf(stderr, "V after 20 s: x=%.3f y=%.3f z=%.3f speed=%.3f m/s metres=%.1f hits=%d off_road_ticks=%d\n",
+            rolling.p.x, rolling.p.y, rolling.p.z, rolling.speed, e.motion.telemetry().odometer,
+            e.motion.telemetry().hits, offRoad);
+    check(e.opt.demo && e.driveStart == 1 && length(rolling.p - vRef.p) > 60 && !offRoad &&
+              !e.motion.telemetry().hits && !e.holdAtStart,
+          "V drives hands-free over the canal with road walls and fixtures, no hits");
+    [w sendEvent:event(w, veneziaKey, NSEventTypeKeyDown, true)];
+    check(same(e.motion.player(), rolling) && e.driveStart == 1, "held V repeat does not restart");
+    tap(w, veneziaKey);
+    onStart(vRef, 1, "second V restarts at the same pose");
+
+    // Light and camera keys during V: the drive carries on.
+    for (int i = 0; i < 240; ++i) e.step();
+    const Pose lit = e.motion.player();
+    tap(w, nightKey);
+    tap(w, blueKey);
+    tap(w, hazeKey);
+    tap(w, camera);
+    check(e.opt.demo && e.driveStart == 1 && same(e.motion.player(), lit) && e.night != night0 &&
+              e.blueSky != blue0 && e.haze != haze0 && e.camera == (view0 + 1) % 3,
+          "N, B, H and C keep the V drive in place");
+    tap(w, veneziaKey);
+    check(e.camera == (view0 + 1) % 3 && e.night != night0 && e.blueSky != blue0 && e.haze != haze0,
+          "V keeps the chosen camera and light");
+    tap(w, nightKey);
+    tap(w, blueKey);
+    tap(w, hazeKey);
+    tap(w, camera);
+    tap(w, camera);
+    kept("light and camera restored");
+
+    // Manual takeover in place between ticks: W, then an arrow and a brake tap.
+    for (int i = 0; i < 360; ++i) e.step();
+    const Pose handover = e.motion.player();
+    press(w, wKey);
+    check(!e.opt.demo && !e.driveStart && same(e.motion.player(), handover), "W takes over V without a reset");
+    e.step();
+    check(e.controls.throttle == 1 && length(e.motion.player().p - handover.p) < 1.f, "manual throttle continues");
+    release(w, wKey);
+    e.step();
+    check(!tour::takeover(e.controls) && !e.opt.demo && !e.driveStart, "key-up after V leaves manual control");
+    tap(w, gatewayKey);
+    onStart(gRef, 2, "G after manual driving starts at exactly the --gateway pose");
+    for (int i = 0; i < 240; ++i) e.step();
+    const Pose steering = e.motion.player();
+    tap(w, left);
+    check(!e.opt.demo && !e.driveStart && same(e.motion.player(), steering), "left arrow takes over G in place");
+    tap(w, gatewayKey);
+    for (int i = 0; i < 240; ++i) e.step();
+    const Pose braking = e.motion.player();
+    tap(w, sKey);
+    check(!e.opt.demo && !e.driveStart && same(e.motion.player(), braking), "brake tap takes over G in place");
+
+    // P, T, I, J, number keys and the other start replace each other cleanly.
+    tap(w, gatewayKey);
+    for (int i = 0; i < 240; ++i) e.step();
+    const Pose cruising = e.motion.player();
+    tap(w, demo);
+    check(!e.opt.demo && !e.driveStart && same(e.motion.player(), cruising), "P during G stops hands-free in place");
+    tap(w, demo);
+    check(e.opt.demo && !e.driveStart && !e.opt.tour, "P then selects the plain autopilot");
+    tap(w, veneziaKey);
+    onStart(vRef, 1, "V replaces P");
+    tap(w, gatewayKey);
+    onStart(gRef, 2, "G replaces V");
+    tap(w, tourKey);
+    check(e.opt.tour && e.director.active() && !e.driveStart, "T replaces G");
+    tap(w, gatewayKey);
+    onStart(gRef, 2, "G replaces T");
+    tap(w, causewayKey);
+    check(e.opt.causeway && e.opt.demo && !e.driveStart, "I replaces G");
+    tap(w, veneziaKey);
+    onStart(vRef, 1, "V replaces I");
+    tap(w, regisKey);
+    check(e.opt.arrival && e.opt.demo && !e.driveStart, "J replaces V");
+    tap(w, gatewayKey);
+    onStart(gRef, 2, "G replaces J");
+    tap(w, {20, @"3"});
+    check(!e.opt.demo && !e.driveStart && e.holdAtStart &&
+              std::hypot(e.motion.player().p.x - e.locations[2].p.x, e.motion.player().p.z - e.locations[2].p.z) < .01f,
+          "number key replaces G and parks");
+    tap(w, gatewayKey);
+    offRoad = 0;
+    for (int i = 0; i < 20 * 120; ++i) {
+      e.step();
+      offRoad += !e.motion.telemetry().onRoad;
+    }
+    const Pose slip = e.motion.player();
+    fprintf(stderr, "G after 20 s: x=%.3f z=%.3f speed=%.3f m/s metres=%.1f hits=%d off_road_ticks=%d\n", slip.p.x,
+            slip.p.z, slip.speed, e.motion.telemetry().odometer, e.motion.telemetry().hits, offRoad);
+    check(e.opt.demo && e.driveStart == 2 && slip.p.x - gRef.p.x > 40 && !offRoad && !e.motion.telemetry().hits,
+          "G drives hands-free east along the slip with road walls and fixtures, no hits");
+    tap(w, resetKey);
+    check(!e.opt.demo && !e.driveStart && !e.opt.pose && e.holdAtStart && length(e.motion.player().p - parked.p) < .02f,
+          "Delete ends G at the default start");
+    parkedAtStart();
+    kept("V and G leave light, camera and mute as found");
+  }
+
   press(w, aKey);
   [w makeFirstResponder:nil];
   check(!e.keys[0], "resigning keyboard focus releases steering");
