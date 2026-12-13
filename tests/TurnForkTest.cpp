@@ -205,6 +205,83 @@ void decisions() {
   check(!ask(x, 12139), "entrant still waiting at its own line");
   sim.cars.clear();
 }
+
+// Scope. The key 2 seed 12345 drive (300 s) held traffic at ordinary nodes and
+// on the ring under the earlier, wider rule: 344 holds at these seven pairs,
+// one wait of 40.6 s (12043 for 12016), and the drive fell short of 3000 m.
+// Each pair fits the wider shape, and its swept bodies meet, so each control
+// below would have held there. Now every one keeps its usual right of way.
+bool widerShape(const Sim& s, int conn, int other, float hl) {
+  const Path& C = s.paths[conn];
+  if (!s.paths[C.to].conn)
+    for (int n : s.paths[C.to].nexts)
+      if (s.turnForkRoom(conn, n) < 2 * hl)
+        for (int c2 : s.paths[n].conflicts) if (c2 == other) return true;
+  const Path& T = s.paths[other];
+  if (!s.paths[T.to].conn)
+    for (int n : s.paths[T.to].nexts)
+      if (std::find(C.conflicts.begin(), C.conflicts.end(), n) != C.conflicts.end() && s.turnForkRoom(other, n) < 2 * hl) return true;
+  return false;
+}
+void scope() {
+  Motion& m = *world();
+  auto& sim = *m.m;
+  sim.ap = {}; sim.pilotSweep.clear();
+  const float hl = carDims(1).length / 2, hw = carDims(1).width / 2;
+  struct Site { int conn, other; const char* what; };
+  const Site sites[] = {
+      {12043, 12016, "ordinary node, 137 holds up to 40.6 s"}, {13300, 13295, "ring turn for a turn off the ring, 112 holds"},
+      {11359, 11346, "ordinary node, 31 holds"}, {12043, 12006, "ordinary node, 23 holds"},
+      {6187, 6836, "ring entry for a circulating ring turn, 18 holds"}, {8833, 8831, "ordinary node, 17 holds"},
+      {12419, 12415, "ordinary node, 6 holds"}};
+  int held = 0;
+  for (const Site& x : sites) {
+    if (std::max(x.conn, x.other) >= int(sim.paths.size()) || !sim.paths[x.conn].conn || !sim.paths[x.other].conn) {
+      std::fprintf(stderr, "site %d/%d moved\n", x.conn, x.other); std::exit(2);
+    }
+    char what[160];
+    std::snprintf(what, sizeof what, "control %d for %d (%s) was in the wider rule's scope", x.conn, x.other, x.what);
+    check(widerShape(sim, x.conn, x.other, hl) || widerShape(sim, x.other, x.conn, hl), what);
+    const int approach = sim.paths[x.conn].from;
+    const float line = sim.paths[approach].len - std::max(sim.paths[x.conn].inTrim, sim.paths[approach].stopTrim);
+    Car me = make(sim, 2, 1, approach, x.conn, std::max(0.f, line - 1), 0, 0);
+    me.yaw = yawOf(sampleAt(sim.paths[approach], me.s).t);
+    bool any = false;
+    for (float s : {0.f, 1.f, 2.f, 3.f}) {
+      Car q = make(sim, 1, 1, x.other, -1, s, 3, 0);
+      q.yaw = yawOf(sampleAt(sim.paths[x.other], s).t);
+      any |= sim.turnForkMeet(x.conn, 0, hl + Sim::kTurnForkClear, hw + Sim::kTurnForkClear, x.other, s, hl, hw);
+      sim.cars = {q, me};
+      std::vector<Sim::Body> B; sim.buildBodies(B);
+      Sim::Drv d{1, me.p, me.yaw, me.speed, me.path, me.s, me.nextConn, me.lat, me.hl, me.hw, me.vScale, me.T, me.id};
+      held += sim.turnForkBlocked(d, x.conn, B);
+    }
+    std::snprintf(what, sizeof what, "control %d for %d: swept bodies meet", x.conn, x.other);
+    check(any, what);
+  }
+  check(held == 0, "no hold at the drive's ordinary and ring-through sites");
+  // The same entrant and hairpin, but the hairpin car is on a turn that does
+  // not enter the ring: the rule must not stretch to it.
+  const int approach = sim.paths[12135].from;
+  const float line = sim.paths[approach].len - sim.paths[12135].inTrim;
+  Car c = make(sim, 1133, 1, approach, 12135, line - 5, 3.0f, 0);
+  c.yaw = yawOf(sampleAt(sim.paths[approach], c.s).t);
+  int ring = -1, through = -1;
+  for (int n : sim.paths[sim.paths[12135].to].nexts) if (sim.turnForkPair(12135, n, 12139, hl)) ring = n;
+  for (int n : sim.paths[sim.paths[12135].to].nexts) if (n != ring) through = n;
+  check(ring >= 0, "the Abraj pair qualifies: entry, short ring lane, ring turn giving way to the hairpin entry");
+  check(!sim.turnForkPair(12139, ring, 12135, hl), "the pair is ordered along the ring");
+  if (ring >= 0) {
+    Car r = make(sim, 1101, 1, ring, -1, 0.5f, 3, 0);
+    sim.cars = {r, c};
+    std::vector<Sim::Body> B; sim.buildBodies(B);
+    Sim::Drv d{1, c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, c.lat, c.hl, c.hw, c.vScale, c.T, c.id};
+    check(!sim.turnForkBlocked(d, 12135, B), "a circulating car on the ring turn is not a fork (normal ring rules)");
+  }
+  std::printf("scope: Abraj short ring lane %d has %zu next turns (ring turn %d, other %d)\n",
+              sim.paths[12135].to, sim.paths[sim.paths[12135].to].nexts.size(), ring, through);
+  sim.cars.clear();
+}
 #endif
 }  // namespace
 
@@ -219,6 +296,7 @@ int main(int argc, char** argv) {
   }
 #ifndef TF_BASELINE
   decisions();
+  scope();
   {  // Where the rule can act: short-link turn pairs whose swept bodies meet.
     Sim& s = *world()->m;
     int wide = 0, pairs = 0;
@@ -236,6 +314,21 @@ int main(int argc, char** argv) {
       }
     }
     std::printf("census: %d turn pairs behind links too short to stand on, %d whose swept bodies meet\n", wide, pairs);
+    // The rule's own scope: two entries onto one ring, a short ring lane apart.
+    int forks = 0, meet = 0;
+    for (int c = 0; c < int(s.paths.size()); ++c) {
+      if (!s.turnForkEntry(c)) continue;
+      for (int n : s.paths[s.paths[c].to].nexts)
+        for (int c2 : s.paths[n].conflicts) {
+          if (!s.turnForkPair(c, n, c2, hl)) continue;
+          ++forks;
+          const bool m = s.turnForkMeet(c, 0, hl + Sim::kTurnForkClear, hw + Sim::kTurnForkClear, c2, 0, hl, hw);
+          meet += m;
+          if (m) std::printf("  fork: entry %d, ring lane %d (%.2f m free), ring turn %d gives way to entry %d\n", c, s.paths[c].to, s.turnForkRoom(c, n), n, c2);
+        }
+    }
+    std::printf("scope: %d ring entry pairs a short ring lane apart, %d whose swept bodies meet\n", forks, meet);
+    check(meet > 0 && meet < 40, "the rule acts only at a handful of ring entry pairs");
   }
 #endif
   // The recorded pocket from 999 s, then a reduced reconstruction (1110,

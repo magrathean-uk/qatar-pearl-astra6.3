@@ -21,17 +21,21 @@ behind them at 1016.2 s.
 ## Rule (src/TurnFork.inl)
 
 `turnForkBlocked` is called by `mustYield` before a traffic driver starts turn C.
-Sometimes the link after a turn is shorter than the car (free centreline
-`turnForkRoom` under 2 hl). Then starting the turn commits the driver to the
-next turn as well. That pair of turns then counts as a conflicting pair at one node. The
-rule works in both arrival orders:
+It acts only on one shape, checked from the road graph (`turnForkPair`):
 
-1. Some next turn N after C's link gives way to turn T. Another car is on T or
-   committed to it. Its remaining sweep along T meets our body swept along C,
-   plus 0.15 m. We give way at C's line.
-2. Another car is on turn T, or committed to it. Some next turn after T's
-   short link conflicts with C. Our swept body along C meets its remaining
-   sweep along T. We give way at C's line.
+- C and the other car's turn T both enter a ring from outside it
+  (`turnForkEntry`).
+- The first entry joins a ring lane with less free centreline than the car
+  (`turnForkRoom` under 2 hl), so starting it commits the driver to the next
+  ring node.
+- A ring turn N from that lane merges onto the ring lane that the second entry
+  joins, and N gives way to the second entry.
+- The swept bodies of the two entries themselves meet: ours along C plus
+  0.15 m, the other car's remaining sweep along T.
+
+Then the two entries count as a conflicting pair at one node, in both arrival
+orders: we enter first (our N gives way to T) or the other car entered first
+(its N gives way to C). We give way at C's line.
 
 Committed means the evalDrv test: over 2 m/s and inside 5.5 m/s² braking of
 its line. A car that waits on us directly or through its leader chain
@@ -39,20 +43,41 @@ its line. A car that waits on us directly or through its leader chain
 A driver waiting at its own line never blocks another waiting driver, so this
 rule cannot form a wait cycle by itself. The wait is recorded as
 `why=100000+turn` with `roomDbg` set, like an occupied conflicting turn.
+Build with `-DPEARL_TURNFORK_TRACE` to print every hold to stderr (time, car,
+turn, the other car and its turn, place on it, arrival order).
 
 Traffic only. The Cruiser keeps its own rules. Moving traffic, priorities, pair
 forecasts, corridors, passes, withdrawals and contact checks are unchanged.
 Nothing despawns, teleports or reverses, and no contact is suppressed. The
 rule has no ids, coordinates, path numbers, time, seed or platform in it.
 
-Cost: one loop over the fleet with integer path tests. The sweep pair test
-runs only when another car is on, or committed to, a qualifying turn. It
-uses 0.25 m steps over two connectors, about 900 box tests at worst, with a
-distance reject first.
+Where it can act: 31 ring entry pairs sit a short ring lane apart; the swept
+bodies meet at 5 of them (4.95 x 1.98 m car): Abraj 12135/12139 and four
+consecutive entry pairs of the small ring at entries 10223 to 10235. Ordinary
+junctions, ring turns, ring exits and entries against circulating traffic keep
+the usual right of way.
 
-Where it can act: of 2,540 turn pairs behind links too short to stand on,
-475 have swept bodies that meet (4.95 x 1.98 m car). Those 475 involve 483 of
-13,780 paths. Other junctions are never affected.
+### Why it was narrowed (wave 29)
+
+The first version took any turn pair behind a link too short to stand on
+(2,540 pairs, 475 whose bodies meet, 483 of 13,780 paths), and any next turn
+the driver might take after the link. Key 2 seed 12345 over 300 s
+(`check-routequeue`) then held traffic 344 times at seven pairs, none of them a
+ring entry pair:
+
+| Turn held | For | Shape | Holds | Span |
+| --- | --- | --- | --- | --- |
+| 12043 | 12016 | ordinary node | 137 | 197.7 to 238.3 s |
+| 13300 | 13295 | ring turn for a turn off the ring | 112 | 4.8 to 8.2 s |
+| 11359 | 11346 | ordinary node | 31 | 206.2 to 208.2 s |
+| 12043 | 12006 | ordinary node | 23 | 268.7 to 269.4 s |
+| 6187 | 6836 | entry for a circulating ring turn | 18 | 72.9 to 78.5 s |
+| 8833 | 8831 | ordinary node | 17 | 281.5 to 283.0 s |
+| 12419 | 12415 | ordinary node | 6 | 225.3 to 226.0 s |
+
+The Cruiser drove 2,994.3 m with a 27.62 s longest stop (the check needs
+3,000 m). With the narrowed rule the same drive holds nowhere and gives
+3,455.5 m and 21.55 s, identical to the build without the rule.
 
 ## Hook (lead integrates, Motion.cpp not committed here)
 
@@ -80,7 +105,8 @@ Linux with the hook in `src/Motion.cpp`. It needs `src/` and
 - Grid. A reduced reconstruction (1110, 1101, 1133, 1141) runs 7 x 7 body
   styles x 5 arrival offsets of 1133, from -2 to +2 m.
 
-Linux results on 2b865e3:
+Linux results on 2b865e3 (unchanged with the narrowed rule; the scope run adds the
+seven key 2 controls, a circulating-car control and the census of ring entry pairs):
 
 | Case | Baseline | With hook |
 | --- | --- | --- |
@@ -105,5 +131,9 @@ The hooked build never triggers it.
   replayed. The permanent hold is reproduced in 43 grid cases.
 - A driver already committed when the other car arrives still relies on the
   existing pair rules. The rule acts only before a turn starts.
-- Not yet measured on full endurance drives; journeys through the 483 turns
-  above can change.
+- Full drives (Linux, 960 s, density 1, keys 4 and 8, seeds 12345 and 3201,
+  fixtures on): the narrowed rule never held anyone. 4/12345 drove 6,794.0 m
+  (the wider rule's build, 1bbc20d, stood for good from 271.7 s in a six-car
+  wait); 8/3201 drove 7,344.2 m (stood from 843.2 s in a three-car wait).
+  4/12345 still has one 55.2 s player stop, a `noRoom` wait (why 2) on lane
+  3478 that clears at 211.6 s; this rule plays no part in it.

@@ -1,21 +1,41 @@
 // Turn fork (docs/TurnFork.md), included inside Motion::Impl and asked by
 // mustYield before a traffic driver starts a turn.
 //
-// Where two junction nodes sit closer together than a car, the link between
-// them has no room to stand on. A driver who starts the first turn is
-// committed to the next one as well. When another turn that the next one
-// gives way to sweeps across the first turn itself, the two drivers meet
-// with nowhere to wait, and each holds the other in its corridor for good
-// (Abraj ring, entries 12135 and 12139). Treat such a pair of turns like
-// conflicting turns at one node: do not start ours while the other turn is
-// in use or about to be, in either order of arrival. Moving traffic,
-// priority, the pair forecasts and every check after entry are unchanged.
+// Two entries onto the same roundabout can sit closer together than a car,
+// with only a short ring lane between their nodes. A driver who starts the
+// first entry is committed to the ring turn at the next node as well, and
+// that ring turn gives way to the second entry. When the second entry's sweep
+// crosses the first entry itself, the two drivers meet with nowhere to wait
+// and each holds the other in its corridor for good (Abraj ring, entries
+// 12135 and 12139). Treat that pair of entries like conflicting turns at one
+// node: do not start ours while the other is in use or about to be, in either
+// order of arrival.
+//
+// Only that shape qualifies: both turns enter the ring from outside it, the
+// link between them is the ring lane they share, and the ring turn after it
+// merges onto the ring lane the other entry joins. Ordinary junctions, ring
+// exits and turns a driver might only take later keep the usual right of way.
 
 static constexpr float kTurnForkClear = 0.15f;  // same margin as a pass sweep
 
 // Free centreline between the end of turn `in` and the start of turn `out`.
 float turnForkRoom(int in, int out) const {
   return paths[paths[in].to].len - paths[in].outTrim - paths[out].inTrim;
+}
+
+bool turnForkEntry(int c) const {
+  return c >= 0 && paths[c].conn && !paths[paths[c].from].ring && paths[paths[c].to].ring;
+}
+
+// Entry `first` joins a ring lane too short to stand on (for half length
+// hl), whose ring turn `next` gives way to entry `second` onto the lane
+// that `next` feeds: the two entries must cross straight after each other.
+bool turnForkPair(int first, int next, int second, float hl) const {
+  if (first == second || !turnForkEntry(first) || !turnForkEntry(second)) return false;
+  const Path& N = paths[next];
+  if (!N.conn || N.from != paths[first].to || !paths[N.to].ring || paths[second].to != N.to) return false;
+  if (std::find(N.conflicts.begin(), N.conflicts.end(), second) == N.conflicts.end()) return false;
+  return turnForkRoom(first, next) < 2 * hl;
 }
 
 // Where along `turn` car q still sweeps: its place on the turn, 0 when it
@@ -46,34 +66,40 @@ bool turnForkMeet(int a, float sa, float ahl, float ahw, int b, float sb, float 
   }
 }
 
+bool turnForkHold(const Drv& d, int conn, int i, int turn, float from, int order) const {
+#ifdef PEARL_TURNFORK_TRACE
+  std::fprintf(stderr, "turnfork t=%.2f car %u conn %d holds for car %u turn %d from %.2f order %d\n",
+               simTime, d.id, conn, cars[i].id, turn, from, order);
+#else
+  (void)d; (void)conn; (void)from; (void)order;
+#endif
+  roomDbg = i; whyDbg = 100000 + turn;
+  return true;
+}
+
 bool turnForkBlocked(const Drv& d, int conn, const std::vector<Body>&) const {
   if (d.self < 0 || d.self >= int(cars.size())) return false;  // traffic only
+  if (!turnForkEntry(conn)) return false;
   const Path& C = paths[conn];
   const float hl = d.hl + kTurnForkClear, hw = d.hw + kTurnForkClear;
   for (int i = 0; i < int(cars.size()); ++i) {
     const Car& q = cars[i];
     if (i == d.self || std::fabs(q.h - cars[d.self].h) > 1.3f || len(q.p - d.p) > 60) continue;
-    // Our turn feeds a short link; its next turn gives way to q's turn.
-    if (!paths[C.to].conn)
-      for (int next : paths[C.to].nexts) {
-        if (turnForkRoom(conn, next) >= 2 * d.hl) continue;
-        for (int c2 : paths[next].conflicts) {
-          const float from = c2 == conn ? -1 : turnForkFrom(q, c2);
-          if (from < 0 || waitsOn(i, d.self) || !turnForkMeet(conn, 0, hl, hw, c2, from, q.hl, q.hw)) continue;
-          roomDbg = i; whyDbg = 100000 + c2;
-          return true;
-        }
-      }
-    // q's turn feeds a short link; its next turn gives way to ours.
     const int turn = paths[q.path].conn ? q.path : q.nextConn;
-    if (turn < 0 || turn == conn || paths[paths[turn].to].conn) continue;
-    for (int next : paths[paths[turn].to].nexts) {
-      if (std::find(C.conflicts.begin(), C.conflicts.end(), next) == C.conflicts.end() ||
-          turnForkRoom(turn, next) >= 2 * q.hl) continue;
+    if (!turnForkEntry(turn) || turn == conn) continue;
+    // 1. We enter first; our ring turn gives way to q's entry.
+    for (int next : paths[C.to].nexts) {
+      if (!turnForkPair(conn, next, turn, d.hl)) continue;
       const float from = turnForkFrom(q, turn);
       if (from < 0 || waitsOn(i, d.self) || !turnForkMeet(conn, 0, hl, hw, turn, from, q.hl, q.hw)) continue;
-      roomDbg = i; whyDbg = 100000 + turn;
-      return true;
+      return turnForkHold(d, conn, i, turn, from, 1);
+    }
+    // 2. q enters first; its ring turn gives way to our entry.
+    for (int next : paths[paths[turn].to].nexts) {
+      if (!turnForkPair(turn, next, conn, q.hl)) continue;
+      const float from = turnForkFrom(q, turn);
+      if (from < 0 || waitsOn(i, d.self) || !turnForkMeet(conn, 0, hl, hw, turn, from, q.hl, q.hw)) continue;
+      return turnForkHold(d, conn, i, turn, from, 2);
     }
   }
   return false;
