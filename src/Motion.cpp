@@ -3189,6 +3189,7 @@ struct Motion::Impl {
   }
 
 #include "TurnClash.inl"
+#include "InsideTurn.inl"
 #include "CircleEntry.inl"
 #include "LanePinch.inl"
 #include "TurnFork.inl"
@@ -3203,7 +3204,7 @@ struct Motion::Impl {
     auto blocked = [&](int n) {
       Car test = c;
       test.nextConn = n;
-      if (turnClipsPlayer(test) || turnClashPlayer(test)) return true;
+      if (turnClipsPlayer(test) || turnClashPlayer(test) || insideTurnClash(test)) return true;
       for (const Car& q : cars)
         if (c.id != q.id && q.backLeft <= 0 && forecastOverlap(test, q, c.acc, Forecast::Turn)) return true;
       return false;
