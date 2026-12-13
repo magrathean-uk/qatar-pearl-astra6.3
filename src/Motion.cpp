@@ -2529,6 +2529,7 @@ struct Motion::Impl {
 #include "PassCreep.inl"
 #include "BrakeWatch.inl"
 #include "ClosedSpur.inl"
+#include "PlayerWake.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
@@ -2873,6 +2874,7 @@ struct Motion::Impl {
           // A car on another level (a ramp or deck over the road, no shared node) is not in the way. Abraj: lanes
           // 2231 and 2664 cross at -1278,-205 a deck apart and a queue on each waited on the other for good.
           if (std::fabs(b.h - f.h) > 2.5f) continue;
+          if (playerWakeClear(d, b, f)) continue;  // the Cruiser's straight ghost off its own curved sweep (PlayerWake.inl)
           float g = std::max(0.0f, f.d - 1.0f);
           limit = i;
           gap = g;
@@ -2883,7 +2885,7 @@ struct Motion::Impl {
       }
       if (!limit) break;
     }
-    brakeWatch(d, fs, B, goalMode, goal, ringCount, gap, o.leader, vl);  // bodies hidden between corridor samples on bends (BrakeWatch.inl)
+    playerWakeBrakeWatch(d, fs, B, goalMode, goal, ringCount, gap, o.leader, vl);  // bodies hidden between corridor samples on bends (BrakeWatch.inl)
     o.gap = gap; o.leaderV = vl; o.vt = vt;
     const float amax = 2.2f, bdec = kComfortBrake, s0 = kStandstillGap;
     float u = std::max(d.speed, 0.0f);
