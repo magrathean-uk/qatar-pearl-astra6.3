@@ -223,14 +223,45 @@ int main(int argc, char **argv) {
     CHECK(!sunDirection({1, 0, 0}, s) && !sunDirection({1, -.1f, 0}, s));
     CHECK(!sunDirection({0, 0, 0}, s) && !sunDirection({std::nanf(""), 1, 0}, s));
     CHECK(!sunDirection({INFINITY, 1, 0}, s));
-    Vec3 clear = sunPreset(0), dawn = sunPreset(1), late = sunPreset(2);
+    Vec3 clear = sunPreset(0), dawn = sunPreset(1), late = sunPreset(2), boulevard = sunPreset(3);
     CHECK(clear.x == Frame{}.sun.x && clear.y == Frame{}.sun.y && clear.z == Frame{}.sun.z);
-    CHECK(near(length(dawn), 1, 1e-6f) && near(length(late), 1, 1e-6f));
+    CHECK(near(length(dawn), 1, 1e-6f) && near(length(late), 1, 1e-6f) && near(length(boulevard), 1, 1e-6f));
     CHECK(near(dawn, unit(Vec3{.94f, .135f, -.274f})) && near(late, unit(Vec3{-.968f, .11f, -.21f})));
+    // Slot 3: the measured Boulevard afternoon, already unit length, at 223
+    // degrees clockwise from north (-z, +x east) and 26.5 degrees up.
+    CHECK(near(boulevard, {-.610344f, .446198f, .654514f}, 2e-6f));
+    {
+      const double deg = 180 / trackPi;
+      double azimuth = std::atan2(double(boulevard.x), -double(boulevard.z)) * deg;
+      if (azimuth < 0)
+        azimuth += 360;
+      const double elevation = std::asin(double(boulevard.y)) * deg;
+      CHECK(std::abs(azimuth - 223) < .01 && std::abs(elevation - 26.5) < .01);
+      // South-west and clearly above the low dawn and evening presets.
+      CHECK(boulevard.x < 0 && boulevard.z > 0 && boulevard.y > 2 * late.y && boulevard.y > 2 * dawn.y);
+      CHECK(boulevard.y > .4f); // full clear-day weight in Pearl.metal starts at .36
+    }
+    // Every slot is a distinct, finite, above-horizon direction; the added
+    // slots are unit length (slot 0 keeps the Frame default exactly as before).
+    for (int a = 0; a < sunPresets; ++a) {
+      Vec3 s = sunPreset(a), again;
+      CHECK(std::isfinite(s.x) && std::isfinite(s.y) && std::isfinite(s.z) && s.y > 0);
+      CHECK(sunDirection(s, again) && (a == 0 || near(again, s, 1e-6f)));
+      for (int b = a + 1; b < sunPresets; ++b)
+        CHECK(length(s - sunPreset(b)) > .1f);
+    }
+    // Out-of-range slots fall back to the clear default, never garbage.
+    CHECK(near(sunPreset(sunPresets), clear, 0) && near(sunPreset(-1), clear, 0));
+    // Repeated L: 0 -> 1 -> 2 -> 3 -> 0, twice round, as App.mm advances it.
+    CHECK(sunPresets == 4);
     int slot = 0;
-    for (int i = 0; i < 3; ++i)
+    const int order[] = {1, 2, 3, 0, 1, 2, 3, 0};
+    for (int i = 0; i < 8; ++i) {
       slot = (slot + 1) % sunPresets;
-    CHECK(slot == 0 && sunPresets == 3);
+      CHECK(slot == order[i]);
+      CHECK(near(sunPreset(slot), slot == 0 ? clear : slot == 1 ? dawn : slot == 2 ? late : boulevard, 0));
+    }
+    CHECK(slot == 0);
   }
   // Capture flags.
   {
@@ -256,6 +287,10 @@ int main(int argc, char **argv) {
     Options sun;
     CHECK(parse({"--sun", ".94", ".135", "-.274"}, sun) && sun.sunSet &&
           near(sun.sun, sunPreset(1)) && sun.track.empty());
+    // Offline captures reach the L slot 3 light with the same vector.
+    Options boulevardSun;
+    CHECK(parse({"--sun", "-0.610344", "0.446198", "0.654514"}, boulevardSun) && boulevardSun.sunSet &&
+          near(boulevardSun.sun, sunPreset(3), 1e-6f) && !boulevardSun.blueSky && !boulevardSun.night);
     CHECK(!ok({"--sun", "1", "0", "0"}) && !ok({"--sun", "1", "-1", "0"}));
     CHECK(!ok({"--sun", "0", "0", "0"}) && !ok({"--sun", "nan", "1", "0"}));
     CHECK(!ok({"--sun", "1", "1"}) && !ok({"--sun", "1", "x", "0"}));
