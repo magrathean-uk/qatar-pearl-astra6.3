@@ -9,6 +9,7 @@
 #include "GroundLight.metal.h"
 #include "Shore.metal.h"
 #include "Haze.metal.h"
+#include "BlueSky.metal.h"
 using namespace metal;
 #include "Breeze.metal.h"
 
@@ -973,6 +974,9 @@ float3 sceneSky(texture2d<float> sky, texture2d<float> golden, float3 ray, float
     // Clear day: tone rolloff by sun and ray elevation (docs/MarineSky.md).
     float marine=pearlMarineSkyWeight(clearDay,rough);
     if (marine>0) skyL=pearlMarineSky(skyL,alt,cosS,sun.y,marine);
+    // Optional cloudless Gulf daylight, B or --blue-sky (docs/BlueSky.md).
+    float blue=pearlBlueSkyWeight(flags,clearDay);
+    if (blue>0) skyL=pearlBlueSky(skyL,alt,cosS,blue);
     float scattering=mix(.053f,.029f,clearDay)/(1.016f-cosS);
     if (dust>0) {
         // Marine haze: forward-scattered sunlight spreads into a pearl veil.

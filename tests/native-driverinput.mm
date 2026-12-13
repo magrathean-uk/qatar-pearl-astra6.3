@@ -152,6 +152,45 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     check(e.haze == before && e.sunSlot == slot && !e.frame().haze, "H restores clear light");
   }
 
+  // B: cloudless blue sky, light only, by the same rules as H: one toggle per
+  // fresh press, Command-B is not a game key, the drive, camera and sun slot
+  // carry on. It stays remembered through H, N, L and the Delete restart; the
+  // shader hides it in haze, at night and for low L presets (docs/BlueSky.md).
+  {
+    const Key blueKey{11, @"b"}, hazeKey{4, @"h"}, nightKey{45, @"n"}, sunKey{37, @"l"};
+    const bool before = e.blueSky, haze0 = e.haze, night0 = e.night;
+    const int slot = e.sunSlot, view = e.camera;
+    const Pose at = e.motion.player();
+    auto kept = [&] { return e.blueSky != before && e.frame().blueSky == e.blueSky; };
+    [w sendEvent:event(w, blueKey, NSEventTypeKeyDown, false, NSEventModifierFlagCommand)];
+    check(e.blueSky == before && !e.keys[11] && e.frame().blueSky == before, "Command-B is not a game key");
+    press(w, blueKey);
+    [w sendEvent:event(w, blueKey, NSEventTypeKeyDown, true)];
+    release(w, blueKey);
+    check(kept(), "B toggles the blue sky once");
+    check(e.haze == haze0 && e.night == night0 && e.sunSlot == slot && e.camera == view &&
+              length(e.motion.player().p - at.p) < .0001f,
+          "B keeps haze, night, sun, camera and drive");
+    tap(w, hazeKey);
+    check(kept() && e.haze != haze0 && e.frame().haze == e.haze, "H keeps B remembered");
+    tap(w, hazeKey);
+    tap(w, nightKey);
+    check(kept() && e.night != night0 && e.frame().night == e.night, "N keeps B remembered");
+    tap(w, nightKey);
+    bool cycle = true;
+    for (int i = 0; i < film::sunPresets; ++i) {
+      tap(w, sunKey);
+      cycle = cycle && kept();
+    }
+    check(cycle && e.sunSlot == slot, "every L preset keeps B remembered");
+    tap(w, resetKey);
+    check(kept(), "Delete restart keeps B");
+    tap(w, blueKey);
+    check(e.blueSky == before && e.frame().blueSky == before && e.haze == haze0 && e.night == night0 &&
+              e.sunSlot == slot,
+          "second B restores the normal sky");
+  }
+
   // J (St Regis drive) and N (night) through the same keyDown path as H and L.
   // J starts or restarts the hands-free route, any driving key takes over in
   // place, P, T, I and Delete replace it; N is light only and never touches
@@ -588,6 +627,14 @@ int main(int argc, const char **argv) {
     check(capture::parse({"--30fps"}, slow), "parse override");
     liveDraw(delegate.view, slow);
     check(delegate.view.preferredFramesPerSecond == 30, "30 Hz override reaches Metal");
+    // Shots and videos prepare each run from its own options: --blue-sky
+    // starts blue, the next run without it starts on the normal sky.
+    Options blue;
+    check(capture::parse({"--blue-sky"}, blue) && blue.blueSky, "parse --blue-sky");
+    e.prepare(blue);
+    check(e.blueSky && e.frame().blueSky && !e.haze && !e.night, "--blue-sky run starts blue");
+    e.prepare(slow);
+    check(!e.blueSky && !e.frame().blueSky, "next run without --blue-sky resets the sky");
     driveChecks(delegate.view, argv[2]);
     check(!w.visible && !NSApp.active, "test remained hidden");
     [w close];
