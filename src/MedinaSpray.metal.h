@@ -13,6 +13,19 @@ namespace pearl::medinaSpray {
 enum Kind : unsigned { Jet, Drop, Sheet, Foam, Fleck, Ripple, Kinds };
 enum : unsigned { Clock = 3296, Splash = 3298, Boulevard = 3300, Code = 3300, Phases = 32 };
 
+// Viva Bahriya shares the Boulevard clock. Invert the 36.44 degree survey
+// bearing, then admit only the eight wet centres, never a palm or a path.
+inline bool viva(float x,float y,float z) {
+    if (!(y>=.68f && y<=2.f && x>707.f && x<741.f && z> -233.f && z< -199.f)) return false;
+    float dx=x-723.945f, dz=z+215.842f;
+    float u=.80447932f*dx+.59398066f*dz, v=.80447932f*dz-.59398066f*dx;
+    int col=int((u+15.f)/7.5f), row=int((v+15.f)/7.5f);
+    if (col<0 || col>3 || row<0 || row>3 || ((col+row)&1)!=0) return false;
+    u-=(float(col)-1.5f)*7.5f;
+    v-=(float(row)-1.5f)*7.5f;
+    return u*u+v*v<=.75f*.75f;
+}
+
 #ifndef __METAL_VERSION__
 inline void mark(Vertex& v, Kind kind, float seconds, int seed, float weight=0) {
     v.u=float(Clock)+seconds;
@@ -50,6 +63,7 @@ inline bool court(float3 p) {
 // Undo the slab yaw, fold east and west together and find the nearest
 // outlet in the front or rear group (docs/ref/ClockBasin.csv).
 inline bool boulevard(float3 p) {
+    if (p.x>700.f) return viva(p.x,p.y,p.z);
     // The Porto Arabia welcome sign shares the clock's encoding. Project
     // onto the pavilion chord, then select one of four independent nozzles.
     if (p.x>-1250.f) {
