@@ -2525,6 +2525,7 @@ struct Motion::Impl {
 #include "PlayerInterlock.inl"
 #include "CrossWait.inl"
 #include "PassCreep.inl"
+#include "BrakeWatch.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
@@ -2878,6 +2879,7 @@ struct Motion::Impl {
       }
       if (!limit) break;
     }
+    brakeWatch(d, fs, B, goalMode, goal, ringCount, gap, o.leader, vl);  // bodies hidden between corridor samples on bends (BrakeWatch.inl)
     o.gap = gap; o.leaderV = vl; o.vt = vt;
     const float amax = 2.2f, bdec = kComfortBrake, s0 = kStandstillGap;
     float u = std::max(d.speed, 0.0f);
