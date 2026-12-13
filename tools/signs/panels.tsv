@@ -52,3 +52,8 @@ sadaf_disc	enamel	640	640	Sadaf	صدف	shell
 mawj_disc	enamel	640	640	Mawj	موج	fish
 louz_disc	enamel	640	640	Louz	لوز	almond
 samar_disc	enamel	640	640	SAMAR	سمر	bean
+# W_2081, W_2082. The last road shelf has 112 pixels of usable height.
+marina_quartier	marina	352	108	MARINA QUARTIER	مارينا كارتييه
+marina_notice	notice	80	108	991
+marina_fan	fan	108	108
+marina_stripe	stripe	224	96

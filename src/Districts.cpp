@@ -166,6 +166,24 @@ std::array<uint32_t,N> storeVariants(Scene& scene,std::array<Geo,N> variants) {
     return ids;
 }
 
+// W_2081/82. Buff roll mouldings return above the oculus and the street
+// door, below a straight tiled hip. Build them once per gatehouse bay.
+void gateMouldings(Geo& g,Bay b) {
+    constexpr Color buff{.954f,.864f,.696f};
+    bool eye=b==Bay::GateEye;
+    std::vector<Vec3> arch;
+    for (auto v:Geo::archCurve(eye?.468f:.925f,eye?.468f:.897f,ArchShape::Round,16))
+        arch.push_back({v.x,(eye?3.33f:2.665f)+v.y,eye?.123f:.209f});
+    g.pipe(arch,.032f,buff,Stucco,6);
+    g.tube({-2.25f,4.143f,.101f},{2.25f,4.143f,.101f},.027f,buff,Stucco,6);
+    for (float s:{-1.f,1.f}) {
+        float x=s*1.949f;
+        g.tube({x-.352f,2.644f,.196f},{x+.352f,2.644f,.196f},.043f,ivory,Stucco,8);
+        g.box({x,2.524f,.109f},{.635f,.041f,.072f},buff,Stucco);
+        if (eye) g.box({s*.446f,3.33f,.062f},{.154f,.159f,.134f},buff,Stucco);
+    }
+}
+
 struct Library {
     Scene& scene;
     shops::Fittings fittings;
@@ -198,7 +216,12 @@ struct Library {
         auto [it,newKit]=bays.try_emplace({b,rows});
         bool towerGrid=b>=Bay::Porto;
         if (newKit) {
-            auto build=[&](Lod lod) {return Quarter(b,rows,lod).build();};
+            auto build=[&](Lod lod) {
+                Geo g=Quarter(b,rows,lod).build();
+                if (site.gate() && lod==Lod::Near && (b==Bay::GateEye || b==Bay::GatePortal))
+                    gateMouldings(g,b);
+                return g;
+            };
             if (b==Bay::Planter)
                 it->second[0]=build(Lod::Near).finish(scene);
             else if (towerGrid)
@@ -951,7 +974,19 @@ bool underRoof(const Ring& ring,const Ring& outer) {
 void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,bool primary) {
     Geo& g=lib.block(centre);
     if (s.gate() && ring.size()==4) {
-        gateRoof(g,lib.detail(centre),ring,centre,s.top);
+        // These two hips have pale salmon barrel tiles, including the
+        // courses between the rolls. Preserve the ridge and footprint.
+        Geo& rolls=lib.detail(centre);
+        auto base=g.mark(), first=rolls.mark();
+        gateRoof(g,rolls,ring,centre,s.top);
+        auto glaze=[](Geo& dst,Geo::Mark from) {
+            for (size_t i=from.v;i<dst.m.v.size();++i) {
+                Color& c=dst.m.v[i].c;
+                c=c*.73f+Color{.94f,.704f,.596f}*.27f;
+            }
+        };
+        glaze(g,base);
+        glaze(rolls,first);
         return;
     }
     Color tile=s.villaRow() ? Color{.682f,.463f,.363f} : s.seed%3 ? umber : clay;
