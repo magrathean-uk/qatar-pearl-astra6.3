@@ -21,7 +21,14 @@ PoolSlides origin and yaw, compared against survey/park31/ref-0.jpg:
   friction, clamped .4-3.2 m/s.
 - The sheet slipping off each of those four lips: three filaments leave the
   trough end at the film's own speed and clock (flight continuity), landing
-  .3-.6 m past the lip after .13-.19 s.
+  .3-.6 m past the lip after .13-.19 s. These run to the water, so their drops
+  share one break-up time (.985 T): one drop each, the largest radius, not a
+  nest of four shells on the same clock.
+- Filament ribbons face the flight direction turned 90 degrees up in its
+  vertical plane: up where a spill leaves the plate level, towards the flight
+  as it falls. Before 13 December 2026 the level first ring of each spill
+  faced down and its first triangle wound against the normals (12 in the near
+  band, mesh 339 in Landmarks).
 - Fizz at every landing: low foam flecks (near band) and short ripple arcs
   spreading on the same clock.
 
@@ -40,15 +47,17 @@ of a 26 x 26 x 3.3 m box round the apparatus. No other mask changed.
 animate() gains only the `pool` clock branch; no new pass, no Pearl.metal edit.
 
 ## Bands and budget
-Near 0-95 m: 2,871 vertices, 169,752 B. Mid 95-240 m (every other filament,
-no drops or foam): 513 vertices, 28,608 B. Total 198,360 B against the
+Near 0-95 m: 2,655 vertices, 155,928 B. Mid 95-240 m (every other filament,
+no drops or foam): 513 vertices, 28,608 B. Total 184,536 B against the
 260,000 B cap; nothing past 240 m. Both bands share one AABB
 (pooldetail::shareBounds) so the LOD centres match.
 
 ## Fail-closed
 Adds nothing unless poolsite::valid(map) holds, the slide plan still matches
 the outlets (chute order and names, lip heights, deck levels and edges), and
-both bands build complete within their caps.
+both bands build complete within their caps. A triangle whose vertex normals
+do not clearly agree with either winding (Geo::validate's .3 rule) fails the
+build closed.
 
 ## Check
 `bash tests/check-poolsplash.sh` (Linux, ulimit -v 1600000, timeout 100):
@@ -56,6 +65,9 @@ guard (empty, each control missing/duplicated/moved/retagged, altered plan),
 determinism, origin/yaw/bands, projection against poolsite::world, ballistic
 fit and flight-time progress for every filament, landing on y .045 more than
 3 m inside the surveyed water edge, film-to-lip continuity, clearances,
-film on the trough floor, no degenerate or duplicate triangles, materials,
+film on the trough floor, Geo::validate on each band (as Landmarks), winding
+stricter than it (summed normal above .3 and every corner normal in front of
+its face), no degenerate, duplicate or coincident triangles, no drops nested on
+one clock, materials,
 heights, admission of every marked vertex and rejection of stair treads,
 posts, deck tops, chute walls, other exits and other spray sites.

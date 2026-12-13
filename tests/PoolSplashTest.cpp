@@ -2,13 +2,18 @@
 // projection, flight physics, landings over the pool, clearances from the
 // slide structure and the GPU admission of every marked vertex.
 #include "PoolSplash.hpp"
+#include "Geo.hpp"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <set>
+#include <string>
 #include <tuple>
+#include <utility>
+#include <vector>
 
 namespace {
 using namespace pearl;
@@ -243,7 +248,10 @@ int main(int argc,char** argv) {
         require(in.nearD==sp::bands[b].nearD && in.farD==sp::bands[b].farD && in.farD<=240,"band");
         total+=sp::bytes(m);
         std::set<std::tuple<uint32_t,uint32_t,uint32_t>> tris;
-        size_t markedCount=0;
+        size_t markedCount=0, wound=0;
+        std::set<std::array<std::tuple<long,long,long>,3>> placed;
+        const std::string geo=Geo::validate(m);
+        require(!m.i.empty() && geo.empty(),("band "+std::to_string(b)+" Geo::validate: "+geo).c_str());
         for (size_t i=0;i+2<m.i.size()+2 && i<m.i.size();i+=3) {
             uint32_t a=m.i[i],c=m.i[i+1],d=m.i[i+2];
             require(a<m.v.size() && c<m.v.size() && d<m.v.size(),"index");
@@ -252,6 +260,17 @@ int main(int argc,char** argv) {
             require(dot(x,x)>=1e-14f,"degenerate triangle",m.v[a].p);
             std::array<uint32_t,3> s{a,c,d}; std::sort(s.begin(),s.end());
             require(tris.insert({s[0],s[1],s[2]}).second,"duplicate triangle",m.v[a].p);
+            // Winding against the actual vertex normals, stricter than Geo::validate:
+            // the summed normal clears its .3 agreement and every corner faces the same side.
+            Vec3 g=x/std::sqrt(dot(x,x)), sum=m.v[a].n+m.v[c].n+m.v[d].n;
+            if (dot(g,sum)<=.3f || dot(g,m.v[a].n)<=0 || dot(g,m.v[c].n)<=0 || dot(g,m.v[d].n)<=0) ++wound;
+            require(dot(g,sum)>.3f,"winding disagrees with summed normals",m.v[a].p);
+            require(dot(g,m.v[a].n)>0 && dot(g,m.v[c].n)>0 && dot(g,m.v[d].n)>0,"corner normal behind its face",m.v[a].p);
+            // Coincident faces built from distinct vertices are duplicates too.
+            std::array<std::tuple<long,long,long>,3> q;
+            for (int j=0;j<3;++j) { Vec3 p=m.v[s[size_t(j)]].p; q[size_t(j)]={std::lround(p.x*1e4f),std::lround(p.y*1e4f),std::lround(p.z*1e4f)}; }
+            std::sort(q.begin(),q.end());
+            require(placed.insert(q).second,"coincident duplicate triangle",m.v[a].p);
             bool mk=marked(m.v[a]);
             require(mk==marked(m.v[c]) && mk==marked(m.v[d]),"mixed marked triangle",m.v[a].p);
         }
@@ -270,7 +289,17 @@ int main(int argc,char** argv) {
             require(seconds(v)>=0 && seconds(v)<float(ms::FlumeSpan)-.5f && weight(v)<=1.f,"clock",v.p);
             if (b==0) groups[seed(v)*8+kind(v)].add(v.p);
         }
-        std::printf("band %d: %zu verts %zu tris %zu bytes, %zu marked\n",b,m.v.size(),m.i.size()/3,sp::bytes(m),markedCount);
+        // Drops are separate: no two on one clock share a place (nested shells).
+        std::vector<std::pair<float,Vec3>> drops;
+        for (size_t i=0;i+5<m.v.size();++i) {
+            if (!marked(m.v[i]) || kind(m.v[i])!=ms::Drop) continue;
+            Vec3 c{};
+            for (size_t j=0;j<6;++j) { require(marked(m.v[i+j]) && kind(m.v[i+j])==ms::Drop && seconds(m.v[i+j])==seconds(m.v[i]),"drop not six vertices",m.v[i].p); c=c+m.v[i+j].p*(1.f/6); }
+            for (auto& [s,p]:drops) require(std::abs(s-seconds(m.v[i]))>1e-5f || length(p-c)>.03f,"drops nested on one clock",c);
+            drops.push_back({seconds(m.v[i]),c});
+            i+=5;
+        }
+        std::printf("band %d: %zu verts %zu tris %zu bytes, %zu marked, %zu wound wrong\n",b,m.v.size(),m.i.size()/3,sp::bytes(m),markedCount,wound);
         flights(m,b,groups);
         clear(m);
         films(m,b);
