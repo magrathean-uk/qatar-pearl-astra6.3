@@ -43,3 +43,9 @@ The same fixture then runs 317 splash court probes. It covers 50 controls that m
 With a second argument, `probe probe.metallib results.bin`, it writes the raw results of the 130 original probes before checking anything. Comparing that file from the previous library with the current one shows that the original sites, controls and fallbacks are unchanged bit for bit.
 
 For integration compare the gallery masks and impacts in views m4 and m9, the island jets in m14 and the paired runnel strikes in m15. Use a fixed camera and advance scene time in small steps. Film Q_0312 and Q_0317 show the beaded runnel, Q_0007 and Q_0323 show the stepped wall, and Q_0334 and Q_0338 show the island.
+
+## Porto Arabia entrance
+
+Four short jets beneath the entrance lettering share the Pearl Boulevard time code. Their roots sit at y = 0.784 m. In the local frame of the two small pavilions the outer outlets sit at (±2.525, −1.38) and the inner ones at (±0.849, −1.17). The shader admits each plume and its impact within a 0.56 m radius from y = 0.70 to 2.10. The clock basin keeps its original sixteen one-metre discs.
+
+The Metal probe independently projects the four outlets through rotated placements. It checks two times, a free drop, a ripple, four boundaries and a splash-court control at each position. Before the new site test the entrance spray stayed still. With the site enabled, all 36 probes pass, including the 20 unchanged controls. The 130 pool, 317 splash court and 185 clock samples still pass.

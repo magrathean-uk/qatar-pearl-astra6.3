@@ -225,6 +225,23 @@ int main(int argc,char** argv) {
     size_t transported=place(basin(ms::Jet,.8125f,.5f),2.0625f,sight,-.192f,boulevardEye);
     size_t rearFlow=place(flow,2,sight,-.192f,{-1324.f,2,-181},true);
 
+    // The roadside lawn and lagoon must not share the four short jets.
+    // Project the nozzles from the arc, independently of the shader test.
+    const Vec3 gateEye{-1258.f,1.78f,-132.f},gate{-1243.70f,.784f,-157.20f};
+    const float gateYaw=std::atan2(.915f,.403f);
+    const size_t welcome=vertices.size();
+    for(float sign:{-1.f,1.f}) for(bool outer:{false,true}) {
+        Vec3 p=gate+right(gateYaw)*(sign*(outer ? 2.525f : .849f))
+                   +forward(gateYaw)*(outer ? 1.38f : 1.17f);
+        place(flow,2,p+Vec3{0,.75f,0},gateYaw,gateEye);
+        place(flow,2.125f,p+Vec3{0,.75f,0},gateYaw,gateEye);
+        place(basin(ms::Drop,.46f,.7f),2,p+Vec3{0,1.11f,.14f},gateYaw,gateEye);
+        place(basin(ms::Ripple,.94f,0),2,p+Vec3{.35f,0,0},gateYaw,gateEye);
+        for(Vec3 d:{Vec3{0,-.09f,0},Vec3{0,1.4f,0},Vec3{.61f,.3f,0},Vec3{0,.3f,-.61f}})
+            place(flow,2,p+d,gateYaw,gateEye);
+        place(hit,2,p,0,gateEye);
+    }
+
     id<MTLDevice> gpu=MTLCreateSystemDefaultDevice();
     check(gpu!=nil,"Metal device");
     NSError* err=nil;
@@ -324,12 +341,20 @@ int main(int argc,char** argv) {
     }
     check(!same(startFlow,nextFlow) && same(startFlow,transported) && same(startFlow,rearFlow),
           "Boulevard flow lost flight time or view agreement");
+    for(size_t i=welcome;i<vertices.size();i+=9) {
+        check(length(r[i].offset)>0 && !same(i,i+1) && length(r[i+2].offset)>0 &&
+              length(r[i+3].tilt)>0,"Porto Arabia plume, droplet or ripple static");
+        for(size_t j=i+4;j<i+9;++j)
+            check(length(r[j].offset)==0 && length(r[j].change)==0 && length(r[j].tilt)==0,
+                  "Porto Arabia motion outside the fountain");
+    }
     std::printf("%s: %zu probes, %zu unchanged controls, linear green %.3f..%.3f, 120 Hz step %.3f\n",
                 gpu.name.UTF8String,original,controls,lo,hi,step);
     std::printf("splash court: %zu probes, %zu unchanged controls, %zu outlet samples, "
                 "linear green %.3f..%.3f, 120 Hz step %.3f\n",courtEnd-original,
                 courtActive-courtControls,outletsEnd-outlets,courtLo,courtHi,courtStep);
     std::printf("Pearl Boulevard: %zu probes, %zu unchanged controls, %zu outlets\n",
-                vertices.size()-courtEnd,basinActive-courtEnd,heads.size());
+                welcome-courtEnd,basinActive-courtEnd,heads.size());
+    std::printf("Porto Arabia: %zu probes, 20 unchanged controls, 4 outlets\n",vertices.size()-welcome);
   }
 }

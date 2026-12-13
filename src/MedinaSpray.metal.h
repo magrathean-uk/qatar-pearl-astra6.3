@@ -1,7 +1,7 @@
 #pragma once
 // Private Paint UVs, read before interpolation. U carries elapsed flight
 // seconds on separate clocks for the five original pools, the ground-level
-// Medina Centrale court and the Pearl Boulevard clock basin. V has a
+// Medina Centrale court, clock basin and Porto Arabia entrance. V has a
 // family, a five-bit source phase and a half-slot for normalised flight
 // progress (or the mobile part of an impact fleck).
 #ifdef __METAL_VERSION__
@@ -50,6 +50,15 @@ inline bool court(float3 p) {
 // Undo the slab yaw, fold east and west together and find the nearest
 // outlet in the front or rear group (docs/ref/ClockBasin.csv).
 inline bool boulevard(float3 p) {
+    // The Porto Arabia welcome sign shares the clock's encoding. Project
+    // onto the pavilion chord, then select one of four independent nozzles.
+    if (p.x>-1250.f) {
+        float2 d=p.xz-float2(-1243.70f,-157.20f);
+        float2 axis=float2(.403f,.915f);
+        float x=abs(dot(d,axis)), z=dot(d,float2(-axis.y,axis.x));
+        float2 delta=float2(x,z)-(x>1.69f ? float2(2.525f,-1.38f) : float2(.849f,-1.17f));
+        return p.y>=.70f && p.y<=2.1f && dot(delta,delta)<=.56f*.56f;
+    }
     float2 d=p.xz-float2(-1317.5f,-154.f);
     float2 east=float2(.98162455f,-.19082252f);
     float x=abs(dot(d,east)), z=dot(d,float2(-east.y,east.x));
