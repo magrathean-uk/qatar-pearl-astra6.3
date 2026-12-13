@@ -308,6 +308,7 @@ struct Cover {
 #include "BoulevardMerge.hpp"
 #include "TeatroApron.hpp"
 #include "MedinaBox.hpp"
+#include "EastPaint.hpp"
 
 struct Builder {
   const MapData& map;
@@ -320,6 +321,7 @@ struct Builder {
   SlipParapet slipParapet;
   CanalPiers canalPiers;
   TeatroApron teatroApron;  // Corso Venezia garage apron at Teatro Palazzo 4 (TeatroApron.hpp)
+  eastpaint::Plan eastPaint;  // eastbound Pearl Boulevard borders and teeth (EastPaint.hpp)
   RoadFaces faces;
   marsa_span::Span span;
   marsa::passage::Opening gate;
@@ -2661,18 +2663,23 @@ struct Builder {
       } else if (r.one && n >= 2) {
         for (int k = 1; k < n; k++) {
           float off = (k - 0.5f * n) * lw;
-          withGaps(a0, a1, [&](float u0, float u1, bool) { dashed(c, u0, u1, off, 0.12f, 3.f, 9.f, W, marks); });
+          withGaps(a0, a1, [&](float u0, float u1, bool) {
+            eastPaint.open(ci, u0, u1, [&](float p0, float p1) { dashed(c, p0, p1, off, 0.12f, 3.f, 9.f, W, marks); });
+          });
         }
       }
       // edge lines on major roads; broken edge on the travel right of one-way carriageways (03_3200)
       if (r.rank <= 3 && !r.round) {
         for (int sd = -1; sd <= 1; sd += 2) {
           bool travelRight = r.one && ((sd > 0) == runFwd);
-          withGaps(a0, a1, [&](float u0, float u1, bool) {
-            auto line = [&](float x0, float x1) {
+          withGaps(a0, a1, [&](float u0, float u1, bool zz) {
+            auto generic = [&](float x0, float x1) {
               if (travelRight) dashed(c, x0, x1, sd * (hw - 0.4f), 0.15f, 0.3f, 0.9f, W, marks,
                                       ci==laneFlare.abraj.chain ? a0 : u0);  // dotted, 03_3200
               else lineAlong(c, x0, x1, sd * (hw - 0.45f), 0.15f, W, marks);
+            };
+            auto line = [&](float x0, float x1) {  // measured eastbound borders (EastPaint.hpp)
+              if (!eastPaint.edge(*this, c, ci, r.w->id, x0, x1, sd, travelRight, hw, zz, generic)) generic(x0, x1);
             };
             float m0 = u1, m1 = u1;  // the Pearl Boulevard slip paints its own taper lines (BoulevardMerge.hpp)
             if (boulevardMerge.edgeCut(ci, sd, u0, u1, m0, m1)) { if (m0 > u0) line(u0, m0); if (u1 > m1) line(m1, u1); }
@@ -2712,6 +2719,7 @@ struct Builder {
         }
       }
     }
+    eastPaint.teeth(*this, ci);
     // zebra crossings
     for (const Crossing& x : crossings) if (x.chain == ci) {
       Frame f = frameAt(c, roads, x.s); float hw = f.hw;
@@ -3675,6 +3683,7 @@ struct Builder {
     prepareSplitter();
     headPrepare();
     findCrossings();
+    eastPaint.setup(*this);
     slipParapet.fit(*this);
     for (int ci = 0; ci < int(chains.size()); ci++)
       if (!regisDrive || keepOutsideDrive(ci)) emitChain(ci);
