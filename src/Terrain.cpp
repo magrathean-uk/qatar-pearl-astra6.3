@@ -5,6 +5,7 @@
 #include "FarCoast.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
+#include "MarinaCourtSurface.hpp"
 #include "MedinaFountains.hpp"
 #include "MedinaSplash.hpp"
 #include "MotionRoad.hpp"
@@ -1211,6 +1212,7 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   b.buildPaths();
   qanat::build(scene, map);
   medina_splash::build(scene, map);
+  marinacourt::build(scene, map);
   b.finish(m0);
   b.st.instances = scene.objects.size() - o0;
   return b.st;
@@ -1218,7 +1220,11 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
 void buildTerrain(Scene& scene, const MapData& map) { (void)buildTerrainStats(scene, map); }
 
 // ---------------------------------------------------------------- probe
-struct TerrainField::Impl { World w; explicit Impl(const MapData& m) : w(m) {} };
+struct TerrainField::Impl {
+  World w;
+  marinacourt::detail::Surface court;
+  explicit Impl(const MapData& m) : w(m), court(m) {}
+};
 TerrainField::TerrainField(const MapData& m) : m(std::make_unique<Impl>(m)) {}
 TerrainField::~TerrainField() = default;
 static Ground groundKind(const World& w, float x, float z, float* lagoonLevel = nullptr) {
@@ -1235,8 +1241,13 @@ static Ground groundKind(const World& w, float x, float z, float* lagoonLevel = 
   if (w.paved.inside(x, z)) return Ground::Paved;
   return Ground::Land;
 }
-Ground TerrainField::kind(float x, float z) const { return groundKind(m->w, x, z); }
+Ground TerrainField::kind(float x, float z) const {
+  Ground kind; float height;
+  return m->court.sample(x,z,kind,height) ? kind : groundKind(m->w, x, z);
+}
 float TerrainField::height(float x, float z) const {
+  Ground kind; float height;
+  if (m->court.sample(x,z,kind,height)) return height;
   float lagoonLevel = kLagoon;
   switch (groundKind(m->w, x, z, &lagoonLevel)) {
     case Ground::Sea: case Ground::Canal: return kSea;
