@@ -1,5 +1,11 @@
 // Exercise published poses and controls on the shipped graph, including
-// matched runs with one signal moved off its road in memory.
+// matched runs with one signal moved off its road in memory. Traffic
+// scenarios place their approaching car through the production spawn
+// model, so they do not depend on incidental arrivals.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wsubobject-linkage"
+#endif
+#include "Motion.cpp"
 #include "MedinaCycle.hpp"
 #include "CaptureOptions.hpp"
 #include "DriveStarts.hpp"
@@ -214,9 +220,12 @@ void stopAndGo(MapData& map, Motion& m, const Approach& a, int delay, float dens
               (long long)a.node, held * dt, gap(map, a, stopped), decel, length(m.player().p - stopped.p));
 }
 
+// With traffic the Cruiser can also hold for red directly behind the
+// car queued at the bar, under the same rule as the Street 181 check.
+bool behindQueue(MapData& map, const Motion& m, const Approach& a, const Pose& p);
 void gateway(MapData& map, Motion& m) {
   start(m, capture::startPose(drivestarts::gateway), 1);
-  int held = 0;
+  int held = 0, queue = 0;
   float crossed = -1;
   const auto& a = arms[0];
   for (int i = 0; i < 165 * 120; ++i) {
@@ -225,15 +234,18 @@ void gateway(MapData& map, Motion& m) {
     Pose p = m.player();
     if (u(p.p) < -70 || std::abs(v(p.p)) > 4 || crossed >= 0) continue;
     float remaining = gap(map, a, p);
-    if (p.speed < .05f && remaining > .3f && remaining < 2 && before == Light::Red) ++held;
+    if (p.speed < .05f && before == Light::Red) {
+      if (remaining > .3f && remaining < 2) ++held;
+      else if (behindQueue(map, m, a, p)) ++queue;
+    }
     if (remaining <= 0) {
       CHECK(before == Light::Green && dot(forward(p.yaw), east) > .95f);
       crossed = (i + 1) * dt;
     }
   }
-  CHECK(held > 3 * 120 && crossed > 0 && u(m.player().p) > 40 && m.telemetry().odometer > 1550);
-  std::printf("Gateway held %.2f s, crossed at %.2f s, drove %.1f m in 165 s\n",
-              held * dt, crossed, m.telemetry().odometer);
+  CHECK(held + queue > 3 * 120 && crossed > 0 && u(m.player().p) > 40 && m.telemetry().odometer > 1550);
+  std::printf("Gateway held %.2f s at the bar and %.2f s behind its queue, crossed at %.2f s, drove %.1f m in 165 s\n",
+              held * dt, queue * dt, crossed, m.telemetry().odometer);
 }
 
 void passing(MapData& map, Motion& m, Motion& disabled) {
@@ -295,6 +307,50 @@ void slips(MapData& map, Motion& m, Motion& disabled) {
   std::puts("All four free turns match their disabled-control trajectories");
 }
 
+// Place one car on a signal approach as trySpawn would at the lane
+// sample nearest target, keeping its 16 m spacing to other traffic.
+// The drawn style, speed scale, headway and turn come from the same
+// random stream, so identical runs receive identical cars. The lane is
+// found by position and heading, also when the signal is disabled.
+uint32_t plant(Motion& motion, const Approach& a, Vec3 target) {
+  auto& sim = *motion.m;
+  const V2 goal{target.x, target.z}, heading{a.dir.x, a.dir.z};
+  int path = -1;
+  float best = 1e9f, along = 0;
+  for (int lane : sim.lanePaths) {
+    const Path& P = sim.paths[lane];
+    if (P.conn) continue;
+    for (float s = 0; s <= P.len; s += .05f) {
+      const Smp at = sampleAt(P, s);
+      float d = len(at.p - goal);
+      if (d < best && dot(at.t, heading) > .95f) best = d, path = lane, along = s;
+    }
+  }
+  CHECK(path >= 0 && best < 1);
+  const Path& P = sim.paths[path];
+  const Smp at = sampleAt(P, along);
+  std::erase_if(sim.cars, [&](const auto& q) { return len(q.p - at.p) < 16; });
+  Motion::Impl::Car c;
+  c.style = sim.rng.u() % kCarStyles;
+  CarDims cd = kDims[c.style];
+  c.hl = cd.length * .5f;
+  c.hw = cd.width * .5f;
+  c.id = sim.nextId++;
+  c.path = path;
+  c.s = along;
+  c.vScale = .82f + .24f * sim.rng.f();
+  c.T = 1.1f + .7f * sim.rng.f();
+  c.nextConn = sim.chooseTrafficTurn(c);
+  c.speed = P.speed * c.vScale * .8f;
+  c.p = at.p;
+  c.yaw = yawOf(at.t);
+  c.h = at.h;
+  sim.fitSpawnSpeed(c);
+  sim.cars.push_back(c);
+  sim.publish();
+  return c.id;
+}
+
 const TrafficCar& car(const Motion& m, uint32_t id) {
   for (const auto& c : m.traffic()) if (c.id == id) return c;
   std::fprintf(stderr, "Lost AI vehicle %u\n", id);
@@ -316,10 +372,12 @@ void traffic(MapData& map, Motion& m, Motion& disabled) {
   start(m, observer, 1);
   start(disabled, observer, 1);
   const auto& a = arms[2];
+  const uint32_t placed = plant(m, a, world(-6.5f, 38.4f));
+  CHECK(plant(disabled, a, world(-6.5f, 38.4f)) == placed);
   uint32_t id = 0;
   for (const auto& c : m.traffic())
     if (length(c.pose.p - world(-6.5f, 38.4f)) < 2 && dot(forward(c.pose.yaw), a.dir) > .95f) id = c.id;
-  CHECK(id);
+  CHECK(id == placed);
   auto first = car(m, id);
   CHECK(first.pose.speed > 7 && length(first.pose.p - car(disabled, id).pose.p) == 0);
   float before = -1, after = -1, clearance = 0;
@@ -344,6 +402,12 @@ void traffic(MapData& map, Motion& m, Motion& disabled) {
       }
       if (after < 0 && distance <= 0) after = (i + 1) * dt;
     }
+    if (i == 30 * 120) {
+      // Red for the boulevard: one car 45 m back on each through lane.
+      // It forms the queue unless traffic already stands at the bar.
+      for (const Approach* lane : {&arms[0], &arms[6]})
+        plant(m, *lane, way(map, lane->node).pts[0] - lane->dir * 45);
+    }
     if (i == 42 * 120) {
       eastId = queued(map, m, arms[0]);
       westId = queued(map, m, arms[6]);
@@ -362,16 +426,19 @@ void traffic(MapData& map, Motion& m, Motion& disabled) {
 
 void amberTraffic(MapData& map, Motion& m) {
   // A newly populated through car late in amber and a fast left turn
-  // at amber onset. Select by position and heading, then follow by ID.
+  // at amber onset. Each is placed one tick earlier in moving traffic.
+  // Select by position and heading, then follow by ID.
   struct Arrival { int seed, second, arm; Vec3 point; };
   for (auto arrival : {Arrival{7, 76, 0, world(-59, -.3f)}, Arrival{13, 24, 5, world(69, -13.8f)}}) {
     const auto& a = arms[arrival.arm];
-    start(m, {world(50, 38)}, 1, arrival.second * 120, arrival.seed);
+    start(m, {world(50, 38)}, 1, arrival.second * 120 - 1, arrival.seed);
+    const uint32_t placed = plant(m, a, arrival.point);
+    m.step(dt, hold);
     CHECK(lamp(true, m.medinaSignalTime()) == Light::Amber);
     uint32_t id = 0;
     for (const auto& c : m.traffic())
       if (length(c.pose.p - arrival.point) < 2 && dot(forward(c.pose.yaw), a.dir) > .95f) id = c.id;
-    CHECK(id);
+    CHECK(id == placed);
     const auto first = car(m, id);
     CHECK(first.pose.speed > 10 && first.braking == (arrival.second == 76));
     float clearance = 0;
@@ -392,6 +459,14 @@ void amberTraffic(MapData& map, Motion& m) {
   }
 }
 
+bool behindQueue(MapData& map, const Motion& m, const Approach& a, const Pose& p) {
+  uint32_t leader = queued(map, m, a);
+  if (!leader) return false;
+  const auto& q = car(m, leader);
+  Vec3 offset = q.pose.p - p.p;
+  float space = dot(offset, forward(p.yaw)) - (4.95f + carDims(q.style).length) * .5f;
+  return std::abs(dot(offset, right(p.yaw))) < 1 && space > .5f && space < 5;
+}
 void follow(MapData& map, Motion& m) {
   const auto& a = arms[4];
   start(m, m.spawnNear(world(9, -73), yaw(south)), 1, 0, 7);
