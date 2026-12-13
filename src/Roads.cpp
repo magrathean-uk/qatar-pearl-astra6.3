@@ -7,6 +7,7 @@
 #include "GewanSplitter.hpp"
 #include "GewanWalls.hpp"
 #include "RoadFaces.hpp"
+#include "MalazBorder.hpp"
 #include "RoadsUnderpass.hpp"
 #include "TurningCircle.hpp"
 #include "ParkGrade.hpp"
@@ -28,7 +29,7 @@ constexpr float kPi = 3.14159265f;
 constexpr float kKerbH = 0.12f, kKerbW = 0.24f, kMarkY = 0.010f, kDecalY = 0.005f;
 constexpr float kChunk = 120.f, kFarChunk = 240.f, kDetailFar = 1100.f, kMarkFar = 650.f, kDecalFar = 260.f;
 const Vec3 kUp{0, 1, 0};
-// Railings: Marsa Malaz causeway (k7, sea both sides) and the Corso Venezia road bridge (02 1073).
+// Planted Marsa Malaz embankment (k7) and the Corso Venezia road bridge (02 1073).
 constexpr int64_t kMarsaCauseway = 256498989, kCorsoBridge = 772666942;
 // Ras Saihan bridge to Isola Dana: low causeway span with its own piers and abutments (docs/RoadSpan.md).
 constexpr int64_t kRasSaihan = 251205915;
@@ -133,6 +134,10 @@ struct Road {
   float pave = 2.4f; bool paveL = true, paveR = true; bool service = false;
   std::vector<float> cum;
 };
+inline bool malazProfile(const Road& r) {
+  return r.w->id==kMarsaCauseway && r.w->pts.size()==2 && std::abs(r.L-145.69f)<.1f &&
+         std::abs(r.hw-3.1f)<.01f && r.paveL && r.paveR && !r.bridge && !r.tunnel;
+}
 // The detailed underpass profile (RoadsUnderpass.hpp): Pearl Boulevard under the Abraj roundabout. Car park drives,
 // service tunnels and the other mapped tunnels keep the plain wall; the road layer has about 0.4 MB of its 95 MB left.
 inline bool heavyTunnel(const Road& r) { return isAbrajUnderpass(*r.w); }
@@ -277,6 +282,8 @@ struct Builder {
   std::vector<Crossing> crossings;
   Sink detail{kChunk, 0, kDetailFar, {}}, marks{kChunk, 0, kMarkFar, {}}, decals{kChunk, 0, kDecalFar, {}}, far{kFarChunk, kDetailFar * 0.92f, 9000.f, {}};
   RoadsStats st;
+  std::vector<malazborder::Bank> malazBanks;
+  Sink malazKerbs{kChunk,0,malazborder::reach,{}};
   std::vector<std::vector<Vec3>> trenchRings;
   verge201::Park park = verge201::load(map);  // Street 201 park verge (Street201Verge.hpp)
   verge201::Grade grade{map};
@@ -764,8 +771,6 @@ struct Builder {
       for (size_t k = 0; k < base.size(); k++) { Vec3 b = base[k] + kUp * y0, n = nn[k]; float a = al[k];
         R.push_back({VX(b - n * w, -n, a, 0, c, mt), VX(b - n * w + kUp * hh, -n, a, hh, c, mt), VX(b - n * w + kUp * hh, kUp, a, 0, c, mt),
                      VX(b + n * w + kUp * hh, kUp, a, 2 * w, c, mt), VX(b + n * w + kUp * hh, n, a, 0, c, mt), VX(b + n * w, n, a, hh, c, mt)}); }
-      // Only Marsa has the plinth. Keep its two iron rails at their
-      // individual heights and widths, separate from the masonry below.
       strip(detail, R, {1, 0, 1, 0, 1}, false, plinthH>0 ? WallBand{faces,0} : WallBand{});
     };
     if (plinthH > 0) profile(-0.02f, plinthH, 0.16f, cream, Stucco);
@@ -1126,6 +1131,46 @@ struct Builder {
     quad(rim.back(),on(bank.drive,across,g.back),tip,g.point(g.u(tip),join,g.lawn),Grass);
     for (size_t i=first; i<m.v.size(); ++i) m.v[i].n=unit(m.v[i].n);
   }
+  // The road chain continues onto both islands, in reverse map order.
+  // Its sample labels change one row before the way boundary. Split at
+  // the two actual shared nodes and leave both adjoining walks intact.
+  bool malazWalk(const std::vector<EdgeRow>& rows,size_t i,size_t j,
+                 const std::vector<std::vector<Vertex>>& R,const std::vector<char>& link) {
+    size_t k=i;
+    while (k<=j && (rows[k].road<0 || roads[rows[k].road].w->id!=kMarsaCauseway)) ++k;
+    if (k>j) return false;
+    const Road& road=roads[rows[k].road];
+    const auto& pts=road.w->pts;
+    if (!malazProfile(road)) return false;
+    size_t west=j+1,east=j+1;
+    for (k=i;k<=j;++k) {
+      Vec3 centre=rows[k].e-rows[k].n*road.hw;
+      if (dist2d(centre,pts.front())<.01f) west=k;
+      if (dist2d(centre,pts.back())<.01f) east=k;
+    }
+    if (west>j || east>j) return false;
+    size_t first=std::min(west,east),last=std::max(west,east);
+    Vec3 axis=unit2(pts.back()-pts.front()), n=perpR(axis);
+    if (dot(n,rows[first].n)<0) n=-n;
+    malazborder::Bank bank{flat(pts.front()),axis,n,{}};
+    for (k=first;k<=last;++k) {
+      const auto& row=R[k-i];
+      if (std::abs(rows[k].pave-2.f)>.01f || std::abs(rows[k].e.y)>.001f) return false;
+      Vec3 centre=rows[k].e-rows[k].n*road.hw;
+      float s=k==west ? 0.f : k==east ? road.L : dot(centre-bank.origin,axis);
+      bank.rows.push_back({row[3].p,row[row.size()-3].p,s});
+    }
+    if (west>east) std::reverse(bank.rows.begin(),bank.rows.end());
+    malazBanks.push_back(std::move(bank));
+    // Keep the original kerbs at every distance, bridging the gap
+    // between the far asphalt and the permanent walks.
+    auto row=[&](size_t a) {return R.begin()+long(a-i);};
+    if (i<first) strip(detail,{row(i),row(first+1)},link);
+    std::vector<char> kerb(link.size(),0); kerb[0]=kerb[2]=1;
+    strip(malazKerbs,{row(first),row(last+1)},kerb);
+    if (last<j) strip(detail,{row(last),row(j+1)},link);
+    return true;
+  }
   void edgeStrip(const std::vector<EdgeRow>& rows, bool bwKerb, bool capAll = false) {
     if (rows.size() < 2) return;
     const Color stone{0.80f, 0.78f, 0.73f}, pavRes{0.80f, 0.62f, 0.52f}, cream{0.93f, 0.90f, 0.82f}, conc{0.70f, 0.69f, 0.66f};
@@ -1211,7 +1256,9 @@ struct Builder {
         R.push_back(std::move(row));
       }
       const bool apron = kind==0 && (driveEdge(rows[i]) || parkCorner(rows[i]));
-      if (lawnSide>=0) {
+      if (kind==0 && malazWalk(rows,i,j,R,link)) {
+        // The walk, wall and shared planting are emitted together after finish().
+      } else if (lawnSide>=0) {
         for (auto& row:R) {
           row.resize(4);
           opening.edge(lawnSide,row[3].p,rows[i].road<0);
@@ -1318,12 +1365,6 @@ struct Builder {
         for (size_t k = i; k <= j && (grk == 4 || grk == 5); k++) { const EdgeRow& r = rows[k];
           gut.push_back({VX(r.e - r.n * 0.3f + kUp * kDecalY, kUp, r.along, 0, gc, Concrete), VX(r.e + kUp * kDecalY, kUp, r.along, 0.3f, gc, Concrete)}); }
         strip(decals, gut, {1});
-        if (rows[i].road >= 0 && roads[rows[i].road].w->id == kMarsaCauseway) {  // k7: sea on both sides, low ornate railing
-          std::vector<Vec3> base, nn; std::vector<float> al;
-          for (size_t k = i; k <= j; k++) { const EdgeRow& r = rows[k]; if (r.pave < 0.9f) continue;
-            float o = kKerbW + r.pave - 0.2f; base.push_back(r.e + r.n * o + kUp * (kKerbH + 0.004f + 0.015f * o)); nn.push_back(r.n); al.push_back(r.along); }
-          ironFence(base, nn, al, 0.22f, 0.95f, false);
-        }
       }
       // white rail on posts above bridge parapets (01_0302); black diamond lattice on the Corso Venezia bridge (02 1073)
       if (kind == 1 && rows[i].road >= 0 && roads[rows[i].road].w->id == kCorsoBridge) {
@@ -2942,6 +2983,7 @@ struct Builder {
     };
     if (!goreLog.empty()) { std::string s = "merge gores (way pair, edge m):"; for (auto& [k, m] : goreLog) if (m >= 15) s += " " + std::to_string(k.first) + "|" + std::to_string(k.second) + " " + std::to_string(int(m)); st.notes.push_back(s); }
     size_t dec = 0;
+    out(malazKerbs,st.bytesSurface);
     out(detail, st.bytesSurface); out(marks, st.bytesMarkings); out(decals, dec); st.bytesMarkings += dec; out(far, st.bytesFar);
   }
 
@@ -2976,6 +3018,7 @@ struct Builder {
       st.notes.push_back(b);
     }
     finish(scene);
+    malazborder::build(scene,st,malazBanks);
   }
 };
 }  // namespace roads_detail
@@ -2987,10 +3030,21 @@ RoadsStats buildRoadsStats(Scene& scene, const MapData& map) {
 }
 void buildRoads(Scene& scene, const MapData& map) { (void)buildRoadsStats(scene, map); }
 
-struct RoadFootprint::Impl { roads_detail::Builder b; std::vector<Vec3> trench; explicit Impl(const MapData& m) : b(m) {} };
+struct RoadFootprint::Impl {
+  roads_detail::Builder b;
+  std::vector<Vec3> trench;
+  Vec3 malazOrigin,malazAxis;
+  float malazLength=0;
+  explicit Impl(const MapData& m) : b(m) {}
+};
 RoadFootprint::RoadFootprint(const MapData& map) : m(std::make_unique<Impl>(map)) {
   auto& b = m->b; b.collectRoads(); b.buildChains(); b.groupRoundabouts(); b.buildCover(); b.buildJunctions(); b.prepareSplitter(); b.headPrepare();
   b.entranceAprons(false);
+  if (auto r=b.byId(roads_detail::kMarsaCauseway); r && roads_detail::malazProfile(*r)) {
+    m->malazOrigin=r->w->pts.front();
+    m->malazAxis=roads_detail::unit2(r->w->pts.back()-m->malazOrigin);
+    m->malazLength=r->L;
+  }
   for (const auto& c : b.chains) for (const auto& v : c.v) if (b.roads[v.r].tunnel && v.p.y < -0.2f) m->trench.push_back(v.p);
 }
 RoadFootprint::~RoadFootprint() = default;
@@ -2998,6 +3052,13 @@ bool RoadFootprint::onCarriageway(float x, float z, float y) const { return m->b
 bool RoadFootprint::onPaved(float x, float z, float margin) const {
   const float extra = roads_detail::kKerbW + 3.f + margin;
   if (m->b.cover.covered({x,0,z},0.f,extra)) return true;
+  // The smooth Malaz walk extends 60 cm beyond the usual footprint.
+  if (m->malazLength>0) {
+    Vec3 q=Vec3{x,0,z}-m->malazOrigin;
+    float s=dot(q,m->malazAxis);
+    if (s>=0 && s<=m->malazLength &&
+        std::abs(dot(q,roads_detail::perpR(m->malazAxis)))<=roads_detail::malazborder::inside+margin) return true;
+  }
   // Ras Saihan turning circle: explicit kerb and footway ring out to the outer pale band (TurningCircle.hpp)
   if (m->b.tc.on && turning::within(x, z, turning::kPath + margin)) return true;
   // This query has no height hint. The raised entrance exceeds the 2 m

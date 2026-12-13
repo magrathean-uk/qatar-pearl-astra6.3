@@ -1,5 +1,6 @@
 // Cross-sections of the rendered scene, independent of vehicle dynamics.
 #include "MotionRoad.hpp"
+#include "BarrierContact.hpp"
 #include "Roads.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -145,11 +146,61 @@ void openings(const Scene& scene, const MapData& map) {
             b.lowA==-.25f && b.lowB==-.25f,"splitter terminal span");
     }
     check(caps==1,"missing or duplicate splitter terminal");
-    const Way& marsa = way(map,256498989);
-    auto rail = cut(scene,sample(marsa,wayLength(marsa)*.5f),side,6);
-    check(rail.size()==6 && rail.front().distance>roadHalfWidth(marsa) &&
-          rail.front().low<.2f && rail[1].high>1.2f && rail[4].high>1.2f,"Marsa railing");
   }
+}
+
+void marsaBorders(const Scene& scene,const MapData& map) {
+  const Way& w=way(map,256498989);
+  const float L=wayLength(w);
+  int samples=0,gaps=0;
+  std::vector<wall::Face> walls;
+  const Vec3 mid=sample(w,L*.5f).p;
+  for (const auto& b:scene.barriers) {
+    if (length((b.a+b.b)*.5f-mid)>75) continue;
+    wall::Face f;
+    if (wall::makeFace(b,f)) walls.push_back(f);
+  }
+  wall::markJoints(walls);
+  for (const auto& f:walls) check(!f.freeA && !f.freeB,"open joint in causeway border",w.id);
+  for (int side:{-1,1}) {
+    for (float s=.083f;s<L;s+=.25f) {
+      Section q=sample(w,s);
+      auto h=cut(scene,q,side,8.5f);
+      ++samples;
+      if (h.size()!=2) { ++gaps; check(false,"missing or extra wall",w.id,s,side); continue; }
+      auto [d,low,top]=h[0];
+      auto [back,base,cap]=h[1];
+      check(std::abs(d-6.94f)<.002f && std::abs(back-7.8f)<.002f &&
+            std::abs(low-.178f)<.002f && std::abs(top-low-.27f)<.002f &&
+            std::abs(top-cap)<.002f && std::abs(base+2.1f)<.002f,"planter section",w.id,s,side);
+      // The low stone must still arrest a Land Cruiser even with the
+      // player's ground raised to the outside of the footway.
+      auto contact=[&](float centre,float ground) {
+        Vec3 p=q.p+q.right*(centre*side);
+        wall::Hit hit;
+        for (const auto& f:walls)
+          if (wall::bodyContact(f,{p.x,p.z},{q.right.z,-q.right.x},{q.right.x,q.right.z},
+                                2.475f,.99f,[&](wall::P2){return ground;},hit)) return true;
+        return false;
+      };
+      check(contact(6.01f,low) && !contact(5.90f,0) && !contact(6.01f,.22f),
+            "step, clearance or ghost contact",w.id,s,side);
+    }
+    for (float s:{0.f,L}) {
+      Section q=sample(w,s);
+      Vec3 p=q.p+q.right*(7.37f*side);
+      int caps=0;
+      for (const auto& b:scene.barriers) if (length((b.a+b.b)*.5f-p-Vec3{0,.448f,0})<.002f) {
+        ++caps;
+        check(std::abs(length(b.a-b.b)-.86f)<.002f && std::abs(b.lowA-.178f)<.002f &&
+              std::abs(b.lowB-.178f)<.002f,"planter end",w.id,s,side);
+      }
+      check(caps==1,"unsealed planter end",w.id,s,side);
+      q.p+=Vec3{q.right.z,0,-q.right.x}*(s==0 ? -.25f : .25f);
+      check(cut(scene,q,side,8.5f).empty(),"border past landing",w.id,s,side);
+    }
+  }
+  std::printf("Marsa Malaz %d sections, %d gaps or extra faces\n",samples,gaps);
 }
 void trenches(const Scene& scene, const MapData& map) {
   int samples = 0, gaps = 0, portals = 0;
@@ -273,6 +324,7 @@ int main() {
   }
   bridges(scene,map);
   openings(scene,map);
+  marsaBorders(scene,map);
   trenches(scene,map);
   trenchMerge(map);
   bridgeEnds();

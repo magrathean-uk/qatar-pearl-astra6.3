@@ -71,6 +71,88 @@ struct Grid {
     return best;
   }
 };
+// Film 01, Q_2127..2177. Probe the indexed walk from above and the
+// retaining wall from the sea, in the survey frame of way 256498989.
+static void marsaBorder(const Scene& scene,const RoadFootprint& footprint,size_t reported) {
+  const Vec3 west{-301.10f,0,-629.34f}, axis{142.23f,0,-31.58f};
+  const float L=length(axis);
+  const Vec3 t=unit(axis), r{-t.z,0,t.x};
+  Grid deck, wall;
+  int iron=0, paving=0, badLeaf=0, flowers=0, tips=0, dry=0, green=0;
+  size_t bytes=0;
+  for (const auto& m:scene.meshes) bytes+=m.v.size()*sizeof(Vertex)+m.i.size()*sizeof(uint32_t);
+  for (const auto& o:scene.objects) {
+    if (o.nearD>0 || length(o.p-west-axis*.5f)>190) continue;
+    const Mesh& m=scene.meshes[o.mesh];
+    auto local=[&](Vec3 p) {
+      Vec3 q=p+o.p-west;
+      return Vec3{dot(q,t),q.y,dot(q,r)};
+    };
+    for (size_t k=0;k<m.i.size();k+=3) {
+      const auto& v=m.v[m.i[k]];
+      Tri tri{local(v.p),local(m.v[m.i[k+1]].p),local(m.v[m.i[k+2]].p),v.mat};
+      Vec3 p=(tri.a+tri.b+tri.c)/3;
+      if (p.x<0 || p.x>L || std::abs(p.z)>8) continue;
+      if (v.mat==Metal && p.y>.2f) ++iron;
+      if (v.mat==Pavers || v.mat==Stucco || p.y>.84f) ++paving;
+      if (v.mat==Leaves) {
+        bool body=v.v==-65536.f, atlas=v.u>=2 && v.u<=3;
+        for (int a=0;a<3;++a) {
+          const Vertex& u=m.v[m.i[k+a]];
+          float d=std::abs(local(u.p).z);
+          if (d<6.94f || d>7.8f || u.p.y+o.p.y>.84f || u.mat!=Leaves) ++badLeaf;
+          if (body) {
+            if (u.v!=-65536.f || u.u<0 || u.u>1 || o.farD<450) ++badLeaf;
+          } else if (atlas) {
+            if (u.u<2.505f || u.u>2.995f || u.v<.505f || u.v>.995f || o.farD>140) ++badLeaf;
+          } else if (u.u<0 || u.u>1 || u.v<0 || u.v>1 || u.c.x<1.7f*u.c.y) ++badLeaf;
+        }
+        if (atlas) ++tips;
+        else if (!body) ++flowers;
+        else {
+          if ((p.x<7 || p.x>L-7) && v.c.x>v.c.y) ++dry;
+          if (v.c.y>1.3f*v.c.x) ++green;
+          deck.add(tri);
+        }
+      } else if (v.mat==Stone || v.mat==Concrete || v.mat==Sand) {
+        if (v.mat==Concrete && p.y>.10f && (v.c.x<.80f || v.c.y<.72f || v.c.z>=v.c.y)) ++paving;
+        if (o.farD<9000) continue;  // kerb, walk and wall must survive the asphalt LOD handoff
+        deck.add(tri);
+        if (v.mat==Stone && std::abs(dot(v.n,r))>.98f) {
+          for (auto* q:{&tri.a,&tri.b,&tri.c}) std::swap(q->y,q->z);
+          wall.add(tri);
+        }
+      }
+    }
+  }
+  CHECK(bytes==reported,"Marsa instanced mesh accounting %zu vs %zu",bytes,reported);
+  CHECK(iron==0 && paving==0,"Marsa iron, high obstructions or wrong walk finish (%d, %d)",iron,paving);
+  CHECK(!badLeaf && tips>1000 && flowers>30 && flowers<tips*2 && dry>20 && green>200,
+        "Marsa leaf material, sprigs, bracts, dry ends or green canopy (%d %d %d %d %d)",badLeaf,tips,flowers,dry,green);
+  int sections=0, gaps=0;
+  for (int side:{-1,1}) for (float s=.173f;s<L-.12f;s+=.25f) {
+    ++sections;
+    auto height=[&](float d,float y,Material mat) {return deck.at(s,side*d,y,mat);};
+    bool ok=std::abs(height(3.22f,.12f,Stone)-.122f)<.003f;
+    for (float d:{3.38f,4.9f,5.45f,6.21f,6.63f,6.91f})
+      ok &= std::abs(height(d,.15f,Concrete)-(.124f+.015f*(d-3.34f)))<.003f;
+    Vec3 path=west+t*s+r*(side*6.85f);
+    ok &= footprint.onPaved(path.x,path.z) && !footprint.onCarriageway(path.x,path.z);
+    for (float d:{6.98f,7.75f}) ok &= std::abs(height(d,.45f,Stone)-.448f)<.002f;
+    for (float y:{.18f,.31f,.44f})
+      ok &= std::abs(wall.at(s,y,side*6.94f,Stone)-side*6.94f)<.002f;
+    for (float y=.42f;y>-2.09f;y-=.07f)
+      ok &= std::abs(wall.at(s,y,side*7.80f,Stone)-side*7.80f)<.002f;
+    float crown=height(7.37f,.85f,Leaves),soil=height(7.37f,.35f,Sand);
+    ok &= std::abs(soil-.352f)<.002f && crown>.57f && crown<.79f;
+    // The same cross-section must reach into the soil on both flanks.
+    for (float d:{7.15f,7.59f}) ok &= height(d,soil,Leaves)<soil+.035f;
+    if (!ok) ++gaps;
+  }
+  std::printf("Marsa Malaz %d sections, %d surface gaps, %d sprig and %d bract triangles, road mesh %zu bytes\n",
+              sections,gaps,tips,flowers,bytes);
+  CHECK(sections>1150 && !gaps,"Marsa walk, coping, supported planting or retaining face gaps %d",gaps);
+}
 static int countNear(const Scene& s, Vec3 p, float r, uint32_t mat, Color* want = nullptr) {
   int n = 0;
   for (const Instance& in : s.objects) {
@@ -237,9 +319,9 @@ int main(int argc, char** argv) {
     CHECK(countNear(scene, g, 1.2f, Stone) == 0 && countNear(scene, g, 1.2f, Pavers) == 0, "kerb or pavers left in the Abraj merge gore");
     CHECK(st.chevrons >= 10 && countNear(scene, g, 25.f, RoadMark) > 40, "Abraj gore chevrons (%zu)", st.chevrons);
   }
-  // k7 Marsa Malaz causeway railing (sea both sides) and the Corso Venezia bridge iron lattice (02 1073)
+  marsaBorder(scene,RoadFootprint(map),st.bytes);
+  // Corso Venezia bridge iron lattice (02 1073)
   Color iron{0.045f, 0.045f, 0.05f};
-  CHECK(countNear(scene, {-230.f, 0, -646.f}, 20.f, Metal, &iron) > 200 && countNear(scene, {-230.f, 0, -646.f}, 20.f, Stucco) > 40, "Marsa Malaz causeway railing");
   CHECK(countNear(scene, {-471.9f, 0, -1020.1f}, 15.f, Metal, &iron) > 200, "Corso Venezia bridge diamond railing");
   CHECK(countNear(scene, {-352.3f, 0, -855.4f}, 25.f, Stucco) > 20, "bridge 256498981 parapet");
   CHECK(countNear(scene, {-352.3f, 0, -855.4f}, 25.f, Metal) > 20, "bridge 256498981 rail");
