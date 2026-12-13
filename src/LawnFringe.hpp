@@ -90,7 +90,7 @@ inline void clump(Geo& g, Vec3 c, Vec3 sun, uint32_t& s) {
     Vec3 tip = c + lean + Vec3{0, h + kSink, 0};
     float lit = std::max(0.f, dot(unit(lean), sun));   // sun-side blades bleach a touch at the tip
     Color tc = tipBase * (1.f + .35f * lit) + Vec3{.03f, .02f, 0} * lit;
-    g.tri3(g.vtx(c - side, up, 0, 0, foot, Grass), g.vtx(c + side, up, .02f, 0, foot, Grass), g.vtx(tip, up, .01f, .05f, tc, Grass));
+    g.tri3(g.vtx(c + side, up, .02f, 0, foot, Grass), g.vtx(c - side, up, 0, 0, foot, Grass), g.vtx(tip, up, .01f, .05f, tc, Grass));
   }
 }
 // A fallen petal: one flat ochre flake a few millimetres proud of the turf.
@@ -99,7 +99,7 @@ inline void petal(Geo& g, Vec3 c, uint32_t& s) {
   float a = 6.2832f * rnd(s), r = .006f + .004f * rnd(s);
   Color col = Vec3{.60f, .47f, .21f} * (.85f + .3f * rnd(s));
   auto at = [&](float t) { return c + Vec3{std::cos(a + t) * r, .002f + .002f * std::sin(t), std::sin(a + t) * r}; };
-  g.tri3(g.vtx(at(0), up, 0, 0, col, Paint), g.vtx(at(2.3f), up, .01f, 0, col, Paint), g.vtx(at(4.1f), up, 0, .01f, col, Paint));
+  g.tri3(g.vtx(at(0), up, 0, 0, col, Paint), g.vtx(at(4.1f), up, 0, .01f, col, Paint), g.vtx(at(2.3f), up, .01f, 0, col, Paint));
 }
 struct Stats { size_t meshes = 0, clumps = 0, petals = 0; };
 // Two chunks (south bank, island), each its own near-band instance.

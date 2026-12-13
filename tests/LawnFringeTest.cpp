@@ -88,6 +88,7 @@ int main() {
   float worstFoot = -1, worstSink = 0, worstPetal = 0, nearestFix = 9, maxTip = 0; size_t blades = 0, petals = 0;
   for (auto& m : own.meshes) for (size_t i = 0; i + 2 < m.i.size(); i += 3) {
     const Vertex &a = m.v[m.i[i]], &b = m.v[m.i[i + 1]], &c = m.v[m.i[i + 2]];
+    CHECK(dot(cross(b.p - a.p, c.p - a.p), a.n + b.n + c.n) > 0, "blade or petal faces down at %.3f %.3f", a.p.x, a.p.z);
     CHECK(area(a.p) && (a.mat == Grass || a.mat == Paint), "outside area or material %u", a.mat);
     for (Vec3 f : fixtures) nearestFix = std::min(nearestFix, std::hypot(a.p.x - f.x, a.p.z - f.z));
     if (a.mat == Paint) {
