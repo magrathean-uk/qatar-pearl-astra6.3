@@ -96,31 +96,60 @@ bool originalHedge(Vec3 p) {
   return false;
 }
 
+// The West private span sits between the shared prefix and the later sites'
+// suffix (BoulevardGarden::finish appends templates and placements last).
+Scene other;               // control: lot survey ID changed, no West garden
+size_t westMesh=0,tailObjects=0,westEnd=0;
+bool same(const Mesh& a,const Mesh& b) {
+  return a.i==b.i && a.v.size()==b.v.size() && !std::memcmp(a.v.data(),b.v.data(),a.v.size()*sizeof(Vertex));
+}
+// Suffix instance k (from the end) of x, byte-identical to the control's once
+// a control mesh after the shared prefix is rebased past x's West meshes.
+bool sameTail(const Scene& x,size_t k) {
+  const Instance& o=other.objects[other.objects.size()-1-k];
+  Instance want; std::memcpy(&want,&o,sizeof o);
+  if (o.mesh>=westMesh) want.mesh+=uint32_t(x.meshes.size()-other.meshes.size());
+  return !std::memcmp(&x.objects[x.objects.size()-1-k],&want,sizeof want);
+}
+size_t tailOf(const Scene& x) {
+  size_t k=0;
+  while (k<other.objects.size() && k<x.objects.size() && sameTail(x,k)) ++k;
+  return k;
+}
+
 // Change only the lot survey ID. No alteration to geometry, other
 // priorities, distribution or seeds is allowed outside the seven old seats.
 size_t outside(const Scene& sc, MapData map, const std::vector<LandscapeSolid>& solids) {
   for (Way& w:map.ways) if (w.id==1034551142) w.id=-1034551142;
-  Scene other;
   buildLandscape(other,map);
-  size_t start=0,removed=0;
-  for (const auto& o:other.objects) {
+  const size_t shift=sc.meshes.size()-other.meshes.size();
+  while (westMesh<other.meshes.size() && same(other.meshes[westMesh],sc.meshes[westMesh])) ++westMesh;
+  for (size_t i=westMesh;i<other.meshes.size();++i)
+    check(i+shift<sc.meshes.size() && same(other.meshes[i],sc.meshes[i+shift]),"shared mesh changed",{},float(i));
+  // Prefix: byte-identical up to the first difference, which opens the span.
+  size_t start=0,removed=0,boundary=0;
+  for (;boundary<other.objects.size();++boundary) {
+    const Instance& o=other.objects[boundary];
     if (originalHedge(o.p)) { ++removed; continue; }
-    check(start<sc.objects.size() && !std::memcmp(&sc.objects[start],&o,sizeof o),"unrelated instance changed",o.p);
+    if (start>=sc.objects.size() || std::memcmp(&sc.objects[start],&o,sizeof o)) break;
     ++start;
   }
+  // Suffix: every remaining control instance, in order, closes the span.
+  tailObjects=other.objects.size()-boundary;
+  for (size_t k=0;k<tailObjects;++k)
+    check(k<sc.objects.size() && sameTail(sc,k),"unrelated instance changed",other.objects[other.objects.size()-1-k].p);
+  westEnd=sc.objects.size()-std::min(tailObjects,sc.objects.size());
+  check(start<westEnd && tailOf(sc)==tailObjects,"West span not isolated",{},float(westEnd-start));
+  std::printf("West span: objects [%zu,%zu) then %zu shared; meshes [%zu,%zu) then %zu shared.\n",
+              start,westEnd,tailObjects,westMesh,westMesh+shift,other.meshes.size()-westMesh);
   check(removed==14,"expected seven old hedge positions at both LODs",{},removed);
-  for (size_t i=0;i<other.meshes.size() && i<sc.meshes.size();++i) {
-    const Mesh &a=other.meshes[i], &b=sc.meshes[i];
-    check(a.i==b.i && a.v.size()==b.v.size() && !std::memcmp(a.v.data(),b.v.data(),a.v.size()*sizeof(Vertex)),
-          "shared mesh changed",{},float(i));
-  }
   auto& old=landscapeSolids();
   check(solids.size()==old.size()+3,"collision fixture count changed",{},solids.size()-old.size());
   for (size_t i=0;i<old.size() && i<solids.size();++i)
     check(!length(old[i].p-solids[i].p) && old[i].radius==solids[i].radius && old[i].kind==solids[i].kind,
           "unrelated solid changed",old[i].p);
   std::printf("Unaffected: %zu instances, %zu meshes, %zu solids. Removed %zu hedge LODs.\n",start,other.meshes.size(),old.size(),removed);
-  for (size_t i=other.meshes.size();i<sc.meshes.size();++i) {
+  for (size_t i=westMesh;i<westMesh+shift;++i) {
     const auto& m=sc.meshes[i];
     std::string trouble=Geo::validate(m);
     if (!trouble.empty()) std::fprintf(stderr,"mesh %zu: %s\n",i,trouble.c_str());
@@ -152,9 +181,10 @@ int main() {
   check(st.instances<=65000 && st.meshBytes<35u*1048576,"landscape budget",{},float(st.meshBytes));
   std::printf("%zu instances, %zu bytes, %zu local cars\n",st.instances,st.meshBytes,cars.size());
   size_t begin=outside(sc,map,solids);
-  if (begin>=sc.objects.size() || solids.size()<3) return 1;
+  if (begin>=westEnd || solids.size()<3) return 1;
+  const Instance& ground=sc.objects[westEnd-1];   // the private ground bank closes the span
   Surface garden,road,terrain;
-  garden.add(sc,sc.objects.back());
+  garden.add(sc,ground);
   {
     Scene r; buildRoads(r,map);
     for (auto& o:r.objects) road.add(r,o);
@@ -238,7 +268,7 @@ int main() {
   std::printf("Walk: %d main, %d opposite, %d side samples, worst step %.3f mm\n",mainRun,opposite,side,worstSeam*1000);
   float worstRoot=-1,fixtureGap=100,crownGap=100;
   int hedges=0,roots=0,tufts=0,posts=0,trees=0;
-  for (size_t i=begin;i+1<sc.objects.size();++i) {
+  for (size_t i=begin;i+1<westEnd;++i) {
     const Instance& o=sc.objects[i];
     if (o.nearD) continue;
     const Mesh& m=sc.meshes[o.mesh];
@@ -367,13 +397,15 @@ int main() {
   }
   // Independently suppress each post via the normal placement veto.
   // Both must contribute local incident light without emissive geometry.
-  const Mesh& lit=sc.meshes[sc.objects.back().mesh];
+  const Mesh& lit=sc.meshes[ground.mesh];
   for (int k=0;k<2;++k) {
     Scene partial;
     Vec3 lamp=fixtures[k].p;
     landscapeAvoid({lamp});
     buildLandscape(partial,map);
-    const Mesh& dark=partial.meshes[partial.objects.back().mesh];
+    const size_t kept=tailOf(partial);
+    check(kept==tailObjects && kept<partial.objects.size(),"lamp veto moved shared suffix",lamp,float(kept));
+    const Mesh& dark=partial.meshes[partial.objects[partial.objects.size()-1-std::min(kept,partial.objects.size()-1)].mesh];
     check(lit.v.size()==dark.v.size(),"light changed garden geometry");
     float here=0,far=0;
     for (size_t i=0;i<dark.v.size() && i<lit.v.size();++i) {
