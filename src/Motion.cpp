@@ -4,6 +4,7 @@
 #include "TurningCircle.hpp"
 #include "RubbiPlots.hpp"
 #include "BarrierContact.hpp"
+#include "ArrivalParking.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -346,10 +347,78 @@ struct Motion::Impl {
     return true;
   }
 
+  // Separate from ground solids (which also shape routes) and the optional
+  // replaceable fixtures and road barriers. The court belongs to this map.
+  struct Court {
+    struct Face { Obb box; float base; };
+    std::vector<V2> main, walk;
+    std::vector<Face> walls;
+    std::vector<Obb> bays;
+    std::vector<Fixture> rounds;
+    Grid grid{8};
+    Court() {
+      const auto& plan = arrivalparking::plan();
+      for (Vec3 p : plan.main) main.push_back(xz(p));
+      for (Vec3 p : plan.walk) walk.push_back(xz(p));
+      for (const auto& w : plan.walls) {
+        V2 a = xz(w.a), b = xz(w.b), d = norm(b - a);
+        grid.addSeg(int(walls.size()), a, b);
+        walls.push_back({{(a + b) * .5f, d, perp(d), len(b - a) * .5f, w.halfWidth},
+                         std::min(w.a.y, w.b.y)});
+      }
+      for (const auto& r : plan.rounds) {
+        grid.add(int(walls.size() + rounds.size()), xz(r.p));
+        rounds.push_back({r.p, r.radius, 2.5f});
+      }
+    }
+    // Include the cut itself. Exact vertices can be on either side of a
+    // ray crossing after the podium clips its inlays to the boundary.
+    static bool covers(V2 p, const std::vector<V2>& poly) {
+      if (pointInPoly(p, poly)) return true;
+      V2 a = poly.back();
+      for (V2 b : poly) {
+        if (p.z >= std::min(a.z, b.z) - .001f && p.z <= std::max(a.z, b.z) + .001f &&
+            segDist(p, a, b) < .001f) return true;
+        a = b;
+      }
+      return false;
+    }
+    bool paved(V2 p) const {
+      return p.x >= -647 && p.x <= -571 && p.z >= 16 && p.z <= 116 &&
+             (covers(p, main) || covers(p, walk));
+    }
+    // A parking space has the same paving as the drive but is outside
+    // the carriageway. Use the occupied footprint of each actual bay.
+    bool inBay(V2 p) const {
+      for (const Obb& b : bays)
+        if (std::fabs(dot(p - b.c, b.f)) <= b.hl && std::fabs(dot(p - b.c, b.r)) <= b.hw) return true;
+      return false;
+    }
+  };
+  std::unique_ptr<Court> court;
+
+  bool courtContact(const Obb& o, V2& normal, float& depth, V2& at, bool& located) {
+    bool nearCourt = o.c.x >= -650 && o.c.x <= -568 && o.c.z >= 13 && o.c.z <= 119;
+    if (!nearCourt && (std::fabs(o.c.x - regis::lower.x) > 10 || std::fabs(o.c.z - regis::lower.z) > 10)) return false;
+    court->grid.query(o.c, HL + HW + regis::innerUpper, qbuf);
+    float initial = depth;
+    for (int i : qbuf) {
+      V2 n, cp; float d;
+      int j = i - int(court->walls.size());
+      if (j < 0) {
+        const auto& face = court->walls[i];
+        if (P.y < face.base - kDeck || P.y > regis::upper.y + kDeck || !satObb(o, face.box, n, d)) continue;
+      } else if (!fixtureHit(o, court->rounds[j], n, d, cp)) continue;
+      if (d > depth) { normal = n; depth = d; located = j >= 0; at = cp; }
+    }
+    return depth > initial;
+  }
+
   // ===========================================================================================
   void init(const MapData& map) {
     hasRasSaihanHead = turning::matches(map);
     hasRegisDrive = regis::matches(map);
+    court = hasRegisDrive && arrivalparking::hotelPresent(map) ? std::make_unique<Court>() : nullptr;
     edges.clear(); paths.clear(); segRefs.clear(); pathGrid.clear(); rsegs.clear(); roadGrid.clear(); solids.clear(); solidGrid.clear();
     parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear();
     laneFits = connFits = islandCuts = 0;
@@ -1143,6 +1212,14 @@ struct Motion::Impl {
         }
       }
     }
+    // Append after the ordinary pass. Keep its order, colours and random
+    // streams intact, and use the same body dimensions and collision grid.
+    if (court) for (const auto& b : arrivalparking::bays) {
+      if (addParked({b.x,b.z}, b.degrees * regis::radians, b.style)) {
+        parkedPub.back().pose.p.y = regis::upper.y;
+        court->bays.push_back(parkedObb.back());
+      }
+    }
   }
   bool cnt_isJunction(V2 a, V2 b, float s, float l) {  // is either end of the segment a junction (near another road)?
     V2 d = norm(b - a); V2 pt = (s < 9) ? a : b; (void)d; (void)l;
@@ -1157,6 +1234,7 @@ struct Motion::Impl {
   // surface queries
   bool onRoadXZ(V2 q) {
     if (hasRegisDrive && regis::contains({q.x, 0, q.z})) return true;
+    if (court && court->paved(q)) return !court->inBay(q);
     roadGrid.query(q, 0, qbuf);
     for (int i : qbuf) if (segDist(q, rsegs[i].a, rsegs[i].b) <= rsegs[i].half + 0.25f) return true;
     // The end of the mapped line lies inside the flared turning head.
@@ -1170,6 +1248,7 @@ struct Motion::Impl {
   float groundH(V2 q, float hint) {
     float deck;
     if (hasRegisDrive && regis::sample({q.x, 0, q.z}, deck)) return deck;
+    if (court && court->paved(q)) return regis::upper.y;
     roadGrid.query(q, 0, qbuf);
     float best = 0, bc = 1e9f; bool found = false;
     for (int i : qbuf) {
@@ -1360,6 +1439,7 @@ struct Motion::Impl {
         if (satObb(o, co, n, d) && d > best) { best = d; bn = n; vo = fwd2(c.yaw) * c.speed; e = 0.1f; }
       }
       bool fix = false, wallHit = false; V2 at{};
+      if (court && courtContact(o, bn, best, at, wallHit)) { vo = {}; e = .1f; }
       if (!fixtures.empty()) {
         fixGrid.query(p.p, HL + fixMaxR, qbuf);
         fixStats.passes++; fixStats.pairTests += qbuf.size(); fixStats.maxPairs = std::max(fixStats.maxPairs, uint32_t(qbuf.size()));
