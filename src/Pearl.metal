@@ -294,6 +294,7 @@ float3 tangentBump(float3 n, float3 perturbation) {
 
 struct TileData { float4 means[Count+2], modulation[Count+2]; }; // + Merchants, Hedge slots
 #include "Hedge.metal.h"
+#include "LeafLight.metal.h"
 #include "MarsaStone.metal.h"
 // Carriageway UVs repeat every four metres. The survey tile spans 2.35 m.
 inline float2 surfaceUV(uint m,float2 uv) {
@@ -493,6 +494,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         float4 leaf=atlasSample(albedos,view.albedos,m,i.uv-float2(2,0));
         base=float3(i.colour)*leaf.rgb/max(leaf.a,.001f);
         base*=clamp(1.f+0.36f*(leaf.a-.68f),.74f,1.2f);
+        base*=pearlLeafLight(i,view,leaf);
         cavity=1;
         n=safeUnit(i.n); if (dot(n,i.p)>0) n=-n;
     } else if (i.room) {
