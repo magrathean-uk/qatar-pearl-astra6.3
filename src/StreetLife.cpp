@@ -6,6 +6,7 @@
 #include "MarinaStaff.hpp"
 #include "MarsaCrew.hpp"
 #include "TeatroAttendant.hpp"
+#include "AlhambraKeeper.hpp"
 #include "MotionRoad.hpp"
 #include "ParkGrade.hpp"
 #include "Roads.hpp"
@@ -112,6 +113,7 @@ struct World {
   marina_staff::Site staff;
   marsa_crew::Site crew;
   teatro_attendant::Site attendant;   // Teatro Palazzo 4 pier (src/TeatroAttendant.hpp)
+  alhambra_keeper::Site keeper;       // Medina fountain garden lamp cleaner (src/AlhambraKeeper.hpp)
   std::vector<Prop> props;
   std::vector<Boat> boats;
   std::vector<Route> routes;
@@ -1132,6 +1134,7 @@ Stats buildStats(Scene& sc, const MapData& map) {
   w.staff.build(sc, map);
   w.crew.build(sc, map);
   w.attendant.build(sc, map);
+  w.keeper.build(sc, map);
   w.built = true;
   for (size_t i = m0; i < sc.meshes.size(); i++) {
     st.vertices += sc.meshes[i].v.size(); st.triangles += sc.meshes[i].i.size() / 3;
@@ -1172,6 +1175,7 @@ void animateStreetLife(Frame& f, const Camera& cam, float time) {
   w.staff.animate(f, c, time);
   w.crew.animate(f, c, time);
   w.attendant.animate(f, c, time);
+  w.keeper.animate(f, c, time);
   // Moored boats settle onto their static pose over the last ten metres.
   int cx = int(std::floor(c.x / kBoatCell)), cz = int(std::floor(c.z / kBoatCell));
   int R = int(std::ceil(fleet::kAnimated / kBoatCell));
