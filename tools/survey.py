@@ -382,6 +382,9 @@ def main(src, dst, report=None):
     # EastFaces26, including the upper bands and roofs. See docs/GiardinoRow.md.
     giardino_roofs = {1430847211: 27.5, 1430847212: 29.0, 1430847213: 26.3,
                       1430847214: 25.9, 1430847215: 26.4, 1430847216: 26.5}
+    # The pair opposite the outdoor pool, face31 rectifications and EastFaces26.
+    # Top lips of the raised wings and the high centre. See docs/GiardinoPair.md.
+    giardino_pair = {1035280664: 30.7, 1430847218: 30.5}
     def register(i, pts, tags):
         # Video 03 and the CGIS plan, docs/GewanFork.md. Replace only the
         # surveyed approach. Keep the through node, last six points and deck.
@@ -422,6 +425,12 @@ def main(src, dst, report=None):
                 and tags.get('pearl:height') == '35.0' and tags.get('pearl:min_height') == '0.0'
                 and not (tags.get('building:height') or tags.get('building:levels'))):
             tags = dict(tags, **{'pearl:height': str(giardino_roofs[i])})
+        if (i in giardino_pair and len(pts) == 4 and tags.get('osm') == 'way'
+                and tags.get('pearl') == 'building' and tags.get('building') == 'residential'
+                and tags.get('height') == '35' and tags.get('building:levels') == '7'
+                and tags.get('pearl:height') == '35.0' and tags.get('pearl:min_height') == '0.0'
+                and not tags.get('building:height')):
+            tags = dict(tags, **{'pearl:height': str(giardino_pair[i])})
         # Street 181, docs/CoolCorner.md. The industrial default misses
         # the recessed upper wing. A source height or level count wins.
         if (i == 489605875 and len(pts) == 14 and tags.get('osm') == 'way'

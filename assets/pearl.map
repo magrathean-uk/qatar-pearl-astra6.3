@@ -42420,7 +42420,7 @@ building:levels	7
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	30.7
 pearl:min_height	0.0
 W 1035313296 1 4 5
 P -2964.61 758.67 -2949.23 749.26 -2948.64 715.83 -2963.26 707.92
@@ -44480,7 +44480,7 @@ building:levels	7
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	30.5
 pearl:min_height	0.0
 W 1430847219 1 5 6
 P 1052.47 -199.46 1082.06 -178.52 1096.69 -198.96 1082.62 -208.92 1054.19 -205.26
