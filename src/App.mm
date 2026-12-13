@@ -1,4 +1,5 @@
 #include "AppAudio.hpp"
+#include "ArrivalDrive.hpp"
 #include "CaptureOptions.hpp"
 #include "Causeway.hpp"
 #include "Motion.hpp"
@@ -72,6 +73,8 @@ struct Engine {
   bool keys[256]{};
   tour::Director director;
   causeway::Drive isola;
+  arrival::Drive regisDrive;
+  arrival::Glance regisLook;
   size_t meshCount = 0, instanceCount = 0, vertexCount = 0, indexCount = 0;
   Controls controls{};
   bool holdAtStart = false;
@@ -116,6 +119,10 @@ struct Engine {
       fprintf(stderr, "Missing or disconnected Ras Saihan route\n");
       return false;
     }
+    if (!regisDrive.load(map) && o.arrival) {
+      fprintf(stderr, "Missing or disconnected St Regis route\n");
+      return false;
+    }
     buildTerrain(scene, map);
     buildRoads(scene, map);
     buildDistricts(scene, map);
@@ -154,12 +161,13 @@ struct Engine {
   void centreView() {
     lookYaw = lookPitch = orbitYaw = orbitPitch = stickYaw = stickPitch = 0;
     director.centre();
+    regisLook = {};
   }
   void endTour() {
-    if (opt.tour || opt.causeway)
+    if (opt.tour || opt.causeway || opt.arrival)
       opt.demo = false;
     director.cancel();
-    opt.tour = opt.causeway = false;
+    opt.tour = opt.causeway = opt.arrival = false;
   }
   // Delete: stop a scripted tour, preserve an explicitly selected plain drive.
   void resetInteractive() {
@@ -170,7 +178,7 @@ struct Engine {
   }
   // T: the full tour from spawn 1, hands-free, camera centred, seamless (no HUD).
   void startTour() {
-    opt.causeway = false;
+    opt.causeway = opt.arrival = false;
     if (!locations.empty())
       motion.reset(locations[0].p, locations[0].yaw);
     else
@@ -187,6 +195,15 @@ struct Engine {
     centreView();
     opt.demo = opt.causeway = true;
   }
+  // J: from Hayr Umm Al Shawaheen to the St Regis drop-off.
+  void startArrival() {
+    if (!regisDrive.start(motion))
+      return;
+    endTour();
+    centreView();
+    opt.demo = opt.arrival = true;
+    regisLook.enabled = true;
+  }
   // P: simple hands-free drive on/off; ends any tour script.
   void toggleDemo() {
     bool enable = !opt.demo;
@@ -194,7 +211,10 @@ struct Engine {
     opt.demo = enable;
   }
   void reset() {
-    if (opt.causeway)
+    regisLook = {opt.arrival};
+    if (opt.arrival)
+      regisDrive.start(motion);
+    else if (opt.causeway)
       isola.start(motion);
     else if (opt.pose)
       motion.reset(opt.start.p, opt.start.yaw);
@@ -266,7 +286,11 @@ struct Engine {
     stickYaw = tour::spring(stickYaw, lookX * std::abs(lookX) * 1.75f, 9.f, dt);
     stickPitch =
         tour::spring(stickPitch, lookY * std::abs(lookY) * .55f, 9.f, dt);
-    Controls pilot = opt.causeway ? isola.step(motion, dt)
+    if (regisLook.enabled || regisLook.yaw)
+      regisLook.step(motion.player().p, opt.arrival && !camera && !lookYaw && !lookPitch &&
+                     !lookX && !lookY, dt);
+    Controls pilot = opt.arrival ? regisDrive.step(motion, dt)
+                     : opt.causeway ? isola.step(motion, dt)
                      : opt.demo ? motion.autopilot() : manual;
     Controls c = director.step(motion.player(), pilot, dt);
     controls = c;
@@ -289,6 +313,7 @@ struct Engine {
     float headYaw = stickYaw + director.yaw(),
           headPitch = stickPitch + director.pitch();
     if (camera == 0) {
+      headYaw += regisLook.yaw;
       // A small lean as the seated driver turns to the side. The horizon
       // stays level and the independent measurement camera is unaffected.
       float turn = std::sin(std::clamp(headYaw + lookYaw, -1.57f, 1.57f));
@@ -525,6 +550,8 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     engine->startTour();
   if (k == 34)
     engine->startCauseway();
+  if (k == 38)
+    engine->startArrival();
   if (k == 37) // L: clear morning, low dawn, late afternoon; light only
     engine->sunSlot = (engine->sunSlot + 1) % film::sunPresets;
   if (k == 4) // H: marine haze on/off; light only, Command-H never reaches here
@@ -995,8 +1022,9 @@ int main(int argc, const char **argv) {
       fprintf(stderr,
               "Usage: Pearl [--pose x z yaw-degrees] [--size W H] [--30fps | --60fps] "
               "[--shot file.png | --shots manifest] [--benchmark frames] "
-              "[--demo | --tour | --causeway] [--vfov degrees] [--eye x y z yaw pitch "
-              "[--show-car]] [--video file.mp4 --seconds N --fps N] "
+              "[--demo | --tour | --causeway | --arrival] [--time seconds] "
+              "[--vfov degrees] [--eye x y z yaw pitch [--show-car]] "
+              "[--video file.mp4 [--audio file.wav] --seconds N --fps N] "
               "[--track file] [--sun x y z] [--haze]\n");
       return 2;
     }

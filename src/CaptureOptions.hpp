@@ -24,17 +24,17 @@ struct Options {
   Camera freeCamera;
   float timeOffset = 0, lookYaw = 0, lookPitch = 0, vfov = 50;
   std::string shot, shots, video, audio, track;
-  bool causeway = false;
+  bool causeway = false, arrival = false;
   // --haze: optional marine haze lighting (Frame.haze, docs/Haze.md); a
   // manifest line inherits it from the command line or sets it for itself.
   bool haze = false;
 
   // Called on a key press as well as on each physics tick, so a short
-  // brake or reverse tap releases either script before the next step.
+  // brake or reverse tap releases guidance before the next step.
   bool takeOver(const Controls &manual) {
     if (!demo || !pearl::tour::takeover(manual))
       return false;
-    demo = tour = causeway = false;
+    demo = tour = causeway = arrival = false;
     return true;
   }
 };
@@ -62,6 +62,9 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
       o.demo = true;
     } else if (a == "--causeway" && !line) {
       o.causeway = true;
+      o.demo = true;
+    } else if (a == "--arrival" && !line) {
+      o.arrival = true;
       o.demo = true;
     } else if (a == "--pose" && i + 3 < args.size()) {
       o.pose = true;
@@ -152,8 +155,8 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
     } else
       return false;
   }
-  // The Isola drive owns the start, including for inherited manifest options.
-  if (o.causeway && (o.tour || o.pose))
+  // Both destination drives own their start, also on inherited manifest lines.
+  if ((o.causeway || o.arrival) && (o.tour || o.pose || (o.arrival && o.causeway)))
     return false;
   if (!line && ((!o.audio.empty() && o.video.empty()) ||
                 (!o.shots.empty() && (!o.shot.empty() || !o.video.empty() ||
