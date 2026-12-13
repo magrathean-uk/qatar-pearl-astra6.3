@@ -294,6 +294,7 @@ float3 tangentBump(float3 n, float3 perturbation) {
 
 struct TileData { float4 means[Count+2], modulation[Count+2]; }; // + Merchants, Hedge slots
 #include "Hedge.metal.h"
+#include "MarsaStone.metal.h"
 // Carriageway UVs repeat every four metres. The survey tile spans 2.35 m.
 inline float2 surfaceUV(uint m,float2 uv) {
     return m==Asphalt ? uv*1.702128f : uv;
@@ -569,6 +570,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             n = safeUnit(t*ts.x+bdir*ts.y+n*max(ts.z,.03f));
         }
     }
+    marsaStone::apply(i,view,coarse,fine,base,cavity,n,rough);
     // One spare code in the two-bit alpha distinguishes static reflectors
     // from the car. Both stay below the existing .5 temporal exclusion.
     float motionClass=i.dynamicObject ? 0.f : 1.f;
@@ -941,6 +943,7 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
         float3 ratio=albedos.sample(tiled,surfaceUV(m,i.uv),layer).rgb/max(stats.means[m].rgb,float3(.001f));
         base*=mix(float3(1),clamp(ratio,float3(.35f),float3(2.f)),.48f)/max(stats.modulation[m].rgb,float3(.01f));
     }
+    marsaStone::rear(i,view,base,n);
     if (view.pad0&night::flag) {
         night::Lights lights{grid,emitters,ranges,indices};
         bool lit=night::window(i.pane,m,i.uv,i.room,base);
@@ -1257,6 +1260,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         // A hedge is an aggregate of small leaves. A single planar glint
         // across the entire top would read as a bright white stone coping.
         float guard = m==Leaves ? .145f : m==Water ? .286f : m==Asphalt ? .09f : (m==Pavers || m==Concrete || m==Stone ? .64f : .92f);
+        if (m==Asphalt && s.z<.63f) guard+=marsaStone::glint(p+v.eyeTime.xyz,base,s.z);
         light += direct*min(spec,float3(90))*guard;
     }
     if (m==Lamp) light += base*1.37f;
