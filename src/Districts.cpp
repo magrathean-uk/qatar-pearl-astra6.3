@@ -30,6 +30,7 @@
 #include "Shopfronts.hpp"
 #include "StreetSetbacks.hpp"
 #include "TeatroFront.hpp"
+#include "VivaArcade.hpp"
 #include "VivaArrivals.hpp"
 #include "VivaCrown.hpp"
 #include <map>
@@ -1312,6 +1313,7 @@ void populate(Scene& scene,const MapData& map) {
     giardinorow::Kit giardinoRow(scene,storeVariants<2>);
     const driveways::Kit<Segment> drives(lib,map,storeVariants<2>);
     arrivals::Kit<Segment> viva(scene,storeVariants<2>);
+    vivaarcade::Kit vivaArcade(scene,storeVariants<3>);
     for (const Way& w:map.ways) if (owned(w)) {
         if (medinaGalleries.replaces(w)) continue;
         Ring ring=Geo::cleanRing(w.pts);
@@ -1372,6 +1374,7 @@ void populate(Scene& scene,const MapData& map) {
         if (group.count==1 && portico::build<Segment>(lib,site,ring)) continue;
         const auto arrival=site.style==Style::Viva && group.count==1 && site.base==0
             ? viva.fit(lib,map,site.id,ring,site.ground,site.paint(site.seed)) : arrivals::Plan{};
+        if (group.count==1 && vivaArcade.build(w,ring,arrival,lib)) continue;
         // Close only the area exposed below the original upper outline.
         // The returns and soffit outlive all three storefront detail bands.
         const auto plan=group.count==1 && site.base==0 ? setbacks::Plan(site.id,ring) : setbacks::Plan{};
