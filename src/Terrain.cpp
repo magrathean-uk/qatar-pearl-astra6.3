@@ -2,6 +2,7 @@
 // Portable C++20. Depends on Pearl.hpp, World.hpp, Map.hpp, MotionRoad.hpp, Roads.hpp (RoadFootprint) and Geo.hpp.
 #include "Terrain.hpp"
 #include "CanalArch.hpp"
+#include "EastLawn.hpp"
 #include "FarCoast.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
@@ -1213,6 +1214,7 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   qanat::build(scene, map);
   medina_splash::build(scene, map);
   marinacourt::build(scene, map);
+  eastlawn::build(scene, eastlawn::Surface(w));
   b.finish(m0);
   b.st.instances = scene.objects.size() - o0;
   return b.st;
@@ -1223,7 +1225,8 @@ void buildTerrain(Scene& scene, const MapData& map) { (void)buildTerrainStats(sc
 struct TerrainField::Impl {
   World w;
   marinacourt::detail::Surface court;
-  explicit Impl(const MapData& m) : w(m), court(m) {}
+  eastlawn::Surface boulevard;
+  explicit Impl(const MapData& m) : w(m), court(m), boulevard(w) {}
 };
 TerrainField::TerrainField(const MapData& m) : m(std::make_unique<Impl>(m)) {}
 TerrainField::~TerrainField() = default;
@@ -1243,10 +1246,12 @@ static Ground groundKind(const World& w, float x, float z, float* lagoonLevel = 
 }
 Ground TerrainField::kind(float x, float z) const {
   Ground kind; float height;
+  if (m->boulevard.sample(x,z,kind,height)) return kind;
   return m->court.sample(x,z,kind,height) ? kind : groundKind(m->w, x, z);
 }
 float TerrainField::height(float x, float z) const {
   Ground kind; float height;
+  if (m->boulevard.sample(x,z,kind,height)) return height;
   if (m->court.sample(x,z,kind,height)) return height;
   float lagoonLevel = kLagoon;
   switch (groundKind(m->w, x, z, &lagoonLevel)) {
