@@ -2157,7 +2157,7 @@ struct Motion::Impl {
       if (b.ghost || b.owner == d.self) continue;
       V2 r = b.p - e;
       if (b.owner < 0) {
-        if (len(r) < 4.5f) return true;
+        if (len(r) < 4.5f && !thirdWaitRoom(d, conn, es, b)) return true;  // ThirdWait.inl
         continue;
       }
       if (C.ring && b.owner < int(cars.size()) && paths[cars[b.owner].path].ring) continue;  // circulating: car-following
@@ -2524,6 +2524,7 @@ struct Motion::Impl {
 #include "ShoulderLock.inl"
 #include "ForkHold.inl"
 #include "TripleYield.inl"
+#include "ThirdWait.inl"
 #include "PlayerInterlock.inl"
 #include "CrossWait.inl"
 #include "PassCreep.inl"
