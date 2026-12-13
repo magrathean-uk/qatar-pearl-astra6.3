@@ -110,20 +110,20 @@ struct City {
         float x,z,a;
         std::string name;
         std::getline(file,name);
+        // Use the renderer's fixed-mesh bounds. Keep the original indices for draw().
+        auto ordered=fixed;
+        render::Visibility::sortByMesh(ordered);
+        render::Visibility vis;
         size_t peak=0,count=0;
         for (;file>>x>>z>>a && std::getline(file,name);) {
             for (int j=0;j<8;++j) {
                 float yaw=(a+j*45)*rad;
                 Frame f;
                 f.camera={Vec3{x,1.635f,z}-right(yaw)*.365f-forward(yaw)*.08f,yaw,0,0,54*rad};
-                render::View view(f,3840,2160);
+                vis.collect(render::View(f,3840,2160),ordered,{},bounds);
                 size_t tris=0;
-                for (auto& pl:fixed) {
-                    Vec3 d=pl.world.centre-f.camera.p;
-                    float d2=dot(d,d);
-                    if (d2>=pl.start2 && d2<pl.end2 && view.inCamera(d,pl.world.radius))
-                        tris+=scene.meshes[pl.mesh].i.size()/3;
-                }
+                for (const auto& batch:vis.opaque.batches)
+                    tris+=batch.count*(scene.meshes[batch.mesh].i.size()/3);
                 peak=std::max(peak,tris);
                 ++count;
             }
