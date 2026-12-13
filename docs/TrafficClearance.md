@@ -100,3 +100,31 @@ and 8 were stationary at the end. Queue follow-up should start with these observ
 Key 7 lost 717.2 m against the original drive despite avoiding its 27 hit reports. Key 2
 lost 41.2 m. On the additional seeds, both Al Safliya and Corso Venezia still held, as did
 Medina Centrale on seed 3201. Broader queue handling is separate from this change.
+
+## Al Safliya after the sealed-ring guard
+
+From 8c720ea the natural key 0 drive no longer brings an adjacent pair beside the Cruiser:
+the guard ([Ring access](RingAccess.md)) keeps traffic off inside entry lane 254. Linux,
+13 December 2026: 2,002.3 m, no hits, longest stop 0.16 s, passed, player gap 0.252 m,
+encounter 0. The natural drive keeps every threshold except the encounter.
+
+`tests/MeetTest.cpp` replays the pair recorded on Linux at c2978bf, the last build before the
+guard (key 0, seed 12345, 127.750 s). Car 79 is on outside lane 255, car 108 waits at the line
+of lane 254, and the pair formed 218 steps later as the Cruiser reached path 185 s 0.37. The test
+finds that arrival on today's natural drive, clears traffic within 45 m of the clock 218 steps
+earlier, places both cars and runs normal steps with the same box, thresholds and 240 s run.
+The two cars must form the near-player pair, stay apart for the whole run and leave their lanes.
+The pair scan includes every neighbour within 7 m of a car near the Cruiser, not only those with
+a higher id. Without that, the encounter depends on spawn order: car 79 came 9.97 m from the
+Cruiser on the old build and 10.55 m now, because today's pilot laps the ring at about 5.4 m/s
+instead of 4.4 m/s. A negative control repeats the clearance without the pair. It fails only
+on the encounter.
+
+| Run | Distance | Encounter | Player gap | Pair gap | Longest stop |
+|---|---:|---:|---:|---:|---:|
+| Natural | 2,002.3 m | 0 | 0.252 m | none | 0.16 s |
+| Replay | 2,069.0 m | 1 (the recorded pair) | 0.252 m | 1.260 m (1.114 m whole run) | 0.16 s |
+| Control, no pair | 2,050.9 m | 0, fails | 0.252 m | none | 1.16 s |
+
+Car 108 stands on lane 254, which no new traffic can now reach. The runtime still drives a car
+that is already there, so the replay remains a valid test of clearance and exit at this merge.
