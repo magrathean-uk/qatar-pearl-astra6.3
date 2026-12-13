@@ -1,0 +1,179 @@
+// Sealed roundabout lanes at Al Safliya by the Pearl entrance clock
+// (docs/RingAccess.md): the lane graph, then the real drive with and without
+// the trap guard.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wsubobject-linkage"
+#endif
+#include "Motion.cpp"
+#include <fstream>
+#include <set>
+#include <sstream>
+using namespace pearl;
+
+namespace {
+using Sim = Motion::Impl;
+int failures = 0;
+void check(bool ok, const char* why) {
+  if (!ok) { std::printf("FAIL %s\n", why); ++failures; }
+}
+const V2 kClock{-1170, -107};
+
+bool nearClock(const Path& P, float r) {
+  for (V2 q : P.pts) if (len(q - kClock) < r) return true;
+  return false;
+}
+
+void graph(Motion& m) {
+  auto& s = *m.m;
+  s.buildRingAccess();
+  const int n = int(s.paths.size());
+  int sealed = 0, trapped = 0, forks = 0, mainTrap = 0; float lanes = 0;
+  for (int p = 0; p < n; p++) {
+    const Path& P = s.paths[p];
+    sealed += s.ringSealed[p];
+    if (!s.ringTrap[p]) continue;
+    trapped++; if (!P.conn) lanes += P.len; mainTrap += s.mainNet[p];
+    std::printf("trap %d %s ring=%d sealed=%d len=%.1f main=%d at (%.1f,%.1f)\n", p, P.conn ? "conn" : "lane", int(P.ring),
+                int(s.ringSealed[p]), P.len, int(s.mainNet[p]), P.pts[0].x, P.pts[0].z);
+  }
+  for (int p = 0; p < n; p++) if (s.ringAccessFork(p)) {
+    forks++;
+    std::printf("fork %d at (%.1f,%.1f) nexts", p, s.paths[p].pts.back().x, s.paths[p].pts.back().z);
+    for (int c : s.paths[p].nexts) std::printf(" %d%s", c, s.ringTrap[c] ? "(trap)" : "");
+    std::printf("\n");
+  }
+  std::printf("graph paths=%d sealed=%d trapped=%d trapped-lane-metres=%.1f trapped-in-mainNet=%d gated-forks=%d\n",
+              n, sealed, trapped, lanes, mainTrap, forks);
+  // The Al Safliya inside lane and its ring connectors are sealed.
+  for (int p : {185, 187, 189, 4562, 4564, 4566, 4568, 4570, 5998, 6001, 6004, 6009, 8308, 6184, 12364, 6133})
+    check(p < n && s.ringSealed[p] && s.paths[p].ring && nearClock(s.paths[p], 30), "Al Safliya inside lane not sealed");
+  // Their outside lane and every exit are open.
+  for (int p : {186, 188, 190, 4563, 4565, 4567, 4569, 4571, 6003, 6008, 6183, 6132, 255})
+    check(p < n && !s.ringTrap[p], "open lane marked trapped");
+  // The entry lane the pilot uses stays in mainNet: only traffic is guarded.
+  check(s.ringTrap[254] && s.ringTrap[6000] && s.mainNet[254], "entry lane 254");
+  // Sealed sets consist only of ring paths whose successors stay inside.
+  for (int p = 0; p < n; p++) if (s.ringSealed[p]) {
+    check(s.paths[p].ring, "sealed non-ring path");
+    if (s.paths[p].conn) check(s.ringSealed[s.paths[p].to], "sealed connector leaves");
+    else for (int c : s.paths[p].nexts) check(s.ringSealed[c], "sealed lane has an exit");
+  }
+}
+
+// The reported state at t = 105.9 s: the Cruiser at the Al Safliya give-way
+// line on lane 254 (s 106, next 6000) and seven cars circulating the inside
+// lane. No car can leave that lane, so the entry stays full.
+float replay(Motion& m, bool off, int& stillSealed) {
+  auto& s = *m.m;
+  s.ringAccessOff = off;
+  m.setSeed(3201);
+  const Path& in = s.paths[254];
+  Smp at = sampleAt(in, 106);
+  m.reset({at.p.x, 0, at.p.z}, yawOf(at.t));
+  s.cars.clear();
+  std::vector<uint32_t> ids;
+  for (int lane : {185, 187, 189, 4562, 4566, 4568, 4570}) {
+    const Path& P = s.paths[lane];
+    Sim::Car c; c.style = 0; c.hl = kDims[0].length * 0.5f; c.hw = kDims[0].width * 0.5f;
+    c.id = s.nextId++; c.path = lane; c.s = P.len * 0.5f; c.vScale = 1; c.T = 1.4f;
+    c.nextConn = P.nexts.front(); c.speed = 3;
+    Smp q = sampleAt(P, c.s); c.p = q.p; c.yaw = yawOf(q.t); c.h = q.h;
+    s.cars.push_back(c); ids.push_back(c.id);
+  }
+  float held = 0, longest = 0;
+  for (int i = 1; i <= 120 * 150; i++) {
+    m.step(1.f / 120, m.autopilot());
+    held = std::fabs(m.player().speed) < .3f ? held + 1.f / 120 : 0;
+    longest = std::max(longest, held);
+  }
+  stillSealed = 0;
+  for (const auto& c : s.cars) if (std::find(ids.begin(), ids.end(), c.id) != ids.end() && s.ringSealed[c.path]) stillSealed++;
+  std::printf("replay %s held=%.1fs of 150s ring-cars-still-circulating=%d/7 ringCap(6000)=%d\n", off ? "baseline" : "guarded",
+              longest, stillSealed, s.ringCap[6000]);
+  s.ringAccessOff = false;
+  return longest;
+}
+
+struct DriveOut { float longest = 0, held = 0, odo = 0; int hits = 0, entered = 0, spawned = 0, onSealed = 0; double fleet = 0; float passAt = -1, fill = 0; };
+
+DriveOut drive(Motion& m, int key, int seconds, uint32_t seed, bool off) {
+  std::ifstream starts("assets/spawns.txt");
+  Vec3 x{}; float yaw = 0; int row = 0; const int startRow = key ? key : 10;
+  for (std::string line; std::getline(starts, line);) {
+    if (line.empty() || line.front() == '#') continue;
+    if (++row == startRow) { std::istringstream(line) >> x.x >> x.z >> yaw; break; }
+  }
+  m.setSeed(seed);
+  auto& s = *m.m;
+  s.ringAccessOff = off;
+  s.buildRingAccess();
+  m.reset(x, yaw * float(PI / 180));
+  DriveOut o; int held = 0; bool close = false; double want = 0;
+  std::set<uint32_t> seen, sealedIds;
+  for (const auto& c : s.cars) { seen.insert(c.id); if (s.ringSealed[c.path]) { sealedIds.insert(c.id); o.spawned++; } }
+  for (int i = 1; i <= 120 * seconds; i++) {
+    auto ctl = m.autopilot();
+    m.step(1.f / 120, ctl);
+    auto p = m.player();
+    held = std::fabs(p.speed) < .3f ? held + 1 : 0;
+    o.longest = std::max(o.longest, held / 120.f);
+    V2 q{p.p.x, p.p.z};
+    if (len(q - kClock) < 30) close = true;
+    if (close && o.passAt < 0 && len(q - kClock) > 80) o.passAt = i / 120.f;
+    o.fleet += double(s.cars.size());
+    if (i % 48 == 0) want += double(std::min(Sim::kFleetLimit, int(s.nearLen / 110.0f * s.density))) * 48;
+    for (const auto& c : s.cars) {
+      bool fresh = seen.insert(c.id).second;
+      if (s.ringSealed[c.path] && sealedIds.insert(c.id).second) (fresh ? o.spawned : o.entered)++;
+    }
+  }
+  for (const auto& c : s.cars) o.onSealed += s.ringSealed[c.path];
+  o.fleet /= 120.0 * seconds; o.fill = float(o.fleet / (want / (120.0 * seconds)));
+  o.odo = m.telemetry().odometer; o.hits = m.telemetry().hits;
+  std::printf("drive key=%d seed=%u %s %ds odo=%.1fm hits=%d longest-hold=%.1fs clock-passed=%.1fs fleet=%.1f fill=%.3f sealed-entries=%d sealed-spawns=%d on-sealed-end=%d\n",
+              key, seed, off ? "baseline" : "guarded", seconds, o.odo, o.hits, o.longest, o.passAt, o.fleet, o.fill, o.entered, o.spawned, o.onSealed);
+  s.ringAccessOff = false;
+  return o;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  Motion m;
+  m.init(loadMap("assets/pearl.map"));
+  m.setTrafficDensity(1);
+  std::string mode = argc > 1 ? argv[1] : "check";
+  if (mode == "drive") {
+    // drive key seconds seed [baseline]
+    drive(m, std::atoi(argv[2]), std::atoi(argv[3]), uint32_t(std::strtoul(argv[4], nullptr, 10)), argc > 5);
+    return 0;
+  }
+  if (mode == "sweep") {
+    // sweep seconds seed... : key 0 (Al Safliya) and key 1 (control) both ways
+    int sec = std::atoi(argv[2]);
+    for (int a = 3; a < argc; a++) for (int key : {0, 1}) for (bool off : {true, false})
+      drive(m, key, sec, uint32_t(std::strtoul(argv[a], nullptr, 10)), off);
+    return 0;
+  }
+  graph(m);
+  int base0 = 0, fix0 = 0;
+  float baseHeld = replay(m, true, base0), fixHeld = replay(m, false, fix0);
+  check(baseHeld > 140 && base0 == 7, "replay did not reproduce the sealed-lane hold");
+  check(fixHeld > 140 && fix0 == 7, "guard changed cars already circulating");
+  // Regression on the reported start: the Pearl entrance clock under seed 3201.
+  DriveOut base = drive(m, 0, 240, 3201, true);
+  DriveOut fix = drive(m, 0, 240, 3201, false);
+  check(base.entered + base.spawned > 0, "baseline never reached the sealed lane (negative control lost)");
+  check(fix.entered == 0 && fix.spawned == 0 && fix.onSealed == 0, "traffic entered a sealed lane");
+  check(fix.passAt > 0, "pilot did not get past the clock");
+  check(fix.hits == 0, "player hits");
+  check(fix.fill > 0.95 * base.fill, "traffic volume dropped");
+  // Seed 17 from the same start: on Linux the baseline pilot never gets past
+  // the clock in 240 s while ten cars end up on the sealed lane.
+  DriveOut base17 = drive(m, 0, 240, 17, true);
+  DriveOut fix17 = drive(m, 0, 240, 17, false);
+  check(base17.passAt < 0 && base17.onSealed > 0, "seed 17 baseline passed the clock (negative control lost)");
+  check(fix17.passAt > 0 && fix17.entered + fix17.spawned == 0 && fix17.hits == 0, "seed 17 guarded drive");
+  check(fix17.fill > 0.95 * base17.fill, "seed 17 traffic volume dropped");
+  std::printf("%s\n", failures ? "ringaccess FAIL" : "ringaccess ok");
+  return failures ? 1 : 0;
+}

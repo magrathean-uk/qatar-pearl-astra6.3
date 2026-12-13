@@ -1811,6 +1811,7 @@ struct Motion::Impl {
 #include "LaneSupply.inl"
 #include "FinalBay.inl"
 #include "MedinaCycle.inl"
+#include "RingAccess.inl"
 
   int pickNext(int path, bool goalMode, float goal, int ringCount, PilotTravel* actual = nullptr) const {
     const Path& P_ = paths[path];
@@ -1871,6 +1872,7 @@ struct Motion::Impl {
   int chooseRandom(int path) {
     const Path& P_ = paths[path];
     if (P_.nexts.empty()) return -1;
+    if (ringAccessFork(path)) return chooseOpenRandom(path);
     float tot = 0, w[16]; int n = std::min<int>(16, int(P_.nexts.size()));
     for (int i = 0; i < n; i++) { float t = paths[P_.nexts[i]].turn; w[i] = std::fabs(t) < 0.45f ? 6.0f : (t > 0 ? 2.5f : 2.0f); tot += w[i]; }
     float r = rng.f() * tot;
@@ -2971,6 +2973,7 @@ struct Motion::Impl {
     if (nearSegs.empty()) return false;
     for (int tries = 0; tries < 10; tries++) {
       const SegRef& r = segRefs[nearSegs[rng.u() % nearSegs.size()]]; const Path& P_ = paths[r.path];
+      if (ringTrapped(r.path)) continue;
       float s = P_.cum[r.i] + rng.f() * (P_.cum[r.i + 1] - P_.cum[r.i]);
       if (s < 3 || s > P_.len - std::min(30.0f, 0.6f * P_.len)) continue;
       Smp sm = sampleAt(P_, s); float dp = len(sm.p - P.p);
