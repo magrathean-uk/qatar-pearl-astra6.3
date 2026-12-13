@@ -1,6 +1,7 @@
 // Sign and roadside fitting templates (Signs worker). Local frame: ground at y=0, face towards +z. See Signs.hpp.
 #include "Geo.hpp"
 #include "GewanSplitter.hpp"
+#include "MarinaGate.hpp"
 #include "Signs.hpp"
 #include "SignsAtlas.hpp"
 #include <cmath>
@@ -261,18 +262,6 @@ void unitBack(Geo& g) {
 }
 } // namespace gewan
 
-void stopGo(Geo& g) {   // STOP and GO signs on two stanchions with sandbag weights, as at the guard post in q318
-  const AtlasPanel& st = *findPanel("stop"); const AtlasPanel& go = *findPanel("go");
-  for (int i = 0; i < 2; i++) {
-    float x = i ? 0.42f : -0.42f, D = 0.62f, h = 1.75f;
-    g.tube({x, 0.0f, 0}, {x, h - D * 0.45f, 0}, 0.018f, kBlackPaint, Paint, 6);
-    g.box({x, 0.04f, 0}, {0.5f, 0.07f, 0.35f}, kBlackPaint, Paint);
-    g.box({x - 0.12f, 0.12f, 0.04f}, {0.16f, 0.12f, 0.2f}, Color{0.55f, 0.42f, 0.25f}, Cloth);   // sandbags
-    g.box({x + 0.12f, 0.12f, -0.04f}, {0.16f, 0.12f, 0.2f}, Color{0.55f, 0.42f, 0.25f}, Cloth);
-    if (i == 0) texDisc(g, st, {x, h, 0.02f}, D * 0.5f, 8, 22.5f * kPi / 180.f); else texDisc(g, go, {x, h, 0.02f}, D * 0.5f, 40, 0);
-    backDisc(g, {x, h, 0.0f}, D * 0.5f, i ? 40 : 8, kBack);
-  }
-}
 void gantry(Geo& g, float span) {
   const AtlasPanel& pl = *findPanel("gantry_pearl"); const AtlasPanel& pr = *findPanel("gantry_porto");
   float hx = span * 0.5f;
@@ -332,23 +321,183 @@ void stripedArm(Geo& g, Vec3 a, Vec3 b, float seg) {   // red and white barrier 
     g.beam(a + d * t0, a + d * t1, 0.1f, 0.075f, (i & 1) ? kWhite : Color{0.78f, 0.07f, 0.10f}, Paint);
   }
 }
-void gate(Geo& g, float width, float openDeg) {   // lift gate; origin at the road centre, housing on the driver's right (+x)
-  float x0 = width * 0.5f + 0.95f, a = openDeg * kPi / 180.f;
+void raisedGate(Geo& g, float width) {
+  float x0 = width * 0.5f + 0.95f, a = 78.f * kPi / 180.f;
   g.box({x0, 0.55f, 0.1f}, {0.36f, 1.1f, 0.42f}, Color{0.80f, 0.30f, 0.08f}, Paint);
   g.box({x0, 1.12f, 0.1f}, {0.40f, 0.05f, 0.46f}, kBlackPaint, Paint);
   g.box({x0, -0.05f, 0.1f}, {0.7f, 0.12f, 0.8f}, Color{0.62f, 0.60f, 0.56f}, Concrete);
   Vec3 pivot{x0 - 0.2f, 1.0f, 0.2f}, tip = pivot + Vec3{-std::cos(a), std::sin(a), 0} * (width + 1.0f);
   stripedArm(g, pivot, tip, 0.8f);
-  if (openDeg < 5.f) {
-    const AtlasPanel& st = *findPanel("stop");
-    float D = 0.55f, cy = 1.0f + D * 0.5f + 0.12f, cx = pivot.x * 0.0f - 0.2f;
-    g.tube({cx, 1.0f, 0.2f}, {cx, cy - 0.1f, 0.2f}, 0.02f, kBack, Metal, 6);
-    texDisc(g, st, {cx, cy, 0.24f}, D * 0.5f, 8, 22.5f * kPi / 180.f);
-    backDisc(g, {cx, cy, 0.225f}, D * 0.5f, 8, kBack);
-    g.tube({tip.x, 0, 0.2f}, {tip.x, 0.95f, 0.2f}, 0.025f, kBlackPaint, Paint, 6);                 // arm rest
-    g.box({tip.x, -0.05f, 0.2f}, {0.3f, 0.12f, 0.3f}, Color{0.62f, 0.60f, 0.56f}, Concrete);
+}
+
+// W_2082. Both cabinets sit beyond the kerb. The two reflector strips and
+// the little STOP octagons are clamped directly to the closed booms.
+void marinaGate(Geo& g, float width) {
+  using namespace marina;
+  const Color red{.935f,.146f,.115f}, gasket{.16f,.16f,.15f};
+  const float end=motorOffset(width), tip=.085f, root=end-.226f;
+  const AtlasPanel& stripe=*findPanel("marina_stripe");
+  const int n=std::max(1,int(std::round((root-tip)/.227f)));
+  const float repeat=(root-tip)/n;
+  for (float side:{-1.f,1.f}) {
+    float x=side*end;
+    g.box({x,.007f,0},{.455f,.098f,.475f},{.71f,.68f,.62f},Concrete);
+    // Folded red enamel, slightly chamfered corners and an aluminium lid.
+    auto start=g.mark();
+    g.extrude({{x-.166f,0,.202f},{x+.166f,0,.202f},{x+.19f,0,.178f},{x+.19f,0,-.178f},
+               {x+.166f,0,-.202f},{x-.166f,0,-.202f},{x-.19f,0,-.178f},{x-.19f,0,.178f}},
+              .056f,1.142f,red,Sign);
+    for (size_t j=start.v;j<g.m.v.size();++j) g.m.v[j].u=g.m.v[j].v=.5f;
+    g.box({x,1.205f,0},{.386f,.014f,.408f},gasket,Paint);
+    g.box({x,1.253f,0},{.397f,.082f,.416f},{.77f,.76f,.70f},Metal);
+    g.box({x,1.093f,.205f},{.119f,.042f,.009f},{.79f,.66f,.43f},Metal);
+    g.box({x-side*.191f,.693f,.094f},{.009f,.09f,.022f},gasket,Paint);
+    g.box({x-side*.208f,boomY,0},{.036f,.147f,.129f},gasket,Paint);
+    g.box({side*(root+tip)/2,boomY,0},{root-tip,.098f,.076f},kWhite,Metal);
+    g.box({side*(root+tip)/2,boomY-.053f,0},{root-tip,.008f,.05f},gasket,Paint);
+    g.box({side*(tip-.012f),boomY,0},{.024f,.105f,.08f},kBack,Metal);
+    for (int k=0;k<n;++k) {
+      float cx=side*(tip+(k+.5f)*repeat);
+      texQuad(g,{cx,boomY,.040f},{1,0,0},{0,1,0},repeat,.098f,stripe,side>0);
+    }
+    Vec3 centre{side*stopOffset(width),boomY,discZ};
+    auto rim=g.mark();
+    g.tube({0,0,-.016f},{0,0,-.002f},.163f,kBack,Metal,8);
+    g.transform(rim,centre,0,0,kPi/8);
+    texDisc(g,*findPanel("stop"),centre,.162f,8,kPi/8);
   }
 }
+void marinaBoard(Geo& g) {
+  const Color green{.092f,.207f,.151f}, bronze{.61f,.48f,.305f}, ivory{.97f,.97f,.95f};
+  auto mark=g.mark();
+  // W_2081: broad stepped feet, turned metal finials and inset corners.
+  for (float x:{-.464f,.464f}) {
+    g.lathe({x,0,0},{0,1,0},{{.115f,-1.745f},{.115f,-1.613f},{.084f,-1.613f},
+        {.084f,-1.58f},{.052f,-1.563f}},bronze,Metal,8);
+    g.tube({x,-1.57f,0},{x,.399f,0},.037f,green,Paint,8);
+    g.lathe({x,.399f,0},{0,1,0},{{.026f,0},{.011f,.046f},{.018f,.056f},
+        {.012f,.09f},{.024f,.11f},{.017f,.131f},{0,.138f}},bronze,Metal,6);
+  }
+  auto plate=g.mark();
+  g.box({0,0,0},{.86f,.786f,.048f},ivory,Sign);
+  for (size_t j=plate.v;j<g.m.v.size();++j) g.m.v[j].u=g.m.v[j].v=.5f;
+  texQuad(g,{0,0,.026f},{1,0,0},{0,1,0},.79f,.308f,*findPanel("marina_quartier"));
+  for (float s:{-1.f,1.f}) {
+    g.quad({-.37f,s*.358f-.004f,.026f},{.37f,s*.358f-.004f,.026f},
+           {.37f,s*.358f+.004f,.026f},{-.37f,s*.358f+.004f,.026f},green,Paint);
+    g.quad({s*.401f-.004f,-.327f,.026f},{s*.401f+.004f,-.327f,.026f},
+           {s*.401f+.004f,.327f,.026f},{s*.401f-.004f,.327f,.026f},green,Paint);
+    for (float t:{-1.f,1.f}) {
+      Vec3 a{s*.401f,t*.326f,.026f}, b{s*.369f,t*.358f,.026f};
+      Vec3 edge=unit(cross({0,0,1},b-a))*.0045f;
+      g.quad(a-edge,b-edge,b+edge,a+edge,green,Paint);
+    }
+  }
+  g.transform(mark,marina::board);
+}
+
+void marinaServices(Geo& g) {
+  using namespace marina;
+  constexpr Color porcelain{.90f,.90f,.863f}, trim{.73f,.726f,.69f}, cable{.16f,.16f,.15f};
+  // Plinth behind the lawn. Keep the service box and pipework outside
+  // the existing stone skirt (77 mm) and left pilaster (115 mm).
+  g.box({-.60f,.04f,.456f},{1.93f,.36f,.75f},{.759f,.724f,.64f},Concrete);
+  for (float x:{-.827f,.026f}) g.box({x,.242f,.408f},{.101f,.044f,.412f},cable,Tyre);
+  g.box({-.395f,.659f,.403f},{1.069f,.79f,.422f},porcelain,Paint);
+  g.box({-.395f,1.066f,.403f},{1.083f,.024f,.434f},trim,Metal);
+  g.box({-.395f,.292f,.616f},{1.06f,.046f,.009f},trim,Paint);
+  g.box({-.57f,.66f,.618f},{.584f,.584f,.008f},trim,Paint);
+  texQuad(g,fan,{1,0,0},{0,1,0},.564f,.564f,*findPanel("marina_fan"));
+  g.lathe(fan,{0,0,1},{{.27f,-.004f},{.27f,.009f},{.257f,.009f}},porcelain,Metal,20);
+  g.box({-.064f,.886f,.616f},{.15f,.038f,.009f},{.29f,.34f,.31f},Paint);
+  g.box({-.05f,.808f,.616f},{.080f,.018f,.009f},cable,Paint);
+  // Narrow return vents are visible through the turn.
+  for (int i=0;i<14;++i) {
+    float y=.365f+.046f*i;
+    g.quad({-.932f,y,.277f},{-.932f,y,.565f},{-.932f,y+.023f,.565f},{-.932f,y+.023f,.277f},cable,Metal);
+  }
+  g.box({-1.338f,.676f,.271f},{.082f,.912f,.09f},trim,Metal);
+  g.box({-1.338f,1.139f,.291f},{.215f,.192f,.153f},porcelain,Paint);
+  g.box({-1.338f,1.139f,.373f},{.18f,.157f,.015f},cable,Paint);
+  g.pipe({{-1.32f,1.05f,.32f},{-1.265f,.743f,.355f},{-1.212f,.63f,.382f},
+          {-1.12f,.59f,.401f},{-.92f,.59f,.401f}},.013f,cable,Tyre,5);
+  g.pipe({{-.921f,.535f,.368f},{-1.171f,.535f,.368f},{-1.248f,.484f,.341f},
+          {-1.248f,.369f,.201f},{-1.248f,.369f,0}},.025f,trim,Metal,6);
+  g.box({notice.x,notice.y,.012f},{.542f,.713f,.024f},porcelain,Paint);
+  texQuad(g,notice,{1,0,0},{0,1,0},.53f,.705f,*findPanel("marina_notice"));
+}
+
+void marinaParasol(Geo& g) {
+  using namespace marina;
+  constexpr Color canvas{.98f,.961f,.897f}, rail{.79f,.775f,.707f};
+  auto mark=g.mark();
+  // A shallow chamfered seat with a gusseted mast socket, sunk into the grass.
+  g.extrude({{-.83f,0,.72f},{-.74f,0,.81f},{.74f,0,.81f},{.83f,0,.72f},
+             {.83f,0,-.72f},{.74f,0,-.81f},{-.74f,0,-.81f},{-.83f,0,-.72f}},
+             -.21f,.21f,{.78f,.74f,.649f},Concrete);
+  g.box({0,.013f,0},{.47f,.026f,.47f},rail,Metal);
+  g.lathe({0,0,0},{0,1,0},{{.132f,.026f},{.073f,.225f},{.073f,2.066f},
+          {.115f,2.077f},{.115f,2.169f},{.052f,2.185f},{.052f,3.751f},{0,3.786f}},canvas,Paint,10);
+  for (float s:{-1.f,1.f}) for (float t:{-1.f,1.f})
+    g.beam({s*.151f,.036f,t*.151f},{s*.043f,.297f,t*.043f},.022f,.058f,rail,Metal);
+
+  // Eight tensioned gores. The cloth bows in between the ribs and kicks
+  // upward along each free edge. The rib tips project just beyond the hem.
+  auto spoke=[](int k) {
+    float angle=.30f+(k%8)*kPi/4;
+    return Vec3{std::cos(angle),0,std::sin(angle)};
+  };
+  for (int k=0;k<8;++k) {
+    Vec3 a=spoke(k), b=spoke(k+1);
+    g.beam({0,2.13f,0},a*2.04f+Vec3{0,1.918f,0},.043f,.046f,rail,Paint);
+    auto cloth=[&](float u,float r) {
+      float bow=4*u*(1-u);
+      float y=1.94f+1.77f*std::pow(1-r,1.47f)+.09f*bow*r*r;
+      return (a*(1-u)+b*u)*(2.01f*r*(1-.032f*bow))+Vec3{0,y,0};
+    };
+    // Share the weave normals within a gore, leaving a crease at each seam.
+    uint32_t prev[5];
+    std::fill_n(prev,5,g.vtx(cloth(.5f,0),unit(a+b+Vec3{0,1.4f,0}),0,0,canvas,Cloth));
+    for (int j=1;j<=4;++j) {
+      float r=j*.25f;
+      uint32_t row[5];
+      for (int i=0;i<=4;++i) {
+        float u=i*.25f;
+        Vec3 du=cloth(u+.01f,r)-cloth(u-.01f,r);
+        Vec3 dr=cloth(u,std::min(1.f,r+.01f))-cloth(u,r-.01f);
+        row[i]=g.vtx(cloth(u,r),unit(cross(du,dr)),u*r,r,canvas,Cloth);
+        if (i) {
+          if (j>1) g.tri3(prev[i-1],prev[i],row[i]);
+          g.tri3(prev[i-1],row[i],row[i-1]);
+        }
+      }
+      std::copy_n(row,5,prev);
+    }
+    for (int i=0;i<4;++i) {
+      float u=i*.25f,v=(i+1)*.25f;
+      Vec3 p=cloth(u,1),q=cloth(v,1),hem{0,-.025f,0};
+      g.quad(p,q,q+hem,p+hem,canvas*.91f,Cloth);
+    }
+  }
+  g.transform(mark,shade);
+}
+
+void marinaForecourt(Geo& g) {
+  auto mark=g.mark();
+  marinaBoard(g);
+  marinaServices(g);
+  marinaParasol(g);
+  auto hedge=g.mark();
+  g.extrude({{2.38f,0,.85f},{2.49f,0,.96f},{4.62f,0,.96f},{4.73f,0,.85f},
+             {4.73f,0,.27f},{2.38f,0,.27f}},-.132f,.767f,{.22f,.344f,.13f},Leaves);
+  g.box({4.402f,.21f,-1.02f},{.656f,.684f,2.58f},{.235f,.366f,.144f},Leaves);
+  for (size_t j=hedge.v;j<g.m.v.size();++j) {
+    g.m.v[j].u=.5f;
+    g.m.v[j].v=-65536.f; // solid clipped leaf tile, CONTRACT.md
+  }
+  g.transform(mark,marina::wallOriginInKit());
+}
+
 void booth(Geo& g, bool leftHand) {   // twin arrival booth: blue walls, yellow trim and roof, big window to +z, door on the end
   const Color blue{0.03f, 0.26f, 0.68f}, yellow{0.95f, 0.74f, 0.08f}, glass{0.04f, 0.06f, 0.09f};
   float W = 2.3f, D = 2.0f, H = 2.45f;
@@ -439,14 +588,14 @@ Mesh makeTemplate(const std::string& key) {
   else if (key == "shelter") shelter(g);
   else if (key == "signal_r") signal(g, true);
   else if (key == "signal_g") signal(g, false);
-  else if (has("gate_closed_")) gate(g, num(key, 12) / 10.f, 0);
-  else if (has("gate_open_")) gate(g, num(key, 10) / 10.f, 78);
+  else if (has("gate_closed_")) marinaGate(g, num(key, 12) / 10.f);
+  else if (has("gate_open_")) raisedGate(g, num(key, 10) / 10.f);
   else if (key == "booth_L") booth(g, true);
   else if (key == "booth_R") booth(g, false);
   else if (key == "flagpole") flagpole(g);
   else if (key == "pennant") pennantPost(g);
   else if (key == "camera") camera(g);
-  else if (key == "stopgo") stopGo(g);
+  else if (key == "marina_quartier") marinaForecourt(g);
   return std::move(g.m);
 }
 }  // namespace pearl::signs

@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
   // --- every template: valid mesh, atlas UV rule (Sign u in [2,3] only inside a panel rect, else u=v=0.5), inside its own panel
   const char* keys[] = {"ped_post", "ped_plain", "round_post", "yield", "speed_25", "speed_30", "speed_40", "speed_50", "speed_60", "speed_80", "speed_100",
     "blade_street_201", "blade_corso_venezia", "blade_al_safliya", "blade_pearl_boulevard", "blade_street_100", "blade_street_202", "blade_khirregana",
-    "arrow_left", "arrow_right", "gantry_124", "shelter", "signal_r", "signal_g", "gate_closed_62", "gate_open_62", "booth_L", "booth_R", "flagpole", "pennant", "camera", "stopgo"};
+    "arrow_left", "arrow_right", "gantry_124", "shelter", "signal_r", "signal_g", "gate_closed_62", "gate_open_62", "booth_L", "booth_R", "flagpole", "pennant", "camera", "marina_quartier"};
   size_t templBytes = 0;
   for (const char* k : keys) {
     Mesh m = makeTemplate(k);
@@ -163,7 +163,8 @@ int main(int argc, char** argv) {
     Vec3 mouth{-286.2f, 0, -961.2f}; CHECK(dot(gate->p - mouth, fwd) > 5.f, "slip mouth should lie before the gate");
   }
   CHECK(withKey(plan, "gate_closed_").size() == 1, "only the private gate is drawn closed");
-  CHECK(withKey(plan, "stopgo").size() == 1, "STOP/GO signs at the private gate");
+  CHECK(withKey(plan, "stopgo").empty() && withKey(plan, "marina_quartier").size() == 1,
+        "one Marina Quartier board and no freestanding STOP/GO pair");
   bool corsoBlade = false, leftArrow = false; for (const Placement& p : plan) { if (p.key == "blade_corso_venezia" && p.why.find("left turn") != std::string::npos) corsoBlade = true; if (p.key == "arrow_left") leftArrow = true; }
   CHECK(corsoBlade && leftArrow, "Corso Venezia blade %d / left arrow %d", corsoBlade, leftArrow);
 

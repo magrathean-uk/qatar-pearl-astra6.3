@@ -157,10 +157,68 @@ static void tileFlag(const Row& r) {
   for (int k = 0; k < 9; k++) { p.push_back({x0 + depth, tooth * (k + 0.5)}); p.push_back({x0, tooth * (k + 1)}); }
   p.push_back({0, (double)H}); poly(p);
 }
-static void tileGo(const Row& r) {   // green GO disc that pairs with STOP at the Pearl's private gates (q318)
+static void tileGo(const Row& r) {   // Retain the original GO panel and its atlas rectangle.
   int T = r.w; const double GREEN[3] = {0.0, 0.50, 0.24};
   C(GREEN); rect(0, 0, T, T); C(WHITE); disc(T / 2.0, T / 2.0, T * 0.5 - 6); C(GREEN); disc(T / 2.0, T / 2.0, T * 0.5 - 20);
   C(WHITE); drawText(r.ar, ARAB, T * 0.27, T / 2.0, T * 0.36, T * 0.52); drawText(r.en, LATIN, T * 0.24, T / 2.0, T * 0.64, T * 0.56);
+}
+// Marina Quartier, W_2081. The centre band sits inside a deep, white
+// framed board. Set the two independent runs by ink width as on the plate.
+static void tileMarina(const Row& r) {
+  C(WHITE); rect(0,0,r.w,r.h);
+  col(.065,.084,.077);
+  CGContextSaveGState(g);
+  CGContextTranslateCTM(g,r.w*.5,0);
+  CGContextScaleCTM(g,1.29,1);
+  drawText(r.ar,"KufiStandardGK",54,0,32,244,41);
+  CGContextRestoreGState(g);
+  drawText(r.en,LATIN,40,r.w*.5,80,314,34);
+}
+static void tileNotice(const Row& r) {
+  C(WHITE); rect(0,0,r.w,r.h);
+  C(RED); disc(21,17,11); C(WHITE); disc(21,17,9);
+  C(BLACK); disc(21,11,2); line(21,14,21,20,3);
+  line(21,19,17,24,2); line(21,19,24,24,2); line(17,17,24,15,2);
+  C(RED); line(14,10,28,24,2); rect(7,30,29,16);
+  C(BLACK); poly({{58,5},{70,27},{46,27}});
+  col(.99,.86,.09); poly({{58,9},{67,25},{49,25}}); rect(44,30,29,16);
+  C(BLACK); poly({{58,12},{61,12},{58,17},{61,17},{56,24},{57,19},{55,19}});
+  C(RED); disc(21,64,11); C(BLUE); disc(21,64,9);
+  C(RED); line(14,57,28,71,2); line(14,71,28,57,2); rect(44,53,29,35);
+  C(WHITE); drawText(r.en,LATIN,13,58,78,24);
+  for (int i=0;i<3;++i) {
+    C(WHITE); rect(10,33+4*i,23-2*i,1); rect(47,57+4*i,23-2*i,1);
+    C(BLACK); rect(47,33+4*i,23-2*i,1); rect(10,79+4*i,23-2*i,1);
+  }
+  col(.43,.49,.42); rect(6,98,68,3);
+}
+// Keep fine concentric grille wires in the mip chain. The casing, inlet
+// louvres, rim and service pipework are separate solids in SignsModels.
+static void tileFan(const Row& r) {
+  col(.63,.64,.61); rect(0,0,r.w,r.h);
+  CGContextTranslateCTM(g,54,54);
+  col(.15,.16,.16); disc(0,0,49);
+  for (int i=0;i<5;++i) {
+    col(.35,.36,.35);
+    CGContextBeginPath(g); CGContextMoveToPoint(g,2,5);
+    CGContextAddCurveToPoint(g,28,4,45,11,45,2);
+    CGContextAddCurveToPoint(g,41,-23,25,-30,6,-3); CGContextFillPath(g);
+    CGContextRotateCTM(g,M_PI*2/5);
+  }
+  col(.59,.60,.59);
+  CGContextSetLineWidth(g,1.4);
+  for (int d=13;d<50;d+=5) CGContextStrokeEllipseInRect(g,CGRectMake(-d,-d,2*d,2*d));
+  for (int i=0;i<8;++i) {
+    line(0,0,48,0,1.35); CGContextRotateCTM(g,M_PI/4);
+  }
+  col(.71,.72,.69); disc(0,0,10); col(.43,.44,.43); disc(0,0,6);
+}
+static void tileStripe(const Row& r) {
+  C(WHITE); rect(0,0,r.w,r.h);
+  // One reflective repeat along a white boom, mirrored on the other half.
+  col(.74,.055,.085); poly({{41,0},{76,0},{25,96},{-10,96}});
+  poly({{99,28},{202,28},{181,68},{78,68}});
+  C(WHITE); poly({{128,39},{169,39},{161,56},{120,56}});
 }
 static void tileBlade(const Row& r) {
   int W = r.w, H = r.h; C(BLUE); rect(0, 0, W, H); C(WHITE); rect(7, 7, W - 14, H - 14); C(BLUE); rect(11, 11, W - 22, H - 22);
@@ -397,6 +455,10 @@ int main(int argc, char** argv) {
     else if (r.kind == "tri_hump") tileHump(r.w); else if (r.kind == "speed") tileSpeed(l); else if (r.kind == "stop") tileStop(l);
     else if (r.kind == "arrow") tileArrow(l); else if (r.kind == "busstop") tileBus(l); else if (r.kind == "flag") tileFlag(l);
     else if (r.kind == "go") tileGo(l); else if (r.kind == "blade") tileBlade(l); else if (r.kind == "gantry") tileGantry(l);
+    else if (r.kind=="marina") tileMarina(r);
+    else if (r.kind=="notice") tileNotice(r);
+    else if (r.kind=="fan") tileFan(r);
+    else if (r.kind=="stripe") tileStripe(r);
     else { std::fprintf(stderr, "unknown kind %s\n", r.kind.c_str()); return 3; }
     CGContextRestoreGState(g);
   }

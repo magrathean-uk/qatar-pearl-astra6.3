@@ -2,6 +2,7 @@
 #include "Signs.hpp"
 #include "Geo.hpp"
 #include "GewanSplitter.hpp"
+#include "MarinaGate.hpp"
 #include "MotionRoad.hpp"
 #include "Roads.hpp"
 #include <algorithm>
@@ -286,7 +287,7 @@ struct Planner {
       if (w.pts.size() != 1 || w.get("barrier") != "lift_gate") continue;
       Hit h = nearest(net, w.pts[0], [](const RoadRef& r) { return !r.service || r.hw >= 1.9f; }, 4.f); if (h.road < 0) continue;
       const RoadRef& r = net.roads[h.road];
-      bool special = w.id == 9476461845;
+      bool special = w.id == marina::gate;
       if (!special && (r.hw < 1.9f || hash32(uint64_t(w.id)) % 100 >= 70)) continue;
       Vec3 d = h.t;
       if (special) {   // the way ends at the gate; drive direction towards the end
@@ -294,11 +295,15 @@ struct Planner {
       } else if (h.side < 0 && !r.oneway) d = -h.t;
       float W = r.hw * 2; int dm = int(std::round(W * 10));
       Vec3 p = h.p; p.y = deckY(r, h.s) + 0.11f;
-      add((special ? "gate_closed_" : "gate_open_") + std::to_string(dm), p, yawOf(d), r.w->id, w.id, special ? "private gate, q326/q330" : "lift gate", true);
-      if (special) {   // STOP / GO stanchions on the right verge 5 m before the arm (q318)
-        float s = h.s - 5.f * (dot(d, h.t) > 0 ? 1.f : -1.f); Vec3 c, t; pointAt(r, s, c, t);
-        Vec3 q = c + rightOf(d) * verge(r, 1.0f); groundAt(q, r, s);
-        add("stopgo", q, yawOf(d), r.w->id, w.id, "gate stop/go signs, q318");
+      add((special ? "gate_closed_" : "gate_open_") + std::to_string(dm), p, yawOf(d), r.w->id, w.id, special ? "Marina Quartier, paired booms W_2082" : "lift gate", true);
+      if (special && length(h.p-marina::node)<.01f) {
+        // The plate, condenser and canopy belong to this surveyed wall only.
+        // Keep the existing off-road fixture datum for WorldObstacles.
+        for (const Way& b:map.ways) if (b.id==marina::house && b.closed && b.pts.size()==4 &&
+            length(b.pts[0]-marina::left)<.01f && length(b.pts[1]-marina::rightCorner)<.01f) {
+          add("marina_quartier",marina::datum(),marina::wallYaw(),r.w->id,w.id,"gatehouse and garden W_2077..81");
+          break;
+        }
       }
     }
   }
