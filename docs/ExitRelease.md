@@ -154,6 +154,64 @@ scratch copy, the incident start 9 on 3201 held at 571.3 m from 75 s to
 120 s with a 77.20 s stop and the test failed. The other five short
 journeys were unchanged.
 
+## Start 7 control after 41a0549 and 8c720ea
+
+On 548cdb2 (runtime of 8c720ea) the short check fails only on the incident
+start 7 on 3201: 479.9 m at 75 s, 547.4 m at 120 s against 900 m. The
+incident geometry is not stale. The stale-survey guard passes and the
+original witness is unchanged: with the `tightExitConflict` call disabled
+in a scratch copy, start 9 on 3201 again holds at 571.3 m from 75 s with a
+77.20 s stop, exactly as at bc89ad0. With the call, it covers 763.6 m at
+75 s and 1,113.3 m at 120 s. Disabling the call leaves start 7 at 547.4 m,
+so the special case plays no part in the start 7 failure.
+
+Linux, same build, incident start 7 on 3201 at 120 s:
+
+| Sources | 120 s (m) | Longest stop (s) |
+|---|---:|---:|
+| f354347 to d7e7a62 (eight commits sampled) | 936.4 | 0.68 |
+| 41a0549, curved look-ahead ghost (`pinchGhostBody`) | 584.7 | 7.30 |
+| 8c720ea, plus the CrossWait hold | 547.4 | 13.62 |
+| 8c720ea with the straight 0.6 s ghost restored | 958.5 | 0.68 |
+
+The pilot's track matches the old one to 11 s, when the changed ghost
+re-times the traffic ahead. From then on the pilot takes the same streets,
+but it reaches the junction at about (-445, -566) at 102 s instead of 86 s.
+It then stands on lane 4574 and connector 12439 into 4573 at (-439.8,
+-572.6) and (-440.7, -571.7), with 1.4 m of creep, from 102 s to 159.5 s.
+The longest unbroken stop is 37.83 s, past the 30 s hold cap the other
+checks use. The wait chain at 125 to 150 s:
+
+* the pilot waits on car 55, which stands on 4573 with `why=5` (exit swept);
+* 55 waits on 137, which stands at the line of 3563 for 170;
+* 170 on 1795 waits for connector 9636 (`why=109636`), held by 127;
+* 127 stands 1.0 m short of the end of 9636 behind 149 on 4572;
+* 149 has no room into 11864 (`why=2`) behind the full 3091 queue
+  (134, 135, 126), which waits for room into 9545.
+
+127 entered 9636 without room to leave it and so blocks the box for 4573.
+No car near the pilot is held by CrossWait (`why=9`) at any snapshot;
+CrossWait changes the arrivals upstream. Over 1,200 s the 8c720ea drive
+covers 7,964.9 m with that 37.83 s stop; with the straight ghost it covers
+8,963.2 m with a longest stop of 6.82 s. The shipped world start 7 on 3201
+covers 790.3 m at 120 s and 8,642.6 m in 1,200 s with a longest stop of
+5.35 s, so the shipped check cannot see this hold.
+
+This is a traffic regression in the sources, not in the test. The
+thresholds, seeds, durations and both worlds stay as they are, and the
+short check keeps failing until the queue is fixed.
+
+`bash tests/check-exitproof.sh` stages it. It builds the sources and a
+scratch copy without the `tightExitConflict` call. The scratch copy must
+fail `--witness` (start 9 on 3201 on the incident geometry at the original
+750 m and 1,100 m) or the script stops with exit 4, `Witness lost`. The
+sources must pass `--witness`. `--spillback` then drives the start 7
+control to 170 s with the full fleet and motion checks, requiring its own
+900 m at 120 s and no stop over 30 s. On 548cdb2 it fails with 547.4 m at
+120 s, 601.7 m at 170 s and a 37.83 s stop, the pilot waiting on car 55.
+With the straight ghost restored the same drive reaches 958.5 m at 120 s
+with no stop over 0.68 s.
+
 ## Separate observations
 
 Start 7 on 3201 was still stopped at the 1,200 s cut. Extending the

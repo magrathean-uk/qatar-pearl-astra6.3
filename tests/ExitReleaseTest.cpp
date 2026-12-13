@@ -67,8 +67,13 @@ bool incidentMap(const MapData& map, MapData& out) {
 } // namespace
 
 int main(int argc, char** argv) {
-  const bool extended = argc == 2 && std::string_view(argv[1]) == "--long";
-  if (argc != 1 && !extended) return 2;
+  const std::string_view mode = argc == 2 ? argv[1] : "";
+  const bool extended = mode == "--long";
+  // --witness: only the original queue, start 9 on 3201 on the incident
+  // geometry. --spillback: the start 7 control continued past the junction
+  // hold at (-440.7, -571.7) seen since 41a0549 and 8c720ea (docs/ExitRelease.md).
+  const bool witness = mode == "--witness", spillback = mode == "--spillback";
+  if (argc != 1 && !extended && !witness && !spillback) return 2;
 
   const auto map = loadMap("assets/pearl.map");
   MapData incident;
@@ -89,6 +94,11 @@ int main(int argc, char** argv) {
   }
   for (Motion* m : {&shipped, &witnessed})
     if (!applyWorldFixtures(*m, map) || m->fixtureStats().invalid) return 3;
+
+  if (witness) return drive(witnessed, {9, 3201, 120, 1100, 75, 750}, true, true) ? 0 : 1;
+  // The control's own 900 m at 120 s, then on to 170 s so that the 30 s
+  // hold cap sees the whole wait behind the queue into 4573.
+  if (spillback) return drive(witnessed, {7, 3201, 170, 900, 120, 900}, true, true) ? 0 : 1;
 
   bool ok = true;
   // The original queue held the pilot at 571.3 m from 42.8 s. Check
