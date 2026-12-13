@@ -1,5 +1,6 @@
 // Reader for assets/pearl.map. Format spec in docs/map.md.
 #include "Map.hpp"
+#include "RegisDrive.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
@@ -130,7 +131,27 @@ MapData loadMap(const std::string& path) {
   if (!in) throw std::runtime_error("pearl.map: cannot open " + path);
   std::ostringstream ss; ss << in.rdbuf();
   if (in.bad()) throw std::runtime_error("pearl.map: read error " + path);
-  return parseMap(ss.str());
+  MapData map=parseMap(ss.str());
+  // The mapped drop-off ring runs into the hotel. Move only its three
+  // shared mouths with it, preserving the node count and routing order.
+  Way *ring=nullptr, *arrival=nullptr, *west=nullptr, *east=nullptr;
+  for (auto& w:map.ways) {
+    if (w.id==regis::court) ring=&w;
+    if (w.id==regis::drive) arrival=&w;
+    if (w.id==regis::link) west=&w;
+    if (w.id==regis::east) east=&w;
+  }
+  auto touches=[&](const Way* w,int i) {
+    return w && !w->pts.empty() && length(w->pts.back()-ring->pts[i])<.001f;
+  };
+  if (ring && ring->closed && ring->pts.size()==14 && touches(arrival,0) && touches(west,13) && touches(east,11)
+      && length(ring->pts[0]-Vec3{-608.77f,0,57.33f})<.01f) {
+    for (int i=0;i<14;++i) ring->pts[i]=regis::courtNode(i);
+    arrival->pts.back()=ring->pts[0];
+    west->pts.back()=ring->pts[13];
+    east->pts.back()=ring->pts[11];
+  }
+  return map;
 }
 
 MapStats mapStats(const MapData& m) {
