@@ -6,6 +6,7 @@
 #endif
 #include "Motion.cpp"
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 using namespace pearl;
@@ -94,7 +95,16 @@ float replay(Motion& m, bool off, int& stillSealed) {
   return longest;
 }
 
-struct DriveOut { float longest = 0, held = 0, odo = 0; int hits = 0, entered = 0, spawned = 0, onSealed = 0; double fleet = 0; float passAt = -1, fill = 0; };
+// Occupancy is measured only on cars seen arriving on a sealed path during the drive (entry or mid-drive spawn),
+// never on cars the reset populated there: peak at once, car-seconds, and the longest distance one of them drove on
+// the Al Safliya sealed loop (a full loop length proves it circulated with no way out).
+struct DriveOut { float longest = 0, held = 0, odo = 0; int hits = 0, entered = 0, spawned = 0, onSealed = 0, peak = 0, arrived = 0; double fleet = 0;
+                  float passAt = -1, fill = 0, dwell = 0, lap = 0; };
+float clockLoop(const Sim& s) {
+  float l = 0;
+  for (int p = 0; p < int(s.paths.size()); p++) if (s.ringSealed[p] && nearClock(s.paths[p], 60)) l += s.paths[p].len;
+  return l;
+}
 
 DriveOut drive(Motion& m, int key, int seconds, uint32_t seed, bool off) {
   std::ifstream starts("assets/spawns.txt");
@@ -109,7 +119,7 @@ DriveOut drive(Motion& m, int key, int seconds, uint32_t seed, bool off) {
   s.buildRingAccess();
   m.reset(x, yaw * float(PI / 180));
   DriveOut o; int held = 0; bool close = false; double want = 0;
-  std::set<uint32_t> seen, sealedIds;
+  std::set<uint32_t> seen, sealedIds, witnessed; std::map<uint32_t, V2> last; std::map<uint32_t, float> metres;
   for (const auto& c : s.cars) { seen.insert(c.id); if (s.ringSealed[c.path]) { sealedIds.insert(c.id); o.spawned++; } }
   for (int i = 1; i <= 120 * seconds; i++) {
     auto ctl = m.autopilot();
@@ -124,14 +134,24 @@ DriveOut drive(Motion& m, int key, int seconds, uint32_t seed, bool off) {
     if (i % 48 == 0) want += double(std::min(Sim::kFleetLimit, int(s.nearLen / 110.0f * s.density))) * 48;
     for (const auto& c : s.cars) {
       bool fresh = seen.insert(c.id).second;
-      if (s.ringSealed[c.path] && sealedIds.insert(c.id).second) (fresh ? o.spawned : o.entered)++;
+      if (s.ringSealed[c.path] && sealedIds.insert(c.id).second) { (fresh ? o.spawned : o.entered)++; witnessed.insert(c.id); }
     }
+    int now = 0;
+    for (const auto& c : s.cars) {
+      if (!witnessed.count(c.id) || !s.ringSealed[c.path] || !nearClock(s.paths[c.path], 60)) { last.erase(c.id); continue; }
+      now++;
+      if (auto it = last.find(c.id); it != last.end()) o.lap = std::max(o.lap, metres[c.id] += len(c.p - it->second));
+      last[c.id] = c.p;
+    }
+    o.peak = std::max(o.peak, now); o.dwell += now / 120.f;
   }
   for (const auto& c : s.cars) o.onSealed += s.ringSealed[c.path];
+  o.arrived = int(witnessed.size());
   o.fleet /= 120.0 * seconds; o.fill = float(o.fleet / (want / (120.0 * seconds)));
   o.odo = m.telemetry().odometer; o.hits = m.telemetry().hits;
-  std::printf("drive key=%d seed=%u %s %ds odo=%.1fm hits=%d longest-hold=%.1fs clock-passed=%.1fs fleet=%.1f fill=%.3f sealed-entries=%d sealed-spawns=%d on-sealed-end=%d\n",
-              key, seed, off ? "baseline" : "guarded", seconds, o.odo, o.hits, o.longest, o.passAt, o.fleet, o.fill, o.entered, o.spawned, o.onSealed);
+  std::printf("drive key=%d seed=%u %s %ds odo=%.1fm hits=%d longest-hold=%.1fs clock-passed=%.1fs fleet=%.1f fill=%.3f sealed-entries=%d sealed-spawns=%d on-sealed-end=%d witnessed-arrivals=%d on-loop peak=%d car-s=%.1f longest-run=%.1fm of loop %.1fm\n",
+              key, seed, off ? "baseline" : "guarded", seconds, o.odo, o.hits, o.longest, o.passAt, o.fleet, o.fill, o.entered, o.spawned, o.onSealed,
+              o.arrived, o.peak, o.dwell, o.lap, clockLoop(s));
   s.ringAccessOff = false;
   return o;
 }
@@ -261,11 +281,18 @@ int main(int argc, char** argv) {
   check(fix.fill > 0.95 * base.fill, "traffic volume dropped");
   // Seed 17 from the same start. Which natural draw jams at the clock shifts
   // with traffic changes (docs/RingAccess.md), so the jam is only reported
-  // here; the fixed encounter above is the witness.
+  // here; the fixed encounter above is the witness, including the cars still
+  // on the sealed lane at its end.
   DriveOut base17 = drive(m, 0, 240, 17, true);
   DriveOut fix17 = drive(m, 0, 240, 17, false);
-  check(base.entered + base.spawned + base17.entered + base17.spawned > 0 && base.onSealed + base17.onSealed > 0,
-        "neither baseline draw reached the sealed lane (negative control lost)");
+  // Negative control: in at least one baseline draw a car is seen arriving on a
+  // sealed path during the drive (entry or mid-drive spawn, not populated by the
+  // reset) and one such car drives at least a full Al Safliya loop on it, so it
+  // circulated with no way out. Whether it is still there at the end depends on
+  // when the pilot leaves it 300 m behind, so the end count is only reported.
+  const float loop = clockLoop(*m.m);
+  auto trapped = [&](const DriveOut& o) { return o.arrived > 0 && o.peak > 0 && o.lap >= loop; };
+  check(loop > 50 && (trapped(base) || trapped(base17)), "neither baseline draw reached the sealed lane (negative control lost)");
   check(fix17.passAt > 0 && fix17.entered + fix17.spawned == 0 && fix17.hits == 0, "seed 17 guarded drive");
   check(fix17.fill > 0.95 * base17.fill, "seed 17 traffic volume dropped");
   std::printf("%s\n", failures ? "ringaccess FAIL" : "ringaccess ok");

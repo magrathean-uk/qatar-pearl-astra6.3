@@ -40,6 +40,14 @@ Logged rows placed exactly (pose error 0.000 m; 409/446 gap 3.487 m as logged).
 | 213.5 s | after | 0.474 m | 0 | +7.5 s | +9.9 s | 309 m |
 | 216.75 s, passer stunned for good | stale | 0.691 m | - | never | moves on after 4.0 s hold | 0 m |
 
+Re-run at f2c3e40 (MergeGrid, 69b9b37, landed after the trace): MergeGrid stops stock 409 at 4.53 m instead of 4.66 m in
+Scene B, so 446 squeezes out at +12.18 s; the creep still closes on it (1.47 m) to 0.028 m, the logged lock distance.
+The live Scene B check therefore asserts that near contact (< 0.05 m) for stock and > 0.3 m for the hold. The original
+locked witness is kept as its own case: Scene B with only `mergeGridEnabled = false` (the code as at the trace) still
+locks for good at 0.023 m, and with the hold on 446 clears at +7.5 s and 409 departs at +9.9 s, the same as with
+MergeGrid. Scene A still locks under the full current stock code. `bash tests/run-guardproof.sh` runs this check and
+the ring access check together (about 1 minute on Linux).
+
 No body overlap and no Cruiser hits in any case. Unit negatives on the same arrangement: no pass granted, no giveWay,
 not waiting on the passer, already moving, passer backing, creep opening the gap: no hold in each.
 

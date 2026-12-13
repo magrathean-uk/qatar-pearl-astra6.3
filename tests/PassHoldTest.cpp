@@ -70,10 +70,13 @@ struct Outcome {
   float closing = 0, pairLast = -1, s409Last = -1;
   bool overlap = false, leftOnto12030 = false, passed409 = false;
 };
-Outcome run(Motion& m, const Scene& sc, bool hook, int seconds, float freeze446 = 0) {
+// mergeGrid false switches off only the later MergeGrid hold (69b9b37, src/MergeGrid.inl), which landed after the
+// trace and shortens 409's creep in Scene B by 0.13 m: the stock code as it stood when the trap was logged.
+Outcome run(Motion& m, const Scene& sc, bool hook, int seconds, float freeze446 = 0, bool mergeGrid = true) {
   Sim& s = *m.m;
   place(m, sc);
   s.passHoldOn = hook;
+  s.mergeGridEnabled = mergeGrid;
   Outcome out;
   const float cruiserX = s.P.p.x, cruiserZ = s.P.p.z;
   float start409 = s.cars[find(s, 409)].s;
@@ -117,6 +120,7 @@ Outcome run(Motion& m, const Scene& sc, bool hook, int seconds, float freeze446 
     } else if (out.leftAt < 0) out.leftAt = t;
     for (const auto& h : s.passHolds) out.holdMax = std::max(out.holdMax, h.held);
   }
+  s.mergeGridEnabled = true;
   out.hits = m.telemetry().hits;
   out.cruiserMoved = len(s.P.p - V2{cruiserX, cruiserZ});
   return out;
@@ -188,9 +192,22 @@ int main() {
   Outcome b1 = run(m, kApproach, true, 60);
   show("after", b1);
   check("approach after: no body overlap, no Cruiser hits", !b1.overlap && b1.hits == 0);
-  check("approach before: stock trap reproduced (446 never clears)", b0.leftAt < 0 && b0.closing > 0.1f);
+  // With MergeGrid, stock 409 stops 0.13 m shorter and 446 squeezes out late; the creep still closes on the passer
+  // to the logged lock distance (0.029 m), so the unguarded case stays a near-contact failure.
+  check("approach before: 409 closes on 446 to near contact (< 0.05 m) in its pass", b0.closing > 0.1f && b0.pairMin < 0.05f);
   check("approach after: 446 clears and 409 departs", b1.leftAt > 0 && b1.depart409 > b1.leftAt);
   check("approach after: 409 never closes on 446 while the pass is on", b1.closing < 0.005f);
+  check("approach after: 409/446 keep more than 0.3 m", b1.pairMin > 0.3f);
+
+  // The original locked witness: the same approach with only MergeGrid off, as the code stood at the trace.
+  std::printf("Scene B at the trace (MergeGrid off), %s, 60 s:\n", kApproach.name);
+  Outcome l0 = run(m, kApproach, false, 60, 0, false);
+  show("before", l0);
+  Outcome l1 = run(m, kApproach, true, 60, 0, false);
+  show("after", l1);
+  check("trace before: stock trap reproduced (446 never clears, < 0.05 m)", l0.leftAt < 0 && l0.closing > 0.1f && l0.pairMin < 0.05f);
+  check("trace after: 446 clears and 409 departs", l1.leftAt > 0 && l1.depart409 > l1.leftAt);
+  check("trace after: 409 never closes on 446, no overlap, no hits", l1.closing < 0.005f && !l1.overlap && l1.hits == 0);
 
   std::printf("Stale intent: 446 granted the pass but held by a stun for good, 30 s:\n");
   Outcome st = run(m, kAfterBack, true, 30, 1);
