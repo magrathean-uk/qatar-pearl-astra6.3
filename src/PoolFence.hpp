@@ -10,6 +10,7 @@
 // fills u -32..-28. Repeated pieces are instanced: one fabric bay, one post,
 // one pier, each at three distance bands, and one gate.
 #include "Geo.hpp"
+#include "PoolDetail.hpp"
 #include "PoolSite.hpp"
 #include <cmath>
 #include <cstdint>
@@ -179,6 +180,11 @@ inline void build(Scene& scene,const MapData& map) {
     for (int l=0;l<2;++l) post[l]=scene.add(detail::post(l));
     for (int l=0;l<3;++l) pier[l]=scene.add(detail::pier(l));
     for (int l=0;l<3;++l) gate[l]=scene.add(detail::gate(l));
+    // One local AABB per piece, so every band switches on the same world centre.
+    pooldetail::shareBounds(scene,bay);
+    pooldetail::shareBounds(scene,post);
+    pooldetail::shareBounds(scene,pier);
+    pooldetail::shareBounds(scene,gate);
     auto put=[&](const uint32_t* mesh,int lods,Vec3 at,float heading,Vec3 scale,Color tint,const float* bands) {
         for (int l=0;l<lods;++l) {
             Instance o; o.mesh=mesh[l]; o.p=ps::world(at.x,base,at.z); o.yaw=yaw0+heading; o.scale=scale; o.tint=tint;
