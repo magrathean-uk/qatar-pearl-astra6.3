@@ -398,6 +398,7 @@ struct TileData { float4 means[Count+2], modulation[Count+2]; }; // + Merchants,
 #include "LeafLight.metal.h"
 #include "MarsaStone.metal.h"
 #include "AlhambraStone.metal.h"
+#include "MarkWear.metal.h"
 // Carriageway UVs repeat every four metres. The survey tile spans 2.35 m.
 // Tagged date palm trunks (DateTrunk.metal.h) sample the standard bark mapping.
 inline float2 surfaceUV(uint m,float2 uv) {
@@ -524,6 +525,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             cavity = .95f-.22f*smoothstep(.69f,.91f,fine.a+grain*.2f);
             rough = .68f;
             bump = micro*.07f;
+            markWear::apply(i,view,noise,rotated,coarse,fine,base,rough);
             break;
         case Water: {
             float shelter = 0;
