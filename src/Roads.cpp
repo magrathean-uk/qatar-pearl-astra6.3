@@ -281,10 +281,12 @@ struct Cover {
 #include "MarsaPlaza.hpp"  // Street 110 throughabout at Porto Arabia (namespace marsa)
 #include "MarsaPaving.hpp"
 #include "QuartierKerb.hpp"
+#include "AbrajSlip.hpp"
 
 struct Builder {
   const MapData& map;
   QuartierKerb quartier;
+  AbrajSlip abrajSlip;
   RoadFaces faces;
   marsa_span::Span span;
   marsa::passage::Opening gate;
@@ -687,8 +689,9 @@ struct Builder {
       }
       while (from.size() < ring.size()) from.push_back(int(n) - 1);
       J.from = from; J.ring = ring; cornerKerbs.push_back({&J - junctions.data(), kerbSide});
-      cover.addPoly(ring, J.y);
     }
+    abrajSlip.fit(*this);
+    for (const Junction& J : junctions) cover.addPoly(J.ring, J.y);
     gate.addCover(cover);
     quartier.fit(*this);
     // Include the surveyed shoulders in the public footprint and in the
@@ -2125,12 +2128,15 @@ struct Builder {
         row.push_back(VX(p, n, p.x * 0.25f, p.z * 0.25f, surface, Asphalt));
       }
       rows.push_back(row);
-      if (i == 0 || i + 1 == tv.size() || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f ||
+      // Keep the first bend past the Abraj slip mouth at distance. The
+      // normal 14 m chord cuts inside it. Do not shift later samples.
+      bool elbow = ci==abrajSlip.exitChain && i && v.a-tv.front().a<=14.f;
+      if (i == 0 || i + 1 == tv.size() || elbow || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f ||
           avenue || (court && std::abs(v.a-10.06f)<.05f) ||
           (regisDrive && regis::graded(road.w->id))) {
         farRows.push_back({row[0], row[3], row[6]});
         if (!court || v.a>=11) for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f);
-        lastFar = v.a;
+        if (!elbow) lastFar = v.a;
         // far bridge deck: footway, outer face with the parapet and soffit, so a distant deck is not a floating sheet.
         // Set 0.1 m inside the detail fascia and 3 cm under the detail footway where both LODs draw.
         if (deckAt(v) && (i == 0 || i + 1 == tv.size() || !deckAt(tv[i+1]) || v.a - lastSkirt > 7.f)) {
@@ -2155,6 +2161,7 @@ struct Builder {
 
     // edges: kerb + pavement, bridge parapet, tunnel wall
     for (int side = -1; side <= 1; side += 2) {
+      if (abrajSlip.ownsEdge(ci,side)) continue;
       if (link && side<0) continue;
       if (avenue) {
         bool inner=(side>0)!=tv.front().fwd;
@@ -2675,7 +2682,7 @@ struct Builder {
     for (size_t ji = 0; ji < junctions.size(); ji++) {
       Junction& J = junctions[ji];
       const auto& ring = J.ring; if (ring.size() < 3) continue;
-      auto tr = Geo::triangulate(ring);
+      auto tr = J.node==abrajSlip.node ? abrajSlip.triangles : Geo::triangulate(ring);
       if (J.fork) {
         // Continue the actual soffit across the fork, including the
         // westbound First Street tunnel roof beneath the surface street.
@@ -2829,6 +2836,8 @@ struct Builder {
     }
     bool blvd = std::min(roads[J.ends[fA].road].rank, roads[J.ends[fB].road].rank) <= 3;
     EdgeRow row{e, n, pave, kerb, kind, along, 0.f, blvd};
+    // The remaining short east footway joins two different tangents.
+    if (J.node==abrajSlip.node) row.n=k==s0 ? -abrajSlip.approachNormal : abrajSlip.linkNormal;
     if (gate.atCorner(e)) {
       row.n = marsa_span::across * (marsa_span::lateral(e)>0 ? 1.f : -1.f);
       row.pave = 2.f;
@@ -3497,6 +3506,7 @@ struct Builder {
     rasSaihan();
     headEmit();
     emitJunctions();
+    abrajSlip.emit(*this);
     quartier.emit(detail,far);
     if (opening.ok) opening.emit(detail.at(opening.origin),grade);
     if (grade.ok) {
