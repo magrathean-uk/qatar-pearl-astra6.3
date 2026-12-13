@@ -160,6 +160,36 @@ int main(int argc, char** argv) {
     if (std::fabs(v.p.z) < .6f && std::fabs(v.p.x) < .5f) { belly = std::min(belly, v.p.y > 4 ? v.p.y : 1e9f); back = std::max(back, v.p.y); }
   std::printf("  belly %.2f back %.2f\n", belly, back);
   require(belly > 5.6f && belly < 6.6f && back > 8.9f && back < 10.1f, "belly about 6.1 m, back 9-10 m");
+  // Ear tips near the distant estimate of 14.6 m (docs/MalazBridge.md).
+  require(hi.y > 14.5f && hi.y < 15.2f, "ear tips about 14.6-15 m");
+  // Tail cast as a broad streaming mass of locks, not a plain tube.
+  float tyLo = 1e9f, tyHi = -1e9f, txLo = 1e9f, txHi = -1e9f;
+  for (const Vertex& v : bronze.v)
+    if (v.p.z > 8.3f && v.p.z < 9.1f && v.p.y > 5) { tyLo = std::min(tyLo, v.p.y); tyHi = std::max(tyHi, v.p.y); txLo = std::min(txLo, v.p.x); txHi = std::max(txHi, v.p.x); }
+  std::printf("  tail section %.2f m tall, %.2f m wide\n", tyHi - tyLo, txHi - txLo);
+  require(tyHi - tyLo > 1.1f && txHi - txLo > .45f, "tail is a broad mass of locks");
+  // Joints read: the planted fore fetlock is clearly wider than its cannon.
+  auto legWidth = [&](float y0, float y1) {
+    float a = 1e9f, b = -1e9f;
+    for (const Vertex& v : bronze.v)
+      if (v.p.y > y0 && v.p.y < y1 && v.p.x < -.4f && std::fabs(v.p.z + 4.1f) < .7f) { a = std::min(a, v.p.x); b = std::max(b, v.p.x); }
+    return b - a;
+  };
+  float cannon = legWidth(2.6f, 2.9f), fetlock = legWidth(2.1f, 2.25f);
+  std::printf("  off fore cannon %.2f m, fetlock %.2f m\n", cannon, fetlock);
+  require(fetlock > cannon * 1.2f, "fetlock joint stands out from the cannon");
+  // Chest: one continuous front, no ball ahead of the shoulders.
+  float chest = 1e9f;
+  for (const Vertex& v : bronze.v) if (v.p.y > 6.5f && v.p.y < 8.5f && std::fabs(v.p.x) < .6f) chest = std::min(chest, v.p.z);
+  std::printf("  chest front z %.2f\n", chest);
+  require(chest > -5.6f && chest < -4.7f, "chest front in line with the shoulders");
+  // Patina: readable in low light and not a flat colour.
+  double lum = 0, lum2 = 0;
+  for (const Vertex& v : bronze.v) { double l = .2126 * v.c.x + .7152 * v.c.y + .0722 * v.c.z; lum += l; lum2 += l * l; }
+  lum /= bronze.v.size();
+  double sd = std::sqrt(std::max(0.0, lum2 / bronze.v.size() - lum * lum));
+  std::printf("  patina mean %.3f, spread %.3f\n", lum, sd);
+  require(lum > .22 && lum < .45 && sd > .03, "warm bronze patina bright enough and varied");
 
   // Weight-bearing contacts: three soles flat on the plinth, nothing sunk.
   for (Vec3 sole : st::planted) {
@@ -288,6 +318,17 @@ int main(int argc, char** argv) {
     for (View& v : views) {
       if (std::string(v.name).find("q3202") == 0 || std::string(v.name) == "west") {}
       else { v.yawDeg = look(v.eye); v.pitchDeg = std::atan2(7.0f - v.eye.y, std::hypot(c.x - v.eye.x, c.z - v.eye.z)) * 57.3f; }
+      render(scene, all, v, dir + "/" + v.name + ".ppm");
+    }
+    // Close-ups for anatomy review: head, chest and fore legs, tail.
+    struct Close { const char* name; Vec3 eye, aim; float vfov; };
+    Close closes[]{{"head", st::toWorld({9, 13, -11}), st::toWorld(st::turnHead({0, 12.9f, -6})), 22},
+                   {"chest", st::toWorld({11, 6, -9}), st::toWorld({0, 5.5f, -4}), 34},
+                   {"tail", st::toWorld({11, 7, 11}), st::toWorld({0, 7, 8.5f}), 34},
+                   {"hooves", st::toWorld({7, 2.6f, -7}), st::toWorld({0, 2.2f, -3}), 34}};
+    for (const Close& k : closes) {
+      Vec3 d = k.aim - k.eye;
+      View v{k.name, k.eye, std::atan2(d.x, -d.z) * 57.2958f, std::atan2(d.y, std::hypot(d.x, d.z)) * 57.2958f, k.vfov};
       render(scene, all, v, dir + "/" + v.name + ".ppm");
     }
     View far{"farlod", at(hd + 90, 34, 7), 0, 0, 34};
