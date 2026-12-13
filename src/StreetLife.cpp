@@ -16,6 +16,7 @@
 #include "WestBerths.hpp"
 #include "LawnHeads.hpp"
 #include "SevillaGate.hpp"
+#include "ParkChat.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -646,6 +647,8 @@ Stats buildStats(Scene& sc, const MapData& map) {
     }
     for (const auto& ms2 : medina::standers()) { Person p; p.sp = ms2.p; p.syaw = ms2.yaw; p.outfit = ms2.outfit; p.talk = ms2.talk; p.scale = ms2.scale; w.people.push_back(p); }
   }
+  // four adults talking on the eastern park lawn (src/ParkChat.hpp), standing, before the sweep
+  for (const auto& m : parkchat::members(map)) { Person p; p.sp = m.p; p.syaw = m.yaw; p.outfit = m.outfit; p.talk = m.talk; p.scale = m.scale; w.people.push_back(p); }
   {  // sweep every schedule over a full cycle; drop anyone who would leave walkable ground (corners between samples)
     const auto terrace = debs::build(sc, map, fp);
     auto walkable = [&](Vec3 q) { return !fp.onCarriageway(q.x, q.z, q.y + 0.5f) && !w.buildings.contains(q.x, q.z) && !water(q.x, q.z) && !quays::blocked(q.x, q.z) && !medina::blocked(q.x, q.z) && !terrace.blocked(q); };
