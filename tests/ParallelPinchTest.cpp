@@ -141,7 +141,7 @@ int main() {
   // Direct decisions on the recorded 494.000 s scene with 666 at s 58.2 on 802 (4.3 m before 804).
   const float now = probe(m, at494, nullptr);
   std::printf("Decision for 666 at 802 s %.1f, 13.87 m/s: acc %.2f m/s^2\n", kWarnS, now);
-  check(now <= -Sim::kComfortBrake && now >= -Sim::kPairBrake, "warning: brakes between the comfort and pair limits");
+  check(now <= -Sim::kComfortBrake && now >= -Sim::kPairBrake, "Advance braking stays between the comfort and pair limits");
   check(probe(m, at494, [](Sim& s) { s.cars[find(s, 666)].s = 50.0f; }) == 0.3f, "refused: further back (802 s 50), comfort braking still enough later");
   check(probe(m, at494, [](Sim& s) { s.cars.erase(s.cars.begin() + find(s, 667)); }) == 0.3f, "refused: no car on the joining turn");
   check(probe(m, at494, [](Sim& s) { s.cars[find(s, 666)].speed = 11.0f; }) == 0.3f, "refused: approach already slow enough (11 m/s)");
