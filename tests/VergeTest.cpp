@@ -93,7 +93,8 @@ int main(int argc, char** argv) {
   }
   std::printf("park lamps %zu (street lantern %zu, path lantern %zu)\n", lampsPark, streetL, pathL);
   CHECK(streetL == 1 && pathL == 1, "surveyed lanterns: street %zu path %zu", streetL, pathL);
-  CHECK(lampsPark >= 3 && lampsPark <= 5, "park patch lamps %zu: the surveyed pair and the 18 m street rhythm only", lampsPark);
+  // Film 01 shows no lantern on the east verge up the rise (Q_0888..Q_0918); tests/CanalLampsTest.cpp holds the rest.
+  CHECK(lampsPark == 2, "park patch lamps %zu: the surveyed street and path lanterns only (docs/CanalLamps.md)", lampsPark);
 
   // --- verge strip: only the four stems and the sapling; no row of little trees, no beds or tufts on the future turf
   size_t vergeTrunks = 0, vergeLow = 0, lawnTall = 0, parkTrees = 0, bigNear = 0;
