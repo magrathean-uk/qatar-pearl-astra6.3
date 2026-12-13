@@ -1,5 +1,6 @@
 // Sign and roadside fitting templates (Signs worker). Local frame: ground at y=0, face towards +z. See Signs.hpp.
 #include "Geo.hpp"
+#include "BoulevardSigns.hpp"
 #include "GewanSplitter.hpp"
 #include "MarinaGate.hpp"
 #include "ParkMarker.hpp"
@@ -257,6 +258,22 @@ void screen(Geo& g) {
   spar({2.025f,3.731f-grass,-1.115f},{-.38f,0,-.41f});
 }
 } // namespace park
+// Same 22 mm enamelled sheet and flush inlay as the park countdown.
+void boulevardPost(Geo& g,const std::string& key) {
+  namespace bs=boulevardsigns;
+  bs::standard(g,key);
+  auto panel=key==bs::limit ? bs::dualLimit() : bs::warning(key==bs::left);
+  park::backing(g,panel.edge);
+  park::print(g,panel.edge,park::iron,{panel.rim});
+  park::print(g,panel.rim,{.87f,.04f,.095f},{panel.field});
+  std::vector<bs::Loop> outlines;
+  for (const auto& mark:panel.marks) {
+    park::print(g,mark.outline,kBlackPaint,mark.holes);
+    for (const auto& opening:mark.holes) park::print(g,opening,kWhite);
+    outlines.push_back(mark.outline);
+  }
+  park::print(g,panel.field,kWhite,outlines);
+}
 void yieldPost(Geo& g) {
   float S = 0.9f, H = S * 0.866f, top = 2.55f, bot = top - H;
   post(g, 0, -0.05f, top - 0.18f, 0.04f, kGalv, Metal);
@@ -738,6 +755,7 @@ Mesh makeTemplate(const std::string& key) {
   if (key == "ped_post") pedPost(g, true);
   else if (key == "ped_plain") pedPost(g, false);
   else if (key == "round_post") roundPost(g);
+  else if (boulevardsigns::owns(key)) boulevardPost(g,key);
   else if (has("teatro_")) teatroposts::model(g,key);
   else if (key == "park_round_100") park::countdown(g);
   else if (key == "park_screen") park::screen(g);
