@@ -12,6 +12,7 @@
 #include "PortoDriveways.hpp"
 #include "Shopfronts.hpp"
 #include "StreetSetbacks.hpp"
+#include "VivaArrivals.hpp"
 #include <map>
 #include <tuple>
 
@@ -901,16 +902,17 @@ void marinaTower(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool sp
 // Podium, residential stacks and attic are fitted separately so a supertall
 // building does not increase the culling radius of its ground-floor shops.
 void towerWall(Library& lib,const Site& s,const Segment& wall,const Segment& upper,uint32_t edge,
-               float hiddenTo) {
+               float hiddenTo,arrivals::Cut arrival) {
     float length=wall.length;
     bool porto=s.style==Style::Porto, viva=s.style==Style::Viva;
     bool modern=s.style==Style::Glass || s.style==Style::Abraj;
-    float y0=s.base>0?s.base:-.25f;
+    float y0=arrival.active()?s.ground:s.base>0?s.base:-.25f;
     int count=std::max(1,int(std::round(length/10.78f)));
     float step=length/count;
     float pitch=s.towerPitch(), insetStep=upper.length/count;
     Color body=s.paint(s.seed);
     float first=s.ground+pitch*2, attic=s.shoulder();
+    float shade=arrival.active()?std::lerp(.817f,.992f,(s.ground+.25f)/(first+.25f)):.817f;
     for (int j=0;j<count;++j) {
         Vec3 a=wall.at(step*j), b=wall.at(step*(j+1));
         float mid=step*(j+.5f);
@@ -919,7 +921,7 @@ void towerWall(Library& lib,const Site& s,const Segment& wall,const Segment& upp
         bool terrace=porto ? (count==1 || (outer ? j==0 || j==count-1 : j==1 || j==count-2)) :
                      viva ? (j==0 || j==count-1) : s.style==Style::Abraj && (j%2==0);
         Color field=body*(terrace?.907f:1.f);
-        plaster(g,a,b,std::max(y0,hiddenTo),first,body*.928f,Stone,.817f,.992f);
+        plaster(g,a,b,std::max(y0,hiddenTo),first,body*.928f,Stone,shade,.992f);
         plaster(g,a,b,std::max(first,hiddenTo),attic,field,modern?Concrete:Stucco,.947f,1);
         plaster(g,upper.at(insetStep*j),upper.at(insetStep*(j+1)),attic,s.top,body,Stone,.968f,.906f);
         if (step<3.f) continue;
@@ -944,8 +946,9 @@ void towerWall(Library& lib,const Site& s,const Segment& wall,const Segment& upp
         }
     }
     if (length>=3.f && hiddenTo<s.ground) {
-        int n=std::max(1,int(std::round(length/6.58f)));
+        int n=arrivals::bayCount(length);
         for (int j=0;j<n;++j) {
+            if (arrival.contains(j)) continue;
             auto type=(!modern && (j!=n/2 || n<3))?Bay::Arcade:Bay::Lobby;
             lib.bay(type,1,wall.at(length*(j+.5f)/n,s.base),wall.yaw,length/n,s.ground-s.base,s,mix(edge+j));
         }
@@ -1099,6 +1102,7 @@ void populate(Scene& scene,const MapData& map) {
     }
     garages::Kit garages(scene,map,storeVariants<2>);
     const driveways::Kit<Segment> drives(lib,map,storeVariants<2>);
+    arrivals::Kit<Segment> viva(scene,storeVariants<2>);
     for (const Way& w:map.ways) if (owned(w)) {
         Ring ring=Geo::cleanRing(w.pts);
         passage.join(w.id,ring);
@@ -1139,6 +1143,8 @@ void populate(Scene& scene,const MapData& map) {
             continue;
         }
         if (group.count==1 && portico::build<Segment>(lib,site,ring)) continue;
+        const auto arrival=site.style==Style::Viva && group.count==1 && site.base==0
+            ? viva.fit(lib,map,site.id,ring,site.ground,site.paint(site.seed)) : arrivals::Plan{};
         // Close only the area exposed below the original upper outline.
         // The returns and soffit outlive all three storefront detail bands.
         const auto plan=group.count==1 && site.base==0 ? setbacks::Plan(site.id,ring) : setbacks::Plan{};
@@ -1189,7 +1195,7 @@ void populate(Scene& scene,const MapData& map) {
             if (site.top-site.base<2.53f)
                 plaster(lib.block((a+b)*.5f),a,b,site.base,site.top,ivory,Stone);
             else if (site.residence) marinaBase(lib,site,e,hiddenTo,group.count>1,drives);
-            else if (site.tower()) towerWall(lib,site,e,Segment(upper[j],upper[(j+1)%ring.size()]),seed,hiddenTo);
+            else if (site.tower()) towerWall(lib,site,e,Segment(upper[j],upper[(j+1)%ring.size()]),seed,hiddenTo,arrival.at(j));
             else streetWall(lib,site,e,seed,ring,plan);
         }
         if (!covered && site.residence) {
