@@ -55,15 +55,18 @@ struct Elevation {
         float a=x-w*.5f, b=x+w*.5f;
         g.quad({a,y,z},{b,y,z},{b,y+h,z},{a,y+h,z},c,m);
     }
+    enum Returns { TopBottom=1, Left=2, Right=4, LeftRight=Left|Right, AllReturns=TopBottom|LeftRight };
     void relief(float x, float y, float w, float h, float z, Color c, Material m = Stucco,
-                float back = -.008f) {
+                float back = -.008f, unsigned sides = AllReturns) {
         float a=x-w*.5f, b=x+w*.5f;
         face(x,y,w,h,z,c,m);
         if (far) return;
-        g.quad({a,y,back},{b,y,back},{b,y,z},{a,y,z},c*.83f,m);
-        g.quad({a,y+h,z},{b,y+h,z},{b,y+h,back},{a,y+h,back},c,m);
-        g.quad({a,y,back},{a,y,z},{a,y+h,z},{a,y+h,back},c*.92f,m);
-        g.quad({b,y,z},{b,y,back},{b,y+h,back},{b,y+h,z},c*.92f,m);
+        if (sides&TopBottom) {
+            g.quad({a,y,back},{b,y,back},{b,y,z},{a,y,z},c*.83f,m);
+            g.quad({a,y+h,z},{b,y+h,z},{b,y+h,back},{a,y+h,back},c,m);
+        }
+        if (sides&Left) g.quad({a,y,back},{a,y,z},{a,y+h,z},{a,y+h,back},c*.92f,m);
+        if (sides&Right) g.quad({b,y,z},{b,y,back},{b,y+h,back},{b,y+h,z},c*.92f,m);
     }
     // Outward-facing balcony or shop glazing. The atlas is top-down, with
     // individual panes inside the quadrant gutters. No atlas at long range.
@@ -121,7 +124,8 @@ struct Elevation {
 
     // A framed casement, with deep jamb returns and a sill extending past
     // both jambs. The glazing sits behind the frame and the masonry lip.
-    void window(float x,float y,float w,float h,int swatch,Color stone=ivory) {
+    enum Backing { Unspecified, Plaster };
+    void window(float x,float y,float w,float h,int swatch,Color stone=ivory,Backing backing=Unspecified) {
         if (far) {
             if ((type>=Bay::Fan && type<=Bay::Apricot) || fitted())
                 face(x,y-.10f,w+.27f,h+.25f,.043f,stone);
@@ -132,10 +136,15 @@ struct Elevation {
         face(x,y-.04f,w+.12f,h+.1f,.026f,frame,Metal);
         glass(x,y,w-.106f,h-.11f,swatch);
         if (near) {
+            // The upper street wall closes the stonework at z=0. Both stiles
+            // run into the sill, lintel and jambs. The transom ends inside
+            // the stiles. Keep every return where the backing isn't known.
+            bool inset=backing==Plaster;
             for (float s : {-1.f,1.f})
-                relief(x+s*(w*.5f-.025f),y-.01f,.057f,h+.028f,.102f,frame,Metal,.024f);
-            relief(x,y+h*.63f,w-.09f,.056f,.094f,frame,Metal,.047f);
-            relief(x,y,.052f,h,.097f,frame,Metal,.05f);
+                relief(x+s*(w*.5f-.025f),y-.01f,.057f,h+.028f,.102f,frame,Metal,.024f,
+                       inset ? (s<0 ? Right : Left) : AllReturns);
+            relief(x,y+h*.63f,w-.09f,.056f,.094f,frame,Metal,.047f,inset ? TopBottom : AllReturns);
+            relief(x,y,.052f,h,.097f,frame,Metal,.05f,inset ? LeftRight : AllReturns);
             if (fitted() && swatch>=0) relief(x+.047f,y+h*.39f,.034f,.144f,.129f,bronze,Metal,.089f);
         } else {
             face(x,y,fitted()?.084f:.063f,h,.102f,frame,Metal);
@@ -177,23 +186,39 @@ struct Elevation {
             g.quad(p[j],p[j+1],p[j+1]-dx,p[j]-dx,ivory*.91f);
         }
     }
+    enum Sockets { Neither, AtA, AtB, Both };
+    void railBeam(Vec3 a,Vec3 b,float width,float depth,Color c,Material m,Sockets sockets) {
+        auto start=g.mark();
+        g.beam(a,b,width,depth,c,m);
+        if (sockets==Neither || g.m.v.size()!=start.v+24) return;
+        // Geo::beam uses boxAxes' six independent quads. The third and
+        // fourth are the caps at a and b. All have the same index pattern.
+        auto first=g.m.v.begin()+start.v+(sockets==AtB ? 12 : 8);
+        int count=sockets==Both ? 2 : 1;
+        g.m.v.erase(first,first+4*count);
+        g.m.i.resize(g.m.i.size()-6*count);
+    }
+
     // Balustrades wrap the cheeks as well as the front. Turned profile taken
     // down to a silhouette in the middle band. The upper storey gets iron.
-    void rail(Vec3 a, Vec3 b, bool black) {
+    void rail(Vec3 a, Vec3 b, bool black, Sockets posts=Neither) {
         Vec3 u=unit(b-a), up{0,1,0};
         float len=length(b-a);
         Color c=black ? iron : chalk;
         Material m=black ? Metal : Stucco;
         float thick=black ? .048f : .155f;
         g.beam(a+up*.852f,b+up*.852f,thick*1.2f,thick*.72f,c,m);
-        if (black && near) g.beam(a+up*.724f,b+up*.724f,.024f,.028f,c,m);
-        if (near || !black) g.beam(a+up*.092f,b+up*.092f,thick,thick*.86f,c,m);
+        // Both handrails project above the posts. Only the lower runs fit.
+        if (black && near) railBeam(a+up*.724f,b+up*.724f,.024f,.028f,c,m,posts);
+        if (near || !black) railBeam(a+up*.092f,b+up*.092f,thick,thick*.86f,c,m,posts);
         int divisions=std::max(2,int(std::round(len/(black?.168f:.265f))));
+        // A 27 mm square fits even on a diagonal (half-diagonal <20 mm).
+        bool seated=a.y==b.y && len/divisions>.020f;
         for (int j=1;j<divisions;++j) {
             Vec3 foot=a+(b-a)*(float(j)/divisions);
             if (black) {
                 if (near) {
-                    g.beam(foot+up*.08f,foot+up*.85f,.027f,.027f,c,m);
+                    railBeam(foot+up*.08f,foot+up*.85f,.027f,.027f,c,m,seated ? Both : Neither);
                     if (j%3==1 && j+1<divisions) {
                         Vec3 mid=foot+up*.464f+u*(len/divisions*.5f);
                         // Separate forged flats avoid twisting a sweep frame at
@@ -239,9 +264,9 @@ struct Elevation {
             } else if (type!=Bay::CanalDeck && type!=Bay::CanalIron) console(0,y-.232f,d,.109f);
         }
         float px=half-.117f, pz=d-.119f;
-        rail({-px,y,pz},{px,y,pz},black);
-        rail({-px,y,.17f},{-px,y,pz},black);
-        rail({px,y,pz},{px,y,.17f},black);
+        rail({-px,y,pz},{px,y,pz},black,Both);
+        rail({-px,y,.17f},{-px,y,pz},black,AtB);
+        rail({px,y,pz},{px,y,.17f},black,AtA);
         for (float s : {-1.f,1.f}) {
             float a=black?.062f:.197f;
             g.box({s*px,y+.426f,pz},{a,.88f,a},black?iron:chalk,black?Metal:Stucco);
@@ -494,7 +519,7 @@ struct Elevation {
             // Parted curtains, lowered blinds and clear lights alternate across adjoining rooms.
             constexpr int lights[]{0,1,-1,0,-3,1,0,-1,1,-3,0};
             int room=fitted()?lights[(i*3+row*7+int(type))%11]:(swatch<2?swatch:-1);
-            window(x,sill,w,spring-sill,room,chalk);
+            window(x,sill,w,spring-sill,room,chalk,Plaster);
             if (type==Bay::Stair || (!italian && !top)) {
                 bool dark=pointed || type==Bay::Stair;
                 arch(x,spring+.096f,w*.506f,pointed?.866f:type==Bay::Stair?.335f:.589f,
@@ -537,7 +562,7 @@ struct Elevation {
                 float sill=y+(loggia ? .192f : .406f);
                 bool archHead=(top && !villa) || type==Bay::Marina || type==Bay::Shutters;
                 float head=y+(archHead ? 2.268f : 2.727f);
-                window(x,sill,w,head-sill,swatch,villa?ivory:limestone);
+                window(x,sill,w,head-sill,swatch,villa?ivory:limestone,Plaster);
                 if (archHead)
                     arch(x,head+.103f,w*.51f,.599f,.134f,ivory,pane,
                          type==Bay::Marina ? ArchShape::Round : ArchShape::Segmental,.23f,true,true);
