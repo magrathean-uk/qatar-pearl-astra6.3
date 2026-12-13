@@ -22,6 +22,22 @@ can carry a reflective film. The 120 mm stone face darkens more at its
 foot. Stone and Grass stay diffuse. RoadMark, paint and iron retain
 their own finishes.
 
+## Kerb faces
+
+Q_0871–0878 and the spray27 crops show the vertical stone faces darker
+and yellowish beige, with black-green dribbles of uneven length running
+down from below the chalky lip, longest at the 1 m joints along the nose
+and the rear drive. `kerbFace` adds that to the existing damp stone where
+the footprint is wet, on faces only (|n.y| < 0.5). The top strip touching
+the lawn and the 14 mm under the lip stay untouched. The along-face
+coordinate is the kerb's metre UV, so streaks follow the curve. A warped
+comb sets the dribbles; their reach varies with a slow wave, the filtered
+pores channel and joint proximity. As the pixel footprint along the face
+grows from 6 to 30 mm, the comb and the run ends fade to their means, so
+distant faces keep the tone without aliasing. Streaks cap at 0.7 of a
+black-green multiply; the face tint is a warm multiply, scaled by damp.
+Roughness, normals, the reflective film and the dry path are unchanged.
+
 ## Rendering
 
 Include `VergeWater.metal.h` after MarkWear. Apply the material finish
@@ -44,7 +60,8 @@ code, motion class and lagoon plane are unchanged.
 
 Run `bash tests/check-vergewater.sh` on Linux with the map. It checks
 the on and off paths, receivers, a reflected sightline, outlet positions,
-kerb fit and a 40 mm sweep of the mask. The film area estimate excludes
+kerb fit, a 40 mm sweep of the mask and the kerb face streaks (bounds,
+lip, joint weighting and the filtered mean). The film area estimate excludes
 the modelled bank and precedes occlusion by paint or objects. Compare the
 Q_0871 and Q_0875 camera matches, the top view and the night control on
 Metal. The test does not predict screen-space hit confidence.

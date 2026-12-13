@@ -73,6 +73,27 @@ inline Wet footprint(Station q,uint m,float mottle,float pores) {
     return {ends*damp,ends*film};
 }
 
+// Vertical kerb face below the chalky lip touching the lawn: a warm damp
+// stain plus black-green irrigation dribbles of uneven length, longest at
+// the 1 m joints. along is metres along the face (joints at whole metres),
+// span the pixel footprint there. Fine streaks fade to their mean as the
+// footprint grows, so the face neither aliases nor flickers.
+struct Face { float tint,streak; };
+inline Face kerbFace(float along,float y,float damp,float mottle,float pores,float span) {
+    float lip=1.f-smoothstep(.098f,.112f,y);
+    if (damp<=0.f || lip<=0.f) return {0,0};
+    float joint=abs(along-floor(along+.5f));
+    float seam=1.f-smoothstep(.04f,.32f,joint);
+    float detail=1.f-smoothstep(.006f,.03f,span);
+    float comb=.5f+.5f*cos(along*47.f+2.1f*sin(along*9.3f)+3.f*(mottle-.5f));
+    comb=.375f+(comb*comb-.375f)*detail;
+    float reach=.022f+.05f*(.5f+.5f*sin(along*5.1f+1.3f))+.04f*seam+.02f*(pores-.5f);
+    float run=1.f-smoothstep(.55f*reach,reach,.112f-y);
+    run=.4f+(run-.4f)*detail;
+    float wet=damp*lip;
+    return {wet*(.78f+.22f*mottle),min(.7f,wet*comb*run*(.45f+.55f*seam)*1.6f)};
+}
+
 inline float sheen(float rough) {
     return 1.f-smoothstep(.16f,.49f,rough);
 }
@@ -109,6 +130,14 @@ inline void apply(Pixel i,constant ViewData& v,float3 p,float4 fine,
     } else if (i.mat==Stone) {
         base*=1.f-damp*mix(.44f,.21f,smoothstep(.018f,.125f,p.y));
         rough=mix(rough,.38f,damp);
+        if (abs(i.n.y)<.5f) {
+            // Footprint along the face from the camera pixel angle.
+            float dist=length(i.p);
+            float span=2.f*v.up.w*v.viewport.w*dist/max(.25f,abs(dot(i.p/dist,i.n)));
+            Face f=kerbFace(i.uv.x,p.y,damp,fine.r,fine.a,span);
+            base*=mix(float3(1),float3(.86f,.8f,.62f),f.tint);
+            base*=mix(float3(1),float3(.34f,.4f,.29f),f.streak);
+        }
     } else {
         base*=1.f-.34f*damp-.25f*film;
         rough=mix(mix(rough,.56f,damp),.145f,film);
