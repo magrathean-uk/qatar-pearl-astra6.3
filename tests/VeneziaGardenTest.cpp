@@ -1,6 +1,7 @@
 // Street 201 at Corso Venezia. Run with tests/check-veneziagarden.sh.
 #include "Landscape.hpp"
 #include "Map.hpp"
+#include "MarinaGate.hpp"
 #include "MotionRoad.hpp"
 #include "Roads.hpp"
 #include "Signs.hpp"
@@ -126,10 +127,12 @@ void placement(const Scene& scene, const MapData& map) {
   // residential streets have another 2.4 m of pavement (Roads.cpp).
   std::vector<Vec3> targets;
   for (const auto& s:signs::planSigns(map)) {
-    if (s.key=="stopgo" && s.node==9476461845)
-      for (float x:{-.42f,.42f}) targets.push_back(s.p+right(s.yaw)*x+Vec3{0,1.75f,0}-forward(s.yaw)*.02f);
-    if (s.node==9476461845 && s.key.starts_with("gate_closed_"))
-      targets.push_back(s.p-right(s.yaw)*.2f+Vec3{0,1.395f,0}-forward(s.yaw)*.24f);
+    if (s.node==signs::marina::gate && s.key=="marina_quartier")
+      targets.push_back(signs::marina::atWall(signs::marina::board+Vec3{0,0,.026f}));
+    if (s.node==signs::marina::gate && s.key.starts_with("gate_closed_"))
+      for (float side:{-1.f,1.f})
+        targets.push_back(s.p+right(s.yaw)*(side*signs::marina::stopOffset(6.2f))+
+                          Vec3{0,signs::marina::boomY,0}-forward(s.yaw)*signs::marina::discZ);
     if (s.key=="arrow_left" && s.way==256499031) targets.push_back(s.p+Vec3{0,2.30f,0});
   }
   check(targets.size()==4,"private gate signals and public turn arrow present");
