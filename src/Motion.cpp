@@ -2476,6 +2476,7 @@ struct Motion::Impl {
 #include "OpposingTurns.inl"
 #include "ForkReserve.inl"
 #include "ExitOverlap.inl"
+#include "FacingArcs.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
@@ -2544,7 +2545,7 @@ struct Motion::Impl {
     }
     if (c.passId) {  // keep the pass until the other car is no longer alongside
       for (const Car& q : cars) if (q.id == c.passId) {
-        if (sideBy(c.p, c.yaw, c.hl, q.p, true) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, true)) return;
+        if ((sideBy(c.p, c.yaw, c.hl, q.p, true) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, true)) && !facingPassVoid(self, q)) return;
         // After a withdrawal the waiting approach can be outside both
         // corridors. Keep a skew pass while that approach stays stopped
         // at this junction and the turn still clears it.
