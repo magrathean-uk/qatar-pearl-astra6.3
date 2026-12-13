@@ -473,6 +473,7 @@ struct Renderer::Impl {
     bool shutterValid=false;
     id<MTLDepthStencilState> less, greater;
     id<MTLTexture> maps, overhead, localColour, grain, albedos, normals;
+    id<MTLTexture> aggregateField;
     id<MTLTexture> signs; // native-resolution Sign.png, or a 1x1 placeholder
     id<MTLTexture> rearColour, rearDepth;
     bool rearRequested=true, rearAttempted=false;
@@ -669,14 +670,33 @@ struct Renderer::Impl {
             NSLog(@"Pearl noise pipeline failed: %@",error);
             return false;
         }
+        // The optional kernel is absent in the PEARL_AGGREGATE=0 library.
+        id<MTLFunction> chips = [lib newFunctionWithName:@"seedAggregate"];
+        id<MTLComputePipelineState> lay = chips ? [device newComputePipelineStateWithFunction:chips error:&error] : nil;
+        aggregateField = fallback;
+        if (lay) {
+            auto field = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                                                                            width:1024 height:1024 mipmapped:YES];
+            field.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
+            field.storageMode = MTLStorageModePrivate;
+            aggregateField = [device newTextureWithDescriptor:field] ?: fallback;
+        }
         id<MTLCommandBuffer> cmd = [queue commandBuffer];
         id<MTLComputeCommandEncoder> compute = [cmd computeCommandEncoder];
         [compute setComputePipelineState:seed];
         [compute setTexture:grain atIndex:0];
         [compute dispatchThreads:MTLSizeMake(512,512,1) threadsPerThreadgroup:MTLSizeMake(16,16,1)];
+        if (aggregateField != fallback) {
+            aggregateField.label = @"Dry road aggregate";
+            [compute setComputePipelineState:lay];
+            [compute setTexture:aggregateField atIndex:0];
+            [compute dispatchThreads:MTLSizeMake(aggregateField.width,aggregateField.height,1)
+               threadsPerThreadgroup:MTLSizeMake(8,8,1)];
+        }
         [compute endEncoding];
         id<MTLBlitCommandEncoder> blit = [cmd blitCommandEncoder];
         [blit generateMipmapsForTexture:grain];
+        if (aggregateField != fallback) [blit generateMipmapsForTexture:aggregateField];
         if (albedoMask) [blit generateMipmapsForTexture:albedos];
         if (normalMask) [blit generateMipmapsForTexture:normals];
         if (hasGolden) [blit generateMipmapsForTexture:golden];
@@ -906,6 +926,7 @@ struct Renderer::Impl {
             [e setFragmentTexture:rearColour ?: albedos atIndex:3];
             [e setFragmentTexture:signs atIndex:5];
             [e setFragmentTexture:shore atIndex:6];
+            [e setFragmentTexture:aggregateField atIndex:7];
             [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
         }
         if (recessLit) [e setVertexBuffer:recess offset:0 atIndex:3];

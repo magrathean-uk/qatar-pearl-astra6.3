@@ -399,6 +399,7 @@ struct TileData { float4 means[Count+2], modulation[Count+2]; }; // + Merchants,
 #include "MarsaStone.metal.h"
 #include "AlhambraStone.metal.h"
 #include "MarkWear.metal.h"
+#include "Aggregate.metal.h"
 // Carriageway UVs repeat every four metres. The survey tile spans 2.35 m.
 // Tagged date palm trunks (DateTrunk.metal.h) sample the standard bark mapping.
 inline float2 surfaceUV(uint m,float2 uv) {
@@ -412,6 +413,9 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                           texture2d<float> streets [[texture(4)]],
                           texture2d<float> signs [[texture(5)]],
                           texture2d<float> shore [[texture(6)]],
+#if PEARL_AGGREGATE
+                          texture2d<float> aggregateField [[texture(7)]],
+#endif
                           constant TileData& stats [[buffer(1)]]) {
     if (i.mat==passenger::marked) passenger::decode(i,view);
     if (i.mat==traffic::marked) traffic::decode(i,view);
@@ -693,6 +697,9 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         }
     }
     if (trunk) base *= trunkTint;
+#if PEARL_AGGREGATE
+    aggregate::apply(i,view,aggregateField,base,n,rough);
+#endif
     marsaStone::apply(i,view,coarse,fine,base,cavity,n,rough);
     alhambraStone::apply(i,view,coarse,fine,base,cavity,n,rough);
     // One spare code in the two-bit alpha distinguishes static reflectors
