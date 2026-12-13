@@ -9,6 +9,7 @@
 #include "EntranceMosque.hpp"
 #include "MalazLodge.hpp"
 #include "MarinaEight.hpp"
+#include "MarinaNine.hpp"
 #include "MarinaThirty.hpp"
 #include "MarinaTowers.hpp"
 #include "MarinaTwelve.hpp"
@@ -67,7 +68,7 @@ struct Site {
     Style style;
     const marina::Residence* residence=nullptr;
     Head head=Head::Belvedere;
-    bool shopping=false, tiled=false, twelveFront=false, eightBend=false;
+    bool shopping=false, tiled=false, twelveFront=false, eightBend=false, nineSlip=false;
     bool tower() const { return style>=Style::Porto; }
     bool street201() const { return id==10711129 || id==614021972 || id==912649423; }
     bool gate() const { return id==772666904 || id==772666905; }
@@ -783,6 +784,7 @@ void marinaBase(Library& lib,const Site& s,Segment wall,float hiddenTo,bool spli
     float top=podiumTop(s), low=std::max(hiddenTo,s.base>0?s.base:-.25f);
     if (low>=top) return;
     if (s.eightBend && wall.out.x<-.6f) return; // built with the matching upper galleries
+    if (s.nineSlip && wall.out.x<-.6f) return;
     if (s.twelveFront && wall.out.z<-.95f && low<=s.base) {
         twelve::podium(lib.scene,lib.block(wall.at(wall.length*.5f)),wall,top,storeVariants<4>);
         return;
@@ -1031,6 +1033,9 @@ void marinaTower(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool sp
     roofSlab(shell,upper,s.top,limestone,Stone);
     std::optional<eight::Kit> bend;
     if (s.eightBend) bend.emplace(lib.scene,lib.detail(anchor),podiumTop(s),s.towerPitch(),storeVariants<4>);
+    std::optional<nine::Kit> slip;
+    if (s.nineSlip) slip.emplace(lib.scene,lib.detail(anchor),podiumTop(s),s.towerPitch(),
+                                storeVariants<4>,storeVariants<3>,storeVariants<2>);
     Vec3 toBasin=unit(Vec3{-605,0,65}-anchor);
     size_t front=0;
     float widest=0;
@@ -1039,6 +1044,7 @@ void marinaTower(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool sp
         float facing=dot(e.out,toBasin);
         if (facing>.7071f && cap.length>widest) {widest=cap.length; front=j;}
         if (bend && e.out.x<-.6f) bend->build(shell,Segment(ring[j],ring[(j+1)%n]),e);
+        else if (slip && e.out.x<-.6f) slip->build(shell,Segment(ring[j],ring[(j+1)%n]),e,cap);
         else marinaWall(lib,s,Segment(foot[j],foot[(j+1)%n]),e,cap,facing);
     }
     size_t n=upper.size();
@@ -1304,6 +1310,7 @@ void populate(Scene& scene,const MapData& map) {
         const auto& group=groups.at(w.id);
         site.twelveFront=group.count==1 && twelve::fits(w,ring);
         site.eightBend=group.count==1 && eight::fits(w,ring);
+        site.nineSlip=group.count==1 && nine::fits(w,ring);
         const auto plot=group.count==1?venezia::fit(w,ring):venezia::Plot::Other;
         if (plot==venezia::Plot::Teatro) site.top=venezia::high;
         if (group.count==1 && w.id==showroom::plot)
