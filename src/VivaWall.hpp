@@ -229,12 +229,12 @@ inline size_t bed(Geo& g,float x0,float x1,float z0,Depth depth,float rise,const
                 Vec3 off{std::cos(a)*r,0,std::sin(a)*r};
                 float dome=H*(1-.55f*(r/R)*(r/R));
                 float hj=hash(px*11+j,tt*13);
-                float hr=pl.headR*(.45f+.55f*hj*hj+.15f*hash(j+px,tt*3));
+                float hr=pl.headR*(.65f+.39f*hj*hj+.15f*hash(j+px,tt*3));
                 Vec3 p=inside(c+off); p.y=c.y+dome+hr*(.1f+.6f*hash(j*3+px,tt));
                 // Faces up and slightly outwards and towards the road, each its own way.
-                Vec3 T=unit(up+off*(1.2f/std::max(R,.01f))*.35f+Vec3{(hj-.5f)*.5f,0,.18f+(hash(j+tt,px)-.5f)*.4f});
+                Vec3 T=unit(up+off*(1.2f/std::max(R,.01f))*.35f+Vec3{(hj-.5f)*.5f,0,.49f+(hash(j+tt,px)-.5f)*.4f});
                 Vec3 U=unit(cross(T,Vec3{0,0,1})), V=cross(U,T);
-                Color col=base*(.88f+.20f*hash(px*j+1,tt*j+2));
+                Color col=base*(1.01f+.19f*hash(px*j+1,tt*j+2));
                 uint32_t cc=vtx(inside(p+T*hr*.30f),T,Color{col.x*.80f,col.y*.68f,col.z*.55f});
                 uint32_t pe[6];
                 for (int k=0;k<6;++k) {
@@ -336,7 +336,7 @@ inline Mesh nearModel(const Front& front,Stats& st) {
     }
     // Marigold hummocks rising towards the wall: flower tops reach the lower third of the capitals.
     st.plants=0;
-    const Planting marigolds{.26f,.70f,.36f,.19f,.055f,2,4,Color{.075f,.165f,.05f}};
+    const Planting marigolds{.26f,.62f,.37f,.19f,.081f,2,4,Color{.075f,.165f,.05f}};
     st.clumps=bed(g,-.10f,kLength+.10f,kPlinth,[&](float x){return depth(x)-.09f;},.30f,marigolds,marigold,&st.plants);
     // Left extension: low raised strip, cream and red, the hedge running back behind it.
     slab(g,{-3.40f,-.20f,-.40f},{-.12f,.34f,-.26f},stone);
