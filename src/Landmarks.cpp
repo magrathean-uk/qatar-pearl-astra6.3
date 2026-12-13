@@ -4,6 +4,7 @@
 #include "LandmarksHotels.hpp"
 #include "LandmarksHilton.hpp"
 #include "RubbiVillas.hpp"
+#include "MarinaVillas.hpp"
 #include "VeneziaLions.hpp"
 #include "LandmarksMarsaSpan.hpp"
 #include "RegisPodium.hpp"
@@ -39,5 +40,6 @@ void buildLandmarks(Scene& scene,const MapData& map) {
     regispodium::build(scene,map);
     regismonuments::build(scene,map);
     service::build(scene,map);
+    marinavillas::build(scene,map);
 }
 } // namespace pearl
