@@ -69,3 +69,5 @@ grep -q 'nobili-30.wav: missing' "$out/err.txt" || fail "missing clip message"
 if "$out/venezia-sound" "$out/rate" "$out/x.wav" > /dev/null 2> "$out/err.txt"; then fail "accepted 44.1 kHz"; fi
 grep -q '48000 Hz' "$out/err.txt" || fail "rate message"
 echo 'Venezia sound checks passed'
+# The optional Bahriya mix shares this generator.
+bash tests/check-bahriyasound.sh
