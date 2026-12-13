@@ -3,6 +3,7 @@
 #include "Geo.hpp"
 #include "Map.hpp"
 #include "MarsaCrew.hpp"
+#include "Street110.hpp"
 #include "RenderScene.hpp"
 #include "Roads.hpp"
 #include "StreetLife.hpp"
@@ -159,7 +160,7 @@ void equipment(const Show& a,const Surface& ground,Hulls& h) {
   check(length(a.prop(2).p-point(coneS,2.42f,a.prop(2).p.y))<.002f,"cone placement on end pavers or hard shoulder");
   // Find the actual bent stem, then the closest pair of bearing surfaces.
   float gap=99;
-  for (const auto& palm:a.sc.objects) if (!palm.nearD && length(palm.p-point(-78.30f,.28f,.21f))<.01f) {
+  for (const auto& palm:a.sc.objects) if (!palm.nearD && length(palm.p-point(-78.30f,.28f,street110::top-.025f))<.01f) {
     a.vertices(palm,[&](Vec3 p,const Vertex& v){
       if (v.mat!=Bark || std::abs(p.y-5.57f)>.15f) return;
       a.vertices(a.prop(0),[&](Vec3 q,const Vertex& rail){
@@ -217,8 +218,11 @@ void animate(const Show& a,const Surface& ground,Hulls& h) {
         float low=99;
         a.vertices(foot,[&](Vec3 p,const Vertex& v){
           low=std::min(low,p.y);
-          if (v.p.y<-.0805f && k>=29 && frame%4==0)
-            check(ground.at(p).second==Pavers,"walker touched kerb or roadway");
+          if (v.p.y<-.0805f && k>=29 && frame%4==0) {
+            auto [y,m]=ground.at(p);
+            check((m==Concrete || m==Asphalt) && y>=-.001f && y<.01f && lateral(p)>7.24f,
+                  "walker left the flush shoulder");
+          }
         });
         auto [height,mat]=ground.at(foot.p);
         float gap=low-height;
@@ -226,7 +230,7 @@ void animate(const Show& a,const Surface& ground,Hulls& h) {
           toeError=std::max(toeError,std::abs(gap));
           plantError=std::max(plantError,length(foot.p-day[k].p));
         } else {
-          check(mat==Pavers,"outer pavement");
+          check((mat==Asphalt || mat==Concrete) && height<.01f,"flat edge course");
           contact=std::min(contact,gap);
           lift=std::max(lift,gap);
         }

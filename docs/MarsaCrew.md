@@ -30,9 +30,9 @@ Q_4998 to Q_5022 show the workers in green with yellow vests and a third man in 
 | Cone | −81.33 | +2.42 | Survey point on the flush hard shoulder |
 | Cone on the original raised island | −83.22 | +2.42 | Paved end of the island |
 | Barrow and cuttings | −76.54 | +10.42 | Outer lawn alongside the jug |
-| Walker | −107.10 to −96.94 | +8.08 | Outer footway before the kerb turns |
+| Walker | −108.00 to −98.38 | +7.66 to +7.69 | Dark shoulder beside the footway in Q_5006 to Q_5010 |
 
-StreetLife samples upward road faces once while building the scene. On the original road mesh the surveyed cone centre is on grass at y 0.245. It moves back 1.89 m to y 0.208 so the entire rubber base rests on pavers. On a flush paved shoulder it uses the survey point. The ladder and both workers take their ground heights from the same surface pass. A StreetLife-only preview without roads assumes the flush shoulder. The portable check covers both the supplied island and a synthetic 1.62 m shoulder. Rerun it against the integrated roads to verify the final surface.
+StreetLife samples upward road faces once when it builds the scene. The cone sits on the survey mark on the new flush shoulder. The older raised island uses the alternate location in the table. The worker walking alongside the shops follows the dark edge course just below the kerb. His soles straddle the 5 mm step where the red field meets the edging. The maximum measured planted height error was 2.5 mm. The ladder pad is 52 mm from the nearest sampled trunk vertex.
 
 The ladder's head follows the bend of the actual palm to s −78.43, d +0.294. The left glove braces a rail and the right slides along the other while the man looks up. The second man lifts four loops and feeds the free end through his glove. The walker alternates planted steps and turns in three pairs of steps. No geometry emits light. With no shift schedule the crew stays in place under the existing night lighting.
 
@@ -46,9 +46,9 @@ The test encloses all transformed vertices across the poses, then measures separ
 
 | Group | Active lane | J driver body | Moving traffic |
 | --- | ---: | ---: | ---: |
-| Ladder | 1.018 | 2.519 | 1.578 |
-| Cone | 0.288 | 2.071 | 1.018 |
-| Barrow, stems and jug | 1.949 | 3.194 | 2.826 |
-| Gardener at ladder | 1.666 | 2.246 | 2.291 |
-| Gardener and cable | 2.013 | 2.941 | 2.573 |
-| Walker | 0.772 | 1.332 | 6.016 |
+| Ladder | 1.020 | 2.537 | 2.564 |
+| Cone | 1.493 | 2.083 | 1.998 |
+| Barrow, stems and jug | 1.949 | 3.166 | 2.882 |
+| Gardener at ladder | 1.666 | 2.264 | 2.291 |
+| Gardener and cable | 2.013 | 2.955 | 2.990 |
+| Walker | 0.392 | 1.277 | 1.017 |

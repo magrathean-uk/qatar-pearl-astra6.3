@@ -183,7 +183,11 @@ class Drive {
     const auto &s = street->pts;
     add(s[2] + unit(s[3] - s[2]) * .4f, 7.8f);
     for (int i = 3; i <= 6; ++i) add(s[i], 7.8f);
-    add(s[7] - unit(s[7] - s[6]) * 25, 7.8f);
+    // Ease 40 cm towards the median as we pass the walking gardener.
+    // Return to the mapped line before the ladder on the opposite side.
+    const Vec3 clear = Vec3{.315f, 0, -.949f} * .403f;
+    add(s[7] - unit(s[7] - s[6]) * 28 + clear, 7.8f);
+    add(s[7] - unit(s[7] - s[6]) * 13 + clear, 7.8f);
     add(s[7], 4.9f);
     add(s[8], 4.8f);
     add(s[9], 4.1f);

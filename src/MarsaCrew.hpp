@@ -446,13 +446,15 @@ struct Site {
     if (!present(map)) return;
     std::array<Seat,7> places{{
       {ladder.base}, {point(-74.67f,1.49f)}, {point(-81.33f,2.42f)}, {point(-83.22f,2.42f,.208f)},
-      // Stop before the footway falls and turns round the ring kerb.
-      {point(-76.54f,10.42f,.245f)}, {point(-107.1f,8.08f,.140f)}, {point(-96.94f,8.08f,.136f)}
+      // The walker is on the slate strip inside the kerb in Q_5006..5010.
+      {point(-76.54f,10.42f,.245f)}, {point(-108.0f,7.66f)}, {point(-98.38f,7.69f)}
     }};
     seat(sc,places);
     auto& [foot,other,coneMark,endPavers,lawn,west,east]=places;
     ladder=Ladder(foot.p);
     helper=other.p; start=west.p; end=east.p;
+    // Split the 5 mm difference between the rose field and the dark edging.
+    start.y=end.y=.0025f;
     const float along=std::atan2(marsa_span::axis.z,marsa_span::axis.x);
     auto add=[&](Mesh m,Vec3 p,float yaw,float farD) {
       sc.objects.push_back({sc.add(std::move(m)),p,yaw,{1,1,1},{1,1,1},0,farD});
