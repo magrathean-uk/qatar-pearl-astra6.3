@@ -1,7 +1,7 @@
 #pragma once
 // Private Paint UVs, read before interpolation. U carries elapsed flight
-// seconds from one of two clocks: Clock for the five original pools, Splash
-// for the ground-level Medina Centrale court (docs/MedinaSplash.md). V has a
+// seconds on separate clocks for the five original pools, the ground-level
+// Medina Centrale court and the Pearl Boulevard clock basin. V has a
 // family, a five-bit source phase and a half-slot for normalised flight
 // progress (or the mobile part of an impact fleck).
 #ifdef __METAL_VERSION__
@@ -11,7 +11,7 @@ namespace medinaSpray {
 namespace pearl::medinaSpray {
 #endif
 enum Kind : unsigned { Jet, Drop, Sheet, Foam, Fleck, Ripple, Kinds };
-enum : unsigned { Clock = 3296, Splash = 3298, Code = 3300, Phases = 32 };
+enum : unsigned { Clock = 3296, Splash = 3298, Boulevard = 3300, Code = 3300, Phases = 32 };
 
 #ifndef __METAL_VERSION__
 inline void mark(Vertex& v, Kind kind, float seconds, int seed, float weight=0) {
@@ -46,24 +46,36 @@ inline bool court(float3 p) {
     return p.y>=-.03f && p.y<=3.70f && dot(d,d)<=9.f;
 }
 
+// Sixteen disjoint one-metre discs, including the downwind impacts.
+// Undo the slab yaw, fold east and west together and find the nearest
+// outlet in the front or rear group (docs/ref/ClockBasin.csv).
+inline bool boulevard(float3 p) {
+    float2 d=p.xz-float2(-1317.5f,-154.f);
+    float2 east=float2(.98162455f,-.19082252f);
+    float x=abs(dot(d,east)), z=dot(d,float2(-east.y,east.x));
+    bool back=x>19.2f;
+    float2 delta=float2(abs(x-(back ? 24.f : 14.4f))-2.1f,
+                        back ? abs(z+10.15f)-2.35f : abs(z-1.175f)-2.025f);
+    return p.y>=.23f && p.y<=3.30f && dot(delta,delta)<=1.f;
+}
+
 // Keep the common reject path in registers. Passing the packed Vertex to
 // an out-of-line function otherwise forces a thread-local copy on every draw.
 __attribute__((always_inline))
 inline void animate(thread Vertex& v, device const ObjectData& m, constant ViewData& view) {
-    // Exactly the court interval takes the court clock and bound. Anything
-    // else, NaN included, meets the original pool test unchanged.
-    bool splash=v.u>=Splash && v.u<=Splash+1.5f;
-    if (v.mat!=Paint || (!splash && (v.u<Clock || v.u>Clock+1.5f)) || v.v>-float(Code) ||
+    if (v.mat!=Paint || v.u<Clock || v.v>-float(Code) ||
         v.v<=-float(Code+Kinds*Phases) || m.tint.w<.5f) return;
+    bool splash=v.u>=Splash && v.u<=Splash+1.5f;
+    bool basin=v.u>=Boulevard && v.u<=Boulevard+2.25f;
+    if (!splash && !basin && v.u>Clock+1.5f) return;
     float key=-v.v-Code;
     float weight=2.f*fract(key);
     if (weight>1.f) return;
     float3 origin=float3(m.x.w,m.y.w,m.z.w)+view.eyeTime.xyz;
     float3 p=v.p;
     float3 world=origin+m.x.xyz*p.x+m.y.xyz*p.y+m.z.xyz*p.z;
-    if (splash ? !court(world) : !site(world)) return;
-    // Both subtractions are exact in binary32, so the pools keep their bits.
-    float elapsed=v.u-(splash ? float(Splash) : float(Clock));
+    if (basin ? !boulevard(world) : splash ? !court(world) : !site(world)) return;
+    float elapsed=v.u-(basin ? float(Boulevard) : splash ? float(Splash) : float(Clock));
 
     uint kind=uint(key)/Phases;
     // Reused spouts have different origins, reused crown sectors different

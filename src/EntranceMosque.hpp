@@ -1,4 +1,5 @@
 #pragma once
+#include "ClockBasin.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
 #include <array>
@@ -311,56 +312,9 @@ inline void court(Scene& scene,Geo& stone,const std::vector<Vec3>& ring,auto& ma
     make(minaret).place(scene,nw+unit(centre-nw)*3.12f);
 }
 
-// The roundabout basin belongs to Terrain. Place only the photographed
-// four-faced clock and its ring of jets, and only on the mapped water.
+// Terrain owns the raised water and coping. Only furnish the surveyed pond.
 inline void clock(Scene& scene,const Way& pond) {
-    Vec3 p{-1322,0,-158};
-    if(!pointInRing(pond.pts,p.x,p.z)) return;
-    Geo g;
-    g.lathe({},up,{{1.88f,-.52f},{1.88f,.39f},{1.61f,.55f},{0,.55f}},gold,Metal,24);
-    g.box({0,1.66f,0},{1.42f,2.29f,1.42f},bronze,Metal);
-    for(float y:{.74f,2.74f}) g.box({0,y,0},{1.66f,.19f,1.66f},gold,Metal);
-    g.lathe({},up,{{.61f,2.81f},{.31f,3.29f},{.255f,8.42f},{.46f,8.52f},{.46f,8.7f},{.78f,8.9f},
-                   {.78f,10.84f},{.29f,11.12f},{.29f,11.38f},{.39f,11.47f},{0,11.67f}},bronze,Metal,16);
-    g.lathe({},up,{{.253f,11.52f},{.3f,11.68f},{.11f,11.79f},{0,12.09f}},gold,Metal,12);
-    for(float h:{3.26f,8.12f}) g.tube(up*h,up*(h+.055f),.323f,gold,Metal,12);
-    g.box({0,9.83f,0},{1.93f,1.99f,1.93f},bronze,Metal);
-    for(int j=0;j<4;++j) {
-        auto start=g.mark();
-        g.box({0,1.72f,.712f},{1.08f,1.36f,.052f},gold,Metal);
-        g.box({0,1.72f,.747f},{.98f,1.26f,.036f},bronze,Metal);
-        for(float x:{-.55f,.55f}) {
-            g.torus({x,10.89f,.8f},front,.233f,.041f,gold,Metal,10,4);
-            g.cone({x,11.04f,.8f},{x,11.36f,.8f},.114f,0,bronze,Metal,6);
-        }
-        Vec3 c{0,9.83f,1.07f};
-        g.tube(c-front*.16f,c,.961f,gold,Metal,32);
-        g.disc(c+front*.018f,.858f,front,snow,Paint,32);
-        for(int k=0;k<12;++k) {
-            Vec3 d{std::cos(k*pi/6),std::sin(k*pi/6),0};
-            g.beam(c+d*.636f+front*.047f,c+d*.79f+front*.047f,.035f,.067f,bronze);
-        }
-        g.beam(c+front*.08f,c+Vec3{-.37f,.25f,.08f},.046f,.069f,bronze);
-        g.beam(c+front*.13f,c+Vec3{.57f,-.27f,.13f},.045f,.058f,bronze);
-        g.transform(start,{},j*pi/2);
-    }
-    scene.objects.push_back({g.finish(scene),p,-.14f,{1,1,1},{1,1,1},0,840});
-    Geo jet;
-    // Narrow separate strands break up the silhouette against the trees.
-    for(int i=0;i<4;++i) {
-        std::vector<Vec3> path;
-        for(int k=0;k<=6;++k) {
-            float t=k/6.f;
-            path.push_back(right(i*2.4f)*((.43f+.06f*i)*t)+up*((12.7f-.7f*i)*t*(1-t)-.47f));
-        }
-        jet.pipe(path,i?.019f:.028f,i?snow:Color{.69f,.91f,.99f},Paint,5);
-    }
-    auto id=jet.finish(scene);
-    for(int j=0;j<12;++j) {
-        Vec3 q=p+right(j*pi/6)*6.25f;
-        if(pointInRing(pond.pts,q.x,q.z))
-            scene.objects.push_back({id,q,j*1.36f,{1,j%2?.76f:1.f,1},{1,1,1},0,375});
-    }
+    clock_basin::build(scene,pond);
 }
 
 inline void build(Scene& scene,const MapData& map,auto storeVariants) {

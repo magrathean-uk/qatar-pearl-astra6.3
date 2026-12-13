@@ -4,6 +4,7 @@
 #import <Metal/Metal.h>
 #include "MedinaSpray.metal.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -181,6 +182,48 @@ int main(int argc,char** argv) {
     }
     const size_t courtSweep=vertices.size();
     for (int i=0;i<=72;++i) place(peak,4+i/120.f,ring(.9f,1.f,.6f));
+    const size_t courtEnd=vertices.size();
+
+    // Pearl Boulevard. Project the surveyed positions independently of the
+    // shader's folded bank calculation, through eye-relative yawed instances.
+    const Vec3 boulevardEye{-1310.f,1.635f,-121.f};
+    auto basin=[&](ms::Kind kind,float delay,float weight) {
+        Vertex v=sample(kind,delay,weight);
+        v.u+=float(ms::Boulevard-ms::Clock);
+        v.n={0,1,0};
+        return v;
+    };
+    std::vector<Vec3> heads;
+    for(float sign:{-1.f,1.f}) for(float x:{12.30f,16.50f,21.90f,26.10f}) {
+        for(float z:x<20 ? std::array{-.85f,3.20f} : std::array{-12.50f,-7.80f})
+            heads.push_back(Vec3{-1317.5f,0,-154}+right(-.192f)*(sign*x)-forward(-.192f)*z);
+    }
+    Vertex flow=basin(ms::Jet,.75f,.5f);
+    Vec3 sight=heads.front()+Vec3{0,2.98f,0};
+    for(Vec3 p:{island,court,Vec3{139.24f,0,87.36f},Vec3{138,0,97},Vec3{140,0,193},
+                Vec3{100,0,190},Vec3{-1317.5f,0,-154}})
+        place(flow,2,p+Vec3{0,1,0});
+    place(jet,2,sight); place(hit,2,sight);             // no other UV clock in the basin
+    place(flow,2,sight); objects.back().tint.w=0;
+    for(float u:{3299.99f,3302.251f}) { Vertex v=flow; v.u=u; place(v,2,sight); }
+    for(float v:{-3299.99f,-3307.75f,-3492.f}) { Vertex x=flow; x.v=v; place(x,2,sight); }
+    for(unsigned m=0;m<Count;++m) if(m!=Paint) { Vertex v=flow; v.mat=m; place(v,2,sight); }
+    for(Vec3 p:heads) {
+        for(Vec3 d:{Vec3{0,.229f,0},Vec3{0,3.301f,0},Vec3{1.003f,1,0},Vec3{0,1,-1.003f}})
+            place(flow,2,p+d,-.192f,boulevardEye);
+    }
+    const size_t basinActive=vertices.size();
+    for(Vec3 p:heads) {
+        place(basin(ms::Jet,0,0),2,p+Vec3{0,.245f,0},-.192f,boulevardEye);
+        place(flow,2,p+Vec3{.12f,3.295f,0},-.192f,boulevardEye);
+        place(basin(ms::Drop,1.34f,.89f),2,p+Vec3{.46f,1.25f,0},-.192f,boulevardEye);
+        place(basin(ms::Foam,1.60f,.01f),2,p+Vec3{.53f,.275f,0},-.192f,boulevardEye);
+        place(basin(ms::Ripple,2.25f,0),2,p+Vec3{.997f,.251f,0},-.192f,boulevardEye);
+    }
+    const size_t startFlow=place(flow,2,sight,-.192f,boulevardEye);
+    size_t nextFlow=place(flow,2.0625f,sight,-.192f,boulevardEye);
+    size_t transported=place(basin(ms::Jet,.8125f,.5f),2.0625f,sight,-.192f,boulevardEye);
+    size_t rearFlow=place(flow,2,sight,-.192f,{-1324.f,2,-181},true);
 
     id<MTLDevice> gpu=MTLCreateSystemDefaultDevice();
     check(gpu!=nil,"Metal device");
@@ -265,15 +308,28 @@ int main(int argc,char** argv) {
               length(r[i].offset-r[i+1].offset)>.0001f,"court drop, foam or fixed-rim motion");
     }
     float courtLo=1,courtHi=0,courtStep=0;
-    for (size_t i=courtSweep;i<vertices.size();++i) {
+    for (size_t i=courtSweep;i<courtEnd;++i) {
         courtLo=std::min(courtLo,r[i].green); courtHi=std::max(courtHi,r[i].green);
         if (i>courtSweep) courtStep=std::max(courtStep,std::abs(r[i].green-r[i-1].green));
     }
     check(courtHi-courtLo>.2f && courtStep<.14f,"weak court flow or flashing");
+    for(size_t i=courtEnd;i<basinActive;++i)
+        check(length(r[i].offset)==0 && length(r[i].change)==0 && length(r[i].tilt)==0,
+              "Boulevard control changed");
+    for(size_t i=basinActive;i<startFlow;i+=5) {
+        check(length(r[i].offset)==0 && length(r[i].change)>0,"Boulevard launch ring detached or unlit");
+        check(length(r[i+1].offset)>0 && length(r[i+2].offset)>0 && length(r[i+3].offset)>0,
+              "Boulevard crest, falling drop or impact static");
+        check(length(r[i+4].offset)==0 && length(r[i+4].tilt)>0,"Boulevard ripple detached or unlit");
+    }
+    check(!same(startFlow,nextFlow) && same(startFlow,transported) && same(startFlow,rearFlow),
+          "Boulevard flow lost flight time or view agreement");
     std::printf("%s: %zu probes, %zu unchanged controls, linear green %.3f..%.3f, 120 Hz step %.3f\n",
                 gpu.name.UTF8String,original,controls,lo,hi,step);
     std::printf("splash court: %zu probes, %zu unchanged controls, %zu outlet samples, "
-                "linear green %.3f..%.3f, 120 Hz step %.3f\n",vertices.size()-original,
+                "linear green %.3f..%.3f, 120 Hz step %.3f\n",courtEnd-original,
                 courtActive-courtControls,outletsEnd-outlets,courtLo,courtHi,courtStep);
+    std::printf("Pearl Boulevard: %zu probes, %zu unchanged controls, %zu outlets\n",
+                vertices.size()-courtEnd,basinActive-courtEnd,heads.size());
   }
 }
