@@ -3,6 +3,7 @@
 // Local X runs along the bays, +Z faces the plaza. See docs/MedinaGalleries.md.
 #include "Geo.hpp"
 #include "Map.hpp"
+#include "MedinaSpray.metal.h"
 #include <array>
 #include <numbers>
 
@@ -298,17 +299,29 @@ inline Geo mask(bool lion) {
 inline Geo stream(float drop) {
     Geo g;
     Line thread;
+    // The quadratic term is gravity, the last 5 mm a small launch slope.
+    const float duration=std::sqrt(2*drop/9.81f), reach=.48f+.16f*drop;
+    const int source=int(100*drop);
     for (int j=0;j<=9;++j) {
         float t=j/9.f;
-        thread.push_back({0,drop*(1-t*t)-.005f*t,-.17f-(.48f+.16f*drop)*t});
+        thread.push_back({0,drop*(1-t*t)-.005f*t,-.17f-reach*t});
     }
     g.pipe(thread,.008f,{.671f,.805f,.887f},Paint,5);
+    // Recover the exact generating station, including both cap fans.
+    // Z is linear in time. Ring offsets are < 9 mm vs >= 65 mm spacing.
+    for (auto& v:g.m.v) {
+        float t=std::round((-v.p.z-.17f)*9/reach)/9;
+        medinaSpray::mark(v,medinaSpray::Jet,duration*t,source,t);
+    }
     Vec3 hit=thread.back()+up*.008f;
     g.dome(hit-up*.005f,{.083f,.022f,.074f},{.57f,.749f,.921f},Water,9,2);
     for (int j=0;j<3;++j) {
         Line arc;
         for (int k=0;k<=6;++k) arc.push_back(hit+right(j*2.15f+k*.27f)*(.105f+.034f*j));
+        auto ring=g.mark();
         g.ribbon(arc,.007f,{.413f,.61f,.879f},Paint);
+        for (size_t i=ring.v;i<g.m.v.size();++i)
+            medinaSpray::ripple(g.m.v[i],hit,duration,source);
     }
     return g;
 }

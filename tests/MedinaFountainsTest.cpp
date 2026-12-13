@@ -12,6 +12,7 @@
 using namespace pearl;
 namespace {
 namespace mf = pearl::medina_fountains;
+namespace ms = pearl::medinaSpray;
 void check(bool ok, const char* why, Vec3 p={}) {
   if (!ok) {
     std::fprintf(stderr,"Medina fountains: %s at (%.4f, %.4f, %.4f)\n",why,p.x,p.y,p.z);
@@ -20,7 +21,12 @@ void check(bool ok, const char* why, Vec3 p={}) {
 }
 bool target(int64_t id) { return id==10704110 || id==771591925 || id==771591924; }
 bool axis(Vec3 p) { return p.x>130 && p.x<150 && p.z>60 && p.z<110; }
-bool spray(const Vertex& v) { return v.mat==Paint && v.u==3296 && v.v==-3296; }
+ms::Kind kind(const Vertex& v) {
+  if (v.mat!=Paint || v.u<3296 || v.u>3297.5f || v.v>-3300 || v.v<=-3492) return ms::Kinds;
+  return ms::Kind(int(-v.v-3300)/32);
+}
+bool spray(const Vertex& v) { return kind(v)!=ms::Kinds; }
+float progress(const Vertex& v) { return 2*(-v.v-std::floor(-v.v)); }
 Vec3 flat(Vec3 p) { return {p.x,0,p.z}; }
 Vec3 world(const Instance& o,Vec3 v) {
   return o.p+render::rotation(o.yaw,o.pitch,o.roll)*v;
@@ -100,7 +106,8 @@ struct Streams {
   void add(const Mesh& m,const Instance& o) {
     for (size_t k=0;k<m.i.size();k+=3) {
       const Vertex &a=m.v[m.i[k]], &b=m.v[m.i[k+1]], &c=m.v[m.i[k+2]];
-      check(spray(a)==spray(b) && spray(a)==spray(c),"partially tagged triangle");
+      check(kind(a)==kind(b) && kind(a)==kind(c),"partially tagged triangle");
+      if (spray(a)) check(int(-a.v)==int(-b.v) && int(-a.v)==int(-c.v),"split source phase");
       if (spray(a)) continue;
       Vec3 p=world(o,a.p), q=world(o,b.p), r=world(o,c.p);
       bool wet=a.mat==Paint && a.c.z>a.c.x && a.n.y>.90f && p.y==q.y && p.y==r.y;
@@ -124,6 +131,20 @@ struct Streams {
     float drop=a.p.y-b.p.y;
     float time=std::sqrt(2*(drop+slope*d)/9.81f);
     check(d>.12f && time>.25f && time<1.5f && dot(a.n,dir)<0 && dot(b.n,dir)>0,"launch speed or direction",from);
+    check(a.u==3296 && progress(a)==0 && progress(b)==1,"unpinned flight endpoints",from);
+    // The five spills sharing one mesh have separate source phases. Check
+    // every ring and independent bead against its own reconstructed arc.
+    for (const auto& v:m.v) if (spray(v) && int(-v.v-3300)%32==int(-a.v-3300)%32) {
+      float elapsed=v.u-3296;
+      if (kind(v)==ms::Jet || kind(v)==ms::Drop) {
+        float t=elapsed/time;
+        Vec3 centre=a.p+plane*t+Vec3{0,slope*d*t-4.905f*elapsed*elapsed,0};
+        check(length(v.p-centre)<.018f && std::abs(progress(v)*time-elapsed)<.0004f,
+              "mis-timed filament or drop",world(o,v.p));
+      } else {
+        check(elapsed>time,"impact precedes arrival",world(o,v.p));
+      }
+    }
     if (from.y<1) {
       Vec3 socket=from+render::rotation(o.yaw,0,0)*a.n*(from.z>89 ? .013f : .015f);
       check(touches(granite,socket,.006f),"socket is off the stone seat",socket);
@@ -135,7 +156,7 @@ struct Streams {
         check(!touches(solid,p,.012f),"jet crossed solid geometry",p);
       }
       int foam=0;
-      for (const auto& v:m.v) if (spray(v) && std::abs(v.p.y-b.p.y)<.023f) {
+      for (const auto& v:m.v) if (kind(v)==ms::Foam && std::abs(v.p.y-b.p.y)<.023f) {
         float r=length(flat(v.p-b.p));
         foam+=r>.028f && r<.162f;
       }
@@ -149,6 +170,8 @@ struct Streams {
       Vec3 velocity=plane/time+Vec3{0,slope*d/time-9.81f*time*t,0};
       check(t>prev && t<1.001f && length(cap.p-expected)<.0003f,"non-ballistic break",world(o,cap.p));
       check(dot(cap.n,unit(velocity))*(i%2 ? 1.f : -1.f)>.999f,"break tangent",from);
+      check(kind(cap)==ms::Jet && int(-cap.v)==int(-a.v) && std::abs(progress(cap)-t)<.0003f &&
+            std::abs((cap.u-3296)-t*time)<.00015f,"break time or source phase",world(o,cap.p));
       prev=t;
     }
     gaps+=int(caps.size()/2)-1;
@@ -197,6 +220,7 @@ void checkLandmark(const Scene& scene,const MapData& map) {
   std::vector<render::Bounds> bounds(scene.meshes.size());
   std::set<uint32_t> meshes;
   size_t nearTris=0,farTris=0,tagged=0;
+  std::array<int,ms::Kinds> count{};
   int cones=0,lights=0,swaps=0,falls=0,domes=0;
   for (const auto& o:scene.objects) {
     const Mesh& m=scene.meshes.at(o.mesh);
@@ -226,8 +250,15 @@ void checkLandmark(const Scene& scene,const MapData& map) {
         check(v.v==-65536 && v.u>=0 && v.u<=1,"invalid clipped foliage",p);
       }
       lamp|=v.mat==Lamp;
+      check(v.u!=3296 || v.v!=-3296,"obsolete spray marker",p);
       if (!spray(v)) continue;
       ++tagged;
+      ++count[kind(v)];
+      check(progress(v)<=1,"invalid spray weight",p);
+      if (kind(v)==ms::Sheet)
+        check(std::abs((v.u-3296)-(mf::crest-p.y)/2.1f)<.00015f,"cascade timing",p);
+      if (kind(v)==ms::Drop) check(progress(v)>.49f && progress(v)<1,"drop outside fall",p);
+      if (kind(v)==ms::Foam || kind(v)==ms::Fleck) check(progress(v)<.08f,"impact lift",p);
       Vec3 u=local(p,mf::court);
       highlights+=length(flat(u))<1.12f && p.y>.6f;
       bool inside=length(flat(p-mf::island))<5 || length(flat(u))<1.12f ||
@@ -260,6 +291,7 @@ void checkLandmark(const Scene& scene,const MapData& map) {
   check(streams.paired==16 && streams.garden==12 && streams.swans==4 && streams.side==4 &&
         streams.spill==68 && streams.gaps>100,"stream counts or missing breakup");
   check(cones==14 && lights==18 && swaps==19 && falls==4 && domes==16 && tagged>0,"fittings and LOD pairs");
+  for (int n:count) check(n>0,"missing spray family");
   check(nearTris<95000 && farTris<2600 && meshes.size()<=26 && fixed.size()<=160 &&
         fixed.size()>4*meshes.size(),"triangle, batch or instancing budget");
   std::printf("North axis: %zu meshes, %zu placements, %zu close and %zu distant triangles, 104 streams, %d breaks, tree %.2f m, path %.2f m\n",

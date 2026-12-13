@@ -18,15 +18,15 @@ The local bearing is 0.166 radians. The island origin is (141.06, 69.14) in worl
 
 ## Surface and spray
 
-All geometry is opaque. The existing `Water` path resets normals and applies coastal colour. These pools instead use `Paint` with disturbed, upward normals, a darker tile line and the renderer's existing glossy reflections. Gloss varies with the view. The jets use a constant downward acceleration of 9.81 m/s². Each axis starts on an outlet or lip and ends at a receiving surface. Breaks, independent drops and aerated flecks are deterministic and static.
+All geometry is opaque. The existing `Water` path resets normals and applies coastal colour. These pools instead use `Paint` with disturbed, upward normals, a darker tile line and the renderer's existing glossy reflections. Gloss varies with the view. The jets use a constant downward acceleration of 9.81 m/s². Each axis starts on an outlet or lip and ends at a receiving surface. Breaks and independent drops follow the same flight clock as the continuous water.
 
-For optional animated glints, only the airborne water, descending wall highlights and foam use `Paint` with both UVs fixed to **(3296, −3296)** on every triangle corner. The existing shader ignores this pair. Leave the pool surfaces, ripple rims, metalwork and stone untagged. In a future material pass, check the material, both UVs within 0.02, world y between 0.26 and 3.70 m and one of these plan bounds.
+The [live spray](MedinaSpray.md) uses private `Paint` UVs for the airborne water, wall highlights, foam and broken ripple rims. The old fixed pair (3296, −3296) is inactive. Pool beds, fittings and stone retain their original UVs. The vertex shader checks the material, both coordinates, the static instance flag, world y between 0.26 and 3.70 m and one of the following northern plan bounds.
 
 * Within 5 m of the island origin.
 * Within 1.12 m of the round pool origin.
 * In the court's local frame with |x| below 1.5 m and z between 3 and 16 m.
 
-Use absolute world coordinates before undoing the bearing. `Pearl.metal` supplies eye-relative positions to the material pass. No shader, public interface or asset change is required for the current geometry.
+The two southern gallery basins have separate bounds. All five groups use the same absolute scene time. The public interface, assets and instance counts are unchanged.
 
 ## Portable check
 

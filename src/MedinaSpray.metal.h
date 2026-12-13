@@ -1,0 +1,97 @@
+#pragma once
+// Private Paint UVs, read before interpolation. U carries elapsed flight
+// seconds. V has a family, a five-bit source phase and a half-slot for
+// normalised flight progress (or the mobile part of an impact fleck).
+#ifdef __METAL_VERSION__
+namespace medinaSpray {
+#else
+#include "Pearl.hpp"
+namespace pearl::medinaSpray {
+#endif
+enum Kind : unsigned { Jet, Drop, Sheet, Foam, Fleck, Ripple, Kinds };
+enum : unsigned { Clock = 3296, Code = 3300, Phases = 32 };
+
+#ifndef __METAL_VERSION__
+inline void mark(Vertex& v, Kind kind, float seconds, int seed, float weight=0) {
+    v.u=float(Clock)+seconds;
+    v.v=-(Code+unsigned(kind)*Phases+unsigned(seed)%Phases+.5f*weight);
+}
+inline void ripple(Vertex& v, Vec3 hit, float arrival, int source) {
+    Vec3 d=v.p-hit;
+    mark(v,Ripple,arrival+length(d)/.72f+.32f*d.x,source);
+}
+#else
+// The instance transform is eye-relative. Check the original world position
+// before moving anything, even for an exact UV match outside the five pools.
+inline bool site(float3 p) {
+    if (p.y<.26f || p.y>3.70f) return false;
+    if (p.z>175.f) {
+        return p.y<1.55f && ((p.x>97.f && p.x<104.f && p.z>180.f && p.z<197.f) ||
+                             (p.x>137.f && p.x<143.f && p.z>187.f && p.z<204.f));
+    }
+    float2 island=p.xz-float2(141.06f,69.14f), court=p.xz-float2(139.24f,87.36f);
+    float2 axis=float2(.9862536f,.165238f); // local bearing .166 rad
+    float z=dot(court,float2(-axis.y,axis.x));
+    return dot(island,island)<25.f || dot(court,court)<1.12f*1.12f ||
+           (abs(dot(court,axis))<1.5f && z>3.f && z<16.f);
+}
+
+// Keep the common reject path in registers. Passing the packed Vertex to
+// an out-of-line function otherwise forces a thread-local copy on every draw.
+__attribute__((always_inline))
+inline void animate(thread Vertex& v, device const ObjectData& m, constant ViewData& view) {
+    if (v.mat!=Paint || v.u<Clock || v.u>Clock+1.5f || v.v>-float(Code) ||
+        v.v<=-float(Code+Kinds*Phases) || m.tint.w<.5f) return;
+    float key=-v.v-Code;
+    float weight=2.f*fract(key);
+    if (weight>1.f) return;
+    float3 origin=float3(m.x.w,m.y.w,m.z.w)+view.eyeTime.xyz;
+    float3 p=v.p;
+    if (!site(origin+m.x.xyz*p.x+m.y.xyz*p.y+m.z.xyz*p.z)) return;
+
+    uint kind=uint(key)/Phases;
+    // Reused spouts have different origins, reused crown sectors different
+    // bearings. Keep this phase common to every station, break and landing.
+    float phase=dot(origin.xz,float2(.317f,.453f))+dot(m.x.xz,float2(.783f,.531f))
+                +float(uint(key)%Phases)*.618034f;
+    // Both waves make an integer number of turns in 16 s. Reduce the clock
+    // before subtracting transit time, so a long drive retains fine glints.
+    float t=16.f*fract(view.eyeTime.w/16.f)-(v.u-Clock);
+    float a=6.2831853f*fract(3.375f*t+phase);
+    float b=6.2831853f*fract(5.6875f*t+.73f*phase);
+    float crest=.5f+.5f*cos(a), small=.5f+.5f*cos(b);
+    float shine=crest*crest*(.47f+.31f*small)+.22f*small*small*small;
+    float3 colour=v.c;
+    float tilt=0.f;
+    if (kind==Jet || kind==Drop) {
+        // A short pulse of fullness travels through the filament. The lower
+        // fringe stretches down on the bright half of the cycle. Whole rings
+        // stay together and the launch and landing rings never move.
+        float envelope=smoothstep(0.f,.16f,weight)*(1.f-smoothstep(.87f,1.f,weight));
+        float fall=smoothstep(.42f,.74f,weight);
+        float slip=sin(a)*fall;
+        p+=envelope*float3(.0013f*sin(b),-.009f*slip,.0015f*sin(a));
+        // Lathed drops have split normals at their poles. Move them rigidly.
+        if (kind==Jet) p+=float3(v.n)*(.0014f*envelope*(shine-.28f));
+        tilt=.024f*envelope;
+        colour=mix(colour*(.82f-.13f*fall+.12f*small),float3(1.f),
+                   (.60f+.28f*fall)*shine);
+    } else if (kind==Sheet) {
+        tilt=.028f;
+        colour=mix(colour*.86f,float3(.94f,.97f,1.f),.51f*shine);
+    } else if (kind==Ripple) {
+        tilt=.018f;
+        colour=mix(colour*.88f,float3(.91f,.96f,1.f),.50f*shine);
+    } else {
+        // Only tips and free beads move. The skirts stay in the pool.
+        p.y-=weight*(1.f-crest);
+        colour=mix(colour*(.80f+.14f*small),float3(1.f),.62f*shine);
+    }
+    // Let a crest catch the existing sky and sun reflections. The vertex
+    // paths normalise this local normal after the instance transform.
+    v.n=packed_float3(float3(v.n)+tilt*float3(small-.5f,crest-.5f,.5f-small));
+    v.p=packed_float3(p);
+    v.c=packed_float3(colour);
+}
+#endif
+} // namespace medinaSpray

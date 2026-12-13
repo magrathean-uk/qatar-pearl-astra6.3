@@ -126,11 +126,13 @@ void clipBranch(uint mat, float2 uv, uint mask, texture2d_array<float> albedos) 
     if (branchAtlas(mat,uv,mask) && atlasSample(albedos,mask,Leaves,uv-float2(2,0)).a<0.36f)
         discard_fragment();
 }
+#include "MedinaSpray.metal.h"
 vertex CutoutPixel sunVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                         device const Vertex* vertices [[buffer(0)]],
                         device const ObjectData* objects [[buffer(1)]],
                         constant ViewData& view [[buffer(2)]], constant uint& layer [[buffer(3)]]) {
     Vertex a = vertices[index];
+    medinaSpray::animate(a,objects[instance],view);
     float3 p = breezed(positionOf(a.p,objects[instance]),float2(a.u,a.v),a.mat,objects[instance],view);
     return {float4(inLight(p,view.cascades[layer]),1),float2(a.u,a.v),a.mat};
 }
@@ -151,6 +153,7 @@ vertex TopPixel topVertex(uint index [[vertex_id]], uint instance [[instance_id]
                           constant ViewData& view [[buffer(2)]]) {
     device const ObjectData& m = objects[instance];
     Vertex a = vertices[index];
+    medinaSpray::animate(a,m,view);
     float3 p = breezed(positionOf(a.p,m),float2(a.u,a.v),a.mat,m,view);
     return {float4(inLight(p,view.cascades[Overhead]),1),
             half3(linearise(saturate(float3(a.c)*m.tint.rgb))),float2(a.u,a.v),a.mat};
@@ -189,6 +192,7 @@ inline Pixel scenePixel(uint index, uint instance, device const Vertex* vertices
                         device const ObjectData* objects, constant ViewData& view) {
     device const ObjectData& m = objects[instance];
     Vertex v = vertices[index];
+    medinaSpray::animate(v,m,view);
     Pixel o;
     o.recess = 0;
     o.p = breezed(positionOf(v.p,m),float2(v.u,v.v),v.mat,m,view);
@@ -993,6 +997,7 @@ vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instan
                                 constant ViewData& v [[buffer(2)]]) {
     device const ObjectData& m = objects[instance];
     Vertex a = vertices[index];
+    medinaSpray::animate(a,m,v);
     MirrorPixel o;
     o.p = breezed(positionOf(a.p,m),float2(a.u,a.v),a.mat,m,v);
     o.clip[0] = a.mat==Water ? -1.f : o.p.y-v.sun.w;
