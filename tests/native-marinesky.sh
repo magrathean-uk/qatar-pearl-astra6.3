@@ -3,7 +3,7 @@
 # Compiles the full shader library, then three probe libraries built from the
 # real src/Pearl.metal: as shipped, with the src/MarineSky.metal.h call removed
 # (baseline) and with the lead's verbatim blueRim20g trial in its place
-# (test/data/marinesky/blueRim20g.inc). One compute kernel calls the real
+# (tests/MarineSkyReference.inc). One compute kernel calls the real
 # sceneSky on the real sky and golden layers. No app launch.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -34,7 +34,7 @@ EOF
 # Shipped, baseline (call removed), trial (verbatim fixture in place of the call).
 cp "$root/src/Pearl.metal" "$out/ship.metal"
 grep -v '^[^#]*pearlMarineSky' "$root/src/Pearl.metal" > "$out/base.metal"
-awk -v inc="$root/test/data/marinesky/blueRim20g.inc" '
+awk -v inc="$root/tests/MarineSkyReference.inc" '
   /^[^#]*pearlMarineSky/ { if (!done) { while ((getline l < inc) > 0) print l; done = 1 } next }
   { print }' "$root/src/Pearl.metal" > "$out/trial.metal"
 for v in ship base trial; do

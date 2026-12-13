@@ -6,7 +6,7 @@ blueRim20g (lead prototype, proposal g). Code: `src/MarineSky.metal.h`, called
 from `sceneSky` in `src/Pearl.metal` right after the clear-day cirrus wisps
 (docs/ClearSky.md) and before the sun scattering term. Probe:
 `tests/native-marinesky.sh`; the verbatim trial is kept as the fixture
-`test/data/marinesky/blueRim20g.inc`.
+`tests/MarineSkyReference.inc`.
 
 ## What it does
 
