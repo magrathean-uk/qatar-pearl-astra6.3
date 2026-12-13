@@ -27,9 +27,9 @@ The camera fit fixes the spacing more reliably than the absolute ground height o
 
 The close and distant basins switch at 96 m, retaining the five treads. The rosette panels switch to pale stone insets at 56 m. Their bounding centres match across each switch. Four sides share each arch, and the pavilions share their piers, screens and turned bowls. The pavilion silhouettes extend to 520 m. The bilingual title extends to 350 m.
 
-### Spray handover
+### Moving spray
 
-Each outlet has a ballistic rising core, folded drops, impact foam and spreading rings. The exposed wet folds and pools use Water for time-varying reflections. The aerated vertices carry the existing Medina Boulevard flight clock. **The current Metal site guard rejects these four positions**, so the Paint vertices remain fixed until the renderer registers them. No shader was changed here.
+Each outlet has a ballistic rising core, folded drops, impact foam and spreading rings. The exposed wet folds and pools use Water for time-varying reflections. The aerated vertices carry the existing Medina Boulevard flight clock. The [Metal flight clock](../src/MedinaSpray.metal.h) registers these four nozzles in the pavilion frame. The pair midpoints are 154 mm to the left of the centre line. The accepted radius is 400 mm and the height window is 0.74 to 1.96 m. The 16 outlets at the clock use the original, separate guard.
 
 All four outlet centres have world y 0.784 m. The Paint vertices fit within 0.37 m horizontally of the following centres and world y 0.76 to 1.92 m. These are the bounds needed by `medinaSpray::boulevard`.
 
@@ -44,4 +44,10 @@ All four outlet centres have world y 0.784 m. The Paint vertices fit within 0.37
 
 Run `bash tests/check-portowelcome.sh` and `bash tests/check-landmarks.sh` on Linux. The focused check compares the complete Landmarks build with a control missing the north lagoon. It also mutates the registration ways, checks the turf and paving, measures the title and tower, validates the clocks and distance bands and depth-tests the captions, water and spray from the driver and survey cameras. Set `PORTO_VIEW_DIR` to save the four test views and additional deck, reverse and tower views as PPMs. These CPU views isolate the geometry. They omit planting, surrounding buildings, textures, shadows and Metal effects.
 
-The kit adds 1,400,088 bytes across 15 meshes and 90 placements. The full layer measured 35,926,116 bytes. At the 22 m driver camera the selected bands total 83,518 triangles, falling to 21,446 at 153 m. Native lighting, animation and final planting clearance need the integrated scene.
+The kit adds 1,400,088 bytes across 15 meshes and 90 placements. The full layer measured 35,926,116 bytes. At the 22 m driver camera the selected bands total 83,518 triangles, falling to 21,446 at 153 m.
+
+## Native comparisons on 13 December
+
+The Apple M3 Pro ran 36 probes with all four jets responding and 20 off-target controls unchanged. The clock, splash court and Medina fountains retained their controls. The integrated view includes the [six fan palms](PortoGarden.md), the [showroom](BayShowroom.md) and the four [Abraj Bay towers](AbrajBay.md). Compare film 21 frame Q_4857 with the first view in [the camera file](ref/PortoCameras.txt). The streetlight in front of the showroom is too far left. Additional diffuse spray in the lagoon is separate from this installation.
+
+I held the last camera at 1920 × 1080 over 18 instants from 2.100 to 7.230 seconds. In four 80-pixel-wide boxes over the jets, 4,628, 4,367, 4,620 and 4,671 pixels respectively had a luminance standard deviation above five 8-bit levels. Four adjacent samples of concrete and one of the inscription had zero pixels over that threshold. This measures local motion in the rendered view. The true discharge rate is unknown.
