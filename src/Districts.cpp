@@ -1,4 +1,5 @@
 #include "World.hpp"
+#include "DistrictReuse.hpp"
 #include "AbrajPodium.hpp"
 #include "DistrictsPalazzi.hpp"
 #include "EntranceMosque.hpp"
@@ -1212,5 +1213,9 @@ void populate(Scene& scene,const MapData& map) {
 } // namespace pearl::districts
 
 namespace pearl {
-void buildDistricts(Scene& scene,const MapData& map) { districts::populate(scene,map); }
+void buildDistricts(Scene& scene,const MapData& map) {
+    const size_t firstMesh=scene.meshes.size(), firstObject=scene.objects.size();
+    districts::populate(scene,map);
+    districts::reuseMeshes(scene,firstMesh,firstObject);
+}
 } // namespace pearl
