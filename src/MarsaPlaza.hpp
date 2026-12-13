@@ -12,7 +12,7 @@ namespace marsa {
 constexpr int64_t kRing = 135192319, kEastbound = 135192352, kWestbound = 211254570;
 constexpr int64_t kBridgeOut = 211254571, kBridgeIn = 150117963;
 constexpr float kIslandH = 0.20f;            // raised planter kerb: clears the 0.12 m chain kerb and its footway
-constexpr float kWest = 44.f, kBlend = 18.f;  // rose paving along Street 110 past the circle, then a blend to asphalt
+constexpr float kWest = 132.f, kBlend = 8.f;  // rose paving along Street 110 past the circle, then a blend to asphalt
 constexpr float kIslandFoot = 0.f;           // plaza carriageway grade (all five ways are at y 0)
 
 struct Cut { Vec3 a{}, d{}; float hw = 0; };
@@ -79,7 +79,10 @@ inline float weight(const Site& s, Vec3 p) {
 // soldier border at the outer kerb, a darker header band every sixth course, slightly darker wheel tracks and a
 // cream inlay course round the island edge.
 inline Color paving(const Site& s, Vec3 p) {
-  const Color rose{0.56f, 0.335f, 0.29f}, border{0.76f, 0.60f, 0.50f}, inlay{0.80f, 0.68f, 0.56f};
+  // The rose paving fades towards dusty pink by the palms at the west end.
+  float west = smooth01((-dot(p - marsa_span::origin, marsa_span::axis) - 82.f) / 90.f);
+  const Color rose = lerp(Color{.775f, .48f, .35f}, Color{.747f, .579f, .569f}, west);
+  const Color border{0.76f, 0.60f, 0.50f}, inlay{0.80f, 0.68f, 0.56f};
   float d = dist2d(p, s.c), shade, track = 1, in = 0;
   if (d < s.rOut + 1.5f) {
     float rin = s.rRing - s.hwRing;

@@ -6,6 +6,7 @@
 #include "Geo.hpp"
 #include "Map.hpp"
 #include "MotionRoad.hpp"
+#include "MarsaGrade.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -50,6 +51,7 @@ int main(int argc, char** argv) {
               st.bytesSurface / 1048576.0, st.bytesMarkings / 1048576.0, st.bytesFar / 1048576.0, st.roundabouts);
   CHECK(st.bytes < 98u * 1048576u, "road geometry over budget");
   Grid surf, solid; int rose = 0, asphaltNear = 0, cream = 0, kerbBlocks = 0, grassTri = 0, joints = 0;
+  int west[2]{}, tiled[2]{};
   for (const Instance& in : scene.objects) {
     if (in.nearD > 0 || std::hypot(in.p.x - kC.x, in.p.z - kC.z) > 260) continue;
     const Mesh& m = scene.meshes[in.mesh];
@@ -57,6 +59,17 @@ int main(int argc, char** argv) {
       const Vertex &a = m.v[m.i[k]], &b = m.v[m.i[k + 1]], &c = m.v[m.i[k + 2]];
       Tri t{a.p + in.p, b.p + in.p, c.p + in.p, a.mat, a.c};
       Vec3 ce = (t.a + t.b + t.c) / 3.f; float d = std::hypot(ce.x - kC.x, ce.z - kC.z);
+      if (a.mat == Asphalt && in.farD > 1000) {
+        // The footage shows rose paving from the turn into Street 110, including the first palm beds.
+        Vec3 q = ce - marsa_span::origin;
+        float s = dot(q,marsa_span::axis), lateral = dot(q,marsa_span::across);
+        if (s > -209 && s < -166 && std::fabs(std::fabs(lateral)-4.25f) < 1.3f) {
+          int side = lateral > 0;
+          Color mean = (a.c+b.c+c.c)/3.f;
+          ++west[side];
+          if (mean.x > mean.y*1.22f && mean.x > .34f) ++tiled[side];
+        }
+      }
       if (a.mat == Asphalt && in.farD > 1000) { surf.add(t); if (d < 24) { asphaltNear++; if (a.c.x > a.c.y * 1.35f && a.c.x > 0.36f) rose++; } }
       else if (a.mat != RoadMark && a.mat != Asphalt) { solid.add(t); if (d < 22) { if (a.mat == Pavers && a.c.x > 0.75f && a.c.y > 0.66f) cream++; if (a.mat == Grass) grassTri++; if (a.mat == Stone) kerbBlocks++; } }
     }
@@ -203,6 +216,8 @@ int main(int argc, char** argv) {
   CHECK(intrude == 0, "%d trunks or poles inside the plaza carriageways", intrude);
   CHECK(through[0].high + through[1].high + rl.high == 0, "contacts off grade");
   CHECK(rose > asphaltNear * 8 / 10, "plaza paving not rose-red (%d of %d)", rose, asphaltNear);
+  for (int side : {0,1})
+    CHECK(west[side] && tiled[side]*5 >= west[side]*4, "Street 110 side %d: %d of %d western paving faces", side, tiled[side], west[side]);
   CHECK(cream > 40 && grassTri > 20 && kerbBlocks > 200, "segmented islands missing");
   std::printf(fails ? "check-marsaplaza: %d FAILED\n" : "check-marsaplaza: ok\n", fails);
   return fails ? 1 : 0;
