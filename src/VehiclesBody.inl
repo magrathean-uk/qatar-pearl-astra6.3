@@ -117,19 +117,14 @@ void suvRear(const RearKit& k, const Curve& roofC, Geo& P, Geo& T, Geo& B) {
   P.obox({0, ys - 0.016f, zs + 0.075f}, {k.hw0 * 1.34f, 0.035f, 0.19f}, kWhite, Paint, 0, -0.10f, 0);
   T.obox({0, ys - 0.012f, zs + 0.158f}, {0.62f, 0.016f, 0.02f}, {0.22f, 0.02f, 0.02f}, Lamp, 0, -0.10f, 0);
   B.obox({0, ys - 0.012f, zs + 0.161f}, {0.60f, 0.012f, 0.02f}, brake, Lamp, 0, -0.10f, 0);
-  // rear glass dressing: defrost lines, headrest silhouettes behind the tint, wiper at the base
+  // rear glass dressing: wiper at the base (headrests come from the analytic cabin, TrafficGlass.metal.h)
   auto glassAt = [&](float y, float off) {   // point and normal on the glass centre line at height y
     float lo = k.tR0, hi = k.tR1;
     for (int it = 0; it < 24; it++) { float m = 0.5f * (lo + hi); if (roofC(m) + 0.014f > y) lo = m; else hi = m; }
     float t = 0.5f * (lo + hi), dy = (roofC(t + 0.01f) - roofC(t - 0.01f)) / 0.02f; Vec3 n = unit(Vec3{0, 1, -dy});
     return std::pair<Vec3, Vec3>{Vec3{0, y, k.z0 + t} + n * off, n};
   };
-  float gTop = roofC(k.tR0) - 0.05f, gBot = roofC(k.tR1) + 0.04f;
-  for (float sx : {-1.f, 1.f}) {
-    auto [p, n] = glassAt(lerp(gBot, gTop, 0.30f), 0.0018f); Face gf{p, {1, 0, 0}, cross(n, Vec3{1, 0, 0}), n};
-    flat(T, gf, sx * 0.30f - 0.11f, sx * 0.30f + 0.11f, -0.07f, 0.06f, 0, {0.16f, 0.17f, 0.18f}, Glass);
-    flat(T, gf, sx * 0.30f - 0.09f, sx * 0.30f + 0.09f, 0.06f, 0.09f, 0, {0.16f, 0.17f, 0.18f}, Glass);
-  }
+  float gBot = roofC(k.tR1) + 0.04f;
   { auto [p, n] = glassAt(gBot + 0.035f, 0.012f); Face gf{p, {1, 0, 0}, cross(n, Vec3{1, 0, 0}), n};
     stroke(T, gf, 0.02f, 0, -0.40f, 0.012f, 0.014f, 0.012f, dark, Tyre); T.disc(gf.at(0.03f, 0, 0.006f), 0.02f, n, dark, Tyre, 10); }
   // chrome garnish across the tailgate top and the full-width ruby lamp groups wrapping round the corners

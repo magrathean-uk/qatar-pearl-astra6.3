@@ -2,6 +2,7 @@
 #include "Vehicles.hpp"
 #include "Motion.hpp"
 #include "VehiclesLoft.hpp"
+#include "TrafficGlass.metal.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -239,6 +240,7 @@ void archTunnel(Geo& g, float x0, float x1, float zc, float yc, float r, float c
 #include "VehiclesLCDetails.inl"
 #include "VehiclesVan.inl"
 #include "VehiclesPanelVan.inl"
+#include "VehiclesGlass.inl"
 }  // namespace
 
 // ---------------------------------------------------------------- exterior body
@@ -450,6 +452,7 @@ CarParts buildCar(uint32_t style) {
   CarParts out;
   for (int pass = 0; pass < 2; pass++) {
     Geo P, T, B; bodyParts(S, pass == 1, P, T, B);
+    if (pass == 0) tagTrafficGlass(T.m, S);   // near trim only: analytic cabin behind clear glass (VehiclesGlass.inl)
     tintGlass(P.m, S.belt, S.H); tintGlass(T.m, S.belt, S.H);
     if (pass == 0) { out.paint = std::move(P.m); out.trim = std::move(T.m); out.brake = std::move(B.m); }
     else out.lod = std::move(P.m);

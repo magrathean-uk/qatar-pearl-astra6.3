@@ -179,6 +179,7 @@ struct Pixel {
     float recess; // ambient coverage 0..1 from ambient/recess.pao, 0 when neutral
 };
 #include "PassengerGlass.metal.h"
+#include "TrafficGlass.metal.h"
 inline Pixel scenePixel(uint index, uint instance, device const Vertex* vertices,
                         device const ObjectData* objects, constant ViewData& view) {
     device const ObjectData& m = objects[instance];
@@ -210,6 +211,7 @@ inline Pixel scenePixel(uint index, uint instance, device const Vertex* vertices
     if (!o.dynamicObject)
         o.position.xy += view.jitter.xy*view.viewport.zw*float2(2,-2)*o.position.w;
     passenger::encode(o,v,m,s);
+    traffic::encode(o,v,m,s);
     return o;
 }
 vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]],
@@ -321,6 +323,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                           texture2d<float> shore [[texture(6)]],
                           constant TileData& stats [[buffer(1)]]) {
     if (i.mat==passenger::marked) passenger::decode(i,view);
+    if (i.mat==traffic::marked) traffic::decode(i,view);
     uint m = i.mat;
     clipBranch(m,i.uv,view.albedos,albedos);
     float3 p = i.p+view.eyeTime.xyz;
@@ -869,6 +872,7 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
                              texture2d<float> skyDiffuse [[texture(1)]],
                              texture2d<float> signs [[texture(2)]]) {
     if (i.mat==passenger::marked) passenger::decode(i,view);
+    if (i.mat==traffic::marked) traffic::decode(i,view);
     uint m=i.mat;clipBranch(m,i.uv,view.albedos,albedos);
     float3 n=safeUnit(i.n);if(dot(n,i.p)>0)n=-n;
     float3 base=float3(i.colour);uint bit=1u<<m;
