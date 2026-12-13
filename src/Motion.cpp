@@ -2502,6 +2502,7 @@ struct Motion::Impl {
 #include "ShoulderLock.inl"
 #include "ForkHold.inl"
 #include "TripleYield.inl"
+#include "PlayerInterlock.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
@@ -2700,7 +2701,7 @@ struct Motion::Impl {
       Loc l = behind(c, x);
       if (!paths[l.path].conn && l.s < 0.3f) return 0;
       auto [p, yaw, h_] = backPose(c, x);
-      if (!reverseClear(self, mkObb(p, yaw, c.hl + 0.3f, c.hw + 0.3f), h_)) return 0;
+      if (!reverseClear(self, mkObb(p, yaw, c.hl + 0.3f, c.hw + 0.3f), h_) && !(k == -1 && openingBackStep(self, x, p, yaw, h_))) return 0;
       if (k >= 0) {
         const float step = meetingStep(c, cars[k]);
         if (sweepClear(k, p, yaw, c.hl, c.hw, 0.3f, step) && forkClear(k, p, yaw, c.hl, c.hw, 0.3f, step)) return x;
@@ -2709,7 +2710,7 @@ struct Motion::Impl {
       Obb stop = mkObb(p, yaw, c.hl, c.hw); V2 n; float dp;
       bool clear = pilotContact(stop, h_, 0.4f) > 1e8f;
       for (const FS& f : pf) if (std::fabs(h_ - f.h) <= 1.3f && satObb(mkObb(f.p, yawOf(f.t), HL + 0.3f, HW + 0.3f), stop, n, dp)) { clear = false; break; }
-      if (clear) return x;
+      if (clear && openedEnough(self, p, yaw, h_, pf)) return x;
     }
     return 0;
   }
@@ -2811,7 +2812,7 @@ struct Motion::Impl {
       if (c.backLeft > 0) return;
     }
     float x = backRoom(self, k);
-    if (x > 0) c.backLeft = x;
+    if (x > 0) { c.backLeft = x; holdForCruiser(c, k); }
   }
   DrvOut evalDrv(const Drv& d, const std::vector<Body>& B, bool goalMode, float goal, int ringCount) const {
     DrvOut o; const Path& cur = paths[d.path];
