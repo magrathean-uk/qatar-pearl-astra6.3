@@ -1,10 +1,19 @@
 #!/bin/bash
-# Exit release proof (docs/ExitRelease.md). A scratch copy of the sources
-# without the tightExitConflict call must still reproduce the original
-# queue on the incident geometry; the real sources must release it. Then
-# the start 7 control is driven on to 170 s under the same checks.
+# Exit release proof (docs/ExitRelease.md).
+# 1. Direct control (tests/check-exitpair.sh): the original start 9 / 3201 fork lock replayed from its exact state at
+#    27.500 s. A copy without the tightExitConflict call must lock (else exit 4, Witness lost); the sources must pass.
+# 2. World drives, unmodified worlds: the sources must pass --witness (start 9 / 3201 on the incident geometry at 750 m
+#    and 1,100 m) and --spillback (start 7 / 3201 to 170 s, 900 m at 120 s, no stop over 30 s).
+# 3. The same world drive from the copy without the call is reported, not required to fail: since 3c998bb traffic
+#    upstream reaches the fork on other timings and the world no longer forms the queue on its own.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+bash tests/check-exitpair.sh; rc=$?
+case $rc in
+  0) ;;
+  4) exit 4 ;;
+  *) echo "Direct control failed (exit $rc)"; exit 1 ;;
+esac
 work=$(mktemp -d "${TMPDIR:-/tmp}/pearl-exitproof.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 jobs=${HOSTMAN_JOBS:-4}
@@ -21,15 +30,20 @@ build() {  # source dir, object dir
   local s=$1
   printf '%s\n' tests/ExitReleaseTest.cpp "$s"/Motion.cpp "$s"/Map.cpp "$s"/Landscape*.cpp "$s"/Signs.cpp \
     "$s"/SignsModels.cpp "$s"/Roads.cpp "$s"/Landmarks.cpp |
-    xargs -n 1 -P "$jobs" bash -ec '"$CXX" -std=c++20 -O3 -I"$1" -DPEARL_WORLD_MEASURE -c "$3" -o "$2/${3##*/}.o"' _ "$s" "$2"
+    xargs -n 1 -P "$jobs" bash -ec '"$CXX" -std=c++20 -O3 -I"$1" -DPEARL_WORLD_MEASURE -c "$3" -o "$2/$(basename "$3").o"' _ "$s" "$2"
   "$CXX" "$2"/*.o -o "$2/check"
 }
 build src "$work/stock" & a=$!
 build "$work/scratch/src" "$work/scratch/obj" & b=$!
 wait $a && wait $b || { echo "Build failed"; exit 2; }
-echo "Negative control: tightExitConflict call disabled"
-"$work/scratch/obj/check" --witness; rc=$?
-if (( rc != 1 )); then echo "Witness lost: the incident queue no longer forms without the check (exit $rc)"; exit 4; fi
-echo "Sources"
-"$work/stock/check" --witness || exit 1
-"$work/stock/check" --spillback
+echo "== World drive without the tightExitConflict call (reported only)"
+"$work/scratch/obj/check" --witness; wrc=$?
+if (( wrc == 1 )); then echo "WORLD NEGATIVE: the queue still forms on the unmodified world"
+elif (( wrc == 0 )); then echo "WORLD NEGATIVE: no queue on the unmodified world; the direct control above stands in"
+else echo "WORLD NEGATIVE: exit $wrc"; exit "$wrc"; fi
+echo "== World drives, sources"
+ok=0
+"$work/stock/check" --witness || ok=1
+"$work/stock/check" --spillback || ok=1
+echo "EXITPROOF: direct control passed both ways; world drives $( (( ok )) && echo FAILED || echo passed)"
+exit $ok

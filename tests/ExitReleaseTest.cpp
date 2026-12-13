@@ -66,6 +66,7 @@ bool incidentMap(const MapData& map, MapData& out) {
 }
 } // namespace
 
+#ifndef EXITRELEASE_LIBRARY  // tests/ExitPairTest.cpp reuses incidentMap
 int main(int argc, char** argv) {
   const std::string_view mode = argc == 2 ? argv[1] : "";
   const bool extended = mode == "--long";
@@ -128,3 +129,4 @@ int main(int argc, char** argv) {
   if (extended) ok &= drive(shipped, {6, 2022, 900, 5500, 450, 3200}, true, true);
   return ok ? 0 : 1;
 }
+#endif
