@@ -27,7 +27,7 @@ struct Drive { // the App's input glue for one 120 Hz tick
   Controls c;
   void step(Controls manual, bool back) {
     bool park = false;
-    c = reverseinput::drive(rs, manual, back, m.player().speed, dt, park);
+    c = reverseinput::drive(rs, manual, back, 0, m.player().speed, m.telemetry().gear, dt, park);
     if (park) hold = true;
     if (c.throttle > 0 || c.reverse) hold = false;
     if (hold) c.handbrake = true;
