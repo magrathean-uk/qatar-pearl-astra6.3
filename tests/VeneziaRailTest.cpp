@@ -185,7 +185,10 @@ int main(int argc, char** argv) {
   // The bridge pair opens into the Teatro turning wedge. Check both flanks
   // at quarter-metre stations, including the tie-in. Probing +/-0.09 inside
   // the wedge instead would count diagonal hatching as a second centre line.
-  for (float z = vr::kPaintSouthZ; z < -623.30f; z += 0.25f) {
+  // The 100 mm stripes stop 60 mm either side of the centre. At 0.45:4
+  // that puts their square ends 0.533 m before the theoretical point.
+  constexpr float stripeEndZ = -623.f - .060f * 4.f / .45f;
+  for (float z = vr::kPaintSouthZ; z < stripeEndZ; z += 0.25f) {
     const float d = z < -633.1f ? 0.09f + (z - vr::kPaintSouthZ) * (0.36f / 3.5f)
                                 : (z <= -627.f ? 0.45f : (-623.f - z) * (0.45f / 4.f));
     CHECK(hit(cur, z, -d) && hit(cur, z, d), "gap on bridge to Teatro wedge at z %.2f", z);
