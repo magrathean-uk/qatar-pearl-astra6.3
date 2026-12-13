@@ -402,6 +402,7 @@ struct TileData { float4 means[Count+2], modulation[Count+2]; }; // + Merchants,
 #include "VergeWater.metal.h"
 #include "ParkApron.metal.h"
 #include "Aggregate.metal.h"
+#include "PoolLight.metal.h"
 #if PEARL_AGGREGATE
 // The ordinary material pipeline (including standalone probes) needs no
 // aggregate code or texture. Only the road pipeline opts in at creation.
@@ -640,6 +641,10 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             markWear::apply(i,view,noise,rotated,coarse,fine,base,rough);
             break;
         case Water: {
+            if (poolLight::tagged(i.uv)) {  // PoolLight hook: Beach Centrale pool (docs/PoolLight.md)
+                poolLight::apply(i.uv,i.p,p,coarse.r,view,noise,base,n,rough);
+                break;
+            }
             float shelter = 0;
             if(view.pad0 & 2u) {
                 float open = pearlStreetLighting(streets,p,float3(0,1,0),0).visibility;
