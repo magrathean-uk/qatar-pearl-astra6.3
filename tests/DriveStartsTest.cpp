@@ -1,6 +1,6 @@
-// Portable checks for the two measured hands-free starts (docs/DriveStarts.md):
-// one canonical table, the exact --pose --demo equivalence of --venezia and
-// --gateway, conflicts, manifests, and a short autopilot run from each point.
+// Portable checks for the three measured hands-free starts (docs/DriveStarts.md):
+// one canonical table, the exact --pose --demo equivalence of --venezia,
+// --gateway and --eastbound, conflicts, manifests, and a short autopilot run from each point.
 // Pass the seconds to drive (default 45). The lead's full-fixture proof is longer.
 #include "CaptureOptions.hpp"
 #include "DriveStarts.hpp"
@@ -47,9 +47,15 @@ int main(int argc, char **argv) {
   const int seconds = argc > 1 ? std::atoi(argv[1]) : 45;
   const std::string dir = argc > 2 ? argv[2] : ".";
   namespace ds = drivestarts;
-  // One table: ids, flags, free keys (V 9, G 5 on the ANSI layout).
+  // One table: ids, flags, free keys (V 9, G 5, E 14 on the ANSI layout).
   {
-    CHECK(std::size(ds::all) == 2 && ds::venezia.id == 1 && ds::gateway.id == 2);
+    CHECK(std::size(ds::all) == 3 && ds::venezia.id == 1 && ds::gateway.id == 2 && ds::eastbound.id == 3);
+    CHECK(ds::eastbound.key == 14 && ds::byFlag("--eastbound") == &ds::all[2] && ds::byKey(14) == &ds::all[2]);
+    CHECK(!ds::byFlag("--Eastbound") && !ds::byFlag("eastbound") && !ds::byFlag("--east"));
+    for (const auto &a : ds::all)
+      for (const auto &b : ds::all)
+        CHECK(&a == &b || (a.id != b.id && a.key != b.key && a.name[0] != b.name[0] &&
+                           std::string_view(a.flag) != b.flag));
     CHECK(ds::venezia.key == 9 && ds::gateway.key == 5);
     CHECK(ds::byFlag("--venezia") == &ds::all[0] && ds::byFlag("--gateway") == &ds::all[1]);
     CHECK(!ds::byFlag("--Venezia") && !ds::byFlag("venezia") && !ds::byFlag(""));
@@ -81,6 +87,9 @@ int main(int argc, char **argv) {
           v.start.yaw == 180.f * (capture::pi / 180));
     CHECK(parse({"--gateway"}, g) && g.start.p.x == -1264.1f && g.start.p.z == -179.92f &&
           g.start.yaw == 37.f * (capture::pi / 180));
+    Options e;
+    CHECK(parse({"--eastbound"}, e) && e.start.p.x == 39.25f && e.start.p.z == -163.41f &&
+          e.start.yaw == 108.f * (capture::pi / 180));
   }
   // Ordinary defaults and existing combinations are unchanged.
   {
@@ -113,6 +122,9 @@ int main(int argc, char **argv) {
     CHECK(!ok({f, "--causeway"}) && !ok({"--causeway", f}));
     CHECK(!ok({f, "--arrival"}) && !ok({"--arrival", f}));
     CHECK(!ok({f, "1"}) && !ok({f + "=1"}));
+    for (const auto &o : ds::all)
+      if (o.id != s.id)
+        CHECK(!ok({f, o.flag}) && !ok({f, "--demo", o.flag}) && !ok({"--shot", "a.png", o.flag, f}));
   }
   // Manifest lines: each line owns or inherits its start; conflicts fail.
   {
@@ -157,6 +169,40 @@ int main(int argc, char **argv) {
       std::vector<Options> none;
       CHECK(!capture::manifest(dir + "/bad.txt", inherited, none, why) && none.empty());
     }
+    // E on its own lines, inherited, and against the other starts.
+    {
+      std::ofstream m(dir + "/east.txt");
+      m << "a.png --eastbound --time 9\nb.png\nc.png --venezia\n";
+    }
+    Options e, eastBase;
+    CHECK(parse({"--eastbound"}, e) && parse({"--shots", dir + "/east.txt"}, eastBase));
+    CHECK(capture::manifest(dir + "/east.txt", eastBase, shots, why) && shots.size() == 3);
+    if (shots.size() == 3)
+      CHECK(same(shots[0].start, e.start) && shots[0].demo && shots[0].driveStart == 3 &&
+            shots[0].timeOffset == 9 && !shots[1].pose && !shots[1].driveStart &&
+            same(shots[2].start, v.start) && shots[2].driveStart == 1);
+    Options eastInherited;
+    CHECK(parse({"--eastbound", "--shots", dir + "/inherit.txt"}, eastInherited));
+    {
+      std::ofstream m(dir + "/inherit-e.txt");
+      m << "a.png\nb.png --eastbound --blue-sky\n";
+    }
+    CHECK(capture::manifest(dir + "/inherit-e.txt", eastInherited, shots, why) && shots.size() == 2);
+    if (shots.size() == 2)
+      CHECK(same(shots[0].start, e.start) && same(shots[1].start, e.start) &&
+            shots[0].driveStart == 3 && shots[1].blueSky);
+    for (const char *line : {"x.png --eastbound --gateway\n", "x.png --venezia --eastbound\n",
+                             "x.png --eastbound --pose 1 2 3\n", "x.png --eastbound --causeway\n",
+                             "x.png --eastbound 1\n"}) {
+      { std::ofstream m(dir + "/bad.txt"); m << line; }
+      std::vector<Options> none;
+      CHECK(!capture::manifest(dir + "/bad.txt", base, none, why) && none.empty());
+    }
+    for (const char *line : {"x.png --venezia\n", "x.png --gateway\n", "x.png --pose 1 2 3\n"}) {
+      { std::ofstream m(dir + "/bad.txt"); m << line; }
+      std::vector<Options> none;
+      CHECK(!capture::manifest(dir + "/bad.txt", eastInherited, none, why) && none.empty());
+    }
   }
   // Both points sit on a carriageway and the plain autopilot drives on from
   // there without hits or leaving the road (map, traffic and parked cars;
@@ -189,8 +235,10 @@ int main(int argc, char **argv) {
       CHECK(t.hits == 0 && offRoad == 0 && t.odometer > 4.f * seconds);
       if (s.id == 1)
         CHECK(maxY > .8f); // over the canal bridge under the Nobili link
-      else
+      else if (s.id == 2)
         CHECK(east > 40); // east along the slip
+      else
+        CHECK(east > 3.f * seconds); // east past the coral corner towards Viva Bahriya
     }
   }
   if (failures) {

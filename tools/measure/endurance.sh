@@ -1,10 +1,10 @@
 #!/bin/bash
 # Portable 120 Hz journeys with the same static collisions as the desktop app.
 #   bash tools/measure/endurance.sh 600 "12345 451 3201" "0 1" 20
-#   bash tools/measure/endurance.sh 1500 "2026 12345" 1 4 "V G"
-# Optional fifth argument: start keys, 0-9 (assets/spawns.txt rows) and V or G
+#   bash tools/measure/endurance.sh 1500 "2026 12345" 1 4 "V G E"
+# Optional fifth argument: start keys, 0-9 (assets/spawns.txt rows) and V, G or E
 # (src/DriveStarts.hpp), default "1 2 3 4 5 6 7 8 9 0". Numbered keys go to
-# summary.txt as before; V and G go to summary-starts.txt with the same columns.
+# summary.txt as before; V, G and E go to summary-starts.txt with the same columns.
 # Keep each trace and the summary. Parallelism affects elapsed time only.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -19,7 +19,7 @@ read -ra seed_list <<<"$seeds"
 read -ra density_list <<<"$densities"
 read -ra key_list <<<"$keys"
 ((${#seed_list[@]} && ${#density_list[@]} && ${#key_list[@]})) || exit 2
-for key in "${key_list[@]}"; do [[ $key =~ ^[0-9VG]$ ]] || exit 2; done
+for key in "${key_list[@]}"; do [[ $key =~ ^[0-9VGE]$ ]] || exit 2; done
 root=${PEARL_TRACES:-${TMPDIR:-/tmp}}
 mkdir -p "$root"
 out=$(mktemp -d "$root/pearl-drive.XXXXXXXX")
@@ -57,10 +57,10 @@ summarise='
     print parts[3],parts[2],$2,$3,$4,$5,$6,$7,$8,$9,n,c
   }
 '
-# Numbered keys and the V/G starts never share a log name or a summary.
+# Numbered keys and the V/G/E starts never share a log name or a summary.
 shopt -s nullglob
 numbered=("$out"/[0-9]-*.log)
-presets=("$out"/[VG]-*.log)
+presets=("$out"/[VGE]-*.log)
 echo "$header" | tee "$out/summary.txt"
 if ((${#numbered[@]})); then awk "$summarise" "${numbered[@]}" | tee -a "$out/summary.txt"; fi
 if ((${#presets[@]})); then
