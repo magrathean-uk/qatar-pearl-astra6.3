@@ -168,6 +168,7 @@ fragment half4 topColour(TopPixel i [[stage_in]], constant ViewData& view [[buff
 
 #include "Merchants.metal.h"
 #include "SignTexture.metal.h"
+#include "Night.metal.h"
 
 struct Pixel {
     float4 position [[position]];
@@ -178,6 +179,7 @@ struct Pixel {
     uint mat [[flat]];
     uint dynamicObject [[flat]];
     uint room [[flat]];
+    uint pane [[flat]];
     float recess; // ambient coverage 0..1 from ambient/recess.pao, 0 when neutral
 };
 #include "PassengerGlass.metal.h"
@@ -198,6 +200,7 @@ inline Pixel scenePixel(uint index, uint instance, device const Vertex* vertices
     o.colour = half3(linearise(saturate(float3(v.c)*m.tint.rgb)));
     o.mat = v.mat<Count ? v.mat : uint(Stucco);
     o.room = shopRoom(v,m.tint.w);
+    o.pane = night::paneKey(view.pad0,o.mat,o.p+view.eyeTime.xyz,o.n,o.uv,float3(o.colour),m.tint.w);
     // No motion vectors exist for dynamic instances or reflected content.
     // Keep them and sensitive cockpit/sign surfaces unjittered and unblended.
     bool protectedObject=m.tint.w<.5f || o.mat==Sign || o.mat==Interior || o.mat==Cloth;
@@ -244,8 +247,8 @@ vertex Pixel recessVertex(uint index [[vertex_id]], uint instance [[instance_id]
 
 // G-buffer colour.a holds an 8-bit code. The low five bits are the material,
 // including the private Count code of an already-lit mirror image. The high
-// three bits are a dithered recess level, 0 for every neutral pixel, so all
-// codes below 32 keep their previous meaning. Decode only with these helpers.
+// three bits are a dithered recess level on eligible receivers. Glass and
+// Facade instead reserve bit 5 for light behind the pane at night.
 constant uint gMaterialMask = 31u, gRecessShift = 5u;
 constant float gRecessLevels = 7.f;
 static_assert(uint(Count) <= gMaterialMask && uint(Count)+1u <= gMaterialMask, "material code bits");
@@ -591,6 +594,8 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
     float motionClass=i.dynamicObject ? 0.f : 1.f;
     if ((view.pad0&collectHighlights) && i.dynamicObject==2u) motionClass=1.f/3.f;
     float code=i.recess>0.f ? gEncode(m,i.recess,recessDither(i.position.xy,view)) : float(m)/255.f;
+    if (i.pane && night::window(i.pane,m,i.uv,i.room,base))
+        code=float(m|night::litPane)/255.f;
     return {float4(saturate(base*cavity),code),float4(encodeNormal(n),rough,motionClass)};
 }
 
@@ -635,12 +640,12 @@ float overhang(float3 p, float3 n, float2 direction, constant ViewData& v,
     return max(.058f,1-1.153f*fade*smoothstep(.33f,.85f,n.y)*sum/7);
 }
 
-// Evaluate the near-field hemisphere and the last few centimetres of sun
-// visibility together. Store linear depth for edge-aware reconstruction.
-fragment float4 occlusion(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
-                          depth2d<float> depth [[texture(0)]],
-                          texture2d<float> surface [[texture(1)]],
-                          depth2d<float> overhead [[texture(2)]]) {
+// Evaluate the near-field hemisphere and contact visibility together.
+// Store linear depth for edge-aware reconstruction.
+__attribute__((always_inline))
+inline float4 occlusionAt(float4 frag, constant ViewData& v, depth2d<float> depth,
+                          texture2d<float> surface, depth2d<float> overhead,
+                          thread const night::Lights* lamps) {
     uint2 px = uint2(frag.xy)*2;
     float raw = depth.read(px);
     if (raw<=0) return float4(1,1,0,1);
@@ -675,13 +680,22 @@ fragment float4 occlusion(float4 frag [[position]], constant ViewData& v [[buffe
     float ao = max(.156f,1-occ*.37f)*overhang(p,n,dir,v,overhead);
     float skyOpen = max(.16f,1-sky*.395f);
     float contact = 1;
-    float nl = dot(n,v.sun.xyz);
+    float3 direction=v.sun.xyz;
+    float share=1.f, localShadow=1.f;
+    if (lamps) {
+        if (z>=48.f) return float4(ao,1,z,skyOpen);
+        night::KeyLight key=night::dominant(*lamps,p+v.eyeTime.xyz,n);
+        direction=safeUnit(key.direction);
+        share=key.share;
+        localShadow=night::shadow(key,p,n,v,overhead);
+    }
+    float nl = dot(n,direction);
     if (nl>.06f && z<48.f) {
         float reach = clamp(z*.08f,.10f,.75f);
         float bias = .002f+z*.00065f;
         for (int k=0;k<8;++k) {
             float t = (float(k)+.45f+jitter*.52f)*.125f;
-            float3 q = projectScreen(p+n*bias+v.sun.xyz*(reach*t*t),v);
+            float3 q = projectScreen(p+n*bias+direction*(reach*t*t),v);
             if (any(q.xy<0) || any(q.xy>=1) || q.z<v.forward.w) break;
             float delta = q.z-eyeDepth(depth.sample(nearest,q.xy),v);
             if (delta>bias && delta<.029f+.16f*t+z*.0015f) {
@@ -689,11 +703,32 @@ fragment float4 occlusion(float4 frag [[position]], constant ViewData& v [[buffe
                 break;
             }
         }
+        if (lamps) contact=min(localShadow,mix(1.f,contact,share));
         contact = mix(contact,1.f,smoothstep(29.f,48.f,z));
     }
     return float4(ao,contact,z,skyOpen);
 }
-float3 visibilityAt(float2 pixel, float z, texture2d<float> ambient) {
+
+// Compile the two directions separately. Sharing a runtime branch here can
+// change the last bits of daytime horizon taps on otherwise identical frames.
+fragment float4 occlusion(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
+                          depth2d<float> depth [[texture(0)]],
+                          texture2d<float> surface [[texture(1)]],
+                          depth2d<float> overhead [[texture(2)]]) {
+    return occlusionAt(frag,v,depth,surface,overhead,nullptr);
+}
+fragment float4 nightOcclusion(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
+                               constant NightGrid& grid [[buffer(3)]],
+                               device const NightEmitter* emitters [[buffer(4)]],
+                               device const NightRange* ranges [[buffer(5)]],
+                               device const uint* indices [[buffer(6)]],
+                               depth2d<float> depth [[texture(0)]],
+                               texture2d<float> surface [[texture(1)]],
+                               depth2d<float> overhead [[texture(2)]]) {
+    night::Lights lights{grid,emitters,ranges,indices};
+    return occlusionAt(frag,v,depth,surface,overhead,&lights);
+}
+float3 visibilityAt(float2 pixel, float z, texture2d<float> ambient, float2 slope=float2(0)) {
     if (z>175.f) return 1;
     float2 uv = pixel*.5f-.5f;
     int2 corner = int2(round(uv));
@@ -706,7 +741,11 @@ float3 visibilityAt(float2 pixel, float z, texture2d<float> ambient) {
         float4 a = ambient.read(uint2(clamp(corner+int2(x,y),int2(0),last)));
         float2 offset = float2(x,y)-f;
         float weight = sq(saturate(1-.25f*dot(offset,offset)));
-        float w = weight*sq(saturate(1-abs(a.z-z)*scale));
+        // Half-resolution taps live at centres of even full-size pixels.
+        // On receding roads compare depth on the receiver plane, otherwise
+        // every other row can lose all nine contact samples.
+        float corrected = a.z*(1.f+dot(slope,2.f*offset-.5f));
+        float w = weight*sq(saturate(1-abs(corrected-z)*scale));
         sum += a.xyw*w;
         total += w;
     }
@@ -814,6 +853,7 @@ float3 diffuseSkyWithoutSun(texture2d<float> sky, float3 normal, float3 sun) {
     return max(irradiance,float3(.012f,.018f,.028f));
 }
 float3 sceneSky(texture2d<float> sky, texture2d<float> golden, float3 ray, float3 sun, uint flags, float rough) {
+    if (flags&night::flag) return night::sky(ray);
     if (!(flags&1u)) return skyColour(ray,sun);
     float3 image=imageSky(sky,golden,ray,sun,rough,flags);
     // Dusty Gulf horizon lifts the sky and gives the short path overhead more blue.
@@ -888,6 +928,10 @@ fragment float4 rearSky(float4 frag [[position]], constant ViewData& view [[buff
 }
 fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buffer(0)]],
                              constant TileData& stats [[buffer(1)]],
+                             constant NightGrid& grid [[buffer(3)]],
+                             device const NightEmitter* emitters [[buffer(4)]],
+                             device const NightRange* ranges [[buffer(5)]],
+                             device const uint* indices [[buffer(6)]],
                              texture2d_array<float> albedos [[texture(0)]],
                              texture2d<float> skyDiffuse [[texture(1)]],
                              texture2d<float> signs [[texture(2)]]) {
@@ -912,6 +956,12 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
         uint layer=popcount(view.albedos&(bit-1));
         float3 ratio=albedos.sample(tiled,surfaceUV(m,i.uv),layer).rgb/max(stats.means[m].rgb,float3(.001f));
         base*=mix(float3(1),clamp(ratio,float3(.35f),float3(2.f)),.48f)/max(stats.modulation[m].rgb,float3(.01f));
+    }
+    if (view.pad0&night::flag) {
+        night::Lights lights{grid,emitters,ranges,indices};
+        bool lit=night::window(i.pane,m,i.uv,i.room,base);
+        return float4(night::shade(lights,view.pad0,m,base,lit,i.p+view.eyeTime.xyz,
+                                   i.p,n,.4f,float3(1),1.f),1);
     }
     float nl=saturate(dot(n,view.sun.xyz));
     float3 sky=(view.pad0&1u)?min(diffuseSkyWithoutSun(skyDiffuse,n,view.sun.xyz),float3(.16f))*5.f
@@ -945,6 +995,7 @@ struct MirrorPixel {
     float2 uv;
     uint mat [[flat]];
     uint room [[flat]];
+    uint pane [[flat]];
 };
 vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                                 device const Vertex* vertices [[buffer(0)]],
@@ -967,6 +1018,7 @@ vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instan
     o.uv = float2(a.u,a.v);
     o.mat = a.mat;
     o.room = shopRoom(a,m.tint.w);
+    o.pane = night::paneKey(v.pad0,o.mat,o.p+v.eyeTime.xyz,float3(o.n),o.uv,float3(o.base),m.tint.w);
     return o;
 }
 struct MirrorFragment {
@@ -977,8 +1029,13 @@ struct MirrorFragment {
     float2 uv;
     uint mat [[flat]];
     uint room [[flat]];
+    uint pane [[flat]];
 };
 fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [[buffer(0)]],
+                           constant NightGrid& grid [[buffer(3)]],
+                           device const NightEmitter* emitters [[buffer(4)]],
+                           device const NightRange* ranges [[buffer(5)]],
+                           device const uint* indices [[buffer(6)]],
                            depth2d_array<float> maps [[texture(0)]],
                            texture2d_array<float> albedos [[texture(1)]],
                            texture2d<float> skySpec [[texture(2)]],
@@ -990,6 +1047,22 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
     q.y -= 2*v.sun.w;
     if (dot(q,n)>0) n = -n;
     float z = 1/i.position.w;
+    float3 base=float3(i.base);
+    if (branchAtlas(i.mat,i.uv,v.albedos)) {
+        float4 leaf=atlasSample(albedos,v.albedos,Leaves,i.uv-float2(2,0));
+        base*=leaf.rgb/max(leaf.a,.001f);
+    } else if (i.room) {
+        base*=shopAlbedo(albedos,v.albedos,i.room,i.uv,q,n);
+    } else if ((v.pad0&night::flag) && i.mat==Facade && (v.albedos&(1u<<Facade)) &&
+               all(i.uv>=0) && all(i.uv<=1)) {
+        base*=atlasSample(albedos,v.albedos,Facade,i.uv).rgb;
+    }
+    if (v.pad0&night::flag) {
+        night::Lights lights{grid,emitters,ranges,indices};
+        bool lit=night::window(i.pane,i.mat,i.uv,i.room,base);
+        return float4(night::shade(lights,v.pad0,i.mat,base,lit,i.p+v.eyeTime.xyz,
+                                   q,n,.4f,float3(1),1.f),z);
+    }
     uint layer = z<v.cascades[0].size.x ? 0u : (z<v.cascades[1].size.x ? 1u : 2u);
     constant SunMap& s = v.cascades[layer];
     float3 l = inLight(i.p+n*max(s.size.y,s.size.z),s);
@@ -1002,13 +1075,6 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
     float lowSun=1.f-smoothstep(.04f,.33f,v.sun.y);
     indirect*=mix(float3(1),float3(.637f,.641f,.75f),lowSun);
     float3 direct = mix(float3(1.73f,1.44f,1.088f),float3(1.928f,1.f,.478f),lowSun)*saturate(dot(n,v.sun.xyz))*shadow;
-    float3 base=float3(i.base);
-    if (branchAtlas(i.mat,i.uv,v.albedos)) {
-        float4 leaf=atlasSample(albedos,v.albedos,Leaves,i.uv-float2(2,0));
-        base*=leaf.rgb/max(leaf.a,.001f);
-    } else if (i.room) {
-        base*=shopAlbedo(albedos,v.albedos,i.room,i.uv,q,n);
-    }
     float dust=pearlHazeDust(v.pad0,v.sun.xyz);
     if (dust>0) {
         indirect*=pearlHazeIndirect(dust);
@@ -1054,6 +1120,10 @@ float3 specular(float3 n, float3 v, float3 l, float nl, float nv, float rough, f
     return fresnel(f0,saturate(dot(v,h)))*(.5f*d/max(.0001f,gv+gl));
 }
 fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
+                         constant NightGrid& grid [[buffer(3)]],
+                         device const NightEmitter* emitters [[buffer(4)]],
+                         device const NightRange* ranges [[buffer(5)]],
+                         device const uint* indices [[buffer(6)]],
                          depth2d<float> depth [[texture(0)]],
                          texture2d<float> surface [[texture(1)]],
                          texture2d<float> colour [[texture(2)]],
@@ -1080,6 +1150,20 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     uint m = gMaterial(paint.a);
     float3 base = paint.rgb;
     if (m==Count) return float4(base,1); // already-lit mirror image
+    if (v.pad0&night::flag) {
+        night::Lights lights{grid,emitters,ranges,indices};
+        float3 world=p+v.eyeTime.xyz;
+        bool lit=(m==Glass || m==Facade) && (gCode(paint.a)&night::litPane);
+        float shelter=recessReceiver(m) ? 1.f-recessStrength*gRecess(paint.a) : 1.f;
+        if ((v.pad0&8u) && night::ground(m))
+            shelter*=pearlGroundIndirectFactor(groundField,contactField,world,n,.79f);
+        if ((v.pad0&2u) && m!=Interior && m!=Water && m!=Lamp && !lit)
+            shelter*=mix(1.f,pearlStreetLighting(streets,world,n,0.f).visibility,.54f);
+        float2 slope=float2(dot(n,v.right.xyz)*v.right.w,-dot(n,v.up.xyz)*v.up.w);
+        slope*=2.f*v.viewport.zw/min(-.02f,dot(n,unscaled));
+        float3 visibility=visibilityAt(frag.xy,z,ambient,slope);
+        return float4(night::shade(lights,v.pad0,m,base,lit,world,p,n,s.z,visibility,shelter),1);
+    }
     float3 f0 = reflectance(m,base);
     float nv = max(.001f,dot(n,-ray));
     float signedNL = dot(n,sun);
@@ -1299,6 +1383,8 @@ float3 localEnvironment(float3 fallback, float3 p, float3 n, float3 r, constant 
             fade *= smoothstep(.04f,.38f,h);
             if (material==Leaves) fade *= 1-smoothstep(2.8f,5.f,h);
             float3 incident = float3(.41f,.46f,.54f)+float3(1.08f,.90f,.70f)*saturate(-dot(r,v.sun.xyz));
+            if (v.pad0&night::flag)
+                incident=material==Lamp ? float3(2.f) : float3(.055f,.049f,.052f);
             return mix(fallback,incident*c.rgb,.79f*fade);
         }
         t = t*1.305f+.15f;
@@ -1314,7 +1400,9 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
                     texture2d<float> probeAtlas, texture2d<float> golden, constant ProbeView& probeView) {
     float nv = saturate(dot(-ray,n));
     float3 r = reflect(ray,n);
+    bool dark=(v.pad0&night::flag)!=0;
     float3 ground = float3(.112f,.101f,.087f)*(.68f+.32f*saturate(r.y+1));
+    if (dark) ground=float3(.014f,.012f,.014f);
     float3 sky = sceneSky(skySpec,golden,r,v.sun.xyz,v.pad0,rough);
     float3 environment = mix(ground,sky,smoothstep(-.16f,.21f,r.y));
     float4 hit = 0;
@@ -1332,7 +1420,7 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
     } else if (z<240.f) {
         hit = traceReflection(p,n,r,z,rough,v,depth,light,surface);
     }
-    if ((v.pad0&4u) && (m==Paint || m==Glass || m==Facade || m==Chrome) && hit.w<1.f) {
+    if (!dark && (v.pad0&4u) && (m==Paint || m==Glass || m==Facade || m==Chrome) && hit.w<1.f) {
         // Selection is centred on the camera, so limit its use to nearby,
         // similarly elevated surfaces. Distant windows keep their own fallback.
         float influence=(1-smoothstep(12.f,32.f,length(p))) *
@@ -1350,12 +1438,17 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
     if (m!=Water && z<64.f && hit.w<.98f)
         environment=localEnvironment(environment,p,n,r,v,overhead,localColour);
     float3 radiance = mix(environment,hit.xyz,hit.w);
-    if (m==Water) {
+    if (dark && m==Water) {
+        // Keep the clipped quay and its lights, even at a high viewing angle.
+        // Off the reflected geometry, dark water sees only the night dome.
+        radiance*=mix(float3(.42f,.53f,.67f),float3(.89f,.88f,.86f),hit.w);
+    } else if (m==Water) {
         float calm=1-smoothstep(.052f,.136f,rough);
         radiance *= mix(float3(.645f,.779f,.848f),float3(.41f,.579f,.524f),calm);
     }
-    if(m==Glass || m==Facade) radiance= min(radiance,float3(.865f,.982f,1.116f))*float3(.80f,.92f,.99f);
+    if(!dark && (m==Glass || m==Facade)) radiance= min(radiance,float3(.865f,.982f,1.116f))*float3(.80f,.92f,.99f);
     float3 f = fresnel(reflectance(m,base),nv);
+    if (dark && m==Water) f=max(f,float3(.125f));
     if (m==Paint) f = coatReflection(nv);
     if (m==Glass || m==Facade) {
         float coating=(m==Facade ? 1.f : smoothstep(.048f,.176f,base.g));
@@ -1411,7 +1504,11 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
     float energy=1;
     if (v.pad0&collectHighlights) {
         float l=dot(scene,float3(.2126f,.7152f,.0722f));
-        if (raw<=0) energy=.62f*smoothstep(.56f,2.1f,l)+.38f*smoothstep(2.f,7.f,l);
+        if (v.pad0&night::flag) {
+            // Reuse both diffusion scales. Keep the dash and already-lit
+            // mirrors out of the seed, and let only genuine highlights bloom.
+            energy=raw>0 && raw<=v.forward.w/3.5f ? smoothstep(.48f,1.7f,l) : 0.f;
+        } else if (raw<=0) energy=.62f*smoothstep(.56f,2.1f,l)+.38f*smoothstep(2.f,7.f,l);
         else if (l>.72f && raw<=v.forward.w/3.5f) {
             float source=surface.read(px).w;
             energy=source<.5f ? smoothstep(.72f,2.25f,l) : smoothstep(1.42f,3.6f,l);
@@ -1420,6 +1517,7 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
     }
     float2 sensor = uv-.5f;
     scene *= 1-.26f*dot(sensor,sensor);
+    if (v.pad0&night::flag) return float4(sqrt(night::develop(scene)),energy);
     return float4(sqrt(filmCurve(scene)),energy);
 }
 

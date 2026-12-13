@@ -1,5 +1,6 @@
 #include "Renderer.hpp"
 #include "RenderScene.hpp"
+#include "NightMetal.hpp"
 #include "Sky.hpp"
 #include "GoldenHourMetal.hpp"
 #include "Streets.hpp"
@@ -433,6 +434,7 @@ struct Renderer::Impl {
     id<MTLCommandQueue> queue;
     MTLPixelFormat format;
     id<MTLRenderPipelineState> shadow, top, mirror, geometry, occlusion, lighting, develop, antialias, temporal;
+    id<MTLRenderPipelineState> nightOcclusion;
     // Optional baked recess light (docs/RecessLight.md). recessGeometry is the
     // opaque G-buffer pipeline with one visibility byte per uploaded vertex at
     // vertex buffer 3. It is used only while recess holds a byte for every vertex.
@@ -455,6 +457,7 @@ struct Renderer::Impl {
     SkyTextures sky;
     ProbeTextures probes;
     GroundLightTexture ground;
+    NightBuffers night;
     id<MTLTexture> streets;
     id<MTLTexture> shore; // coastal water guide (docs/Shore.md), or the 1x1 placeholder that keeps the old sea
     id<MTLTexture> golden; // golden-hour sky layer, or the 1x1 fallback
@@ -471,7 +474,7 @@ struct Renderer::Impl {
     Visibility visible;
     Slot slots[inFlight]{};
     size_t cursor = 0;
-    bool temporalRequested=true, historyValid=false, lastHaze=false;
+    bool temporalRequested=true, historyValid=false, lastHaze=false, lastNight=false;
     unsigned historyIndex=0, jitterIndex=0, historyAge=0;
     ViewData previous{};
 
@@ -504,7 +507,7 @@ struct Renderer::Impl {
         device = gpu;
         format = target;
         queue = [device newCommandQueue];
-        if (!queue) return false;
+        if (!queue || !night.init(device)) return false;
         queue.label = @"Pearl graphics";
         NSString* file = [dir stringByAppendingPathComponent:@"Pearl.metallib"];
         NSError* error = nil;
@@ -532,6 +535,7 @@ struct Renderer::Impl {
             if(!rearSkyState || !rearSceneState) {NSLog(@"Pearl rear mirrors unavailable; using chrome");rearRequested=false;}
         }
         occlusion = pipeline(device,lib,@"fullscreen",@"occlusion",ambientFormat);
+        nightOcclusion = pipeline(device,lib,@"fullscreen",@"nightOcclusion",ambientFormat);
         lighting = pipeline(device,lib,@"fullscreen",@"lighting",lightFormat);
         develop = pipeline(device,lib,@"fullscreen",@"develop",filmFormat);
         antialias = pipeline(device,lib,@"fullscreen",@"antialias",format);
@@ -563,7 +567,8 @@ struct Renderer::Impl {
         if (temporalRequested && !temporal) {NSLog(@"Pearl temporal pipeline unavailable; using FXAA");temporalRequested=false;}
         less = depthState(device,MTLCompareFunctionLess);
         greater = depthState(device,MTLCompareFunctionGreater);
-        if (!shadow || !top || !mirror || !geometry || !occlusion || !lighting || !develop || !antialias || !less || !greater)
+        if (!shadow || !top || !mirror || !geometry || !occlusion || !nightOcclusion ||
+            !lighting || !develop || !antialias || !less || !greater)
             return false;
 
         maps = texture(device,@"Sun cascades",depthFormat,ShadowPixels,ShadowPixels,CascadeCount);
@@ -637,6 +642,7 @@ struct Renderer::Impl {
 
     void upload(const Scene& scene) {
         resetTemporal();
+        night.upload(device,scene);
         // One vertex and index allocation for the whole catalogue. The CPU
         // retains only bounds and pretransformed placements after upload.
         ranges.clear();
@@ -778,6 +784,7 @@ struct Renderer::Impl {
             [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
             [e setFragmentTexture:albedos atIndex:1];
         } else if (reflected) {
+            night.bind(e);
             [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
             [e setFragmentTexture:maps atIndex:0];
             [e setFragmentTexture:albedos atIndex:1];
@@ -840,6 +847,7 @@ struct Renderer::Impl {
         [e setFragmentTexture:golden atIndex:1];
         [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
         [e setRenderPipelineState:rearSceneState];[e setDepthStencilState:greater];
+        night.bind(e);
         [e setCullMode:MTLCullModeNone];[e setFrontFacingWinding:MTLWindingCounterClockwise];
         [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
         [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
@@ -871,6 +879,7 @@ struct Renderer::Impl {
         [e setRenderPipelineState:pipeline];
         [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
         if (pipeline==lighting) [e setFragmentBytes:&ground.uniforms length:sizeof(ground.uniforms) atIndex:1];
+        if (pipeline==lighting || pipeline==nightOcclusion) night.bind(e);
         if (probeView) [e setFragmentBytes:probeView length:sizeof(*probeView) atIndex:1];
         if (optics) {
             [e setFragmentBytes:optics length:sizeof(*optics) atIndex:2];
@@ -893,7 +902,8 @@ struct Renderer::Impl {
             if (screen(cmd,view,reduceLight,t.smallSeed,{t.film},nullptr,&first) &&
                 screen(cmd,view,diffuseLight,t.smallLight,{t.smallSeed}) &&
                 screen(cmd,view,reduceLight,t.wideSeed,{t.smallLight},nullptr,&second) &&
-                screen(cmd,view,diffuseLight,t.wideLight,{t.wideSeed})) gain=lightGain;
+                screen(cmd,view,diffuseLight,t.wideLight,{t.wideSeed}))
+                gain=lightGain*((view.pad0&nightFlag) ? 2.2f : 1.f);
         }
         const float exposure=shutterFraction(view);
         if (gain || exposure) {
@@ -947,7 +957,14 @@ struct Renderer::Impl {
         View view(frame,uint32_t(w),uint32_t(h));
         const bool useTemporal=temporalEnabled() && targets.temporalReady();
         // A lighting switch invalidates the accumulated colour, not the camera.
-        if (frame.haze!=lastHaze) {resetTemporal();lastHaze=frame.haze;}
+        if (frame.haze!=lastHaze || frame.night!=lastNight) {
+            resetTemporal();
+            lastHaze=frame.haze;
+            lastNight=frame.night;
+        }
+        // The analytic car cabins use this axis to shade the roof opening.
+        // Keep it fixed in the dark and preserve the water plane in w.
+        if (frame.night) view.data.sun={0,1,0,view.data.sun.w};
         if (useTemporal) {
             if (!historyValid || cameraCut(view.data)) resetTemporal();
             const bool stationary=historyValid && length(xyz(view.data.eyeTime)-xyz(previous.eyeTime))<.00001f &&
@@ -965,15 +982,19 @@ struct Renderer::Impl {
         view.data.albedos = albedoMask;
         view.data.normals = normalMask;
         view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u) | (hasProbes ? 4u : 0u) | (hasGround ? 8u : 0u) |
-                         (hasSky && hasGolden ? goldenSkyFlag : 0u) | (frame.haze ? hazeFlag : 0u);
+                         (hasSky && hasGolden ? goldenSkyFlag : 0u) | (frame.haze ? hazeFlag : 0u) |
+                         (frame.night ? nightFlag : 0u);
         if (targets.smallLight) view.data.pad0 |= collectHighlights;
         ProbeView probeView;
-        if (hasProbes) {
+        if (hasProbes && !frame.night) {
             probeView.selection=selectStableProbes(probes.file.points,view.eye);
             const auto& sun=probes.file.header.sun;
             probeView.bakeSun={sun[0],sun[1],sun[2],0};
         }
         visible.collect(view,fixed,frame.dynamic,models);
+        // Night shadows use the local overhead field. Omit solar draws and
+        // their instance uploads while keeping visibility collection shared.
+        if (frame.night) for (int i=0;i<CascadeCount;++i) visible.shadows[i].clear();
         std::array<DrawList,3> rearLists;
         std::array<ViewData,3> rearViews{};
         CabinMirrors cabin;
@@ -990,6 +1011,7 @@ struct Renderer::Impl {
                 View rear(back,uint32_t(std::round(rearHeight*face.aspect)),uint32_t(rearHeight));
                 rear.data.viewport={float(rearWidth),float(rearHeight),1.f/rearWidth,1.f/rearHeight};
                 rear.data.pad0=view.data.pad0;rear.data.albedos=albedoMask;
+                if (frame.night) rear.data.sun={0,1,0,rear.data.sun.w};
                 rearViews[i]=rear.data;
                 collectRear(rear,fixed,frame.dynamic,models,cabin.instance,cabin.steering,rearLists[i]);
             }
@@ -1007,9 +1029,9 @@ struct Renderer::Impl {
         cmd.label = @"The Pearl";
         for(int i=0;i<3;++i)if((rearMask&(1u<<i)) && !rasterRear(cmd,slot,rearViews[i],rearLists[i],i))rearMask&=~(1u<<i);
         view.data.pad0=(view.data.pad0&~(7u<<4))|(rearMask<<4);
-        for (uint32_t j=0; j<=opaquePass; ++j) raster(cmd,slot,view.data,j);
+        for (uint32_t j=frame.night ? Overhead : 0; j<=opaquePass; ++j) raster(cmd,slot,view.data,j);
         auto& t = targets;
-        screen(cmd,view.data,occlusion,t.ambient,{t.depth,t.surface,overhead});
+        screen(cmd,view.data,frame.night ? nightOcclusion : occlusion,t.ambient,{t.depth,t.surface,overhead});
         screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps,sky.specular,sky.diffuse,streets,ground.texture,golden});
         screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour,sky.specular,probes.atlas,golden},&probeView);
         if (useTemporal) {
