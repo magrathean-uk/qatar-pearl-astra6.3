@@ -13,6 +13,7 @@
 #include <climits>
 #include <cstdio>
 #include <cstdint>
+#include <limits>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -324,6 +325,28 @@ struct Motion::Impl {
     }
     fixStats.kept = fixtures.size();
     return fixtures.size();
+  }
+  void fixtureCandidates(const Obb& o, std::vector<int>& out) const {
+    // Each centre occurs in just one cell. No sampling margin (as for segments)
+    // or deduplication needed. Keep a little slack for float corner arithmetic.
+    const float scale = std::max(std::fabs(o.c.x), std::fabs(o.c.z)) + o.hl + o.hw + fixMaxR;
+    const float pad = 8 * std::numeric_limits<float>::epsilon() * scale;
+    const float ex = std::fabs(o.f.x) * o.hl + std::fabs(o.r.x) * o.hw + pad;
+    const float ez = std::fabs(o.f.z) * o.hl + std::fabs(o.r.z) * o.hw + pad;
+    const int x0 = fixGrid.cell(o.c.x - (ex + fixMaxR)), x1 = fixGrid.cell(o.c.x + (ex + fixMaxR));
+    const int z0 = fixGrid.cell(o.c.z - (ez + fixMaxR)), z1 = fixGrid.cell(o.c.z + (ez + fixMaxR));
+    out.clear();
+    for (int x = x0; x <= x1; ++x) for (int z = z0; z <= z1; ++z) {
+      auto it = fixGrid.m.find(Grid::key(x, z));
+      if (it == fixGrid.m.end()) continue;
+      for (int id : it->second) {
+        const Fixture& f = fixtures[id];
+        if (std::fabs(f.p.x - o.c.x) <= ex + f.radius && std::fabs(f.p.z - o.c.z) <= ez + f.radius)
+          out.push_back(id);
+      }
+    }
+    // The first of equally deep contacts wins, in original fixture order.
+    std::sort(out.begin(), out.end());
   }
   // ---- road wall faces (player contact only; src/BarrierContact.hpp, docs/BarrierContact.md) ----
   std::vector<wall::Face> walls; Grid wallGrid{8};
@@ -1676,7 +1699,7 @@ struct Motion::Impl {
       bool fix = false, wallHit = false; V2 at{};
       if (court && courtContact(o, bn, best, at, wallHit)) { vo = {}; e = .1f; }
       if (!fixtures.empty()) {
-        fixGrid.query(p.p, HL + fixMaxR, qbuf);
+        fixtureCandidates(o, qbuf);
         fixStats.passes++; fixStats.pairTests += qbuf.size(); fixStats.maxPairs = std::max(fixStats.maxPairs, uint32_t(qbuf.size()));
         for (int i : qbuf) { V2 n, cp; float d; if (fixtureHit(o, fixtures[i], n, d, cp) && d > best) { best = d; bn = n; vo = {}; e = 0.1f; fix = true; at = cp; } }
       }
