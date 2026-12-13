@@ -2919,7 +2919,7 @@ struct Motion::Impl {
     B.clear();
     for (size_t i = 0; i < cars.size(); i++) { const Car& c = cars[i]; B.push_back({c.p, fwd2(c.yaw) * c.speed, c.yaw, c.hl, c.hw, int(i), false, c.h}); }
     size_t nc = cars.size();
-    for (size_t i = 0; i < nc; i++) { const Car& c = cars[i]; if (c.speed > 2.0f) B.push_back({c.p + fwd2(c.yaw) * (c.speed * 0.6f), fwd2(c.yaw) * c.speed, c.yaw, c.hl, c.hw, int(i), true, c.h}); }
+    for (size_t i = 0; i < nc; i++) { const Car& c = cars[i]; if (c.speed > 2.0f) B.push_back(pinchGhostBody(c, int(i))); }
     V2 v = fwd2(P.yaw) * P.u + rgt2(P.yaw) * P.v;
     B.push_back({P.p, v, P.yaw, HL, HW, -1, false, pose.p.y});
     if (len(v) > 1.0f) for (float t : {0.7f, 1.4f}) B.push_back({P.p + v * t, v, P.yaw, HL, HW, -1, true, pose.p.y});
