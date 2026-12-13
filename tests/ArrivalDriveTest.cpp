@@ -57,9 +57,10 @@ void inputs() {
   Vec3 q{-619.4f, 12.45f, 67.05f};
   for (int i = 0; i < 120; ++i) look.step(q, true, dt);
   check(look.yaw < -.12f && look.yaw >= -.16f, "bounded look through the turn");
+  check(look.pitch > .069f && look.pitch <= .12f, "falcon remains above the bonnet");
   look.step(q, false, dt);
   for (int i = 0; i < 480; ++i) look.step(q, true, dt);
-  check(!look.enabled && !look.yaw, "manual look or driving cancels the cue until restart");
+  check(!look.enabled && !look.yaw && !look.pitch, "manual look or driving cancels the cue until restart");
 }
 
 Way &way(MapData &map, int64_t id) {
@@ -306,7 +307,7 @@ Margins run(Motion &m, arrival::Drive &driver, const Survey &survey, const RoadF
         distance(hold.p, regis::courtNode(11)) > 7 && std::abs(hold.yaw + .37f) < .1f, "clear of exit");
   check(m.telemetry().odometer > 595 && m.telemetry().odometer < 601 && maxStep < .08f, "physical distance");
   check(g.exit > .5f, "front bumper obstructs exit mouth");
-  check(reverse > -.05f && peakBrake < .5f && !glance.yaw, "rollback, braking or gaze");
+  check(reverse > -.05f && peakBrake < .5f && !glance.yaw && !glance.pitch, "rollback, braking or gaze");
   check(deckTicks > 5 * 120 && fastest >= 24 && fastest < 32 && peakLat < .2f &&
         finalBrake > .05f && finalBrake < .2f, "bridge sound, pace and comfort");
   check(std::min({g.street, g.portal, g.left, g.right, g.kerb, g.opposing, g.fountain, g.eagle,

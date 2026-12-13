@@ -12,16 +12,23 @@ namespace pearl::arrival {
 // for the rest of the drive. Ease out on takeover, even if stationary.
 struct Glance {
   bool enabled = false;
-  float yaw = 0;
+  float yaw = 0, pitch = 0;
 
   void step(Vec3 p, bool handsFree, float dt) {
     if (!handsFree) enabled = false;
-    if (!enabled && !yaw) return;
+    if (!enabled && !yaw && !pitch) return;
     float x = p.x + 620.f, z = p.z - 65.f;
     float d2 = x * x + z * z;
     float target = enabled && d2 < 19 * 19 ? -.16f * std::exp(-d2 / 72.f) : 0.f;
     yaw += (target - yaw) * (1 - std::exp(-3.f * dt));
     if (std::abs(yaw) < .00001f) yaw = 0;
+    // As the climb levels out, lift the sightline towards the crown.
+    // The peak is just before the driver draws alongside the plinth.
+    float u = p.x + 620.5f, v = p.z - 63.2f;
+    float r2 = u * u + v * v;
+    float lift = enabled && r2 < 29 * 29 ? .12f * std::exp(-r2 / 90.f) : 0.f;
+    pitch += (lift - pitch) * (1.f - std::exp(-3.4f * dt));
+    if (std::abs(pitch) < .00001f) pitch = 0;
   }
 };
 

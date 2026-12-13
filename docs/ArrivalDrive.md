@@ -11,8 +11,9 @@ Take over with the accelerator, brake, steering, handbrake or reverse. A tap
 of **R** alone releases guidance. To back away from the stop, hold **R** and
 accelerate. The gamepad uses the normal left stick, triggers and A/B buttons.
 
-The drive keeps the selected camera. The cockpit turns slightly left as the
-eagle comes alongside. Dragging to look, using the right stick, centring the
+The drive keeps the selected camera. As the car reaches the top, the
+driver looks up slightly at the falcon and left towards the canopy.
+Dragging to look, using the right stick, centring the
 view or changing camera cancels that glance for the rest of the drive.
 Looking around leaves the car under guidance.
 

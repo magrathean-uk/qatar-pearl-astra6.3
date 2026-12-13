@@ -286,7 +286,7 @@ struct Engine {
     stickYaw = tour::spring(stickYaw, lookX * std::abs(lookX) * 1.75f, 9.f, dt);
     stickPitch =
         tour::spring(stickPitch, lookY * std::abs(lookY) * .55f, 9.f, dt);
-    if (regisLook.enabled || regisLook.yaw)
+    if (regisLook.enabled || regisLook.yaw || regisLook.pitch)
       regisLook.step(motion.player().p, opt.arrival && !camera && !lookYaw && !lookPitch &&
                      !lookX && !lookY, dt);
     Controls pilot = opt.arrival ? regisDrive.step(motion, dt)
@@ -314,6 +314,7 @@ struct Engine {
           headPitch = stickPitch + director.pitch();
     if (camera == 0) {
       headYaw += regisLook.yaw;
+      headPitch += regisLook.pitch;
       // A small lean as the seated driver turns to the side. The horizon
       // stays level and the independent measurement camera is unaffected.
       float turn = std::sin(std::clamp(headYaw + lookYaw, -1.57f, 1.57f));
