@@ -16,12 +16,14 @@
 | P | Toggle hands-free driving |
 | T | Start the [Qanat tour](Capture.md) from Street 201 |
 | I | Start the [Isola Dana drive](Causeway.md) at the Ras Saihan bridge |
+| J | Take the [St Regis drive](ArrivalDrive.md) from Street 110 to the hotel on Marsa Arabia |
+| N | Switch to [night](NightLights.md) or restore the previous daylight |
 | L | Cycle morning, dawn and late afternoon |
 | H | Toggle [marine haze](Haze.md) in any light |
 | M | Mute or restore sound |
 | Command-Q | Quit |
 
-Any driving input takes over from P, T or I immediately. You can still look around during a guided drive. P during a tour returns to manual driving. Resets and jumps centre the view and end a tour. If you selected plain hands-free driving with P, it stays selected across a reset or jump.
+Any driving input takes over from P, T, I or J immediately. You can still look around during a guided drive. P during a tour returns to manual driving. Resets and jumps centre the view and end a tour. If you selected plain hands-free driving with P, it stays selected across a reset or jump.
 
 Click in the view to give it keyboard focus. Switching away, covering the window completely or minimising pauses simulation, drawing and sound. Held keys are cleared. Press them again when you return. Mute survives the pause.
 
@@ -33,7 +35,7 @@ The standard 1280 × 720 point window renders at the display's native backing re
 
 The resource file `spawns.txt` contains one `x z yaw_degrees label` per line. A hash starts a comment. The first line is the default. Coordinates are metres and yaw is degrees clockwise from north. If absent, the simulator selects a nearby road spawn.
 
-The executable accepts `--pose x z yaw_degrees` for an exact initial position, `--camera cockpit|chase|bonnet`, `--look yaw_degrees pitch_degrees`, `--eye x y z yaw_degrees pitch_degrees` for a free camera without the player vehicle (add `--show-car` to frame the player at its `--pose`), and `--time seconds` to advance the simulation before capture (maximum 600 seconds). Add `--haze` for marine haze. Use `--demo` with `--time` to advance hands-free driving. `--size W H` sets the window size in points or the capture size in pixels. `--shot file.png` saves a still. `--benchmark frames` measures offscreen rendering. Headless runs print scene counts, mesh memory and initial player and camera poses.
+The executable accepts `--pose x z yaw_degrees` for an exact initial position, `--camera cockpit|chase|bonnet`, `--look yaw_degrees pitch_degrees`, `--eye x y z yaw_degrees pitch_degrees` for a free camera without the player vehicle (add `--show-car` to frame the player at its `--pose`), and `--time seconds` to advance the simulation before capture (maximum 600 seconds). Add `--haze` for marine haze. Start at night with `--night`. Use `--arrival` for the hotel drive. For example, `--arrival --night --time 100 --shot entrance.png` captures the approach to the hotel after dark. Use `--demo` with `--time` to advance hands-free driving. `--size W H` sets the window size in points or the capture size in pixels. `--shot file.png` saves a still. `--benchmark frames` measures offscreen rendering. Headless runs print scene counts, mesh memory and initial player and camera poses.
 
 For deterministic offline video use `--demo --video file.mp4 --seconds N --fps N --size 3840 2160`. Add `--audio file.wav` for a synchronised 48 kHz stereo PCM track. Duration is limited to 600 seconds. Existing video and audio files are preserved.
 
