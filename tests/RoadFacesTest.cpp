@@ -2,6 +2,8 @@
 #include "MotionRoad.hpp"
 #include "BarrierContact.hpp"
 #include "Roads.hpp"
+#include "Geo.hpp"
+#include "VeneziaRail.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <stdexcept>
@@ -257,6 +259,56 @@ bool renderedEdge(const Scene& scene, const RoadBarrier& f) {
   return false;
 }
 
+// Highest instanced point of one material above lo + 0.2 m in the vertical section across a wall at p (face
+// direction t), within 0.45 m of the face. Instances go through their full yaw, pitch, roll and scale.
+float kitTop(const Scene& scene, Vec3 p, Vec3 t, float lo, Material mat) {
+  float top = -1e9f;
+  const Vec3 n{-t.z,0,t.x};
+  for (const auto& o : scene.objects) {
+    if (std::hypot(o.p.x-p.x,o.p.z-p.z)>4) continue;
+    const geo_detail::Rot R(o.yaw,o.pitch,o.roll);
+    const Mesh& m = scene.meshes[o.mesh];
+    auto w = [&](uint32_t k) { Vec3 v=m.v[k].p; return R(Vec3{v.x*o.scale.x,v.y*o.scale.y,v.z*o.scale.z})+o.p; };
+    for (size_t i=0; i+2<m.i.size(); i+=3) {
+      if (m.v[m.i[i]].mat!=uint32_t(mat)) continue;
+      for (int j=0; j<3; ++j) {
+        Vec3 a=w(m.i[i+j]), b=w(m.i[i+(j+1)%3]);
+        float sa=dot(a-p,t), sb=dot(b-p,t);
+        if ((sa<0)==(sb<0)) continue;
+        Vec3 q=a+(b-a)*(sa/(sa-sb));
+        if (std::abs(dot(q-p,n))<=.45f && q.y>lo+.2f) top=std::max(top,q.y);
+      }
+    }
+  }
+  return top-lo;
+}
+// Corso Venezia (docs/VeneziaRail.md): the 0.92 m parapet face survives as a plinth face plus a face above it,
+// whose top edge nothing renders. Accept that upper face only if it stands exactly kOrigWallH - kPlinthH on the
+// rendered top edge of an exported plinth face, and an instanced iron bay or pier stands over the wall every
+// 0.4 m or less along it at the kit height (rail top kRailHi, pier top kPierH). No position is trusted.
+bool railFace(const Scene& scene, const RoadBarrier& f) {
+  namespace vr = veneziarail;
+  const float up = vr::kOrigWallH-vr::kPlinthH;
+  if (std::abs(f.a.y-f.lowA-up)>.002f || std::abs(f.b.y-f.lowB-up)>.002f) return false;
+  const RoadBarrier low{{f.a.x,f.lowA,f.a.z},{f.b.x,f.lowB,f.b.z}};
+  auto same = [](Vec3 a, Vec3 b) { return length(a-b)<.001f; };
+  bool plinth = false;
+  for (const auto& g : scene.barriers)
+    plinth |= (same(g.a,low.a) && same(g.b,low.b)) || (same(g.a,low.b) && same(g.b,low.a));
+  if (!plinth || !renderedEdge(scene,low)) return false;
+  Vec3 t = f.b-f.a; t.y = 0; t = t/std::hypot(t.x,t.z);
+  const int n = std::max(2,int(std::ceil(std::hypot(f.b.x-f.a.x,f.b.z-f.a.z)/.4f)));
+  for (int i=0; i<n; ++i) {
+    float s = (i+.5f)/n;
+    Vec3 p = f.a+(f.b-f.a)*s;
+    float lo = f.lowA+(f.lowB-f.lowA)*s;
+    bool iron = std::abs(kitTop(scene,p,t,lo,Metal)-(vr::kRailHi-vr::kPlinthH))<.05f;
+    bool pier = std::abs(kitTop(scene,p,t,lo,Stucco)-(vr::kPierH-vr::kPlinthH))<.05f;
+    if (!iron && !pier) return false;
+  }
+  return true;
+}
+
 // Bring the two Abraj carriageways together in an isolated map. Both
 // inward edges must remain open even though their outside walls continue.
 void trenchMerge(const MapData& map) {
@@ -317,10 +369,44 @@ int main() {
   Scene scene;
   buildRoads(scene,map);
   meshSummary(scene);
+  std::vector<const RoadBarrier*> raised;
+  const RoadBarrier* plain = nullptr;
   for (const auto& b : scene.barriers) {
-    check(renderedEdge(scene,b),"top edge absent from rendered detail triangles");
+    bool edge = renderedEdge(scene,b);
+    if (!edge && railFace(scene,b)) raised.push_back(&b);
+    else check(edge,"top edge absent from rendered detail triangles");
+    if (edge && !plain && std::abs(b.a.y-b.lowA-.92f)<.002f && std::abs(b.b.y-b.lowB-.92f)<.002f) plain = &b;
     check(std::isfinite(b.a.x+b.a.y+b.a.z+b.b.x+b.b.y+b.b.z+b.lowA+b.lowB) &&
           b.a.y>b.lowA && b.b.y>b.lowB && std::hypot(b.a.x-b.b.x,b.a.z-b.b.z)>.001f,"invalid face");
+  }
+  std::printf("Corso Venezia faces above the plinth: %zu, each on a rendered plinth edge under an instanced bay or pier\n",raised.size());
+  // Negative controls on the same evidence: moved copies, a raised ordinary parapet, a missing, turned or shrunk bay.
+  check(raised.size()>=4 && plain,"no rail faces or plain parapet for the negative controls");
+  if (raised.size()>=4 && plain) {
+    const float up = veneziarail::kOrigWallH-veneziarail::kPlinthH;
+    RoadBarrier f = *raised[raised.size()/2], g = f, h = f, k = *plain;
+    Vec3 t = (f.b-f.a)/length(f.b-f.a);
+    g.a += t*.37f; g.b += t*.37f; g.lowA += t.y*.37f; g.lowB += t.y*.37f;
+    h.a.x += 25; h.b.x += 25;
+    k.a.y += up; k.b.y += up; k.lowA = plain->a.y; k.lowB = plain->b.y;
+    check(!railFace(scene,g) && !railFace(scene,h),"moved copy of a rail face accepted");
+    check(!railFace(scene,k),"raised plain parapet accepted without a rail");
+    size_t bay = 0; float best = 1e9f; Vec3 mid = (f.a+f.b)*.5f;
+    for (size_t i=0; i<scene.objects.size(); ++i)
+      if (scene.objects[i].scale.z!=1 && length(scene.objects[i].p-mid)<best) { best=length(scene.objects[i].p-mid); bay=i; }
+    const Instance keep = scene.objects[bay];
+    auto lost = [&](auto change) {
+      change(scene.objects[bay]);
+      int n = 0;
+      for (const RoadBarrier* r : raised) n += !railFace(scene,*r);
+      scene.objects[bay] = keep;
+      return n;
+    };
+    int absent = lost([](Instance& o) { o.p.y -= 50; });
+    int turned = lost([](Instance& o) { o.yaw += 1.5708f; });
+    int shrunk = lost([](Instance& o) { o.scale.z *= .3f; });
+    std::printf("negative controls: absent bay %d, turned bay %d, shrunk bay %d faces rejected\n",absent,turned,shrunk);
+    check(best<2 && absent>0 && turned>0 && shrunk>0,"rail face accepted without its bay");
   }
   bridges(scene,map);
   openings(scene,map);
