@@ -75,3 +75,20 @@ same test on 2,345,078 vertices. The full-city opaque peak went from
 3,644,236 to 3,631,657 triangles. The 700,000 budget applies to Districts
 alone. The timing excludes moving traffic and can vary with host load.
 Metal image comparison is a separate native check.
+
+## Native frame comparisons, 13 December
+
+On the M3 Pro I held the preview scene, traffic, mirrored views, shader and frame times fixed and rebuilt the app with the old and new RenderScene.hpp. Both passes used the 3622ff6 renderer with recess lighting off. The control used the earlier bounds from 9cc3592. The preview reused existing static scene objects. All [26 pairs of 1920 × 1080 PNGs](CameraBounds-shots.csv) matched byte for byte, including night, water, street and raised cameras. This comparison covers the visibility change on that scene. It predates the new Bahriya arcades.
+
+I ran the old, new, new and old builds in that order, then repeated the night and 4K sets in the opposite order. The [24 runs](CameraBounds-runs.csv) cover 4,896 frames. These are medians of each run’s median CPU submission and GPU time in milliseconds. The last column uses median elapsed frame rate including stalls.
+
+| Scene | CPU before → after | GPU before → after | Frames/s before → after |
+| --- | ---: | ---: | ---: |
+| Gateway 1440p | 1.927 → 1.627 | 12.650 → 12.452 | 63.72 → 64.39 |
+| Gateway 2160p | 2.273 → 1.744 | 21.607 → 21.514 | 39.54 → 39.23 |
+| Venezia 1440p | 1.904 → 1.597 | 13.089 → 13.137 | 61.91 → 62.58 |
+| Venezia 1440p at night | 1.848 → 1.547 | 9.724 → 9.693 | 78.81 → 78.31 |
+
+The change saves CPU time in these samples. GPU cost and elapsed frame rate vary in both directions. Two new-build runs saw CPU p95 above 60 ms. Both remain in the table. Use the packaged build for in-game rates.
+
+The subsequent Linux check with the new Bahriya arcades reached 631,973 opaque triangles and 900 batches at peak across the 80 Districts views. The arcade test now counts triangles in the same opaque draw list. Its independent occlusion views still use their original, wider sphere test.

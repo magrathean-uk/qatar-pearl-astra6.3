@@ -22,3 +22,11 @@ The driver passes a watered island on the right in Qanat Quartier. In Drive 01 a
 4. Sample the built ground triangles on a 4 cm grid. Four roots land on grass within one cell of the projection. D projects on asphalt, so its centre moves about 43 cm onto turf. Seat the model at the actual grass height. The optical fit alone put all five below the mesh.
 
 [The hardware](../src/LawnHeads.hpp) has no collision volume. The chain check measures the distance between consecutive posts and keeps the ordinary short links. Neither change affects tyre grip or the open width of the drive.
+
+## Native water comparison, 13 December
+
+The [camera results](Sprinklers-comparisons.csv) compare four passes through 40 views at 1920 × 1080. In each row, spray compares both effects with wet ground alone, film compares both with spray alone, and combined compares both with dry ground. The reported error is the largest absolute RGB channel difference per pixel on an 8-bit scale. The two counts use differences of at least 5 and 21. The full pass and the three controls used the same time, moving traffic and hardware geometry, with recess lighting off. I used the preview renderer at 2b865e3, before the finer kerb streaks, grass fringe and brickwork.
+
+The spray affected 11,523 pixels by at least five levels in frame 875 and the ground film affected 75,132. In the night, sky, Gateway and distant Venezia controls the spray made no visible difference at that threshold. The wet-ground builds had small differences in three pixels at night and 62 at Venezia. The largest difference in the distant view was 67 levels. This comparison alone cannot establish the source of those differences.
+
+The [twelve M3 Pro timing runs](Sprinklers-runs.csv) alternate dry and combined builds in groups of four, with 180 frames per run and the same simulated 60 Hz clock. At the opening the median of the two GPU medians rose from 11.64 to 11.83 ms at 1440p, and from 20.19 to 20.88 ms at 2160p. In the Venezia control it changed from 11.68 to 11.65 ms. One dry Venezia run had an 80 ms CPU p95. Keep the full data when comparing elapsed rates.
