@@ -12,6 +12,8 @@
 #include "TurningCircle.hpp"
 #include "ParkGrade.hpp"
 #include "DrivewayTurf.hpp"
+#include "RoadPaint.hpp"
+#include <chrono>
 #include <cstdio>
 #include <algorithm>
 #include <array>
@@ -2951,6 +2953,25 @@ struct Builder {
     return farD;
   }
 
+  // Seat every painted mark on the asphalt actually emitted under it (docs/RoadPaint.md): crown, junction pads,
+  // vertical curves and deck ramps are not in the chain frame the paint was laid out in.
+  void drapePaint() {
+    auto t0 = std::chrono::steady_clock::now();
+    roadpaint::Surface s;
+    for (Sink* sk : {&marks, &decals}) for (const auto& [k, m] : sk->chunks) s.wantMesh(m, RoadMark);
+    for (const auto& [k, m] : detail.chunks) s.addMesh(m, Asphalt);
+    for (const auto& [k, m] : malazKerbs.chunks) s.addMesh(m, Asphalt);
+    s.finish();
+    double buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    roadpaint::Stats ps;
+    for (Sink* sk : {&marks, &decals}) for (auto& [k, m] : sk->chunks) roadpaint::drape(m, s, RoadMark, kMarkY, 0.003f, 0.02f, ps);
+    char b[240];
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::snprintf(b, sizeof b, "road paint (%.0f ms, index %.0f): %zu triangles seated, %zu splits adding %zu vertices, %zu vertices moved (largest %.3f m), %zu off the asphalt, %zu levelled across steps",
+                  ms, buildMs, ps.triangles, ps.split, ps.added, ps.moved, ps.worstShift, ps.orphans, ps.levelled);
+    st.notes.push_back(b);
+  }
+
   void finish(Scene& scene) {
     const auto detailFar = handoff();
     auto out = [&](Sink& sk, size_t& bytes) {
@@ -2982,6 +3003,7 @@ struct Builder {
       sk.chunks.clear();
     };
     if (!goreLog.empty()) { std::string s = "merge gores (way pair, edge m):"; for (auto& [k, m] : goreLog) if (m >= 15) s += " " + std::to_string(k.first) + "|" + std::to_string(k.second) + " " + std::to_string(int(m)); st.notes.push_back(s); }
+    drapePaint();
     size_t dec = 0;
     out(malazKerbs,st.bytesSurface);
     out(detail, st.bytesSurface); out(marks, st.bytesMarkings); out(decals, dec); st.bytesMarkings += dec; out(far, st.bytesFar);
