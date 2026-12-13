@@ -1,4 +1,7 @@
 // Exercise the real lane graph, driver decisions and 120 Hz physics.
+// Each seed drives once as found, then again with one car placed on the
+// adjacent lane at the moment of its first transfer, so the close pass is
+// witnessed in the simulation rather than left to incidental traffic.
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wsubobject-linkage"
 #endif
@@ -60,21 +63,56 @@ void verifyGap(Sim& s, const Sim::Ap& before) {
   s.ap = chosen;
 }
 
-void journey(Motion& m, uint32_t seed) {
+// The first transfer of a drive: its tick and adjacent lane.
+struct Transfer { int tick = 0, outer = -1; };
+
+// Place a lead on that lane as trySpawn would, with its draws and fitted
+// speed, at its nearest legal start 3 m in. Cars within trySpawn's 16 m
+// spacing are removed first, as in MedinaCycleTest's plant.
+uint32_t plant(Sim& s, int path) {
+  const Path& P = s.paths[path];
+  const Smp at = sampleAt(P, 3);
+  std::erase_if(s.cars, [&](const auto& q) { return len(q.p - at.p) < 16; });
+  Sim::Car c;
+  c.style = s.rng.u() % kCarStyles;
+  c.hl = kDims[c.style].length * .5f;
+  c.hw = kDims[c.style].width * .5f;
+  c.id = s.nextId++;
+  c.path = path;
+  c.s = 3;
+  c.vScale = .82f + .24f * s.rng.f();
+  c.T = 1.1f + .7f * s.rng.f();
+  c.nextConn = s.chooseTrafficTurn(c);
+  c.speed = P.speed * c.vScale * .8f;
+  c.p = at.p;
+  c.yaw = yawOf(at.t);
+  c.h = at.h;
+  s.fitSpawnSpeed(c);
+  s.cars.push_back(c);
+  s.publish();
+  return c.id;
+}
+
+Transfer journey(Motion& m, uint32_t seed, Transfer lead = {}) {
   m.setSeed(seed);
   m.reset({-2110, 0, -310}, 106 * (PI / 180));
   auto& s = *m.m;
   const V2 centre{-1170, -107};
   bool entered = false, merged = false, exited = false;
-  int outside = 0, held = 0, longest = 0;
-  float gap = 100, fleetGap = 100, clear = 0, jump = 0;
+  int outside = 0, held = 0, longest = 0, met = 0, seen = 0;
+  float gap = 100, fleetGap = 100, clear = 0, jump = 0, witness = 100;
+  Transfer first;
+  uint32_t placed = 0;
   for (int tick = 1; tick <= 120 * 260 && !clear; ++tick) {
+    if (tick == lead.tick) placed = plant(s, lead.outer);
     const auto before = s.ap;
     const auto prior = m.player();
     auto ctl = m.autopilot();
-    if (s.ap.path < 0) { check(false, "lost the lane"); return; }
+    if (s.ap.path < 0) { check(false, "lost the lane"); return first; }
+    if (tick == lead.tick) check(s.ap.travel.outer < 0, "transferred beside the placed lead");
     if (s.ap.travel.outer >= 0 && before.travel.outer < 0) {
       verifyGap(s, before);
+      if (!merged) first = {tick, s.ap.travel.outer};
       merged = true;
     }
     const Path& path = s.paths[s.ap.path];
@@ -88,20 +126,35 @@ void journey(Motion& m, uint32_t seed) {
     held = std::fabs(p.speed) < 0.3f ? held + 1 : 0;
     longest = std::max(longest, held);
     for (const auto& a : m.traffic()) {
-      if (length(a.pose.p - p.p) < 8 && std::fabs(a.pose.p.y - p.p.y) <= 1.3f)
+      if (a.id == placed) {
+        // The placed lead is measured on every tick it exists, near or far.
+        ++seen;
+        witness = std::min(witness, separation(p, {2 * HL, 2 * HW}, a.pose, carDims(a.style)));
+      }
+      if (length(a.pose.p - p.p) < 8 && std::fabs(a.pose.p.y - p.p.y) <= 1.3f) {
+        ++met;
         gap = std::min(gap, separation(p, {2 * HL, 2 * HW}, a.pose, carDims(a.style)));
+      }
       for (const auto& b : m.traffic())
         if (a.id < b.id && length(a.pose.p - b.pose.p) < 8 && std::fabs(a.pose.p.y - b.pose.p.y) <= 1.3f)
           fleetGap = std::min(fleetGap, separation(a.pose, carDims(a.style), b.pose, carDims(b.style)));
     }
     if (exited && len(s.P.p - centre) > 80) clear = tick / 120.f;
   }
-  std::printf("Al Safliya %u, merged %d exited %d clear %.2fs, gaps %.3f/%.3f m, max step %.3f m, "
-              "longest hold %.2fs, %d outside, %d hits\n",
-              seed, merged, exited, clear, gap, fleetGap, jump, longest / 120.f, outside, m.telemetry().hits);
+  std::printf("Al Safliya %u%s, transfer at %.2fs, merged %d exited %d clear %.2fs, %d close ticks, "
+              "gaps %.3f/%.3f m, max step %.3f m, longest hold %.2fs, %d outside, %d hits\n",
+              seed, lead.tick ? " with lead" : "", first.tick / 120.f, merged, exited, clear, met,
+              met ? gap : NAN, fleetGap, jump, longest / 120.f, outside, m.telemetry().hits);
   check(entered && merged && exited && clear > 0, "failed to leave the isolated ring via a public exit");
-  check(gap > 0 && gap < 8 && fleetGap > 0 && jump < 0.25f && !outside &&
+  check((!met || gap > 0) && fleetGap > 0 && jump < 0.25f && !outside &&
         !m.telemetry().hits && longest < 30 * 120, "unsafe or stalled drive");
+  if (lead.tick) {
+    std::printf("  lead %u placed at %.2fs on lane %d, tracked %.2fs, closest %.3f m, transfer %.2fs later\n",
+                placed, lead.tick / 120.f, lead.outer, seen / 120.f, witness, (first.tick - lead.tick) / 120.f);
+    check(placed && seen && witness > 0 && witness < 8, "no positive close pass with the placed lead");
+    check(first.tick > lead.tick, "transfer did not wait for the lead and then proceed");
+  }
+  return first;
 }
 }  // namespace
 
@@ -109,7 +162,10 @@ int main() {
   pearl::Motion m;
   m.init(pearl::loadMap("assets/pearl.map"));
   m.setTrafficDensity(1);
-  journey(m, 451);
-  journey(m, 3201);
+  for (uint32_t seed : {451u, 3201u}) {
+    const Transfer seen = journey(m, seed);
+    check(seen.tick > 0 && seen.outer >= 0, "uninjected drive made no transfer");
+    if (seen.tick > 0) journey(m, seed, seen);
+  }
   return failures ? 1 : 0;
 }
