@@ -10,6 +10,7 @@
 #include "MalazLodge.hpp"
 #include "MarinaThirty.hpp"
 #include "MarinaTowers.hpp"
+#include "MarinaTwelve.hpp"
 #include "MarsaPortal.hpp"
 #include "MarsaShowroom.hpp"
 #include "MedinaGalleries.hpp"
@@ -64,7 +65,7 @@ struct Site {
     Style style;
     const marina::Residence* residence=nullptr;
     Head head=Head::Belvedere;
-    bool shopping=false, tiled=false;
+    bool shopping=false, tiled=false, twelveFront=false;
     bool tower() const { return style>=Style::Porto; }
     bool street201() const { return id==10711129 || id==614021972 || id==912649423; }
     bool gate() const { return id==772666904 || id==772666905; }
@@ -778,6 +779,10 @@ void marinaBase(Library& lib,const Site& s,Segment wall,float hiddenTo,bool spli
     using marina::Stack;
     float top=podiumTop(s), low=std::max(hiddenTo,s.base>0?s.base:-.25f);
     if (low>=top) return;
+    if (s.twelveFront && wall.out.z<-.95f && low<=s.base) {
+        twelve::podium(lib.scene,lib.block(wall.at(wall.length*.5f)),wall,top,storeVariants<4>);
+        return;
+    }
     // Tower 1 also has a partial diagonal join. One side stops part-way
     // along the other. The exact cuts and the retraced spur are handled by
     // the normal edge index in populate().
@@ -873,6 +878,10 @@ void marinaWall(Library& lib,const Site& s,const Segment& foot,const Segment& wa
     if (stepped) plaster(shell,foot.a,foot.at(foot.length),y0,belt,marina::shadow,Stone);
     plaster(shell,wall.a,wall.at(span),stepped?belt:y0,attic,marina::shadow,Stucco);
     plaster(shell,upper.a,upper.at(upper.length),attic,s.top,marina::shadow,Stone);
+    if (s.twelveFront && wall.out.z<-.95f) {
+        twelve::street(lib.scene,wall,upper,y0,pitch,attic,s.top,storeVariants<4>);
+        return;
+    }
     if (span<3.6f || upper.length<3) {
         plaster(shell,wall.at(0,0,.07f),wall.at(span,0,.07f),y0,attic,design.tint,Stone);
         plaster(shell,upper.at(0,0,.07f),upper.at(upper.length,0,.07f),attic,s.top,design.tint,Stone);
@@ -1284,6 +1293,7 @@ void populate(Scene& scene,const MapData& map) {
         }
         Site site(w,centre);
         const auto& group=groups.at(w.id);
+        site.twelveFront=group.count==1 && twelve::fits(w,ring);
         const auto plot=group.count==1?venezia::fit(w,ring):venezia::Plot::Other;
         if (plot==venezia::Plot::Teatro) site.top=venezia::high;
         if (group.count==1 && w.id==showroom::plot)
