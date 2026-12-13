@@ -1354,6 +1354,7 @@ void placeMedinaBowls(Ctx& c, Scene& sc) {
 #include "BoulevardLamps.hpp"   // the six swan-necks left of the same slip (docs/BoulevardLamps.md)
 namespace pearl {
 namespace {
+#include "BoulevardMedian.hpp"
 // Corso Venezia from the canal bridge to the split island (NobiliGarden.hpp). Runs after every other
 // selection, so placements elsewhere keep their order, spacing and thinning. Generic trees, palms and
 // lamps on both pavements and every lamp on the island give way to the surveyed fixtures; low plants
@@ -1542,6 +1543,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   if (westGarden)
     westgarden::build(scene, c.kit, c.solids, c.st, [&](Vec3 p) { return c.carNear(xz(p)); });
   boulevard_site::finish(scene, boulevardBeds);   // after every other mesh
+  boulevard_median::place(c, scene);
   for (LandscapeSolid& s : c.solids) s.p.y += c.crestLift(xz(s.p));   // solids report the same graded base as their instances
   g_solids = std::move(c.solids); g_avoid.clear();
   Layer layer{m0, c.st, {}};
