@@ -93,6 +93,67 @@ minimum player and fleet gaps were 0.217 m and 0.145 m. No pairs
 overlapped, the largest step was 0.227 m and peak braking was
 9.50 m/s². All six original `check-noseclear.sh` drives passed.
 
+## Incident geometry and the shipped world
+
+d6bacbf added a collinear return joint to the Nobili court outline that
+Motion uses for its walls. The start of service lane 3855 moved by about
+68 mm and traffic paths shifted across the map. On the shipped world,
+start 7 on 3201 turns onto a shorter, slower street and covers 712.0 m
+in 120 s against the 900 m the check was written for. It covers
+6,735.5 m in 1,200 s. With the `tightExitConflict` call disabled, start 9 on 3201 still
+covers 1,182.6 m in 120 s on the shipped world, so that world alone
+cannot show the original failure.
+
+`ExitReleaseTest` therefore runs two Motion instances. The incident
+instance is initialised from a copy of the loaded map in which the court
+footprint is the explicit ten-point porch from `nobilicourt::Plan::outline`
+without its return joint, followed by the original corners from index 2.
+That is the point list Motion built at bc89ad0. The explicit footprint
+no longer matches the fitted survey, so Motion takes it as written.
+Both instances use the barriers, buildings and fixtures built from the
+shipped map, as in the incident build. No source file changes.
+
+The test stops with exit 3 and `Stale survey` when the shipped court no
+longer fits, when any of the ten porch points moves by 1 mm or more from
+the witnessed values, when the eleventh point is not on the straight
+return between the setback corner and corner 2, or when the incident copy
+would still take the special case. Raising the setback by 10 mm in a
+scratch copy triggered it.
+
+The short check keeps the three original journeys on the incident
+geometry at the original thresholds: 750 m at 75 s and 1,100 m at 120 s
+for start 9 on 3201 and 12345, and 450 m at 75 s and 900 m at 120 s for
+start 7 on 3201. On the shipped world it repeats both start 9 journeys
+at the same thresholds. Start 7 on 3201 has the 450 m split at 75 s and
+the hold, hit, gap, overlap, step, braking and fixture checks over 120 s,
+with no further distance target at 120 s. `--long` runs all three
+starts for 1,200 s with 5,000 m on both worlds and the 900 s start 6 on
+2022 replay on both.
+
+Linux results on Hostman, density 1, 120 Hz, 11,170 barrier faces,
+17,466 fixtures, no hits, contacts or overlapping pair samples:
+
+| World | Start | Seed | 75 s (m) | 120 s (m) | 1,200 s (m) | Longest stop, long (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| Incident | 9 | 3201 | 890.3 | 1,239.6 | 5,886.5 | 0.16 |
+| Incident | 9 | 12345 | 931.5 | 1,223.3 | 5,804.3 | 0.60 |
+| Incident | 7 | 3201 | 504.3 | 936.4 | 6,707.7 | 29.77 |
+| Shipped | 9 | 3201 | 834.7 | 1,182.6 | 5,840.7 | 1.02 |
+| Shipped | 9 | 12345 | 843.0 | 1,129.0 | 5,844.1 | 0.31 |
+| Shipped | 7 | 3201 | 504.3 | 712.0 | 6,735.5 | 5.81 |
+
+Start 6 on 2022 covered 6,263.8 m on the incident geometry and 6,301.3 m
+on the shipped world in 900 s. Every incident row, including the player
+and fleet gaps, matches the original test run against the bc89ad0
+sources. Every shipped row matches the earlier single-world run. The
+short check took about 90 s on Hostman including the build and
+`--long` about 200 s.
+
+With only the `tightExitConflict` call in `brakeForPair` disabled in a
+scratch copy, the incident start 9 on 3201 held at 571.3 m from 75 s to
+120 s with a 77.20 s stop and the test failed. The other five short
+journeys were unchanged.
+
 ## Separate observations
 
 Start 7 on 3201 was still stopped at the 1,200 s cut. Extending the
