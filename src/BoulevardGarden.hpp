@@ -1,13 +1,14 @@
 #pragma once
 // Pearl Boulevard west slip 162348033, from the Porto Arabia welcome garden to the bridge at x = -884.
 // Drive 23 / boulevardRoll22 Q_7944..Q_8094. Raised, kerbed divider bed beside Pearl Boulevard 151542337 west of the
-// painted taper, and grouped date and fan palms, shade trees, box hedge and flowers on the right-hand lawn (1036003536).
+// painted taper, and grouped date and fan palms, shade trees and clipped hedge (SlipHedges.hpp) on the right-hand lawn (1036003536).
 // The first section is portable and private to Landscape.cpp and tests/BoulevardGardenTest.cpp. The second section
 // is compiled only inside Landscape.cpp, which defines PEARL_BOULEVARDGARDEN_PLACE. See docs/BoulevardGarden.md.
 #include "Pearl.hpp"
 #include "Map.hpp"
 #include "Geo.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <iterator>
@@ -156,13 +157,10 @@ inline constexpr Tree kTrees[] = {
   {295.1f, 9.8f, 1.03f, 2.7f, 4}, {302.1f, 7.2f, .96f, 5.3f, 12}, {316.f, 7.1f, 1.02f, .6f, 13},
   {319.6f, 12.f, 1.01f, 5.4f, 12}, {343.8f, 8.2f, .56f, 3.1f, 11},
   {374.1f, 8.f, .72f, .3f, 13}, {380.6f, 7.8f, .96f, 3.4f, 6}};
-// Low clipped box hedge on the lawn (Abraj island hedge template, 2 m pieces): from, to, offset.
-struct Run { float s0, s1, d; };
-inline constexpr Run kLawnHedges[] = {{58.f, 100.f, 6.2f}, {104.f, 146.f, 6.4f}, {190.f, 250.f, 6.0f}, {254.f, 284.f, 6.2f}};
-// Flower beds in front of the hedge (makeBed colours 0 pink, 1 white, 3 orange-red), 2 by 1 m.
+// The clipped lawn hedge is in SlipHedges.hpp. Drive 23 shows no ground flower beds on this lawn's open grass
+// (docs/SlipSurvey.md, docs/SlipHedges.md), so the lawn carries none; the empty table keeps older probes compiling.
 struct Bed { float s, d; uint8_t colour; };
-inline constexpr Bed kLawnBeds[] = {
-  {66.f, 4.9f, 0}, {68.f, 4.9f, 1}, {114.f, 4.95f, 3}, {205.f, 4.85f, 0}, {207.f, 4.85f, 1}, {261.f, 4.9f, 3}};
+inline constexpr std::array<Bed, 0> kLawnBeds{};
 // Topiary on the bed's middle strip: station and template (0 ball, 1 cone).
 struct Shaped { float s; uint8_t form; float size; };
 // The flowering stretches round the s 206.4 and s 298.8 poles (Q_8001, Q_8040) carry no topiary.
@@ -245,6 +243,7 @@ inline Mesh bedCap() {
 inline constexpr float kBedFar = 340.f, kCapFar = 220.f;
 }  // namespace pearl::boulevardgarden
 
+#include "SlipHedges.hpp"       // the clipped hedge on the right-hand lawn
 #include "BoulevardBloom.hpp"   // the slip-side planting treatment of the divider bed
 
 #ifdef PEARL_BOULEVARDGARDEN_PLACE
@@ -384,23 +383,29 @@ std::vector<Instance> place(Ctx& c, const Scene& sc) {
   for (const auto& t : bg::kPalms) palm(t, bg::point(t.s, t.d, bg::kLawnY));
   if (towerFoot) palm(bg::kTowerPalm, *towerFoot);
 
-  // Low box hedge with gaps around every trunk, and the bedding in front of it.
-  for (const auto& r : bg::kLawnHedges) {
-    const int m = int(std::ceil((r.s1 - r.s0) / bg::kPlant));
-    const float len = (r.s1 - r.s0) / m;
-    for (int k = 0; k < m; ++k) {
-      const float s = r.s0 + (k + .5f) * len;
-      const Vec3 q = bg::point(s, r.d, bg::kLawnY - .03f);
-      if (!bg::inLawn(q.x, q.z) || !clear(q, 2.f, 1.2f)) continue;
-      clipped(8, q, bg::alongYaw(s), {len * .5f + .02f, .70f / .75f, .78f / .9f}, {.86f, .94f, .80f});
-      ++c.st.hedgeRuns;
+  // Clipped lawn hedge (SlipHedges.hpp): a piece leaves a gap round any trunk, path or crossing it would touch, and
+  // the pieces either side of a gap close with the chamfered end.
+  namespace sh = bg::sliphedges;
+  const std::vector<sh::Piece> hedge = sh::pieces();
+  std::vector<char> fits(hedge.size());
+  for (size_t i = 0; i < hedge.size(); ++i) {   // the whole centreline, every 0.8 m, keeps its half width plus 0.2 m clear
+    const sh::Piece& k = hedge[i];
+    const int n = int(std::ceil((k.s1 - k.s0) / .8f));
+    bool ok = true;
+    for (int j = 0; j <= n && ok; ++j) {
+      const float s = k.s0 + (k.s1 - k.s0) * float(j) / float(n);
+      const Vec3 q = bg::point(s, sh::at(sh::kHedges[k.hedge], s).d + .5f * sh::kWidth, sh::kSeat);
+      ok = bg::inLawn(q.x, q.z) && clear(q, 2.f, .5f * sh::kWidth + .2f);
     }
+    fits[i] = ok;
   }
-  for (const auto& b : bg::kLawnBeds) {
-    const Vec3 q = bg::point(b.s, b.d, bg::kLawnY - .02f);
-    if (!bg::inLawn(q.x, q.z) || !clear(q, 1.8f, 1.f)) continue;
-    c.out.push_back({KBed, b.colour, q, bg::alongYaw(b.s), {1, 1, 1}, {1, 1, 1}});
-    ++c.st.beds;
+  for (size_t i = 0; i < hedge.size(); ++i) {
+    if (!fits[i]) continue;
+    const auto same = [&](size_t j) { return hedge[j].hedge == hedge[i].hedge; };
+    const bool end = hedge[i].end || (i > 0 && same(i - 1) && !fits[i - 1]) || (i + 1 < hedge.size() && same(i + 1) && !fits[i + 1]);
+    const sh::Placed h = sh::place(hedge[i], end);
+    clipped(8, h.p, h.yaw, h.scale, sh::kTint);
+    ++c.st.hedgeRuns;
   }
   return beds;
 }
