@@ -4,6 +4,7 @@
 #import <Metal/Metal.h>
 #include "MedinaSpray.metal.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -11,6 +12,7 @@ using namespace pearl;
 using namespace pearl::render;
 namespace ms=pearl::medinaSpray;
 constexpr Vec3 island{141.06f,0,69.14f};
+constexpr Vec3 court{120.836f,0,190.857f}, courtEye{117.4f,1.6f,184.2f};
 struct Result { Vec3 offset; float intact; Vec3 change; float green; Vec3 tilt; float normalLength; };
 static_assert(sizeof(Result)==48);
 static void check(bool ok,const char* why) {
@@ -19,7 +21,7 @@ static void check(bool ok,const char* why) {
 
 int main(int argc,char** argv) {
   @autoreleasepool {
-    check(argc==2,"expected probe.metallib");
+    check(argc==2 || argc==3,"expected probe.metallib [original-results.bin]");
     std::vector<Vertex> vertices;
     std::vector<ObjectData> objects;
     std::vector<ViewData> views;
@@ -65,6 +67,120 @@ int main(int argc,char** argv) {
     }
     size_t sweep=vertices.size();
     for (int i=0;i<=72;++i) add(jet,4+i/120.f);
+    // Everything above is the original pool fixture; its results stay bit-exact.
+    const size_t original=vertices.size();
+
+    // Medina Centrale splash court (docs/MedinaSplash.md): U = 3298 + seconds,
+    // static Paint within 3 m of the drain, world y -0.03..3.70.
+    constexpr float bearing=.17904f; // atan2(.178,.984), the court east axis
+    auto splash=[&](ms::Kind kind,float delay,float weight,Vec3 p={.25f,1.1f,0}) {
+        Vertex v=sample(kind,delay,weight);
+        v.p=p;
+        v.u+=float(ms::Splash-ms::Clock); // as MedinaSplash.hpp shifts the shared encoder
+        return v;
+    };
+    // Place a vertex at a world position through a yawed instance. Normals
+    // that are vertical stay comparable after the rotation.
+    auto place=[&](Vertex v,float time,Vec3 world,float yaw=0,Vec3 eye=courtEye,bool night=false) {
+        float c=std::cos(yaw),s=std::sin(yaw);
+        Vec3 turned{c*v.p.x-s*v.p.z,v.p.y,s*v.p.x+c*v.p.z};
+        size_t i=add(v,time,world-turned,eye,night);
+        if (yaw!=0) {
+            auto& m=objects.back();
+            m.x.x=c; m.x.z=s; m.z.x=-s; m.z.z=c;
+        }
+        return i;
+    };
+    auto ring=[&](float r,float a,float y) { return court+right(a)*r+Vec3{0,y,0}; };
+    auto deck=[](float r) { return .003f+.012f*std::max(0.f,r-.78f); };
+    Vertex hit=splash(ms::Jet,.75f,.75f);
+    const Vec3 above=court+Vec3{0,1.1f,0};
+
+    // Court controls: nothing here may change by a single bit.
+    const size_t courtControls=vertices.size();
+    for (unsigned m=0;m<Count;++m) if (m!=Paint) { Vertex v=hit; v.mat=m; place(v,2,above); }
+    for (float u:{3297.5f,std::nextafter(3298.f,0.f),std::nextafter(3299.5f,4000.f),3300.f}) {
+        Vertex v=hit; v.u=u; place(v,2,above);
+    }
+    for (float v:{.5f,-3296.f,-3307.75f,-3492.f}) { Vertex x=hit; x.v=v; place(x,2,above); }
+    place(jet,2,above);                                  // original pool clock on the court
+    for (Vec3 p:{Vec3{141.06f,1.1f,69.14f},Vec3{139.24f,1.1f,87.36f},Vec3{140,1.1f,193},Vec3{100,1.1f,190}})
+        place(hit,2,p);                                   // court clock at the five pools
+    place(hit,2,above); objects.back().tint.w=0;          // moving car or pedestrian
+    for (float a:{0.f,1.3f,2.9f,4.4f}) place(hit,2,ring(3.002f,a,1.1f));
+    place(hit,2,court+Vec3{0,-.0302f,0}); place(hit,2,court+Vec3{0,3.7003f,0});
+    place(hit,2,ring(2.9f,.4f,3.71f)); place(hit,2,ring(2.9f,3.6f,-.04f));
+    for (Vec3 p:{Vec3{0,.5f,3.05f},Vec3{3.04f,.2f,0}}) {   // the instance origin alone is inside
+        Vertex v=hit; v.p=p; v.n={0,1,0};
+        add(v,2,court+Vec3{.01f,0,-.02f},courtEye);
+        auto& m=objects.back(); float c=std::cos(.7f),s=std::sin(.7f);
+        m.x.x=c; m.x.z=s; m.z.x=-s; m.z.z=c;
+    }
+    for (Vec3 p:{ring(1.69f,.8f,deck(1.69f)),ring(4.2f,2.f,deck(4.2f))}) {
+        Vertex floor{{0,0,0},{0,1,0},16+p.x*.593f,16+p.z*.593f,{.96f,.93f,.87f},Paint};
+        place(floor,2,p);                                 // wet stone, ordinary UVs
+        floor.u=0; floor.v=0; place(floor,2,p);           // recess lens disc
+    }
+
+    const size_t courtActive=vertices.size();
+    // Ground emitters: the flush nozzle ring is pinned but still glints.
+    size_t nozzle=place(splash(ms::Jet,0,0,{0,0,0}),2,ring(1.165f,.3f,deck(1.165f)));
+    size_t nozzleLater=place(splash(ms::Jet,0,0,{0,0,0}),2.125f,ring(1.165f,.3f,deck(1.165f)));
+    size_t stem=place(splash(ms::Jet,.12f,.1f,{0,0,0}),2,ring(2.266f,5.1f,.02f));
+    size_t lowFoam=place(splash(ms::Foam,1.36f,.01f,{0,0,0}),2,ring(2.5f,4.f,-.0295f));
+    size_t topEdge=place(hit,2,court+Vec3{0,3.6995f,0});
+    size_t rimEdge=place(hit,2,ring(2.998f,2.2f,1.1f));
+    size_t firstTick=place(splash(ms::Jet,0,.3f),2,above);
+    size_t lastTick=place(splash(ms::Jet,1.5f,.75f),3,above);
+    // Arc: the tallest head (2.17 m), its drift and landing, through a yawed instance.
+    constexpr float rise=2.17f, drift=.135f+.019f*5, g=9.81f;
+    const Vec3 from{0,.001f,0},to{drift,-drift*.012f,0};
+    const float duration=std::sqrt(2*rise/g)+std::sqrt(2*(rise+from.y-to.y)/g);
+    auto flight=[&](float t) { return from+(to-from)*t+Vec3{0,.5f*g*duration*duration*t*(1-t),0}; };
+    const float yaw=bearing+.785398f+3.14159265f;
+    const Vec3 outlet=ring(2.266f,bearing+.785398f,deck(2.266f));
+    const size_t arc=vertices.size();
+    for (int i=0;i<=16;++i) {
+        float t=i/16.f;
+        Vertex v=splash(ms::Jet,duration*t,t,flight(t)); v.n={0,1,0};
+        Vec3 w=outlet+Vec3{std::cos(yaw)*v.p.x,v.p.y,std::sin(yaw)*v.p.x};
+        place(v,2,w,yaw);
+    }
+    const size_t arcEnd=vertices.size();
+    Vertex peak=splash(ms::Jet,.75f,.75f); peak.n={0,1,0};
+    size_t nowCourt=place(peak,2,above), laterCourt=place(peak,2.0625f,above);
+    Vertex next=splash(ms::Jet,.8125f,.8125f); next.n={0,1,0};
+    size_t downCourt=place(next,2.0625f,above);
+    // Co-registration: every one of the 24 outlets, stem, crest and the
+    // outermost landing bead, with the inward and an outward instance yaw.
+    const size_t outlets=vertices.size();
+    for (float r:{1.165f,1.69f,2.266f}) for (int i=0;i<8;++i) for (float turn:{3.14159265f,0.f}) {
+        float a=bearing+i*.785398f, y=a+turn;
+        Vec3 base=ring(r,a,deck(r));
+        for (auto [kind,t,lift]:{std::tuple{ms::Jet,.1f,.1f},{ms::Jet,.5f,.5f},{ms::Fleck,1.f,.01f}}) {
+            Vec3 local=flight(t)+(kind==ms::Fleck ? Vec3{.074f+.147f,.03f,0} : Vec3{});
+            Vertex v=splash(kind,duration*t,lift,local); v.n={0,1,0};
+            place(v,2,base+Vec3{std::cos(y)*local.x,local.y,std::sin(y)*local.x},y);
+        }
+    }
+    // The real-map spray extremes reported by the court builder.
+    for (Vec3 p:{Vec3{118.939667f,1.1f,190.857f},Vec3{123.124336f,1.1f,190.857f},
+                 Vec3{120.836f,1.1f,188.590561f},Vec3{120.836f,1.1f,193.126007f},
+                 Vec3{121.2f,-.021063f,190.4f},Vec3{120.5f,2.202916f,191.1f}})
+        place(peak,2,p);
+    const size_t outletsEnd=vertices.size();
+    // Duplicate tags: one plume vertex on two heads, and the rear view.
+    size_t twinA=place(peak,2,ring(1.69f,.2f,1.1f),.2f+3.14159265f);
+    size_t twinB=place(peak,2,ring(1.69f,2.6f,1.1f),2.6f+3.14159265f);
+    size_t rearCourt=place(peak,2,above,0,{121,2,199},true), replayCourt=place(peak,2,above);
+    size_t wrapCourt=place(peak,15.9999f,above), afterCourt=place(peak,16.0001f,above);
+    const size_t courtFamilies=vertices.size();
+    for (ms::Kind k:{ms::Drop,ms::Sheet,ms::Foam,ms::Fleck,ms::Ripple}) {
+        Vertex v=splash(k,.75f,k==ms::Drop ? .75f : .01f);
+        place(v,2,above); place(v,2.125f,above);
+    }
+    const size_t courtSweep=vertices.size();
+    for (int i=0;i<=72;++i) place(peak,4+i/120.f,ring(.9f,1.f,.6f));
 
     id<MTLDevice> gpu=MTLCreateSystemDefaultDevice();
     check(gpu!=nil,"Metal device");
@@ -89,6 +205,12 @@ int main(int argc,char** argv) {
     [enc endEncoding]; [cmd commit]; [cmd waitUntilCompleted];
     check(cmd.status==MTLCommandBufferStatusCompleted,"compute command");
     auto r=static_cast<const Result*>(out.contents);
+    if (argc==3) {
+        // Raw original-fixture results, for a bit comparison against the
+        // library before the court clock existed.
+        FILE* f=std::fopen(argv[2],"wb");
+        check(f && std::fwrite(r,sizeof(Result),original,f)==original && std::fclose(f)==0,"dump");
+    }
     auto same=[&](size_t a,size_t b) {
         return length(r[a].offset-r[b].offset)<.00001f && length(r[a].change-r[b].change)<.002f &&
                length(r[a].tilt-r[b].tilt)<.0001f;
@@ -114,12 +236,44 @@ int main(int argc,char** argv) {
               length(r[i].offset-r[i+1].offset)>.0001f,"drop, foam or fixed-rim motion");
     }
     float lo=1,hi=0,step=0;
-    for (size_t i=sweep;i<vertices.size();++i) {
+    for (size_t i=sweep;i<original;++i) {
         lo=std::min(lo,r[i].green); hi=std::max(hi,r[i].green);
         if (i>sweep) step=std::max(step,std::abs(r[i].green-r[i-1].green));
     }
     check(hi-lo>.2f && step<.14f,"weak flow or flashing");
+    // Splash court.
+    for (size_t i=courtControls;i<courtActive;++i)
+        check(length(r[i].offset)==0 && length(r[i].change)==0 && length(r[i].tilt)==0,
+              "court control changed");
+    check(length(r[nozzle].offset)==0 && length(r[nozzle].change)>0 &&
+          length(r[nozzle].change-r[nozzleLater].change)>.002f,"ground emitter not pinned or not lit");
+    for (size_t i:{stem,lowFoam,topEdge,rimEdge,firstTick,lastTick})
+        check(length(r[i].offset)>0,"court bound or clock edge inactive");
+    check(length(r[arc].offset)==0 && length(r[arcEnd-1].offset)==0,"court arc endpoints moved");
+    for (size_t i=arc+1;i+1<arcEnd;++i) check(length(r[i].offset)>0,"court arc station static");
+    check(!same(nowCourt,laterCourt) && same(nowCourt,downCourt),"court crest did not follow flight time");
+    for (size_t i=outlets;i<outletsEnd;++i) check(length(r[i].offset)>0,"court outlet outside bound");
+    check(!same(twinA,twinB),"duplicate heads share one phase");
+    check(same(nowCourt,rearCourt) && same(nowCourt,replayCourt),"court view or replay mismatch");
+    check(length(r[wrapCourt].offset-r[afterCourt].offset)<.00006f &&
+          length(r[wrapCourt].change-r[afterCourt].change)<.008f,"court clock wrap discontinuity");
+    for (size_t i=courtFamilies;i<courtSweep;i+=2) {
+        check(length(r[i].change-r[i+1].change)>.002f,"static court glint");
+        bool fixed=i==courtFamilies+2 || i==courtFamilies+8;
+        if (fixed) check(length(r[i].tilt-r[i+1].tilt)>.001f,"static court wall or ripple reflection");
+        check(fixed ? length(r[i].offset)+length(r[i+1].offset)==0 :
+              length(r[i].offset-r[i+1].offset)>.0001f,"court drop, foam or fixed-rim motion");
+    }
+    float courtLo=1,courtHi=0,courtStep=0;
+    for (size_t i=courtSweep;i<vertices.size();++i) {
+        courtLo=std::min(courtLo,r[i].green); courtHi=std::max(courtHi,r[i].green);
+        if (i>courtSweep) courtStep=std::max(courtStep,std::abs(r[i].green-r[i-1].green));
+    }
+    check(courtHi-courtLo>.2f && courtStep<.14f,"weak court flow or flashing");
     std::printf("%s: %zu probes, %zu unchanged controls, linear green %.3f..%.3f, 120 Hz step %.3f\n",
-                gpu.name.UTF8String,vertices.size(),controls,lo,hi,step);
+                gpu.name.UTF8String,original,controls,lo,hi,step);
+    std::printf("splash court: %zu probes, %zu unchanged controls, %zu outlet samples, "
+                "linear green %.3f..%.3f, 120 Hz step %.3f\n",vertices.size()-original,
+                courtActive-courtControls,outletsEnd-outlets,courtLo,courtHi,courtStep);
   }
 }
