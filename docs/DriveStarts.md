@@ -70,3 +70,18 @@ plain-spawn.png
   launch, Command and repeat, takeover by W, arrow and brake, P, T, I, J,
   number keys, light and camera keys, and 20 s hands-free from each point with
   road walls and fixtures and no hits.
+
+## Measurement (Linux, 120 Hz)
+
+`tools/measure/drive.cpp` takes `V` or `G` as its start key beside `0`-`9`
+and starts from the same `--pose` words through the app's parser (no
+`assets/spawns.txt` row). `tools/measure/endurance.sh` takes an optional
+fifth argument, a key list; numbered keys keep `summary.txt`, V and G write
+`V-*.log`, `G-*.log` and `summary-starts.txt` with the same columns:
+
+```
+bash tools/measure/endurance.sh 1500 "2026 12345" 1 4 "V G"
+```
+
+Every drive also snapshots `debugState` after a 45 s standstill, beside the
+8 s one. Check: `tests/check-drivepresets.sh [seconds]`.
