@@ -2,6 +2,7 @@
 #include "Geo.hpp"
 #include "GewanSplitter.hpp"
 #include "MarinaGate.hpp"
+#include "ParkMarker.hpp"
 #include "Signs.hpp"
 #include "SignsAtlas.hpp"
 #include <cmath>
@@ -95,6 +96,166 @@ void roundPost(Geo& g) {
   texTriangle(g, p, 0, y0, S, 0.0f);
   solidTri(g, {-S / 2, y0, -0.014f}, {0, y0 + H, -0.014f}, {S / 2, y0, -0.014f}, kBack, {0, 0, -1});
 }
+namespace park {
+using namespace parkmarker;
+using Loop = std::vector<geo_detail::D2>;
+constexpr Vec3 up{0,1,0}, front{0,0,1};
+constexpr Color iron{.105f,.114f,.119f}, blue{.028f,.308f,.692f};
+
+// Cut the lettering, stripe and pictogram into the face. All inks share one
+// depth, including the small blue counter in the unit, even at grazing angles.
+void print(Geo& g, const Loop& outline, Color colour, const std::vector<Loop>& holes={}) {
+  Loop pts=outline;
+  std::vector<size_t> cuts;
+  for (const auto& h:holes) {
+    cuts.push_back(pts.size());
+    pts.insert(pts.end(),h.begin(),h.end());
+  }
+  uint32_t base=uint32_t(g.m.v.size());
+  for (auto p:pts) g.vtx({float(p.x),float(p.y),face},front,.5f,.5f,colour,Sign);
+  for (auto i:geo_detail::earClip(pts,outline.size(),cuts)) g.m.i.push_back(base+i);
+}
+void backing(Geo& g, const Loop& sheet) {
+  constexpr float rear=face-.022f;
+  auto at = [](geo_detail::D2 p) { return Vec3{float(p.x),float(p.y),rear}; };
+  for (size_t i=0; i<sheet.size(); ++i) {
+    Vec3 a=at(sheet[i]), b=at(sheet[(i+1)%sheet.size()]);
+    g.quad(a,b,b+front*.022f,a+front*.022f,iron,Metal);
+    if (i>0 && i+1<sheet.size()) g.tri(at(sheet.front()),b,a,kBack,Metal);
+  }
+}
+geo_detail::D2 radial(double x, double y, double r, double degrees) {
+  double a=degrees*kPi/180.;
+  return {x+r*std::cos(a),y+r*std::sin(a)};
+}
+void arc(Loop& loop, double x, double y, double r, int start, int span, int n) {
+  for (int i=0; i<=n; ++i) loop.push_back(radial(x,y,r,start+span*double(i)/n));
+}
+void countdown(Geo& g) {
+  // Black turned post and spear finial visible above the red edge in Q_4142.
+  g.lathe({},up,{{0,-.08f},{.142f,-.08f},{.142f,.055f},{.112f,.085f},{.083f,.155f},
+      {.071f,.39f},{.088f,.424f},{.083f,.46f},{.051f,.51f},{.044f,apex+.09f},
+      {.057f,apex+.102f},{.057f,apex+.129f},{.039f,apex+.14f},{.049f,apex+.184f},
+      {.028f,apex+.239f},{0,finial}},iron,Paint,10);
+  for (float y:{panelLow+.21f,panelLow+1.29f,apex-.60f,apex-.32f})
+    g.box({0,y,.048f},{y<apex-.7f ? .54f:.29f,.045f,.044f},{.42f,.45f,.46f},Metal);
+
+  const float high=panelLow+1.5f;
+  auto rectangle = [&](double radius) {
+    Loop q;
+    arc(q,-.33,panelLow+.045,radius,180,90,3);
+    arc(q, .33,panelLow+.045,radius,270,90,3);
+    arc(q, .33,high-.045,radius,0,90,3);
+    arc(q,-.33,high-.045,radius,90,90,3);
+    return q;
+  };
+  Loop rim=rectangle(.045), field=rectangle(.019);
+  backing(g,rim);
+  print(g,rim,kWhite,{field});
+  // Only ١٠٠ م. From the driver's left: isolated meem, one, two tilted dots.
+  Loop meem{{-.241,high-.251},{-.219,high-.179},{-.203,high-.162},{-.179,high-.158},
+            {-.154,high-.167},{-.114,high-.212},{-.121,high-.246},{-.215,high-.248},
+            {-.218,high-.329},{-.225,high-.357},{-.232,high-.350},{-.244,high-.284}};
+  Loop counter{{-.207,high-.215},{-.195,high-.196},{-.179,high-.197},{-.154,high-.214}};
+  Loop one{{.013,high-.102},{.025,high-.067},{.035,high-.075},{.067,high-.158},
+           {.071,high-.195},{.063,high-.236},{.055,high-.211},{.041,high-.163}};
+  auto zero = [&](double x) {
+    return Loop{{x-.022,high-.123},{x+.032,high-.139},{x+.022,high-.182},{x-.032,high-.166}};
+  };
+  Loop stripe{{-.286,panelLow+.273},{-.237,panelLow+.184},
+              {.288,panelLow+.463},{.239,panelLow+.552}};
+  std::vector<Loop> marks{meem,one,zero(.132),zero(.225),stripe};
+  print(g,field,blue,marks);
+  print(g,meem,kWhite,{counter});
+  print(g,counter,blue);
+  for (size_t i=1; i<marks.size(); ++i) print(g,marks[i],kWhite);
+
+  // The photographed warning is shallower than the generic atlas triangle,
+  // with radiused outside corners and a much wider red band at the base.
+  const float low=apex-.76f;
+  auto triangle = [&](double radius) {
+    Loop q;
+    arc(q,-.396,low+.054,radius,150,120,4);
+    arc(q, .396,low+.054,radius,270,120,4);
+    arc(q,0,apex-.054,radius,30,120,4);
+    return q;
+  };
+  Loop warning=triangle(.054), red=triangle(.049);
+  Loop white{{-.342,low+.091},{.342,low+.091},{0,apex-.107}};
+  backing(g,warning);
+  print(g,warning,iron,{red});
+  print(g,red,{.827f,.042f,.13f},{white});
+  std::vector<Loop> arrows;
+  for (int a:{-17,103,223}) {
+    Loop q;
+    arc(q,0,low+.29,.172,a,84,7);
+    q.push_back(radial(0,low+.29,.182,a+84));
+    q.push_back(radial(0,low+.29,.143,a+104));
+    q.push_back(radial(0,low+.29,.104,a+84));
+    arc(q,0,low+.29,.114,a+84,-84,7);
+    q.push_back(radial(0,low+.29,.143,a+7));
+    print(g,q,kBlackPaint);
+    arrows.push_back(q);
+  }
+  print(g,white,kWhite,arrows);
+}
+
+void screen(Geo& g) {
+  constexpr Color olive{.365f,.411f,.272f}, rail{.19f,.21f,.192f}, yellow{.986f,.738f,.086f};
+  // The bank by the drive drops from turf onto the lower paving datum.
+  // Run the skirt under both surfaces. Close each fold to the same ridge
+  // and underside so the enclosure also holds up from above and behind.
+  constexpr Vec3 ridge{1.26f,2.88f,-3.5f}, foot{1.26f,-.105f,-3.5f};
+  for (size_t i=0; i<wrap.size(); ++i) {
+    Vec3 a=wrap[i].top, b=wrap[(i+1)%wrap.size()].top;
+    Vec3 outward=unit(cross(up,b-a)), across=cross(outward,up);
+    int bays=wrap[i].bays;
+    float width=length(b-a);
+    for (int bay=0; bay<bays; ++bay) {
+      float bias=std::sin(7.f*i+2.37f*bay);
+      constexpr int rows=6;
+      uint32_t prev=0;
+      for (float t:{0.f,.035f,.26f,.5f,.76f,.965f,1.f}) {
+        float f=(bay+t)/bays, slack=4*t*(1-t);
+        Vec3 q=f==1 ? b : a+(b-a)*f;
+        q.y-=(.029f+.006f*bias)*slack;
+        // Doubled hems, a slight belly between fixings and a narrow seam.
+        float height[rows]={foot.y,.085f,.78f,2.19f,q.y-.041f,q.y};
+        float bow[rows]={0,.006f,.024f+.007f*bias,.014f,.006f,0};
+        float shade[rows]={.67f,.83f,.974f,1.f,1.034f,.933f};
+        uint32_t col=uint32_t(g.m.v.size());
+        for (int row=0; row<rows; ++row) {
+          Vec3 v=Vec3{q.x,height[row],q.z}+outward*(bow[row]*slack);
+          float light=shade[row]*(slack==0 ? .904f : 1.f+.023f*bias+.013f*std::sin(13*t+row));
+          Vec3 n=unit(outward-across*(bow[row]*4*(1-2*t)*bays/width));
+          auto k=g.vtx(v,n,f*width,height[row],olive*light,Cloth);
+          if (t>0 && row) g.quad4(prev+row-1,prev+row,k,k-1);
+        }
+        if (t>0) {
+          g.tri(ridge,q,g.m.v[prev+rows-1].p,olive*.89f,Cloth);
+          g.tri(foot,g.m.v[prev].p,g.m.v[col].p,olive*.63f,Cloth);
+        }
+        prev=col;
+      }
+    }
+  }
+
+  // A low tubular stay follows the chamfer, with both ends set in the lawn.
+  Vec3 railA{-.085f,.684f,-1.17f}, bend{-.136f,.684f,.026f};
+  Vec3 bend2{.646f,.684f,1.755f}, railC{1.884f,.684f,2.027f};
+  g.pipe({railA,bend,bend2,railC},.037f,rail,Metal,8);
+  for (Vec3 v:{railA,bend,bend2,railC}) g.tube({v.x,-.09f,v.z},v,.032f,rail,Metal,6);
+
+  // Two yellow box-section uprights with inward raking straps, Q_4148.
+  auto spar = [&](Vec3 top, Vec3 rake) {
+    Vec3 root{top.x,2.72f,top.z};
+    g.beam(root,top,.074f,.069f,yellow,Paint);
+    g.beam(root+rake,top-up*.068f,.043f,.047f,yellow,Paint);
+  };
+  spar({.381f,3.908f-grass,-7.887f},{.40f,0,.48f});
+  spar({2.025f,3.731f-grass,-1.115f},{-.38f,0,-.41f});
+}
+} // namespace park
 void yieldPost(Geo& g) {
   float S = 0.9f, H = S * 0.866f, top = 2.55f, bot = top - H;
   post(g, 0, -0.05f, top - 0.18f, 0.04f, kGalv, Metal);
@@ -576,6 +737,8 @@ Mesh makeTemplate(const std::string& key) {
   if (key == "ped_post") pedPost(g, true);
   else if (key == "ped_plain") pedPost(g, false);
   else if (key == "round_post") roundPost(g);
+  else if (key == "park_round_100") park::countdown(g);
+  else if (key == "park_screen") park::screen(g);
   else if (key == "gewan_fork") gewan::island(g);
   else if (key == "gewan_30") gewan::promenade(g);
   else if (key == "gewan_end") gewan::terminal(g);
