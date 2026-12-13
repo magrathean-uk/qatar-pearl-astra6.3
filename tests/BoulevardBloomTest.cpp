@@ -73,12 +73,19 @@ int main(int argc, char** argv) {
     for (const Instance* o : div) {
       const float dist = eye.y < -1e8f ? camD : std::hypot(o->p.x - eye.x, o->p.z - eye.z);
       if (dist < o->nearD || dist >= o->farD) continue;
+      // The new castings use Paint. Only omit that finish at a surveyed post.
+      // Keep its depth in the z buffer so flowers behind it stay hidden.
+      bool post = false;
+      for (const auto& p : bl::kPoles) {
+        const Vec3 q = bl::foot(p);
+        if (std::hypot(q.x - o->p.x, q.z - o->p.z) < .01f) { post = true; break; }
+      }
       const Mesh& m = sc.meshes[o->mesh];
       for (size_t i = 0; i + 2 < m.i.size(); i += 3) {
         const Vertex &a = m.v[m.i[i]], &b = m.v[m.i[i + 1]], &c = m.v[m.i[i + 2]];
         Color col = (a.c + b.c + c.c) * (1.f / 3);
         col = {col.x * o->tint.x, col.y * o->tint.y, col.z * o->tint.z};
-        out.push_back({world(*o, a.p), world(*o, b.p), world(*o, c.p), col, classify(col, a.mat), a.mat == Leaves && a.u >= 2 && a.u <= 3});
+        out.push_back({world(*o, a.p), world(*o, b.p), world(*o, c.p), col, post && a.mat == Paint ? Pole : classify(col, a.mat), a.mat == Leaves && a.u >= 2 && a.u <= 3});
       }
     }
     return out;
