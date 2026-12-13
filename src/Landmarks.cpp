@@ -6,6 +6,7 @@
 #include "RubbiVillas.hpp"
 #include "VeneziaLions.hpp"
 #include "LandmarksMarsaSpan.hpp"
+#include "RegisPodium.hpp"
 #include <optional>
 
 namespace pearl {
@@ -33,5 +34,6 @@ void buildLandmarks(Scene& scene,const MapData& map) {
     rubbi::build(scene,map);
     venezia::build(scene,map);
     marsaspan::build(scene,map);
+    regispodium::build(scene,map);
 }
 } // namespace pearl
