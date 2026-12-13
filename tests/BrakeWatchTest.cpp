@@ -49,10 +49,15 @@ std::vector<Smp> arc(float r, float len, float step) {
 
 // Bodies (4.8 x 1.9 m, every 15 degrees, 0.25 m grid) that touch the
 // driver's own body (the corridor envelope less its 0.25 m side and 0.1 m
-// end margins) at some fine sample, but that the 2 m scan meets more than
-// one coarse step later or never. 'refined' counts those inside a coarse
-// interval that BrakeWatch re-checks.
-struct Holes { int all = 0, refined = 0; };
+// end margins) at some fine sample but that no 2 m sample meets. 'refined'
+// counts those inside a coarse interval that BrakeWatch re-checks; 'depth'
+// is the deepest overlap of any of them with the driver's body (m).
+struct Holes { int all = 0, refined = 0; float depth = 0; };
+float overlap(const Smp& f, V2 bp, float byaw, float bhl, float bhw, float hl, float hw) {
+  V2 rel = bp - f.p;
+  float dl = wrap(byaw - yawOf(f.t)), c = std::fabs(std::cos(dl)), s = std::fabs(std::sin(dl));
+  return std::fmin(hw + bhw * c + bhl * s - std::fabs(dot(rel, perp(f.t))), hl + bhw * s + bhl * c - std::fabs(dot(rel, f.t)));
+}
 Holes holes(float r, float len) {
   const float hl = 2.4f, hw = 0.95f;
   auto coarse = arc(r, len, Impl::kWatchCoarse), fine = arc(r, len, Impl::kWatchStep);
@@ -67,8 +72,9 @@ Holes holes(float r, float len) {
         if (fd < 0) continue;
         for (const Smp& f : coarse)
           if (Impl::brakeWatchHit(f.p, f.t, {x, z}, yaw, hl, hw, hl, hw)) { cd = f.d; break; }
-        if (cd >= 0 && cd <= fd + Impl::kWatchCoarse) continue;
+        if (cd >= 0) continue;
         ++h.all;
+        for (const Smp& f : fine) h.depth = std::fmax(h.depth, overlap(f, {x, z}, yaw, hl, hw, hl - 0.1f, hw - 0.25f));
         size_t i = size_t(fd / Impl::kWatchCoarse);
         if (i + 1 < coarse.size() && fd > coarse[i].d &&
             std::fabs(wrap(yawOf(coarse[i + 1].t) - yawOf(coarse[i].t))) > Impl::kWatchTurn)
@@ -93,15 +99,18 @@ bool geometry() {
   pure::Holes straight = pure::holes(400.0f, 8.0f);
   std::printf("radius 400 m: %d touching bodies between 2 m corridor samples\n", straight.all);
   expect(straight.all == 0, "no touching body fits between corridor samples on a straight");
-  // Bends from a tight junction connector to a 60 m curve: touching bodies
-  // hide between samples, every one inside a stretch BrakeWatch re-checks.
+  // Tight connectors (radius up to 15 m): unseen bodies cut deep into the
+  // driver's body, every one inside a stretch BrakeWatch re-checks. Gentler
+  // bends (20 m and up) are not re-checked: an unseen body there only grazes.
   bool tight = false;
-  for (float r : {2.0f, 4.0f, 10.0f, 25.0f, 60.0f}) {
+  for (float r : {2.0f, 4.0f, 10.0f, 15.0f, 17.0f, 20.0f, 25.0f, 60.0f}) {
     pure::Holes h = pure::holes(r, 8.0f);
-    std::printf("radius %.0f m: %d touching bodies between 2 m corridor samples, %d on re-checked stretches\n", r, h.all,
-                h.refined);
+    bool watched = 2 * pure::Impl::kWatchCoarse / (2 * r) > pure::Impl::kWatchTurn;
+    std::printf("radius %.0f m: %d unseen touching bodies, %d on re-checked stretches, deepest %.3f m\n", r, h.all,
+                h.refined, h.depth);
     tight |= r < 5 && h.all > 0;
-    expect(h.refined == h.all, "every hidden touching body lies on a stretch BrakeWatch re-checks");
+    if (watched) expect(h.refined == h.all, "every unseen touching body on a sharp bend lies on a re-checked stretch");
+    else expect(h.refined == 0 && h.depth < 0.1f, "a gentle bend is not re-checked and hides only grazes under 0.1 m");
   }
   expect(tight, "a tight connector does hide touching bodies from the 2 m scan");
   return failures == before;
