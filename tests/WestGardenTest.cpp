@@ -99,7 +99,7 @@ bool originalHedge(Vec3 p) {
 // The West private span sits between the shared prefix and the later sites'
 // suffix (BoulevardGarden::finish appends templates and placements last).
 Scene other;               // control: lot survey ID changed, no West garden
-size_t westMesh=0,tailObjects=0,westEnd=0;
+size_t westMesh=0,tailObjects=0,westEnd=0,westSolid=0;
 bool same(const Mesh& a,const Mesh& b) {
   return a.i==b.i && a.v.size()==b.v.size() && !std::memcmp(a.v.data(),b.v.data(),a.v.size()*sizeof(Vertex));
 }
@@ -150,9 +150,16 @@ size_t outside(const Scene& sc, MapData map, const std::vector<LandscapeSolid>& 
   check(removed==14,"expected seven old hedge positions at both LODs",{},removed);
   auto& old=landscapeSolids();
   check(solids.size()==old.size()+3,"collision fixture count changed",{},solids.size()-old.size());
-  for (size_t i=0;i<old.size() && i<solids.size();++i)
-    check(!length(old[i].p-solids[i].p) && old[i].radius==solids[i].radius && old[i].kind==solids[i].kind,
-          "unrelated solid changed",old[i].p);
+  // Other passes can append solids after the two posts and the tree.
+  // All control solids must still match, in order, outside that one span.
+  auto unchanged=[&](size_t i,size_t j) {
+    return j<solids.size() && !length(old[i].p-solids[j].p) &&
+           old[i].radius==solids[j].radius && old[i].kind==solids[j].kind;
+  };
+  westSolid=0;
+  while (westSolid<old.size() && unchanged(westSolid,westSolid)) ++westSolid;
+  for (size_t i=westSolid;i<old.size();++i)
+    check(unchanged(i,i+3),"unrelated solid changed",old[i].p);
   std::printf("Unaffected: %zu instances, %zu meshes, %zu solids. Removed %zu hedge LODs.\n",start,other.meshes.size(),old.size(),removed);
   for (size_t i=westMesh;i<westMesh+shift;++i) {
     const auto& m=sc.meshes[i];
@@ -186,7 +193,7 @@ int main() {
   check(st.instances<=65000 && st.meshBytes<35u*1048576,"landscape budget",{},float(st.meshBytes));
   std::printf("%zu instances, %zu bytes, %zu local cars\n",st.instances,st.meshBytes,cars.size());
   size_t begin=outside(sc,map,solids);
-  if (begin>=westEnd || solids.size()<3) return 1;
+  if (begin>=westEnd || solids.size()<westSolid+3) return 1;
   const Instance& ground=sc.objects[westEnd-1];   // the private ground bank closes the span
   Surface garden,road,terrain;
   garden.add(sc,ground);
@@ -304,7 +311,7 @@ int main() {
       if (tree) {
         // The short lamp stands beneath the spreading crown. Check across
         // the leaf cards as well as the branches up to its finial.
-        Vec3 lamp=solids[solids.size()-3].p;
+        Vec3 lamp=solids[westSolid].p;
         for (size_t j=0;j<m.i.size();j+=3) {
           Vec3 a=m.v[m.i[j]].p,b=m.v[m.i[j+1]].p,c=m.v[m.i[j+2]].p;
           for (int x=0;x<=8;++x) for (int z=0;z<=8-x;++z) {
@@ -336,7 +343,7 @@ int main() {
   check(hedges==12 && roots>500 && worstRoot<=0 && trees==1 && posts==2 && tufts>=10 && fixtureGap>.18f,
         "ground contact and planting");
   std::vector<Fixture> fixtures;
-  for (size_t k=solids.size()-3;k<solids.size();++k) {
+  for (size_t k=westSolid;k<westSolid+3;++k) {
     const auto& o=solids[k];
     fixtures.push_back(fixtureOf(o));
     check(std::abs(garden.at(o.p).y-o.p.y)<.001f,"solid seat",o.p);

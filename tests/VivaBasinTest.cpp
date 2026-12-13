@@ -93,7 +93,7 @@ void registration(const MapData& map,const Scene& scene) {
     std::cout<<"Landmarks "<<before[0]<<" -> "<<full[0]<<" bytes\n";
 }
 
-// Sample the rendered road mesh, including the grass cap above the apron.
+// Sample the rendered road mesh, including the turf flush with the apron.
 struct Ground {
     struct Face { Vec3 a,b,c; uint32_t material; };
     std::vector<Face> faces;
@@ -124,7 +124,7 @@ struct Ground {
             float h=a.y+u*ab.y+v*ac.y;
             if(h>high) {high=h; material=m;}
         }
-        require(material==Grass && std::abs(high-.20f)<.0001f,
+        require(material==Grass && std::abs(high-.17f)<.0001f,
                 "missed Roads grass at "+std::to_string(p.x)+","+std::to_string(p.z)+" top "+std::to_string(high));
     }
     void draw(vehview::Image& image,const Camera& camera) const {
@@ -204,7 +204,7 @@ void inspect(const Scene& s,const Ground& ground) {
         for(auto& v:m.v) {
             auto p=point(v);
             require(std::hypot(p.x-origin.x,p.z-origin.z)<22.56f,"over apron or road");
-            if(p.y<.20f) { ground.grass(p); ++contacts; }
+            if(p.y<.17f) { ground.grass(p); ++contacts; }
         }
         Vec3 base{o.p.x,0,o.p.z};
         if(length(base-origin)<.001f) {
@@ -215,7 +215,7 @@ void inspect(const Scene& s,const Ground& ground) {
             for(size_t i=0;i<m.i.size();i+=3) {
                 auto a=m.v[m.i[i]],b=m.v[m.i[i+1]],c=m.v[m.i[i+2]];
                 if(a.n.y<.99f) continue;
-                require(a.mat==Stone && std::abs(point(a).y-.22f)<.001f,"path surface");
+                require(a.mat==Stone && std::abs(point(a).y-.19f)<.001f,"path surface");
                 area+=length(cross(b.p-a.p,c.p-a.p))*.5f;
                 for(auto p:{a.p,b.p,c.p}) {
                     ground.grass(world(o,p));
@@ -246,7 +246,7 @@ void inspect(const Scene& s,const Ground& ground) {
                         r>.77f && r<3.40f,"hedge UV, trunk or path clearance");
                 high=std::max(high,point(v).y); low=std::min(low,point(v).y);
             }
-            require(high>1.09f && high<1.12f && low<.20f,"hedge height or contact");
+            require(high>1.09f && high<1.12f && low<.17f,"hedge height or contact");
             continue;
         }
         bool body=false;
@@ -274,7 +274,7 @@ void inspect(const Scene& s,const Ground& ground) {
             reach=std::max(reach,std::hypot(p.x-base.x,p.z-base.z)); last=std::max(last,v.u-float(spray::Boulevard));
         }
         if(body) {
-            require(std::abs(o.yaw-angle)<.0001f && low<.20f && std::abs(top-.73f)<.001f &&
+            require(std::abs(o.yaw-angle)<.0001f && low<.17f && std::abs(top-.73f)<.001f &&
                     tiles.size()>=(o.nearD==0?6u:1u),"plinth contact, alignment or mosaic");
             for(size_t i=0;i<m.i.size();i+=3) {
                 auto& a=m.v[m.i[i]];

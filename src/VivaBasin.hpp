@@ -11,7 +11,7 @@ using water::noise;
 using water::up;
 constexpr Vec3 centre{723.945f,0,-215.842f};
 constexpr float bearing=36.44f*water::pi/180, pitch=7.5f;
-constexpr float grass=.20f, deck=.57f, level=.70f, lip=.73f;
+constexpr float grass=.17f, deck=.57f, level=.70f, lip=.73f;
 constexpr Color limestone{.844f,.766f,.665f}, blue{.33f,.775f,.891f};
 
 inline Vec3 foot(int i) {

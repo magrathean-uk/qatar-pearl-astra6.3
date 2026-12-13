@@ -15,7 +15,7 @@ The origin is (723.945, −215.842) in east and south metres. The first grid axi
 | 2 | Pool 8 | Palm 9 | Pool 10 | Palm 11 |
 | 3 | Palm 12 | Pool 13 | Palm 14 | Pool 15 |
 
-Roads raises the grass to +0.20 m above street level, 30 mm above the apron. The 0.68 m wide limestone paths reach a maximum radius of 22.55 m. Crossings share one stone each at +0.22 m. The clipped hedge shoulders rise to about +1.10 m. Each has a 1.6 m wide central opening. Landscape owns the date palms.
+The surveyed roundabout has turf at +0.17 m, flush with the back of the apron. The 0.68 m wide limestone paths reach a maximum radius of 22.55 m. Crossings share one stone each at +0.19 m. The clipped hedge shoulders rise to about +1.10 m. Each has a 1.6 m wide central opening. Landscape owns the date palms.
 
 The 6.78 m square plinth rises to +0.57 m. The 5.12 m blue upstand reaches +0.73 m. A 4.87 m square pool sits 30 mm below its coping. Both distance bands have matching bounds and the same recess. The reflective Paint surface follows the Medina Centrale convention. Its rippled normals, changing depth tint, animated centre and impact rings avoid requesting a sea-level reflection pass for an inland pool.
 
