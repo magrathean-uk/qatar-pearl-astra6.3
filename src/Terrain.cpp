@@ -12,6 +12,7 @@
 #include "QanatGardens.hpp"
 #include "ParkGrade.hpp"
 #include "Roads.hpp"
+#include "TerrainPack.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -1172,7 +1173,9 @@ struct Builder {
     s.m.clear();
   }
   void finish(size_t meshStart) {
+    const size_t groundStart = scene.meshes.size();
     flush(near, &st.groundChunks); flush(farG, &st.farChunks);
+    terrain_pack::pack(std::span(scene.meshes).subspan(groundStart));  // TerrainPack hook: exact ground vertex packing
     st.farChunks += farcoast::append(scene, W.land.rings, kLand, kFarDrop, kSea);
     size_t waterStart = scene.meshes.size(); flush(water, nullptr); st.waterMeshes = scene.meshes.size() - waterStart;
     for (size_t i = waterStart; i < scene.meshes.size(); i++) st.waterBytes += scene.meshes[i].v.size() * sizeof(Vertex) + scene.meshes[i].i.size() * 4;
