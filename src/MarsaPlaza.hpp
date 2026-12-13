@@ -49,7 +49,9 @@ inline Site site(const std::vector<Road>& roads, Vec3 c) {
     acc = 0;
     for (size_t i = size_t(in) + 1; i + 1 < P.size(); i++) { float l = dist2d(P[i], P[i + 1]); s.segs.push_back({P[i], P[i + 1], acc, acc + l, thr[k]->hw}); acc += l; }
   }
-  for (const Road* b : bridge) if (b) {  // Via Marsa Arabia Way is paved all the way to the bridge
+  // Retint the remaining street triangles up to the opening. The stone
+  // passage itself is emitted separately after this pass (MarsaPaving.hpp).
+  for (const Road* b : bridge) if (b) {
     const auto& P = b->w->pts;
     for (size_t i = 0; i + 1 < P.size(); i++) s.segs.push_back({P[i], P[i + 1], 0, 0, b->hw});
   }
