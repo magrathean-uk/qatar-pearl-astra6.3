@@ -108,11 +108,14 @@ void place(Ctx& c, Scene& scene, size_t o0) {
   }
   ef.ok = seen == 5;
   std::vector<V2> gone;   // feet of removed trunks, palms and lamps
+  isolagarden::Stats& iso = isolagarden::stats();   // its instance range sits inside the compacted span
+  eastdates::KeptRange isoRange(iso.firstInstance, iso.instances);
   size_t w = o0;
   for (size_t i = o0; i < scene.objects.size(); ++i) {
     const Instance& in = scene.objects[i];
     const uint8_t m = in.mesh < cls.size() ? cls[in.mesh] : uint8_t(None);
     if (m == None || !vp::inIsland(in.p) || ef.inMedian(in.p)) { scene.objects[w++] = in; continue; }
+    isoRange.drop(i);
     ++g_vp.removedInstances;
     switch (m) {
       case Palm0: ++g_vp.removedPalms; --c.st.palms; gone.push_back(xz(in.p)); break;
@@ -126,6 +129,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
     }
   }
   scene.objects.resize(w);
+  isoRange.apply(iso.firstInstance, iso.instances);
   const size_t s0 = c.solids.size();
   std::erase_if(c.solids, [&](const LandscapeSolid& s) {
     if (s.kind == LandscapeSolidKind::Bench) return false;

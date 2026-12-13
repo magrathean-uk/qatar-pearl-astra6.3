@@ -211,6 +211,17 @@ struct Stats {
   std::vector<float> palmScaleY, palmWidth;
 };
 const Stats& stats();
+
+// Keeps an earlier pass's contiguous object range [first, first + count) valid across an in-place compaction of
+// scene.objects (isolagarden::stats() firstInstance/instances). drop(i) is called with the pre-compaction index of
+// every removed object; apply() then moves first down by the removals before the range and shrinks count by the
+// removals inside it. Works for a zero-length range and for removals after it (they change nothing).
+struct KeptRange {
+  size_t first = 0, end = 0, before = 0, inside = 0;
+  KeptRange(size_t f, size_t n) : first(f), end(f + n) {}
+  void drop(size_t i) { if (i < first) ++before; else if (i < end) ++inside; }
+  void apply(size_t& f, size_t& n) const { f -= before; n -= inside; }
+};
 }  // namespace pearl::eastdates
 
 #ifdef PEARL_EASTDATES_PLACE
@@ -240,11 +251,14 @@ void place(Ctx& c, Scene& scene, size_t o0) {
   for (int v = 0; v < Kit::kBedV; ++v) for (int l = 0; l < 2; ++l) mark(k.bed[v][l], Low0, l == 0);
   for (int v = 0; v < Kit::kTuftV; ++v) mark(k.tuft[v], Low0, true);
   std::vector<V2> gone;   // feet of removed trunks, palms and lamps
+  isolagarden::Stats& iso = isolagarden::stats();   // its instance range sits inside the compacted span
+  ed::KeptRange isoRange(iso.firstInstance, iso.instances);
   size_t w = o0;
   for (size_t i = o0; i < scene.objects.size(); ++i) {
     const Instance& in = scene.objects[i];
     const uint8_t m = in.mesh < cls.size() ? cls[in.mesh] : uint8_t(None);
     if (m == None || !f.inMedian(in.p)) { scene.objects[w++] = in; continue; }
+    isoRange.drop(i);
     ++g_ed.removedInstances;
     switch (m) {
       case Palm0: ++g_ed.removedPalms; --c.st.palms; gone.push_back(xz(in.p)); break;
@@ -261,6 +275,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
     }
   }
   scene.objects.resize(w);
+  isoRange.apply(iso.firstInstance, iso.instances);
   const size_t s0 = c.solids.size();
   std::erase_if(c.solids, [&](const LandscapeSolid& s) {
     if (s.kind == LandscapeSolidKind::Bench) return false;
