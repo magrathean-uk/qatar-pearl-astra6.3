@@ -68,7 +68,7 @@ void survey(const Way& w,Motion& car,const RoadFootprint& foot,const Deck (&mesh
             maxMotion=std::max(maxMotion,std::abs(ground-y));
             for (int k:{0,1}) {
                 Hit h=mesh[k].at(p);
-                check(h.face && (s<178.59f ? h.face->mat==Pavers : h.face->mat==Asphalt),"tyre material",s,d);
+                check(h.face && (s<186.39f ? h.face->mat==Pavers : h.face->mat==Asphalt),"tyre material",s,d);
                 maxY[k]=std::max(maxY[k],std::abs(h.top-y));
                 maxWheel=std::max(maxWheel,std::abs(h.top-ground));
             }
@@ -77,7 +77,7 @@ void survey(const Way& w,Motion& car,const RoadFootprint& foot,const Deck (&mesh
         if (s>marsa_span::end) continue; // The return line starts on the flared hotel apron.
         for (float lateral:{0.f,.33f,.41f,.65f,1.f,4.47f,4.62f,5.4f,5.58f,6.f,7.92f,9.7f}) {
             Vec3 p=marsa_span::point(s,sign*lateral);
-            bool centre=s>=9.f && s<=172.f, median=lateral<.39f && centre, walkway=lateral>5.42f;
+            bool centre=s>=9.f && s<=185.9f, median=lateral<.39f && centre, walkway=lateral>5.42f;
             float wanted=y+(median||walkway ? .14f : 0.f);
             if (!median && !walkway)
                 maxShoulder=std::max(maxShoulder,std::abs(car.groundHeight(p,y)-y));
@@ -87,12 +87,12 @@ void survey(const Way& w,Motion& car,const RoadFootprint& foot,const Deck (&mesh
                 Hit h=mesh[k].at(p);
                 check(std::abs(h.top-wanted)<(k ? .015f : .007f),"shoulder or walk",s,lateral,h.top-wanted);
                 if (lateral<5.42f) check(std::abs(h.bottom-(y-.94f))<.015f,"soffit",s,lateral);
-                if ((lateral==.65f && centre) || (lateral==5.4f && s<178.59f))
+                if ((lateral==.65f && centre) || (lateral==5.4f && s<186.39f))
                     check(h.face && h.face->mat==Stone,"drain",s,lateral);
-                if (lateral==0 && !centre && s<178.59f)
+                if (lateral==0 && !centre && s<186.39f)
                     check(h.face && h.face->mat==Pavers,"open end after divider",s);
                 if (walkway && lateral>=6) check(h.face && h.face->mat==Pavers,"pale pavement",s,lateral);
-                if (lateral==1.f && s<178.5f)
+                if (lateral==1.f && s<186.3f)
                     check(h.face && h.face->mat==Pavers && h.face->colour.x<.8f,"brick",s,lateral);
             }
         }
@@ -184,7 +184,7 @@ int main() {
             if (std::abs(marsa_span::lateral(p))>24) continue;
             float s=marsa_span::station(p);
             if (s>-1 && s<188.6f && std::abs(marsa_span::lateral(p))<10)
-                check(a.mat!=RoadMark && (s>=178.59f || a.mat!=Asphalt) &&
+                check(a.mat!=RoadMark && (s>=186.39f || a.mat!=Asphalt) &&
                       p.y<marsa_span::height(s)+.36f,"generic surface or rail",s);
             if (o.farD>1000) mesh[o.nearD>0].add({p,m.v[m.i[i+1]].p+o.p,m.v[m.i[i+2]].p+o.p,a.c,a.mat,o.mesh});
         }

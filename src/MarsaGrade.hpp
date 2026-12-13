@@ -6,7 +6,7 @@ namespace pearl::marsa_span {
 inline constexpr int64_t inbound = 618658227, outbound = 135192368;
 inline constexpr Vec3 origin{-929.09f,0,-29.49f}, axis{.9490925f,0,.3149975f}, across{-axis.z,0,axis.x};
 inline constexpr float edge = 5.42f, divider = .39f, walkY = .14f, end = 188.6f;
-inline constexpr float nose=9.f, tail=172.f; // the first nine metres are flush across the two lanes
+inline constexpr float nose=9.f, tail=185.9f; // the first nine metres are flush across the two lanes
 inline float station(Vec3 p) { return dot(p-origin,axis); }
 inline float lateral(Vec3 p) { return dot(p-origin,across); }
 

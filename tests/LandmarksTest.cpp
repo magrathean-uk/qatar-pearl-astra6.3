@@ -80,8 +80,8 @@ std::vector<Lane> lanes(const MapData& map) {
         if (w.id==marsa_span::inbound || w.id==marsa_span::outbound) {
             const float side=w.id==marsa_span::inbound ? 1.f : -1.f;
             float from=-1.8f;
-            for (float stop:{9.f,172.f,188.6f}) {
-                const float inner=stop==172.f ? .39f : 0.f;
+            for (float stop:{9.f,185.9f,188.6f}) {
+                const float inner=stop==185.9f ? .39f : 0.f;
                 const float outer=5.42f+.15f;
                 while (from<stop) {
                     float to=std::min(stop,from+1.5f);

@@ -6,11 +6,11 @@
 #include <array>
 
 namespace pearl::marsa_span {
-inline constexpr float start=-1.8f, landing=178.6f, lip=9.84f, outside=10.04f;
+inline constexpr float start=-1.8f, landing=186.4f, lip=9.84f, outside=10.04f;
 inline constexpr Vec3 up{0,1,0};
 inline constexpr Color cream{.83f,.78f,.67f}, grey{.64f,.63f,.60f}, walk{.78f,.75f,.70f};
 inline constexpr Color brick{.729f,.547f,.498f}, drain{.493f,.47f,.455f}, shade{.49f,.47f,.435f};
-inline constexpr Color asphalt{.325f,.327f,.334f};
+inline constexpr Color asphalt{.665f,.613f,.557f};
 inline constexpr float supports[]={17.8f,47.8f,77.8f,101.7f,132.f,162.1f,184.1f};
 
 // Section bands use the road builder's indexed strip sink. Split normals
@@ -43,7 +43,7 @@ struct Section {
 
 // Keep the inlaid dark cross courses flush. Both their edges are deck
 // samples, so no decal can float above the brick or disappear on a crest.
-inline constexpr float joints[]={13.45f,31.5f,46.f,62.f,77.8f,90.f,102.f,117.2f,132.1f,147.2f,162.1f,177.2f};
+inline constexpr float joints[]={13.45f,31.5f,46.f,62.f,77.8f,90.f,102.f,117.2f,132.1f,147.2f,162.1f,177.2f,186.16f};
 inline bool jointAt(float a,float b) {
     return std::any_of(std::begin(joints),std::end(joints),[=](float j){return a<j && j<b;});
 }
