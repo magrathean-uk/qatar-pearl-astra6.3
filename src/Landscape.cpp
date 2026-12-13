@@ -11,6 +11,7 @@
 #include "VergeTrees.hpp"
 #include "ParkGrade.hpp"
 #include "VeneziaPosts.hpp"
+#include "WestGarden.hpp"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -1176,8 +1177,16 @@ void seatGarden(Ctx& c, const Scene& sc, const verge201::Grade& g) {
   }
 }
 
-void emit(Ctx& c, Scene& sc) {
+void emit(Ctx& c, Scene& sc, bool westGarden) {
   thin(c);
+  // Keep reservations and thinning identical elsewhere on the island.
+  if (westGarden) {
+    size_t removed = std::erase_if(c.out, [](const Plc& p) {
+      return p.kind == KHedge && p.variant < 2 && westgarden::replaced(p.p);
+    });
+    c.st.hedgeRuns -= removed;
+    c.st.key1Items -= removed;
+  }
   const Kit& k = c.kit;
   auto inst = [&](uint32_t mesh, const Plc& p, Vec3 scale, float nearD, float farD) {
     Instance i; i.mesh = mesh; i.p = p.p; i.yaw = p.yaw; i.roll = p.roll; i.scale = scale; i.tint = p.tint; i.nearD = nearD; i.farD = farD; sc.objects.push_back(i);
@@ -1249,8 +1258,11 @@ void buildLandscape(Scene& scene, const MapData& map) {
   placeRoadside(c);
   placeAreas(c);
   seatGarden(c,scene,verge201::Grade(map));
-  emit(c, scene);
+  bool westGarden = westgarden::present(map);
+  emit(c, scene, westGarden);
   isolagarden::build(scene, map, c.kit, c.solids);   // Isola Dana islets (x > 2300), appended after the older placement
+  if (westGarden)
+    westgarden::build(scene, c.kit, c.solids, c.st, [&](Vec3 p) { return c.carNear(xz(p)); });
   LandscapeStats st = c.st;
   st.meshes = scene.meshes.size() - m0; st.instances = scene.objects.size() - o0;
   for (size_t i = m0; i < scene.meshes.size(); i++) { st.vertices += scene.meshes[i].v.size(); st.triangles += scene.meshes[i].i.size() / 3; st.meshBytes += scene.meshes[i].v.size() * sizeof(Vertex) + scene.meshes[i].i.size() * 4; }
