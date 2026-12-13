@@ -8,12 +8,16 @@ The generic roadside pass planted three trees in a row on the west pavement. The
 
 | Fixture | Foot (x, z) | Kit | Source |
 | --- | --- | --- | --- |
-| Round, dense tree between the end of the raised walk's rail and the garage | −644.70, −633.20 | family 5, scale 0.86 × 1.20 | Q_8476, Q_8471 |
+| Round, dense tree between the link and the Teatro wing's north return | −645.60, −637.10 | family 5, scale 0.51 × 1.20, yaw 5.0268 | Q_8476, Q_8486, Q_7026 |
 | Open tree behind the approach balustrade | −646.60, −651.20 | family 12, scale 0.85 × 0.95 | Q_8460, Q_8465 |
 | Double iron lamp at the balustrade post on the raised footpath | −643.40, −648.60 | makeLantern 2, pendants square to the road | Q_8465 |
 | Short, slender lantern by the yellow panels, east pavement | −632.75, −627.60 | makeLantern 0 | Q_8471, Q_8476 |
 
 The positions are interpretations. They were fitted from the link's eight 2.406 m bays and its fascia band in the frames, the mapped kerbs and the two façades (912649427 west, 772373819 east). Expect about 1 m of error along the road and 0.5 m across it. The island and both junction mouths get no landscape fixtures.
+
+### Teatro wing move (13 December 2026)
+
+The Teatro 4 street wing projects from the frontage to x = −644.55 + (z + 634.45) × 1.43 / 41.71, from its north return at z −634.45 south to −599.85, with the garage driveway cut at z −634.00 to −621.20. The old foot (−644.70, −633.20) fell 0.19 m inside the resident mouth. The tree now stands north of the return, at (−645.60, −637.10), 0.1 m west of the requested spot. Between the link's protected envelope (fascia −640.34 plus 0.6 m) and the wing's 0.3 m skin there are only 5 m, so the family 5 crown had to drop from 0.86 to 0.51 horizontal scale. At 0.86, no foot or yaw clears. The 1.20 vertical scale is unchanged, so the crown keeps its round, dense outline at about 4.8 m across and 9.2 m tall. Its recorded yaw is the 90° turn that clears every band. `conflicts` now also rejects vertices inside the wing, through `inWing`. Measured clearances: wing 0.39 to 0.54 m, link fascia 0.69 to 1.11 m, lowest leaves 1.21 to 1.90 m, all clear of the walk, bollards, hydrant, guard and apron. A Linux instance dump against HEAD differs only in this tree's three bands and its trunk solid.
 
 ## Construction
 
@@ -35,6 +39,7 @@ Run `bash tests/check-nobiligarden.sh` on Linux, about 40 s. It checks the guard
 * an empty island
 * lamp lenses clear of the carriageway and at least 3 m from both fascia planes. The twin pendants span 2.2 to 3.2 m across the pavement at 4.8 to 6.9 m. The lantern head sits over its post below 4.6 m.
 * tree clearances, all three crown bands and crown tops between 5 and 9.5 m
+* the Teatro tree at all three bands: overlapping distance ranges, one transform, and nothing in the wing, the link envelope, either ring or the carriageway. It also checks for no leaves below 2.6 m over the west walk (1035349233), nothing below 2.2 m within 0.5 m of the TeatroPosts bollards, hydrant or guard, and nothing below 3.7 m over the garage apron. The crown stays centred on its foot at every band, and no tree is left in the resident mouth.
 * no landscape geometry from 0.25 to 4.5 m over the carriageway
 * identical instances, in the same order, and identical solids outside the site, compared with the control
 
