@@ -109,12 +109,21 @@ int main(int argc, char** argv) {
   // ---- real routes: robe envelope against lower legs, feet and hands
   Scene sc; MapData map = loadMap(mapPath); buildStreetLife(sc, map);
   std::map<uint32_t, std::pair<int, int>> partOf;   // scene mesh -> (outfit, part)
-  for (uint32_t id = 0; id < sc.meshes.size(); id++)
-    for (int o = 0; o < sk::kOutfits; o++) for (int p = 0; p < sk::PartCount; p++) {
-      static std::vector<Mesh> ref; if (ref.empty()) for (int a = 0; a < sk::kOutfits; a++) for (int b = 0; b < sk::PartCount; b++) ref.push_back(sk::personPart(a, sk::Part(b)));
-      const Mesh& r = ref[size_t(o * sk::PartCount + p)];
-      if (r.v.size() == sc.meshes[id].v.size() && r.i.size() == sc.meshes[id].i.size() && !r.v.empty() && length(r.v[0].p - sc.meshes[id].v[0].p) < 1e-6f) partOf[id] = {o, p};
+  // The marina attendant shares the first vertex and topology of a short
+  // sleeve walker's forearm. Match the complete authored mesh, including tint.
+  auto sameVertex = [](const Vertex& a, const Vertex& b) {
+    return a.mat == b.mat && a.u == b.u && a.v == b.v &&
+           length(a.p - b.p) < 1e-6f && length(a.n - b.n) < 1e-6f && length(a.c - b.c) < 1e-6f;
+  };
+  for (int o = 0; o < sk::kOutfits; o++) for (int p = 0; p < sk::PartCount; p++) {
+    const Mesh ref = sk::personPart(o, sk::Part(p));
+    for (uint32_t id = 0; id < sc.meshes.size(); id++) {
+      const Mesh& mesh = sc.meshes[id];
+      if (!ref.v.empty() && ref.v.size() == mesh.v.size() && ref.i == mesh.i &&
+          std::equal(ref.v.begin(), ref.v.end(), mesh.v.begin(), sameVertex))
+        partOf[id] = {o, p};
     }
+  }
   CHECK(partOf.size() == size_t(sk::kOutfits * sk::PartCount), "found %zu walker meshes", partOf.size());
   // robe surface in torso space (same rings as src/WalkingClothes.hpp): radius at height y, envelope test
   const float hem = -(sk::kThigh + sk::kShin + sk::kAnkle) + 0.10f;
