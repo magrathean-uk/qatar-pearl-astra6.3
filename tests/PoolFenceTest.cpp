@@ -3,7 +3,9 @@
 // the real wall code (BarrierContact.hpp).
 #include "PoolFence.hpp"
 #include "BarrierContact.hpp"
+#include "RenderScene.hpp"
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <set>
 #include <tuple>
@@ -65,12 +67,33 @@ int main(int argc,char** argv) {
         groups[{o.p.x,o.p.z,o.yaw,fam}].push_back(&o);
     }
     size_t famCount[4]{};
+    int transitions=0;
     for (auto& [key,g]:groups) {
         uint32_t fam=std::get<3>(key); ++famCount[fam];
         check(g.size()==(fam==1?2u:3u),"lod count");
         check(g.front()->nearD==0 && g.back()->farD>=(fam==1?pf::midD:pf::farD),"bands from zero");
         for (size_t i=1;i<g.size();++i) check(g[i]->nearD==g[i-1]->farD && g[i]->mesh==g[i-1]->mesh+1,"bands contiguous");
+        // Renderer view of the same placements: every variant has the same
+        // world centre, so one band is drawn at every camera distance.
+        std::vector<render::Placement> P;
+        for (auto* o:g) P.push_back(render::place(*o,render::bounds(s.meshes[o->mesh])));
+        for (size_t i=1;i<P.size();++i) {
+            check(P[i].start2==P[i-1].end2,"render bands contiguous");
+            check(length(P[i].world.centre-P[0].world.centre)<.001f,"LOD world centre");
+            ++transitions;
+        }
+        for (float d:{0.f,1.f,pf::nearD,pf::pierNear,pf::gateNear,pf::midD,pf::gateMid,pf::pierMid,pf::farD-1}) for (float e:{-.01f,.01f}) {
+            float r=std::max(0.f,d+e);
+            for (Vec3 dir:{Vec3{1,0,0},Vec3{0,0,-1},unit(Vec3{-1,.3f,1})}) {
+                Vec3 eye=P[0].world.centre+dir*r, dd=P[0].world.centre-eye; float d2=dot(dd,dd);
+                int drawn=0; for (auto& p:P) { Vec3 q=p.world.centre-eye; float q2=dot(q,q); drawn+=q2>=p.start2 && q2<p.end2; }
+                bool inRange=d2<P.back().end2;
+                check(drawn==(inRange?1:0),"exactly one band at every distance");
+            }
+        }
     }
+    std::printf("LOD transitions checked through render::place %d\n",transitions);
+    check(transitions==int(groups.size())*2-int(famCount[1]),"every transition");
     auto bays=pf::bays();
     std::printf("bays %zu posts %zu piers %zu gates %zu\n",famCount[0],famCount[1],famCount[2],famCount[3]);
     check(famCount[0]==bays.size() && famCount[2]==std::size(ps::rim) && famCount[3]==1,"placements");
@@ -143,6 +166,54 @@ int main(int argc,char** argv) {
         std::printf("gate fabric %.2f..%.2f, sill top %.3f over deck, hardware vertices %d\n",u0,u1,sillTop,iron);
         check(u0<-1.85f && u1>1.85f && u0>-2 && u1<2,"gate closed across the opening");
         check(sillTop>.05f && sillTop<.15f && iron>=100,"sill and hardware");
+    }
+    // Shared bounds: the helper only appends unindexed copies of real vertices.
+    {
+        using Make=Mesh(*)(int);
+        const Make make[4]{pf::detail::bay,pf::detail::post,pf::detail::pier,pf::detail::gate};
+        const int lods[4]{3,2,3,3}; uint32_t at=3; int extra=0;
+        for (int f=0;f<4;++f) {
+            Vec3 lo0{}, hi0{}; bool rawSplit=false;
+            for (int l=0;l<lods[f];++l,++at) {
+                Mesh raw=make[f](l); const Mesh& m=s.meshes[at];
+                check(m.i==raw.i && m.v.size()>=raw.v.size() && m.v.size()<=raw.v.size()+6,"indices kept, at most six vertices added");
+                bool same=true;
+                for (size_t k=0;k<raw.v.size();++k) same&=std::memcmp(&m.v[k],&raw.v[k],sizeof(Vertex))==0;
+                check(same,"real vertices untouched");
+                std::set<uint32_t> mats, rawMats;
+                for (auto& v:raw.v) rawMats.insert(v.mat);
+                for (auto& v:m.v) mats.insert(v.mat);
+                check(mats==rawMats,"material set kept");
+                for (size_t k=raw.v.size();k<m.v.size();++k) {
+                    bool real=false;   // position of some real vertex of a variant
+                    for (int j=0;j<lods[f] && !real;++j) for (auto& v:make[f](j).v) real|=std::memcmp(&v.p,&m.v[k].p,sizeof(Vec3))==0;
+                    check(real,"appended position is a real variant vertex");
+                }
+                extra+=int(m.v.size()-raw.v.size());
+                Vec3 lo, hi; Geo::bounds(m,lo,hi);
+                if (l==0) { lo0=lo; hi0=hi; }
+                check(std::memcmp(&lo,&lo0,sizeof lo)==0 && std::memcmp(&hi,&hi0,sizeof hi)==0,"identical local min and max");
+                check(Geo::validate(m).empty(),"valid mesh");
+                auto rb=render::bounds(raw), mb=render::bounds(m), r0=render::bounds(make[f](0));
+                const std::array<uint8_t,3> none{};
+                rawSplit|=length(rb.centre-r0.centre)>.001f;
+                check((mb.box==none)==(rb.box==none) && mb.water==rb.water,"render box and water flags kept");
+            }
+            check(rawSplit,"raw variants differ (negative control)");
+        }
+        std::printf("shared bounds: %d inert vertices added over 11 meshes\n",extra);
+        // Idempotent, and a single mesh or an already matched set is left alone.
+        Scene t=s; uint32_t ids[]{3,4,5};
+        pearl::pooldetail::shareBounds(t,ids);
+        check(t.meshes[3].v.size()==s.meshes[3].v.size() && t.meshes[5].v.size()==s.meshes[5].v.size(),"idempotent");
+        pearl::pooldetail::shareBounds(t,ids,ids+1);
+        check(t.meshes[3].v.size()==s.meshes[3].v.size(),"single mesh untouched");
+        // Negative: an unmatched pair fails the renderer centre check, then passes once shared.
+        Scene u; uint32_t pair[]{u.add(pf::detail::pier(0)),u.add(pf::detail::pier(2))};
+        auto centreGap=[&]{ return length(render::bounds(u.meshes[pair[0]]).centre-render::bounds(u.meshes[pair[1]]).centre); };
+        check(centreGap()>.001f,"unshared pair mismatches");
+        pearl::pooldetail::shareBounds(u,pair);
+        check(centreGap()==0,"shared pair matches exactly");
     }
     // Walls: one face per run, a closed ring on the rim, the gate face included.
     auto& W=s.barriers;
