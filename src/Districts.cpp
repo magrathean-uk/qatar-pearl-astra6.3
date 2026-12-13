@@ -27,6 +27,7 @@
 #include "StreetSetbacks.hpp"
 #include "TeatroFront.hpp"
 #include "VivaArrivals.hpp"
+#include "VivaCrown.hpp"
 #include <map>
 #include <optional>
 #include <tuple>
@@ -121,6 +122,9 @@ struct Site {
             crownHeight=residence ? marina::height(residence->crest) :
                         head==Head::Lattice || head==Head::Lantern ? 12.29f :
                         head==Head::Belvedere ? 6.76f : head==Head::Screen ? 8.84f : 9.12f;
+            // VB6..VB11 step their crown up from a lower shaft (VivaCrown.hpp).
+            if (style==Style::Viva && vivacrown::fits(id) && top>vivacrown::shaftTop+15)
+                crownHeight=top-vivacrown::shaftTop;
             top-=crownHeight;
             if (w.get("building:levels").empty()) levels=residence?25:int(std::round((top-base)/3.904f));
             levels=std::max(penthouseRows()+4,levels);
@@ -219,6 +223,7 @@ struct Library {
     std::map<marina::Crest,std::array<uint32_t,2>> crests;
     std::map<std::pair<portico::Part,int>,std::array<uint32_t,4>> terraces;
     std::map<std::pair<int,int>,Geo> blocks, details;
+    std::optional<std::array<uint32_t,2>> vivaCrown;
 
     explicit Library(Scene& s):scene(s) {}
 
@@ -292,6 +297,16 @@ struct Library {
         float cut=h==Head::Flue?114.f:318.f;
         scene.objects.push_back({it->second[0],p,yaw,scale,{1,1,1},0,cut});
         scene.objects.push_back({it->second[1],p,yaw,scale,{1,1,1},cut,h==Head::Flue?965.f:horizon});
+    }
+    // VivaCrown.hpp. One shared pair of meshes, made on first use.
+    bool vivaCrownCap(const Ring& ring,float top) {
+        auto fit=vivacrown::fit(ring);
+        if (!fit) return false;
+        if (!vivaCrown) vivaCrown=storeVariants<2>(scene,{vivacrown::crown(true),vivacrown::crown(false)});
+        Vec3 p=fit->centre+up*top, scale{fit->scale,1,fit->scale};
+        scene.objects.push_back({(*vivaCrown)[0],p,fit->yaw,scale,{1,1,1},0,vivacrown::cut});
+        scene.objects.push_back({(*vivaCrown)[1],p,fit->yaw,scale,{1,1,1},vivacrown::cut,horizon});
+        return true;
     }
     void stack(marina::Stack kind,int rows,Vec3 p,float yaw,float width,float height,Color tint,
                bool waterside=false,int pattern=0) {
@@ -1133,7 +1148,7 @@ void towerWall(Library& lib,const Site& s,const Segment& wall,const Segment& upp
         }
     }
     Geo& g=lib.block(wall.at(length*.5f));
-    if (s.head==Head::Lattice && upper.length>=22.f) {
+    if (s.head==Head::Lattice && upper.length>=22.f && !vivacrown::fits(s.id)) {
         float size=std::min(1.06f,upper.length*.032f);
         lib.cap(Head::Attic,upper.at(upper.length*.5f,s.top,.674f),upper.yaw,size);
     }
@@ -1224,6 +1239,7 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
         Vec3 p=cap.centre+up*s.top;
         if (s.tower()) {
             float footprintScale=std::clamp(cap.radius/15.61f,.14f,1.41f);
+            if (s.style==Style::Viva && vivacrown::fits(s.id) && lib.vivaCrownCap(ring,s.top)) return;
             lib.cap(s.head,p,cap.yaw,footprintScale);
             if (s.style==Style::Porto && s.head==Head::Belvedere && s.seed%2==0 && cap.radius>12.f) {
                 for (float side : {-1.f,1.f})
