@@ -7,6 +7,7 @@
 #include "MarinaTowers.hpp"
 #include "MarsaPortal.hpp"
 #include "MarsaShowroom.hpp"
+#include "MedinaGalleries.hpp"
 #include "PearlGarages.hpp"
 #include "PortoArcades.hpp"
 #include "PortoDriveways.hpp"
@@ -1073,6 +1074,7 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
 void populate(Scene& scene,const MapData& map) {
     Library lib(scene);
     const marsa::Plan passage(map);
+    const galleries::Plan medinaGalleries(map);
     // Map extraction splits courtyard rings along a common cut. Suppress
     // coincident return walls (including the retraced spur in Porto Tower 1)
     // and put a single crown on the largest part of a split building.
@@ -1104,6 +1106,7 @@ void populate(Scene& scene,const MapData& map) {
     const driveways::Kit<Segment> drives(lib,map,storeVariants<2>);
     arrivals::Kit<Segment> viva(scene,storeVariants<2>);
     for (const Way& w:map.ways) if (owned(w)) {
+        if (medinaGalleries.replaces(w)) continue;
         Ring ring=Geo::cleanRing(w.pts);
         passage.join(w.id,ring);
         if (ring.size()<3 || !groups.contains(w.id) || buildingHeight(w)<=buildingMinHeight(w)) continue;
@@ -1204,6 +1207,7 @@ void populate(Scene& scene,const MapData& map) {
         } else if (!covered) roof(lib,site,upper,centre,group.count>1,group.largest==&w);
     }
     lib.flush();
+    medinaGalleries.build(scene,storeVariants<2>);
 }
 } // namespace pearl::districts
 
