@@ -76,9 +76,18 @@ int main() {
   // Ground, roads, hotel shell, existing fixtures.
   TerrainField terrain(map);
   RoadFootprint roads(map);
-  std::vector<const Way*> routes;
-  for (const Way& w : map.ways)
-    if (w.get("pearl") == "road" && w.pts.size() >= 2) routes.push_back(&w);
+  struct Route { Vec3 a,b; float half; bool drive; };
+  std::vector<Route> routes;
+  for (const Way& w : map.ways) {
+    if (w.get("pearl") != "road" || w.pts.size() < 2) continue;
+    std::string ws = w.get("pearl:width");
+    float half = (ws.empty() ? 6.2f : std::strtof(ws.c_str(), nullptr)) * .5f;
+    for (size_t i = 1; i < w.pts.size() + w.closed; ++i) {
+      Vec3 a=w.pts[i-1], b=w.pts[i%w.pts.size()];
+      if (segDist(mz::island,a,b)-half < 65)
+        routes.push_back({a,b,half,w.id == 771886317 || w.id == 771886318 || w.id == 718313710});
+    }
+  }
   Scene site;
   buildLandscape(site, map);
   Scene marks;
@@ -102,27 +111,23 @@ int main() {
     const Instance& o = scene.objects[k];
     if (o.nearD > 0) continue;
     bool vest = o.mesh == vestibuleMesh;
-    bool planted = o.farD == 310;  // near palms, standing in their planters
     size_t pave0 = onPave, shell0 = inShell;
     float drive0 = drive, fix0 = fixture, sink0 = sink;
     for (const Vertex& v : scene.meshes[o.mesh].v) {
       Vec3 w = world(o, v.p);
+      require(length(w-mz::island)<55, "inside surveyed approach");
       if (!vest && inside(p, w.x, w.z) && w.y < 12) ++inShell;
       if (w.y > 4.6f) continue;
       if (roads.onCarriageway(w.x, w.z, 0)) ++onRoad;
       if (!vest && roads.onPaved(w.x, w.z, 0)) ++onPave;
-      for (const Way* r : routes) {
-        std::string ws = r->get("pearl:width");
-        float half = (ws.empty() ? 6.2f : std::strtof(ws.c_str(), nullptr)) * .5f;
-        for (size_t i = 1; i < r->pts.size(); ++i) {
-          float c = segDist(w, r->pts[i - 1], r->pts[i]) - half;
-          closest = std::min(closest, c);
-          if (r->id == 771886317 || r->id == 771886318 || r->id == 718313710) drive = std::min(drive, c);
-        }
+      for (const Route& r : routes) {
+        float c = segDist(w, r.a, r.b) - r.half;
+        closest = std::min(closest, c);
+        if (r.drive) drive = std::min(drive, c);
       }
       if (!vest && w.y < 2.5f)
         for (Vec3 f : fixtures) fixture = std::min(fixture, std::hypot(w.x - f.x, w.z - f.z));
-      if (!vest && !planted && v.p.y < -.1f) sink = std::min(sink, terrain.height(w.x, w.z) - w.y);
+      if (!vest && v.p.y < -.1f) sink = std::min(sink, terrain.height(w.x, w.z) - w.y);
     }
     if (onPave > pave0 || inShell > shell0 || drive < drive0 || fixture < fix0 || sink < sink0)
       std::printf("    instance %zu mesh %u at %.2f %.2f: paving %zu, shell %zu, drive %.2f, fixture %.2f, sink %.2f\n", k, o.mesh,
@@ -156,7 +161,7 @@ int main() {
     require(h > .3f && h < 1.2f, "barrier height matches the solid bed");
     require(!roads.onCarriageway(b.a.x, b.a.z, 0) && !roads.onCarriageway(b.b.x, b.b.z, 0), "barrier off the carriageway");
   }
-  require(scene.barriers.size() == 6 * 8 + 2 * 4 + 4, "barriers ring the planters, beds and cascade");
+  require(scene.barriers.size() == 6 * 8 + 2 * 4 + 4 + 2 * 3 + std::size(mz::grove::wings) * 8, "barriers ring the planters, beds and cascade");
 
   // Vestibule sits on the threshold, behind the reveal of the main arch.
   const Instance& vest = *std::find_if(scene.objects.begin(), scene.objects.end(), [&](const Instance& o) { return o.mesh == vestibuleMesh; });
