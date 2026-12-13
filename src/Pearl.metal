@@ -27,6 +27,23 @@ struct Vertex {
 };
 static_assert(sizeof(Vertex)==48 && sizeof(ViewData)==384, "host/shader ABI");
 
+// GeometryPack.hpp uses an absolute attribute ID. The original 48-byte
+// entry points below also feed the same vertex bodies for standalone probes.
+struct PackedVertex {
+    packed_float3 p;
+    float u, v;
+    uint attributeID;
+};
+struct MeshAttribute {
+    packed_float3 n, c;
+    uint mat;
+};
+static_assert(sizeof(PackedVertex)==24 && sizeof(MeshAttribute)==28, "static upload ABI");
+inline Vertex unpackVertex(PackedVertex v, device const MeshAttribute* attributes) {
+    MeshAttribute a=attributes[v.attributeID];
+    return {v.p,a.n,v.u,v.v,a.c,a.mat};
+}
+
 constexpr sampler tiled(coord::normalized, address::repeat, filter::linear,
                         mip_filter::linear, max_anisotropy(4));
 constexpr sampler atlas(coord::normalized, address::clamp_to_edge, filter::linear,
@@ -128,14 +145,25 @@ void clipBranch(uint mat, float2 uv, uint mask, texture2d_array<float> albedos) 
         discard_fragment();
 }
 #include "MedinaSpray.metal.h"
+// Keep the unpacked fields in registers across each entry point's shared body.
+__attribute__((always_inline))
+inline CutoutPixel sunPixel(Vertex a, device const ObjectData& m, constant ViewData& view, uint layer) {
+    medinaSpray::animate(a,m,view);
+    float3 p = breezed(positionOf(a.p,m),float2(a.u,a.v),a.mat,m,view);
+    return {float4(inLight(p,view.cascades[layer]),1),float2(a.u,a.v),a.mat};
+}
 vertex CutoutPixel sunVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                         device const Vertex* vertices [[buffer(0)]],
                         device const ObjectData* objects [[buffer(1)]],
                         constant ViewData& view [[buffer(2)]], constant uint& layer [[buffer(3)]]) {
-    Vertex a = vertices[index];
-    medinaSpray::animate(a,objects[instance],view);
-    float3 p = breezed(positionOf(a.p,objects[instance]),float2(a.u,a.v),a.mat,objects[instance],view);
-    return {float4(inLight(p,view.cascades[layer]),1),float2(a.u,a.v),a.mat};
+    return sunPixel(vertices[index],objects[instance],view,layer);
+}
+vertex CutoutPixel packedSunVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                                   device const PackedVertex* vertices [[buffer(0)]],
+                                   device const ObjectData* objects [[buffer(1)]],
+                                   constant ViewData& view [[buffer(2)]], constant uint& layer [[buffer(3)]],
+                                   device const MeshAttribute* attributes [[buffer(4)]]) {
+    return sunPixel(unpackVertex(vertices[index],attributes),objects[instance],view,layer);
 }
 fragment void sunCutout(CutoutPixel i [[stage_in]], constant ViewData& view [[buffer(0)]],
                         texture2d_array<float> albedos [[texture(1)]]) {
@@ -148,16 +176,25 @@ struct TopPixel {
     float2 uv;
     uint mat [[flat]];
 };
-vertex TopPixel topVertex(uint index [[vertex_id]], uint instance [[instance_id]],
-                          device const Vertex* vertices [[buffer(0)]],
-                          device const ObjectData* objects [[buffer(1)]],
-                          constant ViewData& view [[buffer(2)]]) {
-    device const ObjectData& m = objects[instance];
-    Vertex a = vertices[index];
+__attribute__((always_inline))
+inline TopPixel topPixel(Vertex a, device const ObjectData& m, constant ViewData& view) {
     medinaSpray::animate(a,m,view);
     float3 p = breezed(positionOf(a.p,m),float2(a.u,a.v),a.mat,m,view);
     return {float4(inLight(p,view.cascades[Overhead]),1),
             half3(linearise(saturate(float3(a.c)*m.tint.rgb))),float2(a.u,a.v),a.mat};
+}
+vertex TopPixel topVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                          device const Vertex* vertices [[buffer(0)]],
+                          device const ObjectData* objects [[buffer(1)]],
+                          constant ViewData& view [[buffer(2)]]) {
+    return topPixel(vertices[index],objects[instance],view);
+}
+vertex TopPixel packedTopVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                                device const PackedVertex* vertices [[buffer(0)]],
+                                device const ObjectData* objects [[buffer(1)]],
+                                constant ViewData& view [[buffer(2)]],
+                                device const MeshAttribute* attributes [[buffer(4)]]) {
+    return topPixel(unpackVertex(vertices[index],attributes),objects[instance],view);
 }
 fragment half4 topColour(TopPixel i [[stage_in]], constant ViewData& view [[buffer(0)]],
                          texture2d_array<float> albedos [[texture(1)]]) {
@@ -189,10 +226,8 @@ struct Pixel {
 };
 #include "PassengerGlass.metal.h"
 #include "TrafficGlass.metal.h"
-inline Pixel scenePixel(uint index, uint instance, device const Vertex* vertices,
-                        device const ObjectData* objects, constant ViewData& view) {
-    device const ObjectData& m = objects[instance];
-    Vertex v = vertices[index];
+__attribute__((always_inline))
+inline Pixel scenePixel(Vertex v, device const ObjectData& m, constant ViewData& view) {
     medinaSpray::animate(v,m,view);
     Pixel o;
     o.recess = 0;
@@ -225,11 +260,23 @@ inline Pixel scenePixel(uint index, uint instance, device const Vertex* vertices
     traffic::encode(o,v,m,s);
     return o;
 }
+// Also called directly by the Medina spray compute probe.
+inline Pixel scenePixel(uint index, uint instance, device const Vertex* vertices,
+                        device const ObjectData* objects, constant ViewData& view) {
+    return scenePixel(vertices[index],objects[instance],view);
+}
 vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                          device const Vertex* vertices [[buffer(0)]],
                          device const ObjectData* objects [[buffer(1)]],
                          constant ViewData& view [[buffer(2)]]) {
     return scenePixel(index,instance,vertices,objects,view);
+}
+vertex Pixel packedSceneVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                               device const PackedVertex* vertices [[buffer(0)]],
+                               device const ObjectData* objects [[buffer(1)]],
+                               constant ViewData& view [[buffer(2)]],
+                               device const MeshAttribute* attributes [[buffer(4)]]) {
+    return scenePixel(unpackVertex(vertices[index],attributes),objects[instance],view);
 }
 
 // Mesh-local recess light (docs/RecessLight.md, docs/Recess.md). One byte per
@@ -239,16 +286,29 @@ vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]]
 inline bool recessReceiver(uint m) {
     return m==Stucco || m==Concrete || m==Stone || m==Tile || m==Wood || m==Metal;
 }
+__attribute__((always_inline))
+inline Pixel recessPixel(Vertex v, device const ObjectData& m, constant ViewData& view,
+                         uint index, device const uchar* recess) {
+    Pixel o = scenePixel(v,m,view);
+    // Dynamic draws (tint.w 0) stay neutral even when they share a baked mesh.
+    if (m.tint.w>=.5f && recessReceiver(o.mat))
+        o.recess = 1.f-float(recess[index])*(1.f/255.f);
+    return o;
+}
 vertex Pixel recessVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                           device const Vertex* vertices [[buffer(0)]],
                           device const ObjectData* objects [[buffer(1)]],
                           constant ViewData& view [[buffer(2)]],
                           device const uchar* recess [[buffer(3)]]) {
-    Pixel o = scenePixel(index,instance,vertices,objects,view);
-    // Dynamic draws (tint.w 0) stay neutral even when they share a baked mesh.
-    if (objects[instance].tint.w>=.5f && recessReceiver(o.mat))
-        o.recess = 1.f-float(recess[index])*(1.f/255.f);
-    return o;
+    return recessPixel(vertices[index],objects[instance],view,index,recess);
+}
+vertex Pixel packedRecessVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                                device const PackedVertex* vertices [[buffer(0)]],
+                                device const ObjectData* objects [[buffer(1)]],
+                                constant ViewData& view [[buffer(2)]],
+                                device const uchar* recess [[buffer(3)]],
+                                device const MeshAttribute* attributes [[buffer(4)]]) {
+    return recessPixel(unpackVertex(vertices[index],attributes),objects[instance],view,index,recess);
 }
 
 // G-buffer colour.a holds an 8-bit code. The low five bits are the material,
@@ -998,12 +1058,8 @@ struct MirrorPixel {
     uint room [[flat]];
     uint pane [[flat]];
 };
-vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instance_id]],
-                                device const Vertex* vertices [[buffer(0)]],
-                                device const ObjectData* objects [[buffer(1)]],
-                                constant ViewData& v [[buffer(2)]]) {
-    device const ObjectData& m = objects[instance];
-    Vertex a = vertices[index];
+__attribute__((always_inline))
+inline MirrorPixel mirrorPixel(Vertex a, device const ObjectData& m, constant ViewData& v) {
     medinaSpray::animate(a,m,v);
     MirrorPixel o;
     o.p = breezed(positionOf(a.p,m),float2(a.u,a.v),a.mat,m,v);
@@ -1022,6 +1078,19 @@ vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instan
     o.room = shopRoom(a,m.tint.w);
     o.pane = night::paneKey(v.pad0,o.mat,o.p+v.eyeTime.xyz,float3(o.n),o.uv,float3(o.base),m.tint.w);
     return o;
+}
+vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                                device const Vertex* vertices [[buffer(0)]],
+                                device const ObjectData* objects [[buffer(1)]],
+                                constant ViewData& v [[buffer(2)]]) {
+    return mirrorPixel(vertices[index],objects[instance],v);
+}
+vertex MirrorPixel packedMirrorVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                                      device const PackedVertex* vertices [[buffer(0)]],
+                                      device const ObjectData* objects [[buffer(1)]],
+                                      constant ViewData& v [[buffer(2)]],
+                                      device const MeshAttribute* attributes [[buffer(4)]]) {
+    return mirrorPixel(unpackVertex(vertices[index],attributes),objects[instance],v);
 }
 struct MirrorFragment {
     float4 position [[position]];

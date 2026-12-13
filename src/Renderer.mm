@@ -1,5 +1,6 @@
 #include "Renderer.hpp"
 #include "RenderScene.hpp"
+#include "GeometryPack.hpp"
 #include "NightMetal.hpp"
 #include "DrivingLights.hpp"
 #include "Sky.hpp"
@@ -411,9 +412,7 @@ uint32_t shopBank(const Instance& i, ShopLayout layout) {
            (layout==ShopLayout::Split ? 1u<<16 : 0u);
 }
 
-struct Range {
-    NSUInteger offset, count;
-    NSInteger base;
+struct Range : geometry::Range {
     ShopLayout shops;
 };
 constexpr uint32_t mirrorPass = ShadowCount, opaquePass = ShadowCount+1, rearPass=opaquePass+1;
@@ -488,7 +487,7 @@ struct Renderer::Impl {
     bool hasGolden = false;
     bool hasSky = false, hasStreets = false, hasProbes = false, hasGround = false;
     Targets targets;
-    id<MTLBuffer> vertices, indices;
+    id<MTLBuffer> vertices, attributes, indices;
     std::vector<Range> ranges;
     std::vector<RenderRow> shopTints;
     std::vector<Bounds> models;
@@ -559,22 +558,22 @@ struct Renderer::Impl {
             NSLog(@"Pearl shader library failed: %@",error);
             return false;
         }
-        shadow = pipeline(device,lib,@"sunVertex",@"sunCutout",MTLPixelFormatInvalid,depthFormat);
-        top = pipeline(device,lib,@"topVertex",@"topColour",albedoFormat,depthFormat);
-        mirror = pipeline(device,lib,@"mirrorVertex",@"waterfront",reflectionFormat,depthFormat);
-        geometry = pipeline(device,lib,@"sceneVertex",@"material",albedoFormat,depthFormat,surfaceFormat);
+        shadow = pipeline(device,lib,@"packedSunVertex",@"sunCutout",MTLPixelFormatInvalid,depthFormat);
+        top = pipeline(device,lib,@"packedTopVertex",@"topColour",albedoFormat,depthFormat);
+        mirror = pipeline(device,lib,@"packedMirrorVertex",@"waterfront",reflectionFormat,depthFormat);
+        geometry = pipeline(device,lib,@"packedSceneVertex",@"material",albedoFormat,depthFormat,surfaceFormat);
         // PEARL_RECESS=0 keeps the previous G-buffer pipeline for comparisons.
         const char* recessSetting=std::getenv("PEARL_RECESS");
         if (recessSetting && std::strcmp(recessSetting,"0")==0) recessOff="PEARL_RECESS=0";
         else {
-            recessGeometry=pipeline(device,lib,@"recessVertex",@"material",albedoFormat,depthFormat,surfaceFormat);
+            recessGeometry=pipeline(device,lib,@"packedRecessVertex",@"material",albedoFormat,depthFormat,surfaceFormat);
             if (!recessGeometry) recessOff="recess pipeline unavailable";
         }
         const char* mirrorSetting=std::getenv("PEARL_MIRRORS");
         rearRequested=!(mirrorSetting && std::strcmp(mirrorSetting,"0")==0);
         if(rearRequested) {
             rearSkyState=pipeline(device,lib,@"fullscreen",@"rearSky",albedoFormat,depthFormat);
-            rearSceneState=pipeline(device,lib,@"sceneVertex",@"rearMaterial",albedoFormat,depthFormat);
+            rearSceneState=pipeline(device,lib,@"packedSceneVertex",@"rearMaterial",albedoFormat,depthFormat);
             if(!rearSkyState || !rearSceneState) {NSLog(@"Pearl rear mirrors unavailable; using chrome");rearRequested=false;}
         }
         occlusion = pipeline(device,lib,@"fullscreen",@"occlusion",ambientFormat);
@@ -683,54 +682,65 @@ struct Renderer::Impl {
         return cmd.status==MTLCommandBufferStatusCompleted;
     }
 
+    bool packGeometry(const Scene& scene, const geometry::Layout& layout) {
+        auto buffer=[&](size_t bytes, NSString* label) -> id<MTLBuffer> {
+            if (bytes>device.maxBufferLength) return nil;
+            auto b=[device newBufferWithLength:bytes options:sharedWrite];
+            b.label=label;
+            return b;
+        };
+        vertices=buffer(layout.vertices*sizeof(geometry::PackedVertex),@"Mesh positions and UVs");
+        indices=buffer(layout.indexBytes,@"Local indices");
+        if (!vertices || !indices) return false;
+        return layout.encode(scene,ranges,static_cast<geometry::PackedVertex*>(vertices.contents),
+                             static_cast<std::byte*>(indices.contents),[&](size_t count) {
+            attributes=buffer(count*sizeof(geometry::Attribute),@"Mesh normals, tints and materials");
+            return static_cast<geometry::Attribute*>(attributes.contents);
+        });
+    }
+
     void upload(const Scene& scene) {
         resetTemporal();
         if (nightReady()) night.upload(device,scene);
-        // One vertex and index allocation for the whole catalogue. The CPU
-        // retains only bounds and pretransformed placements after upload.
         ranges.clear();
         shopTints.clear();
         models.clear();
         mirrorModels.clear();
         mirrorOccluders.clear();
         fixed.clear();
-        vertices = nil;
-        indices = nil;
+        vertices = attributes = indices = nil;
         recess = nil;
-        NSUInteger nv = 0, ni = 0;
+        geometry::Layout layout;
+        ranges.reserve(scene.meshes.size());
         for (const auto& mesh : scene.meshes) {
-            bool valid = !mesh.i.empty() && mesh.i.size()%3==0 &&
-                std::all_of(mesh.i.begin(),mesh.i.end(),[&](uint32_t i){return i<mesh.v.size();});
-            auto shops=valid && (albedoMask&(1u<<merchants)) ? shopLayout(mesh) : ShopLayout::None;
-            ranges.push_back({ni*sizeof(uint32_t),valid ? mesh.i.size() : 0,NSInteger(nv),shops});
+            auto& r=ranges.emplace_back();
+            if (!layout.append(mesh,r)) {
+                NSLog(@"Pearl geometry exceeds the vertex ID range");
+                models.clear();
+                return;
+            }
+            const bool valid=r.count!=0;
+            r.shops=valid && (albedoMask&(1u<<merchants)) ? shopLayout(mesh) : ShopLayout::None;
             models.push_back(valid ? bounds(mesh) : Bounds{});
             mirrorModels.push_back(valid ? mirrorGeometry(mesh) : std::array<MirrorLocal,3>{});
             mirrorOccluders.emplace_back();
             const auto& faces=mirrorModels.back();
             if(faces[0].present || faces[1].present || faces[2].present)mirrorOccluders.back().build(mesh);
-            if (valid) {
-                nv += mesh.v.size();
-                ni += mesh.i.size();
-            }
         }
-        if (!ni) return;
-        vertices = [device newBufferWithLength:nv*sizeof(Vertex) options:sharedWrite];
-        indices = [device newBufferWithLength:ni*sizeof(uint32_t) options:sharedWrite];
-        if (!vertices || !indices) {
-            NSLog(@"Pearl geometry allocation failed (%lu vertices, %lu indices)",nv,ni);
+        if (!layout.vertices) return;
+        const char* log=std::getenv("PEARL_GEOMETRY_LOG");
+        const bool report=log && std::strcmp(log,"1")==0;
+        const auto start=report ? CFAbsoluteTimeGetCurrent() : 0;
+        if (!packGeometry(scene,layout)) {
+            NSLog(@"Pearl geometry allocation failed (%zu vertices, %zu index bytes)",layout.vertices,layout.indexBytes);
+            vertices = attributes = indices = nil;
             models.clear();
             return;
         }
-        vertices.label = @"Mesh vertices";
-        indices.label = @"Local indices";
-        for (size_t i=0; i<ranges.size(); ++i) {
-            const auto& r = ranges[i];
-            if (!r.count) continue;
-            const auto& m = scene.meshes[i];
-            std::memcpy(static_cast<Vertex*>(vertices.contents)+r.base,m.v.data(),m.v.size()*sizeof(Vertex));
-            std::memcpy(static_cast<uint8_t*>(indices.contents)+r.offset,m.i.data(),m.i.size()*sizeof(uint32_t));
-        }
-        uploadRecess(scene,nv);
+        if (report) NSLog(@"Pearl geometry: %lu vertex + %lu attribute + %lu index = %lu bytes, pack %.2f ms",
+                          vertices.length,attributes.length,indices.length,vertices.length+attributes.length+indices.length,
+                          1000.*(CFAbsoluteTimeGetCurrent()-start));
+        uploadRecess(scene,layout.vertices);
         fixed.reserve(scene.objects.size());
         for (const auto& i : scene.objects) if (i.mesh<ranges.size() && ranges[i.mesh].count) {
             fixed.push_back(place(i,models[i.mesh]));
@@ -819,6 +829,23 @@ struct Renderer::Impl {
         return true;
     }
 
+    void drawMeshes(id<MTLRenderCommandEncoder> e, const Slot& slot, const ViewData& view,
+                    const DrawList& list, uint32_t passIndex) {
+        if (list.batches.empty() || !vertices || !attributes || !indices) return;
+        [e setVertexBuffer:vertices offset:0 atIndex:0];
+        [e setVertexBuffer:slot.instances offset:slot.offsets[passIndex] atIndex:1];
+        [e setVertexBytes:&view length:sizeof(view) atIndex:2];
+        [e setVertexBuffer:attributes offset:0 atIndex:4];
+        for (const auto& batch : list.batches) {
+            const auto& r = ranges[batch.mesh];
+            if (!r.count) continue;
+            const auto type=r.wide ? MTLIndexTypeUInt32 : MTLIndexTypeUInt16;
+            [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:r.count
+                           indexType:type indexBuffer:indices indexBufferOffset:r.offset
+                       instanceCount:batch.count baseVertex:r.base baseInstance:batch.first];
+        }
+    }
+
     void raster(id<MTLCommandBuffer> cmd, const Slot& slot, const ViewData& view, uint32_t passIndex) {
         const bool caster = passIndex<ShadowCount;
         const bool reflected = passIndex==mirrorPass;
@@ -874,19 +901,8 @@ struct Renderer::Impl {
             [e setFragmentTexture:shore atIndex:6];
             [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
         }
-        if (!list.batches.empty() && vertices && indices) {
-            [e setVertexBuffer:vertices offset:0 atIndex:0];
-            [e setVertexBuffer:slot.instances offset:slot.offsets[passIndex] atIndex:1];
-            [e setVertexBytes:&view length:sizeof(view) atIndex:2];
-            if (recessLit) [e setVertexBuffer:recess offset:0 atIndex:3];
-            for (const auto& batch : list.batches) {
-                const auto& r = ranges[batch.mesh];
-                if (!r.count) continue;
-                [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:r.count
-                               indexType:MTLIndexTypeUInt32 indexBuffer:indices indexBufferOffset:r.offset
-                           instanceCount:batch.count baseVertex:r.base baseInstance:batch.first];
-            }
-        }
+        if (recessLit) [e setVertexBuffer:recess offset:0 atIndex:3];
+        drawMeshes(e,slot,view,list,passIndex);
         [e endEncoding];
     }
 
@@ -926,17 +942,7 @@ struct Renderer::Impl {
         [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
         [e setFragmentTexture:albedos atIndex:0];[e setFragmentTexture:sky.diffuse atIndex:1];
         [e setFragmentTexture:signs atIndex:2];
-        if(!list.batches.empty() && vertices && indices) {
-            [e setVertexBuffer:vertices offset:0 atIndex:0];
-            [e setVertexBuffer:slot.instances offset:slot.offsets[rearPass+which] atIndex:1];
-            [e setVertexBytes:&view length:sizeof(view) atIndex:2];
-            for(const auto& batch:list.batches) {
-                const auto& r=ranges[batch.mesh];if(!r.count)continue;
-                [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:r.count
-                    indexType:MTLIndexTypeUInt32 indexBuffer:indices indexBufferOffset:r.offset
-                    instanceCount:batch.count baseVertex:r.base baseInstance:batch.first];
-            }
-        }
+        drawMeshes(e,slot,view,list,rearPass+which);
         [e endEncoding];
         return true;
     }
