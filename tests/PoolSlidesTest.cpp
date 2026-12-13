@@ -1,13 +1,31 @@
 // Drive 23 pool slides: guard, budgets, mesh sanity, framing, supports and clearances.
 #include "PoolSlides.hpp"
+#include <algorithm>
+#include <array>
 #include <cstdio>
 #include <limits>
+#include <set>
 using namespace pearl;
 namespace ps=pearl::poolslides;
 namespace D=pearl::poolslides::detail;
 static int failures=0;
 static void check(bool ok,const char* what){if(!ok){std::printf("FAIL %s\n",what);++failures;}}
 static bool finite(Vec3 p){return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z);}
+// Repeated, equally oriented triangles by position only, as tests/LandmarksTest.cpp
+// checks them: normal, UV, colour and index differences do not hide a repeat.
+static size_t repeatedFaces(const Mesh& m,const char* tag) {
+    using Point=std::array<float,3>;
+    std::set<std::array<Point,3>> faces;
+    size_t repeats=0;
+    for (size_t k=0;k+2<m.i.size();k+=3) {
+        std::array<Point,3> tri;
+        for (size_t j=0;j<3;++j) { Vec3 v=m.v[m.i[k+j]].p; tri[j]={v.x,v.y,v.z}; }
+        std::rotate(tri.begin(),std::min_element(tri.begin(),tri.end()),tri.end());
+        if (!faces.insert(tri).second && repeats++<8)
+            std::printf("  %s repeated triangle %zu at %.3f,%.3f,%.3f\n",tag,k/3,tri[0][0],tri[0][1],tri[0][2]);
+    }
+    return repeats;
+}
 
 int main(int argc,char** argv) {
     if (argc!=2) return 2;
@@ -78,6 +96,7 @@ int main(int argc,char** argv) {
     ps::build(sc,map);
     check(sc.meshes.size()==6 && sc.objects.size()==3,"three bands appended");
     size_t total=0, tris[3]{};
+    float boxLo[3][3]{}, boxHi[3][3]{};
     for (int band=0;band<3&&sc.objects.size()==3;++band) {
         const Instance& in=sc.objects[band];
         const Mesh& m=sc.meshes[in.mesh];
@@ -110,18 +129,37 @@ int main(int argc,char** argv) {
         check(good,"finite unit normals, frame round trip");
         check(inRange,"indices in range"); check(wound,"CCW outside, no degenerate triangles");
         check(col,"tints in range"); check(mats,"materials");
+        // Shared bounds give every band the same full-vertex box; the drawn top,
+        // rim and canopy are read from the indexed geometry only.
+        for (int k=0;k<3;++k) { boxLo[band][k]=lo[k]; boxHi[band][k]=hi[k]; }
+        float ilo[3]={1e9f,1e9f,1e9f}, ihi[3]={-1e9f,-1e9f,-1e9f};
+        std::vector<bool> used(m.v.size(),false);
+        for (uint32_t k:m.i) if (k<m.v.size()) used[k]=true;
+        for (size_t k=0;k<m.v.size();++k) if (used[k]) {
+            float q[3]={m.v[k].p.x,m.v[k].p.y,m.v[k].p.z};
+            for (int a=0;a<3;++a){ilo[a]=std::min(ilo[a],q[a]);ihi[a]=std::max(ihi[a],q[a]);}
+        }
+        check(m.v.size()-size_t(std::count(used.begin(),used.end(),true))<=6,"at most six unindexed bound vertices");
+        char tag[16]; std::snprintf(tag,sizeof tag,"band %d",band);
+        check(repeatedFaces(m,tag)==0,"no repeated triangle");
         check(lo[0]>=D::uMin && hi[0]<=D::uMax && lo[2]>=D::vMin && hi[2]<=D::vMax,"footprint u -10..11, v -5.5..9.5");
         check(lo[1]>=-.021f,"bases at ground");
         // Near and mid end at the parrot crests, far at the apex of the emerald hoops.
-        check(band<2?std::abs(hi[1]-D::finialTop)<.01f:std::abs(hi[1]-(D::ringY+D::hoopR))<.07f,"top height");
-        std::printf("band %d: %zu verts %zu tris %zu B, u %.2f..%.2f v %.2f..%.2f y %.3f..%.3f\n",band,m.v.size(),m.i.size()/3,D::bytes(m),lo[0],hi[0],lo[2],hi[2],lo[1],hi[1]);
+        check(band<2?std::abs(ihi[1]-D::finialTop)<.01f:std::abs(ihi[1]-(D::ringY+D::hoopR))<.07f,"top height");
+        std::printf("band %d: %zu verts %zu tris %zu B, u %.2f..%.2f v %.2f..%.2f y %.3f..%.3f, drawn top %.3f\n",band,m.v.size(),m.i.size()/3,D::bytes(m),lo[0],hi[0],lo[2],hi[2],lo[1],hi[1],ihi[1]);
         // Survey framing: tank rim at 10.05 over the tank centre, amber peak.
         bool rim=false, peak=false;
-        for (auto& v:m.v) {
+        for (size_t k=0;k<m.v.size();++k) if (used[k]) {
+            const Vertex& v=m.v[k];
             rim|=std::abs(v.p.y-D::tankRim)<1e-4f && std::abs(std::hypot(v.p.x,v.p.z)-D::tankR)<1e-3f;
             peak|=length(v.p-D::amberPeak)<1e-4f;
         }
         check(rim,"tank rim at 10.05 m round 0,0"); check(peak,"amber peak at -4.9, 8.02, 2.4");
+    }
+    for (int band=1;band<3&&sc.objects.size()==3;++band) {
+        bool same=true;
+        for (int k=0;k<3;++k) same&=boxLo[band][k]==boxLo[band-1][k] && boxHi[band][k]==boxHi[band-1][k];
+        check(same,"shared full-vertex box across the band change");
     }
     std::printf("total %zu B, near %zu tris\n",total,tris[0]);
     check(total<=1104000 && total<=ps::byteCap,"byte cap 1,104,000 B all bands");

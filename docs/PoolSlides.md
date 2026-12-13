@@ -23,17 +23,18 @@ pearl::poolslides::build(scene, map);   // Landmarks.cpp, once
 - Materials: Paint (troughs, decks, stairs, parrots), Metal (frame, rails, tank),
   Cloth (canopies), Concrete (near-band footing pads). No reserved UV pairs.
 
-## Budget (measured on Linux, pearl-chutesafe)
+## Budget (measured on Linux, pearl-slidefaces, after shared bounds)
 
 | band | verts | tris | bytes |
 |---|---|---|---|
-| near | 11,718 | 12,096 | 707,616 |
-| mid | 4,276 | 4,072 | 254,112 |
-| far | 1,325 | 1,130 | 77,160 |
-| total | | | 1,038,888 |
+| near | 11,520 | 11,896 | 695,712 |
+| mid | 4,080 | 3,872 | 242,304 |
+| far | 1,330 | 1,130 | 77,400 |
+| total | | | 1,015,416 |
 
-Target 1.04 MB met, cap 1,104,000 B. Landmarks 37,748,184 + 1,038,888 = 38,787,072 B,
-inside its 40,000,000 B cap. Terrain and Landscape are not touched.
+Vertex counts include the unindexed extrema `pooldetail::shareBounds` appends (2 near,
+4 mid, 5 far). Target 1.04 MB met, cap 1,104,000 B. Integrated Landmarks measured at
+39,271,632 B, inside its 40,000,000 B cap. Terrain and Landscape are not touched.
 
 ## Survey based (G's measurements, `PoolSite.hpp`, poolPlan30)
 
@@ -76,6 +77,18 @@ the heights fed back to infinity, the path length became NaN and the post loop
 - `Out` has a per-band ceiling of 20,000 vertices and 60,000 indices; past it, or
   on a bad index, the band is marked full and `build()` adds nothing.
 
+## Shared bounds and faces
+
+- `build()` runs `pooldetail::shareBounds` on the three bands, so every band has the
+  same full-vertex box (y up to the 11.402 m crest vertex from the near band, even in
+  the far band, which draws only up to the hoop apex). Drawn heights are therefore
+  checked on indexed vertices only.
+- Guard rails along adjacent deck edges and the bridges used to plant two identical
+  posts on every shared corner (25 per band in near and mid), which Landmarks rejects
+  as repeated triangles. `mesh()` now passes one list of planted rail posts to every
+  `rail()` call and a post within 1 mm of one already standing is not built again.
+  No face welding, no mesh-wide filter; every remaining post keeps its position.
+
 ## Check
 
 `tests/check-poolslides.sh` (bash, C++20, -Wall -Wextra -Werror, _GLIBCXX_ASSERTIONS)
@@ -89,3 +102,10 @@ top heights, tank rim and amber peak, byte and triangle budgets, the Landmarks c
 deck corners on posts, loop arms on columns, chute starts on deck edges, run-outs in
 the pool, no uphill, no span over 2.4 m, one post under every hold, 0.9 m vertical
 clearance where chutes cross, and no post rising through another chute or deck.
+Top height, tank rim and amber peak are read from indexed vertices; the full-vertex
+boxes must match across both band changes, at most six vertices may be unindexed,
+and no band may repeat a triangle by position (normals and UVs ignored, as
+`tests/LandmarksTest.cpp` checks).
+
+`tests/check-slidefaces.sh` builds and runs this check and `tests/LandmarksTest.cpp`,
+each binary under `ulimit -v 1500000` and `timeout 90`.

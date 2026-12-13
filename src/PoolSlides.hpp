@@ -368,7 +368,10 @@ inline void deckSlab(Out& o,const Deck& d,float hu0=0,float hu1=0,float hv0=0,fl
     slab(hu0,hu1,d.v0,hv0); slab(hu0,hu1,hv1,d.v1);
 }
 // Guard rails along one deck edge, skipping the openings (edge parameter ranges).
-inline void rail(Out& o,Vec3 a,Vec3 b,std::vector<std::pair<float,float>> gaps,const Lod& L,Color col) {
+// Adjacent edges and bridges meet on a shared corner post: with planted given,
+// a post already standing within 1 mm is not built a second time, so a corner
+// carries one post, not two identical ones.
+inline void rail(Out& o,Vec3 a,Vec3 b,std::vector<std::pair<float,float>> gaps,const Lod& L,Color col,std::vector<Vec3>* planted=nullptr) {
     if (!L.rails || !finite(a) || !finite(b) || gaps.size()>16) return;
     float len=length(b-a);
     if (!(len>.05f) || len>50) return;
@@ -381,7 +384,16 @@ inline void rail(Out& o,Vec3 a,Vec3 b,std::vector<std::pair<float,float>> gaps,c
         float s1=std::min(g.first,len);
         if (s1-s0>.2f) {
             int n=steps(s1-s0,L.midRail?1.2f:2.4f,1,kMaxSpan);
-            for (int i=0;i<=n;++i) { Vec3 q=a+d*(s0+(s1-s0)*float(i)/float(n)); o.beam(q,q+Vec3{0,1.0f,0},.025f,4,col,Metal); }
+            for (int i=0;i<=n;++i) {
+                Vec3 q=a+d*(s0+(s1-s0)*float(i)/float(n));
+                if (planted) {
+                    bool standing=false;
+                    for (Vec3 p:*planted) standing|=length(p-q)<1e-3f;
+                    if (standing) continue;
+                    planted->push_back(q);
+                }
+                o.beam(q,q+Vec3{0,1.0f,0},.025f,4,col,Metal);
+            }
             o.bar(a+d*s0+Vec3{0,1.0f,0},a+d*s1+Vec3{0,1.0f,0},.05f,.05f,col,Metal);
             if (L.midRail) o.bar(a+d*s0+Vec3{0,.5f,0},a+d*s1+Vec3{0,.5f,0},.035f,.035f,col,Metal);
         }
@@ -459,12 +471,13 @@ inline Mesh mesh(const Plan& P,int band,bool* full=nullptr) {
     const Deck& w=P.decks[3]; const Deck& e=P.decks[4];
     deckSlab(o,d0); deckSlab(o,d1,-1.95f,-1.05f,-1.2f,1.5f); deckSlab(o,d2,1.05f,1.95f,-1.4f,1.0f);
     deckSlab(o,w); deckSlab(o,e);
+    std::vector<Vec3> railPosts;   // every guard rail post planted so far, one per spot
     auto rect=[&](const Deck& d,std::vector<std::pair<float,float>> s,std::vector<std::pair<float,float>> eE,
                   std::vector<std::pair<float,float>> n,std::vector<std::pair<float,float>> wW) {
-        rail(o,{d.u0,d.y,d.v0},{d.u1,d.y,d.v0},s,L,turq);
-        rail(o,{d.u1,d.y,d.v0},{d.u1,d.y,d.v1},eE,L,turq);
-        rail(o,{d.u0,d.y,d.v1},{d.u1,d.y,d.v1},n,L,turq);
-        rail(o,{d.u0,d.y,d.v0},{d.u0,d.y,d.v1},wW,L,turq);
+        rail(o,{d.u0,d.y,d.v0},{d.u1,d.y,d.v0},s,L,turq,&railPosts);
+        rail(o,{d.u1,d.y,d.v0},{d.u1,d.y,d.v1},eE,L,turq,&railPosts);
+        rail(o,{d.u0,d.y,d.v1},{d.u1,d.y,d.v1},n,L,turq,&railPosts);
+        rail(o,{d.u0,d.y,d.v0},{d.u0,d.y,d.v1},wW,L,turq,&railPosts);
     };
     rect(d0,{},{},{{.25f,1.95f},{2.45f,3.75f}},{});                 // twin chute and front stair
     rect(d1,{{1.5f,2.5f}},{{1.4f,2.4f}},{},{{2.4f,3.6f}});          // east loop, east bridge, west bridge
@@ -473,8 +486,8 @@ inline Mesh mesh(const Plan& P,int band,bool* full=nullptr) {
     rect(e,{},{{1.1f,2.1f}},{},{{2.0f,3.0f}});                      // yellow tube, bridge
     o.box({-3.2f,deckMid-.12f,.4f},{-2.0f,deckMid,1.6f},deckTurq,Paint);
     o.bar({2.0f,deckMid-.06f,-.1f},{3.2f,deckEast-.06f,-.1f},1.0f,.12f,lime,Paint);
-    rail(o,{-3.2f,deckMid,.4f},{-2.0f,deckMid,.4f},{},L,turq); rail(o,{-3.2f,deckMid,1.6f},{-2.0f,deckMid,1.6f},{},L,turq);
-    rail(o,{2.0f,deckMid,-.6f},{3.2f,deckEast,-.6f},{},L,turq); rail(o,{2.0f,deckMid,.4f},{3.2f,deckEast,.4f},{},L,turq);
+    rail(o,{-3.2f,deckMid,.4f},{-2.0f,deckMid,.4f},{},L,turq,&railPosts); rail(o,{-3.2f,deckMid,1.6f},{-2.0f,deckMid,1.6f},{},L,turq,&railPosts);
+    rail(o,{2.0f,deckMid,-.6f},{3.2f,deckEast,-.6f},{},L,turq,&railPosts); rail(o,{2.0f,deckMid,.4f},{3.2f,deckEast,.4f},{},L,turq,&railPosts);
     // Green stairs: pool to the low deck, then inside the tower.
     stair(o,{1.1f,.06f,5.6f},{1.1f,deckLow,2.0f},1.2f,L);
     stair(o,{-1.5f,deckLow,1.5f},{-1.5f,deckMid,-1.2f},.8f,L);
