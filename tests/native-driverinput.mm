@@ -479,6 +479,137 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     kept("V and G leave light, camera and mute as found");
   }
 
+  // E (docs/DriveStarts.md): the measured eastbound start, key code 14, through
+  // the same keyDown path as V and G. Exactly --eastbound and "--pose 39.25
+  // -163.41 108 --demo"; a fresh press places the car at once; repeat and
+  // Command-E are ignored. 20 s hands-free from E with the normal traffic and
+  // road walls, then S takes over in place, brakes to a standstill and backs up.
+  // Traffic timing is not asserted: only the player's own pose, hits and road.
+  {
+    const Key eastKey{14, @"e"}, veneziaKey{9, @"v"}, gatewayKey{5, @"g"};
+    auto same = [](const Pose &a, const Pose &b) { return std::memcmp(&a, &b, sizeof(Pose)) == 0; };
+    Options ePose, eFlag;
+    check(capture::parse({"--pose", "39.25", "-163.41", "108", "--demo"}, ePose) && capture::parse({"--eastbound"}, eFlag),
+          "parse --eastbound and its --pose --demo form");
+    e.prepare(ePose);
+    const Pose eRef = e.motion.player();
+    e.prepare(eFlag);
+    check(same(e.motion.player(), eRef) && e.opt.demo && e.opt.pose && !e.driveStart,
+          "--eastbound launch places exactly the --pose 39.25 -163.41 108 --demo start");
+    for (int i = 0; i < 240; ++i) e.step();
+    tap(w, resetKey);
+    check(same(e.motion.player(), eRef) && e.opt.demo && !e.driveStart,
+          "Delete in an --eastbound launch restarts there, hands-free as --pose --demo");
+    e.prepare(Options{});
+    tap(w, resetKey);
+    const Pose parked = e.motion.player();
+    check(!e.opt.pose && !e.opt.demo && !e.driveStart && e.holdAtStart, "back to the default launch before E");
+    const bool night0 = e.night, haze0 = e.haze, blue0 = e.blueSky, muted0 = output->muted;
+    const int slot0 = e.sunSlot, view0 = e.camera;
+    auto onStart = [&](const Pose &ref, int id, const char *label) {
+      check(e.opt.demo && same(e.motion.player(), ref) && e.driveStart == id && !e.opt.tour && !e.opt.causeway &&
+                !e.opt.arrival && !e.director.active() && !e.regisLook.enabled && !e.lookYaw && !e.lookPitch &&
+                !e.orbitYaw && !e.stickYaw,
+            label);
+    };
+
+    // Command-E and a stray autorepeat never start it.
+    [w sendEvent:event(w, eastKey, NSEventTypeKeyDown, false, NSEventModifierFlagCommand)];
+    [w sendEvent:event(w, eastKey, NSEventTypeKeyDown, true)];
+    check(!e.opt.demo && !e.driveStart && !e.keys[14] && same(e.motion.player(), parked),
+          "Command-E and E autorepeat are not game keys");
+
+    // A fresh E with a look offset: placed at once, view centred, repeat ignored.
+    [v mouseDragged:drag()];
+    check(e.lookYaw, "look offset before E");
+    press(w, eastKey);
+    onStart(eRef, 3, "E places exactly the --eastbound pose before any tick, view centred");
+    [w sendEvent:event(w, eastKey, NSEventTypeKeyDown, true)];
+    release(w, eastKey);
+    onStart(eRef, 3, "held E repeat is ignored");
+    check(e.night == night0 && e.haze == haze0 && e.blueSky == blue0 && e.sunSlot == slot0 && e.camera == view0 &&
+              output->muted == muted0,
+          "E keeps night, haze, blue sky, sun slot, camera and mute");
+
+    // 20 s hands-free from E.
+    int offRoad = 0;
+    for (int i = 0; i < 20 * 120; ++i) {
+      e.step();
+      offRoad += !e.motion.telemetry().onRoad;
+    }
+    const Pose east = e.motion.player();
+    const int eastHits = e.motion.telemetry().hits;
+    fprintf(stderr, "E after 20 s: x=%.3f z=%.3f speed=%.3f m/s metres=%.1f hits=%d off_road_ticks=%d\n", east.p.x,
+            east.p.z, east.speed, e.motion.telemetry().odometer, eastHits, offRoad);
+    check(e.opt.demo && e.driveStart == 3 && length(east.p - eRef.p) > 60 && east.p.x - eRef.p.x > 40 && !offRoad &&
+              !eastHits && !e.holdAtStart,
+          "E drives hands-free east from the coral corner with road walls and fixtures, no hits or off-road");
+    [w sendEvent:event(w, eastKey, NSEventTypeKeyDown, true)];
+    check(same(e.motion.player(), east) && e.driveStart == 3, "held E repeat does not restart the drive");
+
+    // S takes over the E drive in place. Moving (the usual case), it brakes to a
+    // standstill, pauses, then backs up; if the autopilot happens to be waiting
+    // at a give-way at 20 s, S at rest backs up at once (src/ReverseInput.hpp).
+    const bool moving = std::fabs(east.speed) >= reverseinput::kStill;
+    press(w, sKey);
+    check(!e.opt.demo && !e.driveStart && same(e.motion.player(), east), "S takes over E in place, no teleport");
+    e.step();
+    check(length(e.motion.player().p - east.p) < 1.f &&
+              (moving ? e.controls.brake == 1 && !e.controls.throttle && !e.controls.reverse
+                      : e.controls.reverse && e.controls.throttle == 1 && !e.controls.brake),
+          "S brakes the moving E car it took over (or backs up at once from rest)");
+    int n = 0;
+    while (moving && n < 900 && e.motion.player().speed != 0) {
+      e.step();
+      ++n;
+    }
+    const Pose stopped = moving ? e.motion.player() : east;
+    check(!moving || (stopped.speed == 0 && !e.controls.reverse), "held S brakes the E car to a standstill");
+    n = 0;
+    while (n < 600 && !(e.motion.player().speed < -.5f)) {
+      e.step();
+      ++n;
+    }
+    const Pose backing = e.motion.player();
+    float roll = 0; // wheel roll over 30 ticks of backing: negative when the wheels turn backwards
+    for (int i = 0; i < 30; ++i) {
+      const float s0 = e.motion.player().spin;
+      e.step();
+      roll += std::remainder(e.motion.player().spin - s0, 2 * pearlPi);
+    }
+    const Pose back = e.motion.player();
+    const float along = dot(back.p - stopped.p, forward(stopped.yaw));
+    fprintf(stderr, "E then S (%s): stopped at %.3f,%.3f, backing after %d ticks, speed=%.3f m/s along=%.3f m roll=%.3f rad gear=%d hits=%d\n",
+            moving ? "braked" : "from rest", stopped.p.x, stopped.p.z, n, back.speed, along, roll, e.motion.telemetry().gear,
+            e.motion.telemetry().hits - eastHits);
+    check(backing.speed < -.5f && back.speed < -.5f && along < -.1f && roll < 0 && e.motion.telemetry().gear == -1 &&
+              e.controls.reverse,
+          "held S after the E stop backs up: negative speed, backwards travel and wheel roll");
+    release(w, sKey);
+    e.step();
+    check(e.holdAtStart && !tour::takeover(e.controls) && !e.opt.demo, "releasing S after E parks under manual control");
+
+    // E among the other starts, then Delete parks at the launch start.
+    tap(w, veneziaKey);
+    tap(w, eastKey);
+    onStart(eRef, 3, "E replaces V");
+    tap(w, gatewayKey);
+    check(e.driveStart == 2 && e.opt.demo, "G replaces E");
+    tap(w, eastKey);
+    onStart(eRef, 3, "E replaces G");
+    tap(w, demo);
+    check(!e.opt.demo && !e.driveStart && same(e.motion.player(), eRef), "P during E stops hands-free in place");
+    tap(w, eastKey);
+    onStart(eRef, 3, "E after P");
+    tap(w, resetKey);
+    check(!e.opt.demo && !e.driveStart && !e.opt.pose && e.holdAtStart && length(e.motion.player().p - parked.p) < .02f,
+          "Delete ends E at the default start");
+    parkedAtStart();
+    check(e.night == night0 && e.haze == haze0 && e.blueSky == blue0 && e.sunSlot == slot0 && e.camera == view0 &&
+              output->muted == muted0,
+          "E leaves light, camera and mute as found");
+  }
+
   press(w, aKey);
   [w makeFirstResponder:nil];
   check(!e.keys[0], "resigning keyboard focus releases steering");
