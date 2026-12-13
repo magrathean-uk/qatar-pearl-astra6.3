@@ -147,7 +147,8 @@ Mesh makeTree(const TreeSpec& s, int lod) {
 
 namespace {
 // One date palm frond in the LOD-independent crown layout.
-struct Frond { float a, e0, D, len, w, roll; int grp; Color col; bool mir; };
+enum class Age { Spear, Opening, Arch, Low, Spent };
+struct Frond { float a, lift, bend, len, w, roll; Age age; Color col; bool mir; };
 
 // Cut leaf bases (boots) left on the upper trunk of a groomed date palm: short wedge stubs pointing up and out,
 // densest just under the crown and thinning down the trunk, so the trunk turns into the crown without a hard collar.
@@ -209,80 +210,115 @@ Mesh makePalm(const PalmSpec& s, int lod) {
     const int slot = datetrunk::slotFor(s.baseR * 0.85f, s.seed);
     for (size_t k = trunk0; k < g.m.v.size(); k++) g.m.v[k].u = datetrunk::tagU(g.m.v[k].u, slot);
   }
-  // ---- date palm (Phoenix dactylifera): dense dark olive crown of arching feather fronds, Q_12848 and Q_12816.
-  // Layout is drawn once from its own generator so every LOD shows the same crown; lower LODs keep a stride of it.
+  // Phoenix, Q_7935 to Q_8034. Keep the spiral and the spear draws: surveyed
+  // instances scale the whole stem from the height of the tallest young tip.
   Rng rf(s.seed * 0x2545F491ull + 77);
-  const int variety = int((s.seed / 3) % 3);   // 0 full round crown, 1 groomed (skirt cut, lifted), 2 heavy old crown
+  const int variety = int((s.seed / 3) % 3);   // 0 full, 1 groomed, 2 heavy old crown
   const int N0 = s.fronds + (variety == 2 ? 10 : variety == 0 ? 6 : 0);
   const float a0 = rf.r(0, 2 * PI), ca = rf.r(0, 2 * PI), asym = rf.r(0.08f, 0.22f);
   const int nSpent = variety == 1 ? 0 : std::max(2, N0 / (variety == 2 ? 6 : 10));
   const int nOld = N0 * (variety == 1 ? 8 : 20) / 100, nIn = N0 * 18 / 100, nMid = N0 * 30 / 100;
-  std::vector<Frond> L;
-  for (int i = 0; i < N0; i++) {
-    Frond f{};
-    f.grp = i < nSpent ? 4 : i < nSpent + nOld ? 3 : i < nSpent + nOld + nIn ? 0 : i < nSpent + nOld + nIn + nMid ? 1 : 2;
-    f.a = a0 + 2.39996f * float(i) + rf.r(-0.35f, 0.35f);
-    float side = std::cos(f.a - ca);                       // the crown is fuller and lower on one side
-    f.len = s.frondLen * rf.r(0.86f, 1.1f) * (1 + asym * side);
-    switch (f.grp) {
-      case 0: f.e0 = rf.r(1.05f, 1.3f); f.D = rf.r(0.25f, 0.55f); f.len *= 0.72f; f.col = {0.74f, 0.74f, 0.62f}; break;   // young, upright
-      case 1: f.e0 = rf.r(0.55f, 0.85f) + (variety == 1 ? 0.12f : 0.f); f.D = rf.r(0.8f, 1.15f); f.len *= 0.95f; f.col = {0.66f, 0.64f, 0.56f}; break;
-      case 2: f.e0 = rf.r(0.2f, 0.45f); f.D = rf.r(1.25f, 1.65f) + (variety == 2 ? 0.25f : 0.f); f.col = {0.62f, 0.60f, 0.53f}; break;
-      case 3: f.e0 = rf.r(-0.15f, 0.15f); f.D = rf.r(1.0f, 1.4f); f.len *= 0.92f; f.col = {0.68f, 0.60f, 0.45f}; break;   // older, greyer, low
-      default: f.e0 = rf.r(-1.25f, -0.85f); f.D = rf.r(0.1f, 0.3f); f.len *= 0.62f; f.col = {0.50f, 0.38f, 0.22f}; break;   // spent, hanging
-    }
-    f.e0 -= 0.10f * asym * side * (f.grp == 4 ? 0.f : 1.f);
-    f.col = mulc(f.col, rf.r(0.9f, 1.06f));
-    f.w = f.len * rf.r(0.50f, 0.60f) * (f.grp == 4 ? 0.7f : 1.f);
-    f.roll = rf.r(-0.45f, 0.45f);
-    f.mir = rf.f() < 0.5f;
-    L.push_back(f);
-  }
+  const bool shortStem = H < 6.f;
   const int N = lod == 0 ? N0 : lod == 1 ? std::max(16, N0 * 3 / 5) : std::max(12, N0 / 2);
-  const float wScale = lod == 0 ? 1.f : std::min(1.45f, 0.95f * std::sqrt(float(N0) / float(N)));
+  const float wScale = lod == 0 ? 1.f : std::min(1.45f, std::sqrt(float(N0) / float(N)));
   const int rowsF = lod == 0 ? 8 : lod == 1 ? 4 : 2;
   // fibrous crown shaft: wraps the frond bases so no bare stalk or pole shows between them
   g.cone(T - Vec3{0, 0.75f, 0}, T + Vec3{0, 0.22f, 0}, R.back() * 1.06f, R.back() * 1.5f, {0.31f, 0.25f, 0.16f}, Bark, lod == 0 ? 10 : lod == 1 ? 6 : 5);
   if (lod < 2) { Rng rb(s.seed + 13); bootStubs(g, rb, P, R, H, lod); }
-  { // dark solid core: the crown stays dense where cutouts thin out in the mip chain; larger at range, always inside the fronds
+  { // A small olive heart inside the stalks. The old wide, flat core
+    // read as a black disc from the driver's seat, especially at LOD2.
     Rng rl(s.seed + 5);
-    float k = lod == 0 ? 0.20f : lod == 1 ? 0.27f : 0.34f;
-    lump(g, T - Vec3{0, 0.05f, 0}, Vec3{s.frondLen * k, s.frondLen * k * 0.42f, s.frondLen * k}, {0.10f, 0.12f, 0.07f}, rl, lod == 0 ? 8 : 6, lod == 0 ? 5 : 4, 0.18f);
+    float radius = s.frondLen * (0.11f + 0.04f * lod);
+    lump(g, T + Vec3{0, 0.08f, 0}, {radius, 0.34f + 0.05f * lod, radius},
+         {0.32f, 0.30f, 0.17f}, rl, lod == 0 ? 8 : 6, lod == 0 ? 5 : 4, 0.18f);
   }
   Atl at = atl(Leaf::Frond);
-  for (int q = 0; q < N; q++) {
-    const Frond& f = L[size_t(q * N0 / N)];
-    Vec3 side{-std::sin(f.a), 0, std::cos(f.a)}, outH{std::cos(f.a), 0, std::sin(f.a)};
-    std::vector<Vec3> path{T + outH * (R.back() * 0.9f) + Vec3{0, f.grp == 4 ? -0.25f : 0.02f, 0}};
-    std::vector<Vec3> tang;
-    float seg = f.len / rowsF;
-    for (int j = 0; j < rowsF; j++) {
-      float t = float(j) / rowsF;
-      float e = f.e0 - f.D * std::pow(t + 0.06f, 1.5f);
-      Vec3 d{std::cos(e) * std::cos(f.a), std::sin(e), std::cos(e) * std::sin(f.a)};
-      tang.push_back(d);
-      path.push_back(path.back() + d * seg);
+  int extra = N0 / 4;
+  for (int i = 0; i < N0; i++) {
+    Frond f{};
+    int rank = i - nSpent - nOld;
+    f.age = i < nSpent ? Age::Spent : rank < 0 ? Age::Low : rank < nIn ? Age::Spear :
+            rank < nIn + nMid ? Age::Opening : Age::Arch;
+    // On tall groomed dates the old leaves still hang in a broad skirt.
+    // Borrow the last turn of the spiral from the outer tier.
+    if (variety == 1 && !shortStem && i >= N0 - N0 / 5) f.age = Age::Low;
+    f.a = a0 + 2.39996f * float(i) + rf.r(-0.35f, 0.35f);
+    float bias = asym * std::cos(f.a - ca);               // fuller and lower on one side
+    f.len = s.frondLen * rf.r(0.86f, 1.1f) * (1 + bias);
+    switch (f.age) {
+      case Age::Spear:
+        f.lift = rf.r(1.05f, 1.3f); f.bend = rf.r(0.25f, 0.55f);
+        f.len *= 0.72f; f.col = {0.60f, 0.70f, 0.69f}; break;
+      case Age::Opening: {
+        bool rising = rank - nIn < nMid * 2 / 5;
+        f.lift = rising ? rf.r(0.89f, 1.13f) : rf.r(0.55f, 0.89f);
+        f.bend = rf.r(0.86f, 1.24f) - (rising ? 0.23f : 0.f);
+        f.len = std::min(f.len, s.frondLen * 1.06f) * (rising ? 0.83f : 1.04f);
+        f.col = {0.62f, 0.69f, 0.64f}; break;
+      }
+      case Age::Arch:
+        f.lift = rf.r(0.20f, 0.45f); f.bend = rf.r(1.25f, 1.65f) + (variety == 2 ? 0.15f : 0.f);
+        if (!shortStem) f.len *= 1.04f;
+        f.col = {0.72f, 0.69f, 0.58f}; break;
+      case Age::Low:
+        f.lift = rf.r(-0.15f, 0.15f); f.bend = rf.r(1.f, 1.4f);
+        f.len *= variety == 2 ? 0.87f : 0.92f; f.col = {0.81f, 0.70f, 0.52f}; break;
+      case Age::Spent:
+        f.lift = rf.r(-0.79f, -0.42f); f.bend = rf.r(0.62f, 0.86f);
+        f.len *= 0.69f; f.col = {0.77f, 0.62f, 0.44f}; break;
     }
-    tang.push_back(tang.back());
-    float w = f.w * wScale, fold = 0.13f * w;
+    f.lift -= 0.10f * bias;
+    if (!shortStem && f.age >= Age::Arch) {
+      f.len = std::min(f.len, s.frondLen * (f.age == Age::Arch ? 1.12f : 1.02f));
+      if (f.age == Age::Low) f.lift -= 0.15f;
+      f.bend = std::min(f.bend, f.lift + 1.57f);
+    }
+    f.col = mulc(f.col, rf.r(0.9f, 1.06f));
+    f.w = f.len * rf.r(0.50f, 0.60f);
+    f.roll = rf.r(-0.45f, 0.45f);
+    f.mir = rf.f() < 0.5f;
+    // Thin only after all draws. Keep alternate fronds at distance and
+    // distribute the middle band's extra fronds evenly among the gaps.
+    if (lod && i % 2) {
+      extra += N - (N0 + 1) / 2;
+      if (extra < N0 / 2) continue;
+      extra -= N0 / 2;
+    }
+    Vec3 side{-std::sin(f.a), 0, std::cos(f.a)}, outH{std::cos(f.a), 0, std::sin(f.a)};
+    const bool low = !shortStem && f.age >= Age::Low;
+    const float drop = f.age == Age::Spent ? 0.24f : low ? 0.12f : -0.02f;
+    Vec3 p = T + outH * (R.back() * 0.9f) - Vec3{0, drop, 0};
+    // Integrate the same eight segments at all distances. Sampling the
+    // slopes just twice used to lose most of the tip sag on the far mesh.
+    constexpr int steps = 8;
+    const float sweep = (f.mir ? -1.f : 1.f) * (0.045f + 0.09f * std::abs(f.roll));
     uint32_t base = uint32_t(g.m.v.size());
-    for (int j = 0; j <= rowsF; j++) {
-      float t = float(j) / rowsF;
-      Vec3 d = tang[size_t(j)];
-      Vec3 front = unit(cross(side, d));
-      if (front.y < 0 && f.grp != 4) front = -front;
-      Vec3 sd = unit(cross(d, front));
-      sd = sd * (dot(sd, side) < 0 ? -1.f : 1.f);
-      Vec3 fr = unit(cross(sd, d));
-      Vec3 sdR = unit(sd * std::cos(f.roll) + fr * std::sin(f.roll));   // fronds twist: no two lie in the same plane
+    Vec3 d{};
+    for (int j = 0; j <= steps; j++) {
+      float t = float(j) / steps;
+      if (j) p += d * (f.len / steps);
+      if (j < steps) {
+        float u = t + 0.06f;
+        float e = f.lift - f.bend * (low ? u : std::pow(u, 1.5f));
+        d = outH * std::cos(e) + Vec3{0, std::sin(e), 0};
+      }
+      if (j % (steps / rowsF)) continue;
+      Vec3 fr = cross(side, d);
+      float roll = f.roll * (0.35f + 0.65f * t);
+      Vec3 sdR = unit(side * std::cos(roll) + fr * std::sin(roll));
       Vec3 frR = unit(cross(sdR, d));
-      // pinnae ride in a V along the rachis and the inner third sits in the crown's own shade
-      Color cc = mulc(f.col, 0.72f + 0.28f * sstep(0.f, 0.45f, t));
+      // Lane fitting sees only LOD0. Keep the short stock's low tip
+      // bearings and widths fixed even when the middle of the card widens.
+      Vec3 rib = p + side * (sweep * f.len * t * (shortStem ? 2.f * (1.f - t) : t));
+      float w = f.w * (shortStem && j == steps ? 1.f : wScale) * (0.45f + 0.55f * sstep(0.f, 0.38f, t));
+      if (!shortStem && f.age != Age::Spear) w *= 1.f - 0.18f * sstep(0.72f, 1.f, t);
+      float fold = 0.13f * w * (1 - 0.3f * t);
+      Color cc = mulc(f.col, 0.84f + 0.16f * sstep(0.f, 0.55f, t));
       for (int c = 0; c < 3; c++) {
         float x = (float(c) - 1) * 0.5f;
-        Vec3 p = path[size_t(j)] + sdR * (x * w) - (frR * 0.7f + Vec3{0, 0.6f, 0}) * (c == 1 ? 0.f : fold * (1 - 0.3f * t));
+        Vec3 blade = rib + sdR * (x * w) - (frR * 0.7f + Vec3{0, 0.6f, 0}) * (c == 1 ? 0.f : fold);
         Vec3 n = unit(frR * 0.55f + Vec3{0, 1, 0} * 0.45f + sdR * (x * 0.5f));
-        g.vtx(p, n, at.u0 + (at.u1 - at.u0) * (f.mir ? 1.f - 0.5f * c : 0.5f * c), at.v1 + (at.v0 - at.v1) * t, cc, Leaves);
+        g.vtx(blade, n, at.u0 + (at.u1 - at.u0) * (f.mir ? 1.f - 0.5f * c : 0.5f * c), at.v1 + (at.v0 - at.v1) * t, cc, Leaves);
       }
     }
     // winding: choose by facing so the geometric normal agrees with the vertex normal
