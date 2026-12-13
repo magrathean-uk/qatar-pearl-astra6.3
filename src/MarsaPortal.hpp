@@ -2,9 +2,10 @@
 // The two ends of the Via Marsa Arabia passage. Private to Districts.cpp.
 // Local +x is right on the drive out, +z looks back towards Street 110.
 #include "DistrictsRoofs.hpp"
+#include "PortalFurniture.hpp"
 
 namespace pearl::districts::marsa {
-constexpr Vec3 bridge{-929.09f,0,-29.49f};
+constexpr Vec3 bridge=marsa_span::origin;
 constexpr int64_t building=489870262, south=489870261, north=489870263;
 constexpr Color cream{.965f,.868f,.702f}, light{.995f,.917f,.763f}, buff{.895f,.735f,.542f},
                 earth{.765f,.389f,.258f}, garnet{.568f,.248f,.176f}, recess{.195f,.151f,.128f},
@@ -19,7 +20,7 @@ constexpr float driveX=.66f;
 
 struct Plan {
     const Way* gate=nullptr;
-    const Vec3 along=unit({.949f,0,.315f}), across=cross(along,up);
+    const Vec3 along=marsa_span::axis, across=marsa_span::across;
     const float yaw=std::atan2(across.z,across.x);
     Vec3 centre{}, quayA{}, quayB{}, quayC{};
     float half=0;
@@ -392,17 +393,25 @@ inline Geo quayWindows() {
     return g;
 }
 
+constexpr Color smokedCedar{.137f,.115f,.091f}, sillBronze{.484f,.428f,.363f};
+
+inline void downlight(Geo& g,float x,float y,float z,bool lit) {
+    // The rolled lip sits 10 mm below the diffuser and shades it at a rake.
+    g.lathe({x,y,z},-up,{{.096f,.014f},{.064f,-.001f}},sillBronze*.71f,Metal,8);
+    g.disc({x,y-.004f,z},.073f,-up,lit ? Color{1,.972f,.851f} : Color{.48f,.456f,.41f},
+           lit ? Lamp : Paint,8);
+}
+
 inline Geo gallery(Lod lod) {
     Geo g;
     // The two closely spaced pairs of outriggers continue underneath.
     g.box({0,6.207f,-.935f},{14.56f,1.114f,2.33f},cedar,Wood);
+    for (auto& v:g.m.v) if (v.n.y<-.9f) v.c=smokedCedar;
     g.box({0,6.842f,-.375f},{14.4f,.333f,1.71f},cedar*1.1f,Wood);
     fret(g,0,7.05f,.262f,12.05f,.956f,{.644f,.438f,.323f},lod);
     if (lod==Lod::Far) return g;
-    for (float x:{-5.03f,-3.72f,-.81f,.81f,3.72f,5.03f}) {
-        g.disc({x,5.641f,-.142f},.101f,-up,bronze,Metal,10);
-        g.disc({x,5.634f,-.142f},.074f,-up,std::abs(x)==3.72f?light:buff*.49f,Lamp,10);
-    }
+    for (float x:{-5.03f,-3.72f,-.81f,.81f,3.72f,5.03f})
+        downlight(g,x,5.65f,-.142f,std::abs(x)==3.72f);
     for (float s:{-1.f,1.f}) for (float x:{1.806f,2.482f}) {
         g.box({x*s,6.236f,.42f},{.324f,1.752f,.424f},cedar*1.16f,Wood);
         g.box({x*s,7.568f,.315f},{.23f,1.147f,.214f},cedar,Wood);
@@ -569,12 +578,61 @@ inline void roof(Geo& g,float z,bool detail) {
     }
 }
 
+// The inner ceiling is higher than the two dark transverse headers. In the
+// survey the fine cross battens pass above uninterrupted pairs of bearers.
+// Keep the bronze lips flush with the underside of the structural timber.
+inline void soffit(Geo& g,float z) {
+    const float header=z-2.46f, span=header-.227f;
+    auto strip=[&](float x,float y,float v,float w,float length,Color c,Material m) {
+        Vec3 a{x-w*.5f,y,v-length*.5f},b{x+w*.5f,y,v-length*.5f};
+        g.quad(a,b,b+front*length,a+front*length,c,m);
+    };
+    for (float s:{-1.f,1.f}) {
+        float v=s*header;
+        g.box({driveX,5.687f,v},{13.24f,.59f,.454f},smokedCedar,Wood);
+        strip(driveX,5.388f,v,13.24f,.389f,sillBronze,Metal);
+        for (float x:{-4.99f,-3.72f,-.81f,.81f,3.72f,4.99f}) {
+            downlight(g,x,5.388f,v,false);
+            downlight(g,x,5.65f,s*(z-1.32f),false);
+        }
+        for (float x:{1.806f,2.482f}) {
+            // Deep cheeks, paired satin bronze returns and a narrow inset.
+            g.box({s*x,5.601f,0},{.314f,.47f,2*span},smokedCedar*1.16f,Wood);
+            // The ends exposed beneath each outer gallery remain timber.
+            float length=z+.208f-(header+.227f);
+            for (float end:{-1.f,1.f})
+                g.box({s*x,5.601f,end*(z+.208f-length*.5f)},{.314f,.47f,length},smokedCedar,Wood);
+            strip(s*x,5.363f,0,.298f,2*span,sillBronze,Metal);
+            for (float side:{-1.f,1.f})
+                strip(s*x+side*.135f,5.36f,0,.014f,2*span,buff*.77f,Metal);
+        }
+    }
+    for (int i=-7;i<=7;++i) {
+        float v=i*span/8;
+        g.box({driveX,5.892f,v},{13.28f,.143f,.048f},smokedCedar,Wood);
+        strip(driveX,5.816f,v,13.28f,.036f,sillBronze,Metal);
+    }
+    for (float s:{-1.f,1.f}) for (float x:{.757f,4.04f,5.55f}) {
+        // Slim edge fixtures. The underside is divided into small inset
+        // panels, with bronze stringers and both dark and illuminated studs.
+        g.box({s*x,5.872f,0},{.311f,.184f,2*span},smokedCedar,Wood);
+        for (float side:{-1.f,1.f})
+            strip(s*x+side*.142f,5.773f,0,.02f,2*span,buff*.67f,Metal);
+        for (int i=-8;i<8;++i) {
+            float v=(i+.5f)*span/8;
+            strip(s*x,5.775f,v,.23f,span/8-.054f,sillBronze*(i%2?.84f:.95f),Metal);
+            if ((i+8)%4==0) downlight(g,s*x,5.775f,v,x==4.04f || (x<1 && i==0));
+        }
+    }
+}
+
 // Shadowed passage. The gaps in the colonnade at the quay end align with
 // the transverse pedestrian way. Paving stops at the edges of the drive.
 inline void passage(Geo& g,float z,bool detail) {
+    constexpr float shaft=6.735f;
     if (!detail) {
         g.box({0,15.367f,0},{20.39f,18.527f,2*z-6.75f},cream,Stone);
-        g.box({0,6.175f,0},{18.761f,.43f,2*z-.466f},recess,Wood);
+        g.box({0,6.175f,0},{18.761f,.43f,2*z-.466f},smokedCedar,Wood);
         auto verge=g.mark();
         for (float s:{-1.f,1.f}) {
             g.box({s*8.963f,3.002f,0},{1.536f,6.49f,2*z-.598f},buff*.701f,Stone);
@@ -586,10 +644,31 @@ inline void passage(Geo& g,float z,bool detail) {
                 for (float d:{z-.246f,z-3.96f,0.f}) {
                     if (d==0 && end<0) continue;
                     float v=end*d;
-                    g.box({s*7.461f,2.884f,v},{1.928f,6.32f,1.248f},d>z-1?cream:buff,Stone);
+                    bool jamb=d>z-1;
+                    // The internal shafts step back from their heavy plinths.
+                    // Keep the rear arris against the wall, clear of the two
+                    // signal borders seen edge-on beside these columns.
+                    float inset=jamb ? 0 : shaft-6.497f;
+                    g.box({s*(7.461f+.5f*inset),2.884f,v},{1.928f-inset,6.32f,1.248f},
+                          jamb?cream:buff,Stone);
                     g.box({s*7.426f,.568f,v},{2.041f,1.606f,1.413f},limestone,Stone);
                     g.box({s*7.43f,1.382f,v},{2.047f,.19f,1.422f},light,Stone);
-                    g.box({s*7.438f,1.524f,v},{1.968f,.13f,1.321f},buff,Stone);
+                    if (jamb) g.box({s*7.438f,1.524f,v},{1.968f,.13f,1.321f},buff,Stone);
+                    else {
+                        // Splayed shoulder with two short returns into the wall.
+                        auto shoulder=[&](float k) {
+                            return Vec3{s*6.422f,1.477f,v+k*.69f};
+                        };
+                        auto arris=[&](float k) {
+                            return Vec3{s*shaft,1.685f,v+k*.624f};
+                        };
+                        g.quad(shoulder(-s),shoulder(s),arris(s),arris(-s),cream,Stone);
+                        for (float k:{-s,s}) {
+                            Vec3 a=shoulder(k),b=arris(k),c{s*8.42f,b.y,b.z},q{s*8.42f,a.y,a.z};
+                            if (k==s) g.quad(a,q,c,b,buff,Stone);
+                            else g.quad(b,c,q,a,buff,Stone);
+                        }
+                    }
                 }
             }
         }
@@ -612,39 +691,30 @@ inline void passage(Geo& g,float z,bool detail) {
         for (float v:{-z,-z+3.96f,0.f,z-3.96f,z}) {
             bool end=std::abs(v)>z-1;
             float d=end?v-std::copysign(.246f,v):v;
+            // The narrow skirting turns both corners. Shade its foot into
+            // the joint instead of laying another surface on the paving.
+            auto foot=g.mark();
+            g.box({s*7.426f,.224f,d},{2.066f,.134f,1.439f},limestone,Stone);
+            for (size_t i=foot.v;i<g.m.v.size();++i) {
+                auto& point=g.m.v[i];
+                point.c=point.c*(point.p.y<.2f?.29f:.87f);
+            }
             if (!end) {
                 g.box({s*7.431f,5.736f,d},{2.105f,.52f,1.349f},buff*.84f,Stone);
                 g.box({s*7.421f,5.49f,d},{2.143f,.104f,1.382f},light*.85f,Stone);
+                g.box({s*7.43f,5.415f,d},{2.029f,.054f,1.285f},buff*.456f,Stone);
             }
             for (int j=0;j<9;++j) {
                 float h=1.87f+j*.445f;
                 auto mark=g.mark();
                 face(g,0,h,0,1.21f,.014f,buff*.67f,Stone);
-                g.transform(mark,{s*(end?6.457f:6.492f),0,d},s*pi*.5f);
+                g.transform(mark,{s*(end?6.457f:shaft-.005f),0,d},s*pi*.5f);
                 if (end) face(g,s*7.789f,h,std::copysign(z+.41f,d),2.618f,.017f,buff*.807f,Stone);
             }
         }
     }
     g.transform(shops,{driveX,0,0});
-    for (float s:{-1.f,1.f}) {
-        for (float x:{1.806f,2.482f})
-            g.box({s*x,5.598f,0},{.314f,.476f,2*z+.98f},cedar*.857f,Wood);
-    }
-    for (int k=-2;k<=2;++k) {
-        float v=(z-1.62f)*k*.5f;
-        g.box({driveX,5.685f,v},{13.239f,.592f,.421f},cedar*.794f,Wood);
-        for (int j=-3;j<=3;++j) {
-            float x=j*1.59f;
-            g.disc({x,5.384f,v},.097f,-up,bronze,Metal,10);
-            g.disc({x,5.379f,v},.074f,-up,(j+k)%3?Color{.47f,.391f,.284f}:Color{.873f,.781f,.609f},Lamp,10);
-        }
-    }
-    for (int j=-5;j<=5;++j) {
-        if (std::abs(j)==2) continue;
-        g.box({j*1.108f,5.871f,0},{.177f,.205f,2*z-.83f},cedar*.888f,Wood);
-    }
-    for (int j=-11;j<=11;++j)
-        g.box({driveX,5.909f,j*(z-.74f)/11.f},{13.283f,.12f,.049f},cedar,Wood);
+    soffit(g,z);
 }
 
 inline void shadePassage(Geo& g,float z) {
@@ -652,40 +722,68 @@ inline void shadePassage(Geo& g,float z) {
     // Keep the aperture mouldings in daylight and the lamp glass unshaded.
     for (auto& v:g.m.v) {
         if (v.mat==Lamp || v.p.y>6.79f) continue;
-        float depth=std::clamp(1-std::abs(v.p.z)/z,0.f,1.f);
+        float depth=std::clamp((z-std::abs(v.p.z))*.21f,0.f,1.f);
         float overhead=std::clamp((v.p.y-3.82f)*.42f,0.f,1.f);
-        v.c=v.c*((1-.19f*depth)*(1-.11f*overhead));
+        if (v.mat==Metal || v.mat==Paint) continue;
+        float wall=(v.mat==Stone || v.mat==Glass) ? .48f : .22f;
+        v.c=v.c*((1-wall*depth)*(1-.24f*overhead));
     }
 }
 
-// One repeating forged panel. +z faces the road. Only the lower part bows
-// out, so the kerb remains the innermost line for almost the whole span.
+// Two bays of the continuous wrought iron rail. Local +z faces the drive.
+// The broad standards have a bright arris. Slim triangular pickets follow
+// the same bend and carry five staggered courses of cast brass buttons.
 inline Geo railing() {
     Geo g;
-    constexpr float w=2.77f;
-    g.box({0,1.138f,0},{w,.079f,.083f},patina,Metal);
-    g.box({0,.262f,.117f},{w,.072f,.069f},patina,Metal);
-    for (int i=0;i<=14;++i) {
-        float x=(i/14.f-.5f)*(w-.211f);
-        bool post=i==0 || i==14;
-        float r=post?.058f:.015f;
-        constexpr GeoPt path[]={{.082f,.168f},{.152f,.352f},{.154f,.481f},
-                                {.045f,.737f},{.013f,.862f},{0,1.171f}};
-        for (size_t j=1;j<std::size(path);++j) {
+    constexpr Color black{.055f,.069f,.061f}, edge{.251f,.267f,.242f};
+    constexpr GeoPt bow[]={{.056f,.176f},{.151f,.346f},{.165f,.46f},
+                           {.011f,.842f},{0,1.235f}};
+    // Keep the two extra bends on the broad standards that form the silhouette.
+    constexpr GeoPt standard[]={bow[0],{.128f,.288f},bow[1],bow[2],{.051f,.72f},bow[3],{0,1.247f}};
+    g.sweep({{-2,0,0},{2,0,0}},{{-.044f,1.176f},{.044f,1.176f},{.044f,1.22f},
+            {.028f,1.236f},{-.044f,1.236f}},black,Metal,false,true,true);
+    for (auto& v:g.m.v) if (v.n.z>.6f && v.n.y>.6f) v.c=edge;
+    g.box({0,.21f,.073f},{4,.062f,.076f},black,Metal);
+    for (float mid:{-1.f,1.f}) for (int i=-5;i<=5;++i) {
+        const bool post=std::abs(i)==5;
+        float x=mid+i*.178f, r=post?.073f:.017f;
+        auto path=post ? standard : bow;
+        size_t count=post ? std::size(standard) : std::size(bow);
+        for (size_t j=1;j<count;++j) {
             Vec3 a{x,path[j-1].y,path[j-1].x},b{x,path[j].y,path[j].x};
-            Vec3 t{r,0,0},d=unit(cross(t,b-a))*r;
-            g.quad(a-t+d,a+t+d,b+t+d,b-t+d,patina,Metal);
-            g.quad(a+t-d,a-t-d,b-t-d,b+t-d,patina,Metal);
-            for (float s:{-1.f,1.f}) {
-                Vec3 p=a+t*s,q=b+t*s;
-                g.quad(p+d*s,p-d*s,q-d*s,q+d*s,patina,Metal);
+            Vec3 t{r,0,0},d{0,0,r};
+            g.quad(a+t-d,a-t-d,b-t-d,b+t-d,black,Metal);
+            if (post) {
+                g.quad(a-t+d,a+t+d,b+t+d,b-t+d,black,Metal);
+                g.quad(a+t+d,a+t-d,b+t-d,b+t+d,patina,Metal);
+                g.quad(a-t-d,a-t+d,b-t+d,b-t-d,patina,Metal);
+            } else {
+                g.quad(a-t-d,a+d,b+d,b-t-d,black,Metal);
+                g.quad(a+d,a+t-d,b+t-d,b+d,patina,Metal);
             }
         }
         if (post) {
-            g.sphere({x,1.265f,0},{.095f,.115f,.095f},patina,Metal,8,5);
-            g.box({x,1.163f,0},{.153f,.089f,.141f},patina,Metal);
-        } else for (auto p:{path[2],path[4]})
-            lozenge(g,x,p.y,p.x+.025f,.043f,brass,Metal);
+            g.box({x,.181f,.063f},{.177f,.04f,.191f},black,Metal);
+            Vec3 cap{x,standard[count-1].y,0},t{r,0,0},d{0,0,r};
+            g.quad(cap-t+d,cap+t+d,cap+t-d,cap-t-d,patina,Metal);
+            g.lathe(cap,up,{{.039f,0},{.093f,.098f},{.077f,.173f},
+                     {0,.212f}},patina,Metal,7,false,55);
+            continue;
+        }
+        for (int j=0;j<5;++j) {
+            if ((i+j)%2) continue;
+            float y=.413f+j*.134f;
+            size_t k=1;
+            while (bow[k].y<y) ++k;
+            auto a=bow[k-1],b=bow[k];
+            float z=a.x+(b.x-a.x)*(y-a.y)/(b.y-a.y);
+            Vec3 c{x,y,z+.008f},tip=c+front*.041f;
+            Vec3 h{.033f,0,0},v{0,.034f,0};
+            g.tri(c+h,c+v,tip,{1,.874f,.496f},Metal);
+            g.tri(c+v,c-h,tip,{1,.792f,.354f},Metal);
+            g.tri(c-h,c-v,tip,brass,Metal);
+            g.tri(c-v,c+h,tip,brass*.75f,Metal);
+        }
     }
     return g;
 }
@@ -760,13 +858,16 @@ void build(Library& lib,const Site& site,const Plan& plan,Store store) {
     scene.objects.push_back({ceiling.finish(scene),plan.at(0,centreZ),plan.yaw,{1,1,1},{1,1,1},0,144});
     scene.objects.push_back({lantern.finish(scene),plan.at(0,centreZ),plan.yaw,{1,1,1},{1,1,1},0,180});
     auto panel=railing().finish(scene);
-    for (float s:{-1.f,1.f}) {
-        float pitch=(2*z+setback+2.12f-6.04f)/8;
-        for (int i=0;i<8;++i) {
-            float v=centreZ-z-1.06f+(i+.5f)*pitch+(i?6.04f:0);
-            scene.objects.push_back({panel,plan.at(driveX+s*6.226f,v),plan.yaw+s*pi*.5f,
-                                     {pitch/2.77f,1,1},{1,1,1},0,87});
+    auto run=[&](float from,float to,int pairs) {
+        float pitch=(to-from)/pairs;
+        for (float side:{-1.f,1.f}) for (int i=0;i<pairs;++i) {
+            auto p=marsa_span::point(from+(i+.5f)*pitch,driveX+side*6.21f);
+            scene.objects.push_back({panel,p,plan.yaw+side*pi*.5f,{pitch/4,1,1},{1,1,1},0,87});
         }
-    }
+    };
+    // Leave the opposing pedestrian repeaters and the crosswalk unobstructed.
+    run(-34.86f,-19.61f,4);
+    run(-13.21f,-6.65f,2);
+    furniture::place(scene,plan.yaw);
 }
 } // namespace pearl::districts::marsa
