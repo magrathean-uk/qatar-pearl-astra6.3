@@ -50,6 +50,18 @@ Run `bash tests/check-eastspeed.sh` on Linux. It builds Map, Roads, Terrain, Sig
 - Motion: all five contacts stay in the combined world fixture set, and none is dropped as in-lane. A car driven through both lanes from s 1618 to 1662 makes no contact and no hit. A car steered into the column from the median lane stops 2.78 m short, measured to its centre.
 - `check-signs` (3,949 checks) and `check-boulevardsigns` pass with this change.
 
+## Exit disc after the Viva Bahriya circle (wave 30)
+
+Drive 23 (Q_8976 to Q_9149, levelled Q_8998 to Q_9010) shows the same car 80 / lorry 60 disc on its black standard on the median turf just after the east roundabout, on the outgoing Pearl Boulevard way 151530016 (axis26 s 2259.4 at its first node). The game had no board there. Eight camera fixes (RMS 1.2 px, newFit30) put the ring centre at x 789.554, z −203.682, s 2300.66, d −3.387, which is on the in-game kerb. The seat is the surveyed turf at s 2300.70, d −4.45 (groundSurvey30, groundTerrain30): world (789.782, 0.17, −204.722), grass layer, 1.2 m from asphalt. On the mapped polyline that is s 2300.84, d −4.450. It reuses the `east_80_60` template and contact (0.205 m, 3.315 m) and faces eastbound traffic on that segment (yaw 1.7488).
+
+- Registration is independent of the pair: way 151530016 must be unique, open, 14 nodes, flat, with nodes 0, 3 and 4 within 5 cm of the survey and the same road tags as the pair (secondary, one-way, 2 lanes, 6.8 m, asphalt, `maxspeed=80`, no `maxspeed:hgv`, no bridge, tunnel or layer). The seat must also pass the planner's clear test. The pair can fail and the exit disc still stands, and the reverse.
+- Duplicate board: the generic `speed_80` on the right verge of 151530016 at s 2284.21, d +4.37 (16.5 m before the disc, same flow) is withdrawn while the disc stands, and comes back when it does not. No other placement moves.
+- Control: adding `maxspeed:hgv` to both 151530856 and 151530016 removes all six placements and restores both generic boards. Against that control Signs gains 3 templates and 124,416 B, as before. Signs stays at 224 placements, 58 templates and 1,721,412 B. A moved node, a dropped node, `maxspeed`, `lanes`, a raised node, a missing way or a driveway across the seat removes only the exit disc. Pair edits remove only the pair.
+- Ground: 17 probes on the built Roads and Terrain all hit `Grass` at exactly 0.1700 under the 0.1700 seat.
+- Clearance: the axis is 1.06 m from eastbound asphalt and the disc edge 0.60 m; westbound asphalt is 8.65 m away. Other sign contacts stay 23.4 m away and the Viva fork disc 28 m.
+- Readability: all 20 ink points are visible from both exit lanes at 10, 15, 20 and 25 m.
+- Motion: both exit lanes driven from s 2299 to 2335 make no contact. A car steered into the disc from the median lane stops 2.68 m short.
+
 ## Compromises
 
 - The centre height follows the pixel ratio (2.74 m world), not the optical 2.94 m. The right disc uses the same template, so its centre is 2.60 m above its verge.
