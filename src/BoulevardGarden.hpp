@@ -148,8 +148,9 @@ inline constexpr Bed kLawnBeds[] = {
   {66.f, 4.9f, 0}, {68.f, 4.9f, 1}, {114.f, 4.95f, 3}, {205.f, 4.85f, 0}, {207.f, 4.85f, 1}, {261.f, 4.9f, 3}};
 // Topiary on the bed's middle strip: station and template (0 ball, 1 cone).
 struct Shaped { float s; uint8_t form; float size; };
-inline constexpr Shaped kShaped[] = {{174.f, 0, .62f}, {186.f, 0, .58f}, {211.f, 1, 1.f}, {225.f, 0, .66f},
-                                     {238.f, 0, .60f}, {266.f, 0, .62f}, {279.f, 1, 1.f}, {292.f, 0, .58f}};
+// The flowering stretches round the s 206.4 and s 298.8 poles (Q_8001, Q_8040) carry no topiary.
+inline constexpr Shaped kShaped[] = {{174.f, 0, .62f}, {186.f, 0, .58f}, {225.f, 0, .66f},
+                                     {238.f, 0, .60f}, {266.f, 0, .62f}, {279.f, 1, 1.f}};
 // Middle of the bed between the flower rows and the hedge.
 inline float middle(float s) {
   const float flowers = bedInner() - kKerbW - kRows * kRow, hedge = bedOuter(s) + kKerbW + kHedgeW;
@@ -224,12 +225,15 @@ inline Mesh bedCap() {
 inline constexpr float kBedFar = 340.f, kCapFar = 220.f;
 }  // namespace pearl::boulevardgarden
 
+#include "BoulevardBloom.hpp"   // the slip-side planting treatment of the divider bed
+
 #ifdef PEARL_BOULEVARDGARDEN_PLACE
 // Landscape.cpp's private stage: Ctx, Plc, the kit and its kinds are in scope here.
 namespace pearl {
 namespace {
 namespace boulevard_site {
 namespace bg = boulevardgarden;
+namespace bloom = boulevardgarden::bloom;
 
 void drop(Ctx& c, const Plc& p) {
   switch (p.kind) {
@@ -267,7 +271,7 @@ std::vector<Instance> place(Ctx& c, const Scene& sc) {
   };
   const float seat = bg::kBase + bg::kSoil;
 
-  // Divider bed body, end kerbs, low hedge on the boulevard side and three rows of bedding on the slip side.
+  // Divider bed body, end kerbs, low hedge on the boulevard side and clipped green or mounded bedding on the slip side.
   const auto pieces = bg::bedPieces();
   for (const auto& k : pieces) {
     const float s = .5f * (k.s0 + k.s1), in = bg::bedInner(), out = bg::bedOuter(s), w = in - out;
@@ -279,22 +283,28 @@ std::vector<Instance> place(Ctx& c, const Scene& sc) {
     beds.push_back({kCap, bg::point(s, .5f * (in + out), bg::kBase), bg::alongYaw(s),
                     {1, 1, (in - out) / bg::kNominal}, {1, 1, 1}, 0, bg::kCapFar});
   }
-  const float from = pieces.front().s0 + bg::kKerbW, to = pieces.back().s1 - bg::kKerbW;
-  const int n = int(std::ceil((to - from) / bg::kPlant));
-  const float step = (to - from) / n;
-  constexpr uint8_t palette[] = {4, 6, 5};   // red and white, pink and magenta, white and pink
-  for (int k = 0; k < n; ++k) {
-    const float s = from + (k + .5f) * step, yaw = bg::alongYaw(s);
+  // Boulevard side: one continuous clipped hedge. Slip side (BoulevardBloom.hpp): clipped green reaching the hedge in
+  // the green stretches, and in the flowering ones a raised ribbon edging along the kerb with mounded kit flower beds behind it, so no strip of bare mulch is left.
+  const bloom::Steps st = bloom::steps();
+  for (int k = 0; k < st.n; ++k) {
+    const float s = st.from + (k + .5f) * st.step, yaw = bg::alongYaw(s);
     const float hedge = bg::bedOuter(s) + bg::kKerbW + bg::kHedgeW * .5f + .02f;
     clipped(k % 2, bg::point(s, hedge, seat - .03f), yaw,
-            {step * .5f + .02f, bg::kHedgeTop / abrajscape::hedgeH, bg::kHedgeW / abrajscape::hedgeW}, {.90f, .94f, .84f});
+            {st.step * .5f + .02f, bg::kHedgeTop / abrajscape::hedgeH, bg::kHedgeW / abrajscape::hedgeW}, {.90f, .94f, .84f});
     ++c.st.hedgeRuns;
-    const uint8_t v = palette[size_t((s - bg::kBedFrom) / 12.f) % 3];
-    for (int r = 0; r < bg::kRows; ++r) {
-      const float d = bg::bedInner() - bg::kKerbW - bg::kRow * (r + .5f);
-      clipped(v, bg::point(s, d, seat - .02f), yaw, {step * .5f + .01f, 1, (bg::kRow - .02f) / .42f}, {1, 1, 1});
-      ++c.st.beds;
-    }
+    const bloom::Low low = bloom::lowHedge(s);
+    if (low.width <= 0) continue;
+    clipped((k + 1) % 2, bg::point(s, low.d, seat - .03f), yaw,
+            {st.step * .5f + .02f, low.height / abrajscape::hedgeH, low.width / abrajscape::hedgeW}, {.88f, .96f, .82f});
+    ++c.st.hedgeRuns;
+  }
+  for (const bloom::Edge& e : bloom::edges()) {
+    clipped(uint8_t(4 + e.ribbon), bg::point(e.s, e.d, seat + e.lift), bg::alongYaw(e.s), {.5f * e.len, e.sy, e.sz}, e.tint);
+    ++c.st.beds;
+  }
+  for (const bloom::Clump& b : bloom::clumps()) {
+    c.out.push_back({KBed, b.variant, bg::point(b.s, b.d, seat + b.lift), bg::alongYaw(b.s) + b.yaw, {b.sx, b.sy, b.sz}, bloom::tint(b.variant)});
+    ++c.st.beds;
   }
   for (const auto& t : bg::kShaped) {
     const Vec3 q = bg::point(t.s, bg::middle(t.s), seat);
