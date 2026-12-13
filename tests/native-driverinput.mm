@@ -3,6 +3,7 @@
 #define main pearlApplicationMain
 #include "../src/App.mm"
 #undef main
+#include "ReverseInputScenario.hpp"
 
 static int failures;
 static void check(bool ok, const char *label) {
@@ -545,13 +546,16 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
 
   for (Key k : {wKey, aKey, sKey, dKey, up, left, down, rightKey, space, reverseKey}) {
     tap(w, demo);
+    // S or Down at rest backs up at once (src/ReverseInput.hpp); while moving they brake.
+    const bool back = k.code == 1 || k.code == 125,
+               rest = std::fabs(e.motion.player().speed) < reverseinput::kStill;
     press(w, k);
     e.step();
     Controls c = e.controls;
-    check(!e.opt.demo && c.throttle == (k.code == 13 || k.code == 126) &&
-              c.brake == (k.code == 1 || k.code == 125) &&
+    check(!e.opt.demo && c.throttle == (k.code == 13 || k.code == 126 || (back && rest)) &&
+              c.brake == (back && !rest) &&
               c.turn == int(k.code == 2 || k.code == 124) - int(k.code == 0 || k.code == 123) &&
-              c.handbrake == (k.code == 49) && c.reverse == (k.code == 15),
+              c.handbrake == (k.code == 49) && c.reverse == (k.code == 15 || (back && rest)),
           "manual takeover, keyboard mapping and arrows");
     release(w, k);
     e.step();
@@ -668,6 +672,122 @@ static bool onExit(const MapData &map, const Pose &p, int64_t wayID) {
   return false;
 }
 
+// S or Down as the single backwards key, through Cocoa key events and the
+// production Engine::step: the shared drive in ReverseInputScenario.hpp
+// (replayed on Linux by tests/check-reverseinput.sh), then a P takeover.
+struct CocoaDriver {
+  PearlView *v;
+  Engine &e;
+  void key(unsigned short code, bool pressed) {
+    const Key k = code == 13 ? wKey : code == 1 ? sKey : code == 15 ? reverseKey : code == 49 ? space : down;
+    pressed ? press(v.window, k) : release(v.window, k);
+  }
+  void step() { e.step(); }
+  Pose pose() const { return e.motion.player(); }
+  Controls controls() const { return e.controls; }
+  int gear() const { return e.motion.telemetry().gear; }
+  bool held() const { return e.holdAtStart; }
+  void restart() { tap(v.window, resetKey); }
+  void blur() {
+    AppDelegate *delegate = (AppDelegate *)v.window.delegate;
+    [delegate windowDidResignKey:[NSNotification notificationWithName:NSWindowDidResignKeyNotification
+                                                               object:v.window]];
+    [v setGameActive:YES];
+    v.paused = YES;
+  }
+};
+static void reverseChecks(PearlView *v) {
+  Engine &e = *v->engine;
+  Options o;
+  o.pose = true;
+  o.start.p = {989.72f, 0, -227.30f};
+  o.start.yaw = -67.41f * pearlPi / 180;
+  e.prepare(o);
+  CocoaDriver d{v, e};
+  reversecheck::run(d, check);
+  fprintf(stderr, "reverse drive hits=%d on_road=%d\n", e.motion.telemetry().hits, e.motion.telemetry().onRoad);
+  check(!e.motion.telemetry().hits, "reverse drive without collisions");
+  // P drives off; S takes over, brakes while moving, then backs up in the same hold.
+  tap(v.window, demo);
+  for (int i = 0; i < 240; ++i) e.step();
+  const Pose moving = e.motion.player();
+  press(v.window, sKey);
+  check(!e.opt.demo, "S takes over P between ticks");
+  e.step();
+  check(moving.speed > reverseinput::kStill && e.controls.brake == 1 && !e.controls.reverse,
+        "S brakes the moving car it took over");
+  int n = 0;
+  while (n < 600 && !(e.motion.player().speed < -.5f)) {
+    e.step();
+    ++n;
+  }
+  fprintf(stderr, "P takeover: %.3f m/s, backing after %d ticks\n", moving.speed, n);
+  check(e.motion.telemetry().gear == -1 && e.motion.player().speed < -.5f, "S after the P takeover backs up");
+  release(v.window, sKey);
+  e.step();
+  check(e.holdAtStart && !tour::takeover(e.controls), "releasing S parks under manual control");
+  // Reverse to P: P taken while still rolling backwards brakes to a stop with no
+  // thrust, keeps P selected, then drives forwards without any further key.
+  auto pTakesReverse = [&](std::initializer_list<Key> back, const char *how) {
+    for (Key k : back) press(v.window, k);
+    int ticks = 0;
+    while (ticks < 900 && !(e.motion.telemetry().gear == -1 && e.motion.player().speed < -3)) {
+      e.step();
+      ++ticks;
+    }
+    const float rolling = e.motion.player().speed;
+    check(e.motion.telemetry().gear == -1 && rolling < -3, how);
+    for (Key k : back) release(v.window, k);
+    tap(v.window, demo); // before the next tick
+    check(e.opt.demo, "P selected while rolling backwards");
+    // Commanded pedals switch at once; the applied pedals slew (Motion), so the
+    // residual reverse thrust may briefly add speed. Bound that transient, then
+    // require braking that never speeds up, down to a true stop before thrust.
+    const Pose from = e.motion.player();
+    bool braked = true, faster = false;
+    float last = rolling, lowest = rolling;
+    int stop = 0, drained = -1;
+    while (stop < 600 && e.motion.player().speed < 0) {
+      e.step();
+      ++stop;
+      braked &= e.controls.brake == 1 && e.controls.throttle == 0 && !e.controls.reverse &&
+                !e.controls.handbrake && e.opt.demo;
+      const auto &t = e.motion.telemetry();
+      if (drained < 0 && t.throttle == 0 && t.brake == 1) drained = stop;
+      const float s = e.motion.player().speed;
+      if (drained >= 0) faster |= s < last - 1e-4f;
+      lowest = std::min(lowest, s);
+      last = s;
+    }
+    const Pose rest = e.motion.player();
+    const float backed = -dot(rest.p - from.p, forward(from.yaw));
+    fprintf(stderr, "%s: %.3f m/s, pedals applied after %d ticks, lowest %.3f m/s, stopped after %d ticks, %.2f m back\n",
+            how, rolling, drained, lowest, stop, backed);
+    check(braked, "P commands full brake, zero throttle, no reverse every tick until stopped");
+    check(drained > 0 && drained <= 24, "applied pedals reach zero throttle and full brake within 0.2 s");
+    check(!faster, "P never faster backwards once the pedals are applied");
+    check(lowest > rolling - .5f, "reverse overshoot after P under 0.5 m/s");
+    check(backed > 0 && backed < 3, "P stops within 3 m backwards");
+    check(stop <= 300, "P stops the reverse within 2.5 s");
+    check(rest.speed == 0 && e.controls.throttle == 0 && e.opt.demo,
+          "P reaches a true stop (signed speed 0) with no thrust and stays selected");
+    for (int i = 0; i < 360; ++i) e.step();
+    const Pose off = e.motion.player();
+    fprintf(stderr, "P after reverse: gear=%d speed=%.3f forward=%.3f m\n", e.motion.telemetry().gear,
+            off.speed, dot(off.p - rest.p, forward(rest.yaw)));
+    check(e.opt.demo && e.motion.telemetry().gear > 0 && off.speed > .5f &&
+              dot(off.p - rest.p, forward(rest.yaw)) > 1,
+          "P drives forwards after stopping the reverse, no manual throttle");
+    tap(v.window, demo); // back to manual
+    press(v.window, space);
+    for (int i = 0; i < 600 && e.motion.player().speed != 0; ++i) e.step();
+    release(v.window, space);
+    e.step();
+  };
+  pTakesReverse({sKey}, "S alone backs up before P");
+  pTakesReverse({reverseKey, wKey}, "R+W backs up before P");
+}
+
 static void driveChecks(PearlView *v, const std::string &out) {
   Engine &e = *v->engine;
   NSWindow *w = v.window;
@@ -774,6 +894,7 @@ static void driveChecks(PearlView *v, const std::string &out) {
   }
   csv.close();
   check(bool(csv), "manual trace written");
+  reverseChecks(v);
   [v setGameActive:NO];
 }
 

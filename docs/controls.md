@@ -3,9 +3,9 @@
 | Input | Action |
 | --- | --- |
 | W or ↑ | Accelerate |
-| S or ↓ | Brake |
+| S or ↓ | Brake. At a stop, back up straight away. Held through a stop from speed, back up after about 0.9 s at rest |
 | A/D or ←/→ | Steer |
-| R + W or R + ↑ | Reverse from a stop. Brake to a stop before driving forwards again. |
+| R + W or R + ↑ | Reverse from a stop. R alone creeps backwards. W or ↑ while rolling backwards brakes to a stop before driving forwards |
 | Space | Apply the handbrake |
 | C | Cycle cockpit, chase and bonnet views, centred on the car |
 | Left drag | Look around, or orbit the car in chase view |
@@ -20,19 +20,21 @@
 | G | Set off from the [Porto gateway](DriveStarts.md) along Pearl Boulevard |
 | J | Take the [St Regis drive](ArrivalDrive.md) from Street 110 to the hotel on Marsa Arabia |
 | N | Switch to [night](NightLights.md) or restore the previous daylight |
-| L | Cycle four daylight settings: morning, dawn, evening and the [Boulevard afternoon](BoulevardDrive.md#afternoon-light-on-l), then morning again |
+| L | Cycle through morning, dawn, evening and the [Boulevard afternoon](BoulevardDrive.md#afternoon-light-on-l), then morning again |
 | H | Toggle [marine haze](Haze.md) in any light |
 | B | Toggle [blue sky](BlueSky.md) in bright daylight |
 | M | Mute or restore sound |
 | Command-Q | Quit |
 
-L, N, H and B change the light only. Every launch starts on the first L setting: the clear morning, or the `--sun` direction when given. L steps through dawn, a low evening sun and the measured Boulevard afternoon, then returns to that first setting. N keeps the selected setting for the second N. L at night returns to daylight on the next setting. B and H stay as they are through L and N, and G, V, jumps and Delete keep the selected setting.
+L, N, H and B change the light only. Every launch starts in clear morning light or uses the `--sun` direction when given. L steps through dawn, a low evening sun and the measured Boulevard afternoon, then returns to that first setting. N keeps the selected setting for the second N. L at night returns to daylight on the next setting. B and H stay as they are through L and N, and G, V, jumps and Delete keep the selected setting.
+
+Letting go of every pedal after reversing parks the car until the next pedal, so it does not creep. Both pedals together or the handbrake never select reverse.
 
 Any driving input takes over from P, T, I, J, V or G immediately. You can still look around during a guided drive. P during a tour returns to manual driving. Resets and jumps centre the view and end a tour. If you selected plain hands-free driving with P, it stays selected across a reset or jump.
 
 Click in the view to give it keyboard focus. Switching away, covering the window completely or minimising pauses simulation, drawing and sound. Held keys are cleared. Press them again when you return. Mute survives the pause.
 
-An extended gamepad uses the left stick for steering, right trigger for throttle, left trigger for braking, A for the handbrake and B for reverse. The right stick looks around or orbits in chase view and springs back to centre on release. The rescaled dead zones are 12% for the left stick, 6% for triggers and 18% radially for the right stick.
+An extended gamepad uses the left stick for steering, right trigger for throttle, left trigger for braking, A for the handbrake and B for reverse: B with the right trigger backs up, B alone creeps backwards from rest. The left trigger only brakes. The right stick looks around or orbits in chase view and springs back to centre on release. The rescaled dead zones are 12% for the left stick, 6% for triggers and 18% radially for the right stick.
 
 ## Window and capture
 
@@ -54,4 +56,4 @@ hostload run --pool xcode --wait 180 --strict --label pearl-input -- bash tests/
 
 The harness keeps the window hidden and delivers local Cocoa events. It substitutes a silent audio device and intercepts the quit action. It reports timed Metal draw callbacks for both cadence settings and lists presentation timestamps separately when available. A hidden window may have no presentation timestamps.
 
-The printed run directory contains `test.log`, `manual.csv` and full-colour PNGs rendered at selected simulation ticks. Both drives accelerate from rest towards the junction of Streets 182 and 185. One continues straight, brakes, reverses and stops on the handbrake. The other brakes and turns right. The test compares the matching approach frames and checks each exit against its mapped road. Tick numbers refer to the 120 Hz physics trace. Still rendering and file writes are outside the timed draw intervals.
+The printed run directory contains `test.log`, `manual.csv` and full-colour PNGs rendered at selected simulation ticks. Both drives accelerate from rest towards the junction of Streets 182 and 185. One continues straight, brakes, reverses and stops on the handbrake. The other brakes and turns right. A third drive from the same start backs up on S or ↓ alone from the parked start, after a stop and after a held brake from speed, then switches forwards, holds both pedals and the handbrake, uses R, loses focus and resets; the same drive runs on Linux in `tests/check-reverseinput.sh`. The test compares the matching approach frames and checks each exit against its mapped road. Tick numbers refer to the 120 Hz physics trace. Still rendering and file writes are outside the timed draw intervals.

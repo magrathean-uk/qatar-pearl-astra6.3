@@ -160,9 +160,9 @@ line(a, 740, e, 740, "#427078", 1.5)
 txt(a, 792, "AT THE WHEEL", 16, amber, w=650, space=3)
 for n, (k, v) in enumerate(
     [
-        ("W / S", "Accelerate / brake"),
+        ("W or ↑", "Drive forwards"),
         ("A / D", "Steer left / right"),
-        ("R + W", "Reverse from a stop"),
+        ("S or ↓", "Brake, then hold to reverse"),
         ("Space", "Handbrake"),
         ("C / drag", "Switch view / look around"),
         ("P", "Hands-free driving"),
