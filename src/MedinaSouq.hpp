@@ -578,17 +578,30 @@ struct Kit {
         hip(g,top,height,1.07f,pantile);
     }
 
-    void shops(Geo& g,const Edge& e,bool plaza,bool tower,bool side) {
+    void shops(Geo& g,const Edge& e,bool plaza,bool tower,bool side,bool service=false) {
         Color colour=tower?plaster:plaza?gold:sand;
-        int count=std::max(1,int(std::round(e.width/5.18f)));
-        float step=e.width/count;
         if (e.width<3.56f) {
             g.walls({e.a,e.at(e.width)},-.25f,deck,colour,Stone,false);
             return;
         }
-        g.walls({e.a,e.at(e.width)},-.25f,4.91f,colour,Stone,false);
-        for (int i=0;i<count;++i)
-            put(shopfront[(i+int(side))%2],e.at(step*(i+.5f)),e.yaw,{step/5.4f,1,1},284);
+        auto row=[&](float start,float width,float depth) {
+            int count=std::max(1,int(std::round(width/5.18f)));
+            float step=width/count;
+            g.walls({e.at(start,0,depth),e.at(start+width,0,depth)},-.25f,4.91f,colour,Stone,false);
+            for (int i=0;i<count;++i)
+                put(shopfront[(i+int(side))%2],e.at(start+step*(i+.5f),0,depth),e.yaw,{step/5.4f,1,1},284);
+        };
+        if (service) {
+            // The rounded end of 667734065 reaches inside edge 46. Return
+            // the two loading bays under the gallery and close its soffit.
+            constexpr float begin=14.7f,end=23.7f,inset=1.53f;
+            row(0,begin,0);
+            row(begin,end-begin,-inset);
+            Vec3 a=e.at(begin),b=e.at(end),d=e.z*inset;
+            g.walls({a,a-d},-.25f,4.91f,sand,Stone,false);
+            g.walls({b-d,b,e.at(e.width)},-.25f,4.91f,sand,Stone,false);
+            roofSlab(g,{a,b,b-d,a-d},4.91f,sand,Stone,true);
+        } else row(0,e.width,0);
         int arches=tower?1:std::max(1,int(std::round(e.width/10.8f)));
         float w=e.width/arches;
         for (int j=0;j<arches;++j) {
@@ -610,7 +623,7 @@ struct Kit {
                 Vec3 corner=e.at(15.19f);
                 shops(g,Edge(r[8],corner),true,true,true);
                 shops(g,Edge(corner,r[9]),true,false,true);
-            } else shops(g,e,j>=1 && j<=10,j==4,j>6);
+            } else shops(g,e,j>=1 && j<=10,j==4,j>6,j==46);
         }
         put(g.finish(scene));
         // The low service roof and shallow barrel lights link the entrance
