@@ -4,6 +4,7 @@
 #include "EntranceMosque.hpp"
 #include "MalazLodge.hpp"
 #include "MarinaTowers.hpp"
+#include "MarsaPortal.hpp"
 #include "PortoArcades.hpp"
 #include "Shopfronts.hpp"
 #include <map>
@@ -1045,6 +1046,7 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
 
 void populate(Scene& scene,const MapData& map) {
     Library lib(scene);
+    const marsa::Plan passage(map);
     // Map extraction splits courtyard rings along a common cut. Suppress
     // coincident return walls (including the retraced spur in Porto Tower 1)
     // and put a single crown on the largest part of a split building.
@@ -1053,6 +1055,7 @@ void populate(Scene& scene,const MapData& map) {
     std::map<int64_t,Pieces> groups;
     for (const Way& w:map.ways) if (owned(w)) {
         Ring ring=Geo::cleanRing(w.pts);
+        passage.join(w.id,ring);
         double area=0;
         Vec3 centre{};
         for (size_t j=0;j<ring.size();++j) {
@@ -1073,6 +1076,7 @@ void populate(Scene& scene,const MapData& map) {
     }
     for (const Way& w:map.ways) if (owned(w)) {
         Ring ring=Geo::cleanRing(w.pts);
+        passage.join(w.id,ring);
         if (ring.size()<3 || !groups.contains(w.id) || buildingHeight(w)<=buildingMinHeight(w)) continue;
         if (groups.at(w.id).count==1 && lodge::fit(w,ring)) {
             lodge::build(scene,lib.block(lodge::axis),lib.detail(lodge::axis),ring,storeVariants<2>);
@@ -1092,6 +1096,10 @@ void populate(Scene& scene,const MapData& map) {
         }
         Site site(w,centre);
         const auto& group=groups.at(w.id);
+        if (&w==passage.gate) {
+            marsa::build(lib,site,passage,storeVariants<3>);
+            continue;
+        }
         if (group.count==1 && portico::build<Segment>(lib,site,ring)) continue;
         if (site.base>0) roofSlab(lib.block(centre),ring,site.base,limestone*.91f,Stone,true);
         Ring upper=ring;
@@ -1111,6 +1119,7 @@ void populate(Scene& scene,const MapData& map) {
                 continue;
             }
             Vec3 a=ring[j],b=ring[(j+1)%ring.size()];
+            if (passage.behind(site.id,a,b)) continue;
             float hiddenTo=-1e6f;
             for (const Claim& other:edges.at(cut(a,b))) {
                 bool sameDirection=other.start.x==a.x && other.start.z==a.z;
