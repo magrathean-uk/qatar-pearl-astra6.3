@@ -117,6 +117,7 @@ struct Keep { float s, d, r; };
 inline std::vector<Keep> keepOut() {
   std::vector<Keep> k;
   for (float s : kPoleS) k.push_back({s, kPoleD, kPoleClear});
+  k.push_back({kLimitS, kLimitD, .28f});  // 170 mm disc base plus the outer leaves
   for (const Shaped& t : kShaped) k.push_back({t.s, middle(t.s), t.form ? .95f : .62f});
   for (const Tree& t : kTrees) if (t.d < 0) k.push_back({t.s, middle(t.s), .55f});
   return k;

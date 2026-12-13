@@ -13,6 +13,8 @@
 #include <iterator>
 #include <vector>
 namespace pearl::boulevardgarden {
+// The two-limit disc stands on mulch. The bed and its marker share a survey anchor.
+inline constexpr float kLimitS = 211.9f, kLimitD = -5.40f;
 
 inline constexpr int64_t kSlip = 162348033, kBoulevard = 151542337, kLawn = 1036003536;
 struct P2 { float x, z; };

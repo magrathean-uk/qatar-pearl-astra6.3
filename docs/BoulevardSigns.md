@@ -8,7 +8,7 @@ Stations are metres along way `162348033` from its first node. Positive offsets 
 
 | Template | Station | Offset | Base height | Support |
 | --- | ---: | ---: | ---: | --- |
-| `boulevard_80_60` | 211.900 | −5.40 | 0.140 | Mulch between the flower rows and the clipped cone |
+| `boulevard_80_60` | 211.900 | −5.40 | 0.140 | Reserved mulch in the red and white bed |
 | `boulevard_merge_left` | 316.400 | −4.38 | −0.105 | Paved divider behind the nose kerb |
 | `boulevard_merge_right` | 316.400 | +4.38 | −0.055 | Lawn opposite the nose |
 

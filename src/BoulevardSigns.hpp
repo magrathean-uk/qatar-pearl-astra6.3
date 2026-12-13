@@ -70,14 +70,14 @@ inline bool registered(const MapData& map) {
 
 template<class Clear> void append(const MapData& map,std::vector<Placement>& plan,Clear clear) {
   if (!registered(map)) return;
-  // Q_8004: between the two bedding ribbons and the s=211 topiary.
+  // Q_8004: leave the sign footing on the clear patch in the red and white bed.
   // Q_8052: s=318.1 lands on the joined asphalt. At d=-4.38 the actual
   // nose crosses s=317.42. Stand 1 m back, clear of the 24 cm kerb.
   constexpr float pair=316.4f;
   constexpr float land=-.105f;  // Terrain::kLand beneath the nose, 5 mm below the garden datum
   struct Seat { const char* key; float s,d,h; const char* source; };
   const Seat seats[]={
-    {limit,211.9f,-5.40f,bg::kBase+bg::kSoil,"Q_8004 car 80, lorry 60"},
+    {limit,bg::kLimitS,bg::kLimitD,bg::kBase+bg::kSoil,"Q_8004 car 80, lorry 60"},
     {left,pair,-4.38f,land,"Q_8052 divider merge"},
     {right,pair,4.38f,bg::kLawnY,"Q_8052 lawn merge"}
   };
