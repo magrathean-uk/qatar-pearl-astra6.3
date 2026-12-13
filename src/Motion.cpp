@@ -1,4 +1,5 @@
 #include "Motion.hpp"
+#include "LaneSupply.hpp"
 #include "PilotTravel.hpp"
 #include "RouteClearance.hpp"
 #include "TrafficGraph.hpp"
@@ -1774,6 +1775,7 @@ struct Motion::Impl {
   struct DrvOut { float acc = 0; bool yielding = false; float gap = 1e9f, leaderV = 0, dStop = -1, vt = 0; int leader = -99; };
 
 #include "PilotTravel.inl"
+#include "LaneSupply.inl"
 
   int pickNext(int path, bool goalMode, float goal, int ringCount, PilotTravel* actual = nullptr) const {
     const Path& P_ = paths[path];
@@ -2965,6 +2967,7 @@ struct Motion::Impl {
     int r = -1;
     for (int n : paths[c.path].nexts)
       if (n != c.nextConn && mainNet[paths[n].to] && (r < 0 || std::fabs(paths[n].turn) < std::fabs(paths[r].turn))) r = n;
+    if (r < 0) r = laneSupplyExit(c);
     if (r >= 0) c.nextConn = r;
   }
 
