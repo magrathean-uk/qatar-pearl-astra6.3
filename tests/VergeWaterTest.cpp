@@ -7,7 +7,7 @@
 #include <cstdio>
 
 using namespace pearl;
-using std::abs, std::max, std::min;
+using std::abs, std::max, std::min, std::floor, std::sin, std::cos;
 using uint=unsigned int;
 static float smoothstep(float lo,float hi,float x) {
     float t=std::clamp((x-lo)/(hi-lo),0.f,1.f);
@@ -83,6 +83,32 @@ static void checkMask() {
         assert(area>2. && area<8. && corner<area*.45);
     }
 }
+
+static void checkFace() {
+    // Dry stone, the chalky lip and the top strip stay untouched.
+    assert(kerbFace(.3f,.05f,0.f,.5f,.5f,.001f).tint==0.f);
+    assert(kerbFace(.3f,.115f,1.f,.5f,.5f,.001f).streak==0.f);
+    double sharp=0,soft=0,seam=0,mid=0,lo=1,hi=0;
+    int n=0,ns=0,nm=0;
+    for (int i=0;i<4000;++i) for (int k=0;k<12;++k) {
+        float a=-2.f+.001f*i,y=.0095f*k;
+        for (float noise : {0.f,.5f,1.f}) {
+            Face f=kerbFace(a,y,1.f,noise,noise,.001f),g=kerbFace(a,y,1.f,noise,noise,.1f);
+            assert(f.tint>=0.f && f.tint<=1.f && f.streak>=0.f && f.streak<=.7f);
+            assert(g.streak>=0.f && g.streak<=.7f);
+            sharp+=f.streak; soft+=g.streak; ++n;
+            if (y>.06f) { lo=min(lo,(double)g.streak); hi=max(hi,(double)g.streak); }
+            float j=abs(a-std::round(a));
+            if (j<.1f) { seam+=f.streak; ++ns; } else if (j>.35f) { mid+=f.streak; ++nm; }
+        }
+    }
+    sharp/=n; soft/=n; seam/=ns; mid/=nm;
+    std::printf("Kerb face streaks, mean %.3f sharp %.3f filtered, joints %.3f mid %.3f, filtered upper range %.3f\n",
+                sharp,soft,seam,mid,hi-lo);
+    // Filtering keeps the mean, joints carry longer dribbles, far faces stay smooth.
+    assert(abs(soft-sharp)<.35*sharp && sharp>.05 && sharp<.4);
+    assert(seam>1.3*mid && hi-lo<.25);
+}
 #endif
 
 int main() {
@@ -99,6 +125,7 @@ int main() {
     assert(sheen(.56f)==0.f && sheen(.641f)==0.f && sheen(.145f)==1.f);
 #if PEARL_VERGE_WATER
     checkMask();
+    checkFace();
     checkKerbs();
 #else
     std::puts("Verge runoff disabled");
