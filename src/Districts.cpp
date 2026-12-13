@@ -9,6 +9,7 @@
 #include "MarsaPortal.hpp"
 #include "MarsaShowroom.hpp"
 #include "MedinaGalleries.hpp"
+#include "MedinaSouq.hpp"
 #include "PearlGarages.hpp"
 #include "PortoArcades.hpp"
 #include "PortoDriveways.hpp"
@@ -1112,6 +1113,10 @@ void populate(Scene& scene,const MapData& map) {
         passage.join(w.id,ring);
         if (ring.size()<3 || !groups.contains(w.id) || buildingHeight(w)<=buildingMinHeight(w)) continue;
         if (groups.at(w.id).count==1 && garages.build(w,ring)) continue;
+        if (groups.at(w.id).count==1 && souq::fits(w,ring)) {
+            souq::build(scene,ring,storeVariants<2>);
+            continue;
+        }
         if (groups.at(w.id).count==1 && lodge::fit(w,ring)) {
             lodge::build(scene,lib.block(lodge::axis),lib.detail(lodge::axis),ring,storeVariants<2>);
             continue;
