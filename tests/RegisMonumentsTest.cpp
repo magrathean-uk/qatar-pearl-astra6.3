@@ -87,7 +87,10 @@ struct Survey {
             float r=std::hypot(d.x,d.z);
             if(!upper) lowR=std::max(lowR,r);
             else if(p.y<=18 || v.mat!=Metal) highR=std::max(highR,r);
-            else tipR=std::max(tipR,r);
+            else {
+                require(v.u==1784.f && v.v==-1784.f,"untreated bronze on the falcon");
+                tipR=std::max(tipR,r);
+            }
             crown=std::max(crown,p.y);
             if(v.mat==Grass || v.mat==Stone) soil.push_back(p);
             if(v.mat==Stone) stone.push_back(p);

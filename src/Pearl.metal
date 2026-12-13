@@ -462,7 +462,22 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             base *= 1+.23f*cellVariation(st/float2(1.55f,3.3f));
             rough = .142f;
             break;
-        case Metal: rough = .32f+pores*.08f; break;
+        case Metal: {
+            rough = .32f + pores*.08f;
+            // Cast bronze. Keep the eye bright while ageing the recesses.
+            if (all(abs(i.uv-float2(1784.f,-1784.f))<.012f)) {
+                float patina = .34f*stain+.65f*grain+.55f*pores;
+                float polished = smoothstep(.46f,.91f,base.r);
+                rough = mix(0.505f+pores*.12f,.37f,polished);
+                float oxide = saturate(1.31f*patina+.2f);
+                base *= mix(float3(.426f,.47f,.48f),float3(.94f),polished);
+                base *= 1.f+patina*0.77f;
+                base += oxide*float3(.0008f,.006f,.005f);
+                bump = micro*0.21f;
+                cavity = 0.820f;
+            }
+            break;
+        }
         case Chrome: rough = .105f; break;
         case Paint: rough = .185f; break;
         case Tyre: rough = .82f; break;

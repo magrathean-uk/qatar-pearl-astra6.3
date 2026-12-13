@@ -402,6 +402,11 @@ inline void falcon(Casting& g) {
         v.p.z-=.233f*v.p.x;
         v.n=unit({v.n.x+.233f*v.n.z,v.n.y,v.n.z});
     }
+    // Both casts carry the same patina. See the Metal surface branch.
+    for(auto& v:g.m.v) if(v.mat==Metal) {
+        v.u=1784.f;
+        v.v=-1784.f;
+    }
     // Break up the reflections on the hammered bronze while keeping the
     // eye polished. The patina collects in the concave, dark surfaces.
     for(auto& v:g.m.v) if(v.mat==Metal && v.c.x<.737f) {
