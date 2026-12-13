@@ -141,3 +141,11 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 12 Dec 23:52 GMT · Include landmark geometry when testing full-world drives. Roads supply 8,622 active wall faces and Marsa Malaz adds 60 around the drop-off. All ten starts now record the same 8,682 active faces as the app. The 30-run matrix covered 131,321 m without player contacts or sampled vehicle overlaps. Closest player clearance was 0.148 m. The 0.002 m minimum between traffic envelopes is a near touch, so this result alone does not establish comfortable spacing.
 
 12 Dec 23:54 GMT · Compare four moving cameras around the new first six seconds of the Land Cruiser run. Keep the lower arc that starts over the garden island and crosses the bonnet line as the camera rises up the lane. Integrate only the tested keyframes and sun direction. Total film length, location sound cues and the uncut driving controls stay the same.
+
+13 Dec 00:04 GMT · Keep the new Street 201 kerb geometry. The same 347,995 driveway samples find no jumps over 25 mm, against 1,528 before. The isolated five-centimetre terrain edge beyond the kerb check remains a separate item.
+
+13 Dec 00:08 GMT · Use the second Marsa Malaz camera solve to correct the single-storey gatehouse and lamps. The distant horse muzzle is 11.77 m above the paving, close to the 11.7 m from the near solve. Keep the near survey for its plan position.
+
+13 Dec 00:09 GMT · Export mesh keys from the exact Mac object files and use 20 Hostman threads for their visibility. The first explicit compiler path missed the SDK headers. Setting the macOS SDK and using the system driver exported the native meshes. The 128-direction run took 9.812 s in the baker. Every one of the 1,904 mesh records matched and all 131,922 excluded vertices stayed neutral.
+
+13 Dec 00:15 GMT · Use Para's 22 leaf tile with a 68 cm repeat for shaped hedges. The footage sample measured 46.8 mean display brightness. The first surface measured 63.5, the adjusted one 46.4. Broaden the distribution of leaf reflections so that a grazing view no longer joins the entire hedge top into one white highlight.
