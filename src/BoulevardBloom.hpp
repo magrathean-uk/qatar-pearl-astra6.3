@@ -216,7 +216,7 @@ struct Spacing {
 };
 inline constexpr Spacing kSpacings[] = {
   {0, 1.f, .5f, 1.f, 0.f, .58f, 2.2f, .55f, 1.f, 0},           // the earlier layout (legacyClumps)
-  {1, 1.f, .40f, 1.5f, .18f, .62f, 2.3f, .42f, 1.08f, 2},      // default: denser front row, gaps repaired, short bunches
+  {1, 1.f, .40f, 1.5f, .18f, .62f, 2.3f, .42f, 1.17f, 2},      // default: denser front row, gaps repaired, short bunches
   {2, 1.f, .38f, 1.8f, .20f, .62f, 2.4f, .42f, 1.08f, 2},      // front row denser still, back row thinner and wider
   {3, 1.f, .45f, 1.25f, .16f, .60f, 2.3f, .42f, 1.08f, 2},     // milder: nearer layout 0's even split
   // Opt-in, instances only (each mound is two distance-band instances): BoulevardGardenTest's +420 site instance cap
@@ -370,7 +370,7 @@ inline void spacedRun(const Run& r, const Spacing& L, const std::vector<Keep>& k
   // Colours. Yellow throughout. Red and white: short alternating bunches along each row (one to L.bunch mounds), the
   // rows out of step so a white bunch sits beside red ones, as in the film's mixed beds.
   std::sort(placed.begin(), placed.end(), [](const Clump& p, const Clump& q) { return p.s < q.s; });
-  int runLeft[3] = {0, 0, 0}; uint8_t cur[3] = {kRed, kWhite, kRed};
+  int runLeft[3] = {0, 0, 0}; uint8_t cur[3] = {kWhite, kWhite, kRed};
   for (size_t i = 0; i < placed.size(); ++i) {
     Clump& c = placed[i];
     if (yellow) { c.variant = kYellow; continue; }

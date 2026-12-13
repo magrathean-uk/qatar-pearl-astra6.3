@@ -273,7 +273,9 @@ Mesh makePalm(const PalmSpec& s, int lod) {
       if (f.age == Age::Low) f.lift -= 0.15f;
       f.bend = std::min(f.bend, f.lift + 1.57f);
     }
-    f.col = mulc(f.col, rf.r(0.9f, 1.06f));
+    // The lower, older ranks sit below the sunlit tips. Fitted on the Gateway slip.
+    constexpr float tone[] = {0.935f, 0.960f, 0.735f, 0.565f, 0.460f};
+    f.col = mulc(f.col, tone[int(f.age)] * rf.r(0.9f, 1.06f));
     f.w = f.len * rf.r(0.50f, 0.60f);
     f.roll = rf.r(-0.45f, 0.45f);
     f.mir = rf.f() < 0.5f;

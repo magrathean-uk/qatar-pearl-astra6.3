@@ -30,3 +30,9 @@ An additional unlit projection on Hostman sampled the new `pearl/phoenixleaf` cu
 The tall groomed crown's mean far silhouette grew from 4.03 to 5.28 m high. Its width changed from 7.12 to 6.68 m. The short stock gives up some total far coverage, from 12.76 to 11.97 m², to keep the low corners inside the fitted outline. Check the lit underside, the colour of the oldest row and the distance transitions in the native Q_8022 view. The projection only measures cutout coverage.
 
 The supplied map retains 631,132 vertices, 533,457 triangles and 36,695,820 mesh bytes across the landscape. The ordered instance and collision records matched the original build. Extending the verge check to the two coarser palm bands gave zero carriageway incursions across 18,486 checks.
+
+## Drive 23 colour check
+
+In 17 matched native views between Q_7944 and Q_8094, I sampled the right side of the slip above the hedge. The film mask uses projected green features 5.3–14 m high and nearby foliage colours. The simulator mask uses a difference from a dark control render. I compared five Lab percentiles per frame, then averaged the Euclidean distances. These masks describe similar populations, not identical leaves.
+
+The original material scored 16.35. The new age multipliers gave 8.07, including 8.21 and 7.91 on the alternating frame groups. The mean of the median L* values moved from 47.1 to 37.9 against 35.4 on film. A darker candidate gave 7.51 but lost the bright young spears. The chosen material keeps those highlights. These figures compare the same lighting and geometry in each trial, before the change of lawn surface.

@@ -19,7 +19,7 @@ are untouched.
   the bed and shortens before it is given up; the given-up mounds and one or two reserved ones fill the largest open
   patches of their run, down to about half kit scale. Bed trunk clearance 0.55 to 0.42 m (trees unmoved).
 - Red and white change in short bunches of one or two mounds per row, rows out of step (was 4.3 m bands by row).
-- Yellow mounds are 8% taller (fuller marigold mounds, kit petals unchanged).
+- Yellow mounds are 17% taller. Both front rows start in white. The petal kit stays the same.
 
 ## Metric (tests/BlossomSpacingTest.cpp, tests/check-blossomspacing.sh)
 Top-down on a 5 cm grid, from the edging's back to the hedge foot, keep-outs left out. Petal footprint of a mound is
