@@ -469,6 +469,7 @@ struct Motion::Impl {
     parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear();
     laneFits = connFits = islandCuts = 0;
     buildRoads(map); buildSolids(map); finishRoutes(); buildParked(map);
+    buildMedinaRoutes();
     fixtures.clear(); fixGrid.clear(); fixMaxR = 0; fixStats = FixtureStats();
     walls.clear(); wallGrid.clear();
     ready = true;

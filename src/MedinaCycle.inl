@@ -22,6 +22,20 @@ static int8_t medinaApproach(int64_t way) {
   return -1;
 }
 
+// Heading selects whether this driver's signal applies. Occupancy
+// depends on where the other car actually stands relative to its bar.
+struct MedinaPosition { float gap, along; };
+template<class Driver>
+static MedinaPosition medinaPosition(const MedinaBar& b, const Driver& d) {
+  const V2 east = norm({1, .365f}), axis = b.boulevard ? east : perp(east);
+  const V2 heading = fwd2(d.yaw);
+  float along = b.sign * dot(heading, axis);
+  float front = d.hl * std::fabs(along) + d.hw * std::fabs(cross(heading, axis));
+  return {b.sign * (b.station - dot(d.p - V2{110, -137.4f}, axis)) - front, along};
+}
+
+#include "MedinaRelease.inl"
+
 // Look through the selected connector, including on the short feeders
 // before the forks. No speculative turn, nearest-road or radius match.
 struct MedinaStop { float gap = -1; medinacycle::Lamp light = medinacycle::Lamp::Green; };
@@ -37,14 +51,11 @@ MedinaStop medinaStop(const Driver& d) const {
     if (bar < 0) return {};
   }
   const MedinaBar& b = medinaBars[bar];
+  auto [gap, along] = medinaPosition(b, d);
+  if (along < .8f || gap < 0) return {};
   auto light = medinacycle::lamp(b.boulevard, medinaTime());
-  if (light == medinacycle::Lamp::Green) return {};
-  const V2 east = norm({1, .365f}), axis = b.boulevard ? east : perp(east);
-  const V2 heading = fwd2(d.yaw);
-  float along = b.sign * dot(heading, axis);
-  if (along < .8f) return {};
-  float front = d.hl * along + d.hw * std::fabs(cross(heading, axis));
-  return {b.sign * (b.station - dot(d.p - V2{110, -137.4f}, axis)) - front, light};
+  if (light == medinacycle::Lamp::Green && !medinaOccupied(d)) return {};
+  return {gap, light};
 }
 
 static constexpr float medinaBrake = 2.5f, medinaMargin = .9f;
@@ -63,9 +74,9 @@ void brakeForMedina(const Drv& d, DrvOut& o, float& acc) const {
   float v = std::max(0.f, d.speed);
   float room = std::max(0.f, gap - medinaMargin);
   // Allow for pedal/decision delay and use the same 5.5 m/s² commitment
-  // limit as a junction yield. Once braking for amber, do not switch
+  // limit for amber and a newly occupied box on green. Do not switch
   // back to throttle as the remaining distance and delay margin shrink.
-  if (light == medinacycle::Lamp::Amber && v > 1 && room < .15f * v + v * v / (2 * 5.5f)) {
+  if (light != medinacycle::Lamp::Red && v > 1 && room < .15f * v + v * v / (2 * 5.5f)) {
     int prior = d.id == kPlayerPass ? ap.why : cars[d.self].why;
     if (prior != medinaWait) return;
   }
