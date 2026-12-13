@@ -43,7 +43,13 @@ void add(Bins& out,const Scene& scene,const Instance& o,bool nearOnly) {
     const auto& m=scene.meshes[o.mesh];
     auto axes=render::rotation(o.yaw,o.pitch,o.roll);
     auto at=[&](size_t i){Vec3 p=m.v[m.i[i]].p;return o.p+axes*Vec3{p.x*o.scale.x,p.y*o.scale.y,p.z*o.scale.z};};
-    for (size_t j=0;j+2<m.i.size();j+=3) out.insert({at(j),at(j+1),at(j+2),m.v[m.i[j]].mat,m.v[m.i[j]].c});
+    for (size_t j=0;j+2<m.i.size();j+=3) {
+        // The planted strip grows through the soil. Test the surface below
+        // it here. ParkPetalsTest checks the roots and the flower canopy.
+        const auto& a=m.v[m.i[j]];
+        if (a.mat==Leaves && m.v[m.i[j+1]].mat==Leaves && m.v[m.i[j+2]].mat==Leaves) continue;
+        out.insert({at(j),at(j+1),at(j+2),a.mat,a.c});
+    }
 }
 const Way& way(const MapData& map,int64_t id) {
     for (auto& w:map.ways) if (w.id==id && w.get("pearl")=="road") return w;
