@@ -1,6 +1,7 @@
 #pragma once
 #include "NightTypes.h"
 #include "RegisGlow.metal.h"
+#include "PaneFilter.metal.h"
 
 // Private to Pearl.metal. All inputs to the light grid are absolute metres.
 // The sky, geometry, reflected waterfront and rear views share one exposure.
@@ -76,30 +77,36 @@ inline bool window(uint key, uint m, float2 uv, uint shop, thread float3& base) 
     }
 
     // Broad far-LOD glass strips span several rooms and sometimes floors.
-    // Their UVs are metres from the lower corner. Resolve groups of offices,
-    // then fade to average radiance once a room is smaller than one pixel.
+    // Their UVs are metres from the lower corner. Only replace rooms with
+    // clusters when both the bays and the storeys are losing resolution.
     float2 bay = atlas ? uv*2.f : uv/float2(3.92f,3.48f);
     int2 cell = atlas ? int2(0) : int2(floor(bay));
     float2 pix = fwidth(bay);
     float2 f = fract(bay);
     int2 seed = int2(key&65535u,key>>16);
-    float2 r = hashGrid(seed+cell,65536);
     bool office = !atlas && ((key>>5)&3u)==0u;
-    float rate = office ? .38f : .235f;
-    float far = smoothstep(.57f,1.65f,max(pix.x,pix.y));
-    float occupied = r.x<rate ? 1.f : 0.f;
-    if (occupied==0 && far==0) return false;
-    float2 edge = min(f,1-f);
-    float2 frame = smoothstep(float2(.017f)-pix*.45f,float2(.073f)+pix*.45f,edge);
-    float shade = .36f+.64f*frame.x*frame.y;
-    float cool = r.y<(office ? .62f : .18f) ? 1.f : 0.f;
-    float3 tint = mix(float3(1,.675f,.365f),float3(.67f,.87f,1),cool);
-    float strength = .26f+.73f*sq(fract(r.y*4.73f));
-    // Preserve photographed folds and blinds. Plain glass gets a shaded
-    // sill and a soft strip of ceiling light behind each mullion.
-    float3 room = atlas ? .084f+base*1.21f :
-        (.4f+.53f*base)*(.58f+.44f*f.y+.51f*smoothstep(.73f,.83f,f.y));
-    base = room*tint*(occupied*strength*shade*.64f);
+    float wide = max(pix.x,pix.y);
+    // Fade in pixels per bay so that coverage settles before the last
+    // few pixels of a bright room cross a divider.
+    float blend = atlas ? 0.f : 1.f-smoothstep(4.f,12.5f,1.f/max(wide,.001f));
+    float far = atlas ? smoothstep(.57f,1.65f,wide) : smoothstep(.85f,1.65f,min(pix.x,pix.y));
+    float3 light = 0;
+    if (blend<1.f) {
+        // Keep near glass and the photographed folds and blinds unchanged.
+        paneFilter::Room unit = paneFilter::room(seed+cell,office);
+        if (unit.strength==0 && far==0 && blend==0) return false;
+        float2 edge = min(f,1-f);
+        float2 frame = smoothstep(float2(.017f)-pix*.45f,float2(.073f)+pix*.45f,edge);
+        float shade = .36f+.64f*frame.x*frame.y;
+        float3 room = atlas ? .084f+base*1.21f :
+            (.4f+.53f*base)*(.58f+.44f*f.y+.51f*smoothstep(.73f,.83f,f.y));
+        light = room*unit.tint*(unit.strength*shade*.64f);
+    }
+    if (blend>0 && far<1.f) {
+        float3 filtered = paneFilter::filter(seed,cell,office,f,pix);
+        light = mix(light,(.4f+.53f*base)*(.64f*filtered),blend);
+        if (far==0 && !any(light>0)) return false;
+    }
     if (far>0) {
         // At the opposite shore, filter clusters instead of single rooms.
         // Their positions belong to the actual strips of tower glass. Never
@@ -111,8 +118,9 @@ inline bool window(uint key, uint m, float2 uv, uint shop, thread float3& base) 
         float2 pin = saturate(.5f+(.16f-delta)/span)*saturate(.32f/span);
         float3 distant = mix(float3(1,.63f,.31f),float3(.62f,.84f,1),step(.79f,random.x));
         float power = .009f+(.17f+.39f*random.y)*pin.x*pin.y;
-        base = mix(base,distant*power,far);
+        light = mix(light,distant*power,far);
     }
+    base = light;
     return true;
 }
 
