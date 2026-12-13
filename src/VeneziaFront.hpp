@@ -3,6 +3,7 @@
 // terrace behind the west landing are fitted separately from the shop rows.
 #include "CanalColours.hpp"
 #include "QanatParkingDoor.hpp"
+#include "TeatroSite.hpp"
 #include <map>
 #include <span>
 
@@ -13,9 +14,6 @@ enum class Plot { Other, Teatro, Nobili };
 // building has the very same Nobili name and shares the long party wall.
 inline Plot fit(const Way& w,const Ring& ring) {
     if (w.id!=912649427 && w.id!=772373819) return Plot::Other;
-    static constexpr Vec3 teatro[]{
-        {-699.66f,0,-622.64f},{-697.61f,0,-596.39f},{-647.28f,0,-599.85f},
-        {-648.71f,0,-641.56f},{-666.92f,0,-641.35f},{-666.72f,0,-624.88f}};
     static constexpr Vec3 nobili[]{
         {-631.69f,0,-621.94f},{-529.66f,0,-619.34f},{-523.09f,0,-619.55f},
         {-522.28f,0,-654.25f},{-526.44f,0,-654.35f},{-526.92f,0,-667.14f},
@@ -24,7 +22,7 @@ inline Plot fit(const Way& w,const Ring& ring) {
         {-612.27f,0,-656.65f},{-612.12f,0,-670.76f},{-625.14f,0,-670.59f},
         {-625.49f,0,-657.41f},{-627.70f,0,-657.46f}};
     bool west=w.id==912649427;
-    std::span<const Vec3> expected=west?std::span<const Vec3>(teatro):std::span<const Vec3>(nobili);
+    std::span<const Vec3> expected=west?std::span<const Vec3>(teatrofront::footprint):std::span<const Vec3>(nobili);
     if (!w.closed || ring.size()!=expected.size() || w.pts.size()!=ring.size() ||
         w.get("pearl")!="building" || w.get("building")!="apartments" ||
         !w.get("shop").empty() || !w.get("amenity").empty() ||
@@ -233,6 +231,7 @@ struct Face {
     Library& lib;
     Kit& kit;
     Segment wall;
+    Geo* localTrim=nullptr;
     void put(Part kind,float x,float y,float sx=1,float sy=1,float sz=1,float d=0) const {
         kit.place(kind,wall.at(x,y,d),wall.yaw,{sx,sy,sz});
     }
@@ -240,8 +239,8 @@ struct Face {
         lib.block(wall.a).quad(wall.at(a,low),wall.at(b,low),wall.at(b,top),wall.at(a,top),colour);
     }
     void band(float a,float b,float y,float h,float depth,Color c=chalk,Material mat=Stucco) const {
-        lib.detail(wall.a).box(wall.at((a+b)*.5f,y+h*.5f,(depth-.009f)*.5f),
-                               {b-a,h,depth+.009f},c,mat,wall.yaw);
+        Geo& trim=localTrim?*localTrim:lib.detail(wall.a);
+        trim.box(wall.at((a+b)*.5f,y+h*.5f,(depth-.009f)*.5f),{b-a,h,depth+.009f},c,mat,wall.yaw);
     }
     void crown(float height,Vec3 left,Vec3 right,bool terrace=false) const {
         auto mitre=[&](Vec3 n){return (wall.out+n)/(1+dot(wall.out,n));};
@@ -299,12 +298,12 @@ struct Face {
     // Q_8474 to Q_8479. A plain service opening on the east, two views
     // over the low wall of the ramp on the west. The painted courses turn
     // inside the cut. No suspended clearance board at either of these.
-    void service(float start,float stop,float top,bool ramp) const {
+    void service(float start,float stop,float top,bool ramp,float rampDepth=2.74f,int openings=2) const {
         Geo& g=lib.block(wall.a);
         float sill=ramp?.876f:parking::sill*top/basePitch;
         float head=top*parking::head/basePitch;
-        float depth=ramp?2.74f:parking::depth(Bay::Parking);
-        int n=ramp?2:1;
+        float depth=ramp?rampDepth:parking::depth(Bay::Parking);
+        int n=ramp?openings:1;
         float step=(stop-start)/n;
         for (int i=0;i<n;++i) {
             float a=start+i*step,b=a+step;
@@ -354,20 +353,9 @@ struct Face {
     }
 };
 
-// Extend the mapped courtyard edge onto the street. The long high block
-// turns west here. Only the plinth and the short landing reach the bridge
-// line at full width. The inner terrace reveals the north-facing grille pair.
-template<class Segment,class Library>
-Ring teatro(Library& lib,Kit& kit,float ground,const Ring& r) {
-    auto face=[&](Vec3 a,Vec3 b){return Face{lib,kit,Segment(a,b)};};
-    Segment street(r[2],r[3]);
-    Vec3 joint=street.at(dot(r[5]-r[2],street.along)),tip=street.at(street.length-3.62f);
-    Vec3 inside=joint+unit(r[5]-joint)*9.31f, elbow=tip-street.out*9.31f;
-    auto main=face(r[2],joint), end=face(joint,r[5]);
-    float width=main.wall.length/4;
-    // ParkingDoor's local leaf centre and columns are offset in bay 2.
-    float module=street.length/teatroBays, door=module*(2.5f+1.095f/widthOf(Bay::Access));
-    face(r[2],r[3]).service((teatroBays-1)*module,street.length,ground,true);
+// Both outlines use the same service leaf, lunette and southern lights.
+template<class F>
+void teatroPortal(const F& main,float door,float ground) {
     float a=door-1.955f,b=door+1.955f;
     main.paint(0,a,ground,shoulder,ice);
     main.paint(a,b,ground,ground+2.84f,lemon);
@@ -383,6 +371,60 @@ Ring teatro(Library& lib,Kit& kit,float ground,const Ring& r) {
         main.grille(x,ground+3.49f,false,true,.77f);
     }
     main.grille(door,ground+3.49f,true);
+}
+
+// This bearing, the canal frontage and the rear elevation stay on the map.
+template<class F>
+void teatroLanding(const F& landing,const F& north,const F& back,Vec3 previous,float ground,float offset=0) {
+    constexpr float terrace=shoulder;
+    for (auto f:{landing,north,back}) f.paint(0,f.wall.length,ground,terrace,ice);
+    north.plinth(ground);
+    back.plinth(ground);
+    for (float x:{.982f,2.632f}) {
+        landing.put(Part::Window,offset+x,ground+2.01f);
+        landing.put(Part::Fan,offset+x,ground+4.235f);
+        landing.put(Part::Shutter,offset+x+(x<1?-1:1)*.864f,ground+2.01f,.61f);
+    }
+    // The short lights and single tall arch turn round the canal corner.
+    // Keep the first landing pier clear up to the bridge handrail.
+    for (float x:{1.45f,3.06f}) {
+        north.put(Part::Window,x,ground+2.035f);
+        north.put(Part::Fan,x,ground+4.259f);
+    }
+    north.put(Part::Niche,5.94f,ground+.38f,1.39f,1.73f,1.5f);
+    north.put(Part::Window,5.94f,ground+.55f,.82f,1);
+    north.put(Part::Screen,5.94f,ground+3.11f,.742f,.72f);
+    for (float x:{8.78f,10.37f,11.96f,15.87f}) {
+        north.grille(x,ground+.229f,false,false);
+        north.grille(x,ground+2.67f,true);
+    }
+    for (float x:{5.94f,8.78f,10.37f,11.96f,15.87f})
+        north.put(Part::Screen,x,ground+5.481f,.891f,.354f);
+    for (int i=0;i<4;++i) {
+        float x=back.wall.length*(i+.5f)/4;
+        back.pair(x,ground+.37f,false);
+        back.pair(x,ground+3.49f,true);
+    }
+    landing.crown(terrace,previous,north.wall.out,true);
+    north.crown(terrace,landing.wall.out,back.wall.out,true);
+    back.crown(terrace,north.wall.out,back.wall.out,true);
+}
+
+// Extend the mapped courtyard edge onto the street. The long high block
+// turns west here. Only the plinth and the short landing reach the bridge
+// line at full width. The inner terrace reveals the north-facing grille pair.
+template<class Segment,class Library>
+Ring teatro(Library& lib,Kit& kit,float ground,const Ring& r) {
+    auto face=[&](Vec3 a,Vec3 b){return Face{lib,kit,Segment(a,b)};};
+    Segment street(r[2],r[3]);
+    Vec3 joint=street.at(dot(r[5]-r[2],street.along)),tip=street.at(street.length-3.62f);
+    Vec3 inside=joint+unit(r[5]-joint)*9.31f, elbow=tip-street.out*9.31f;
+    auto main=face(r[2],joint), end=face(joint,r[5]);
+    float width=main.wall.length/4;
+    // ParkingDoor's local leaf centre and columns are offset in bay 2.
+    float module=street.length/teatroBays, door=module*(2.5f+1.095f/widthOf(Bay::Access));
+    face(r[2],r[3]).service((teatroBays-1)*module,street.length,ground,true);
+    teatroPortal(main,door,ground);
     main.grille(main.wall.length-1.32f,ground+.34f,false,false);
     main.grille(main.wall.length-1.32f,ground+3.49f,true);
     main.paint(0,3*width,shoulder,high,ice);
@@ -409,9 +451,7 @@ Ring teatro(Library& lib,Kit& kit,float ground,const Ring& r) {
         inner.grille(6.62f,y,i,i);
     }
     // The lower wing meets the main block below the first balcony.
-    for (auto f:{low,side,landing,north,back}) f.paint(0,f.wall.length,ground,terrace,ice);
-    north.plinth(ground);
-    back.plinth(ground);
+    for (auto f:{low,side}) f.paint(0,f.wall.length,ground,terrace,ice);
     for (float x:{1.36f,4.94f,6.63f,8.32f,low.wall.length-1.28f}) {
         low.grille(x,ground+.229f,false,false,.88f);
         low.grille(x,ground+2.67f,true,true,.88f);
@@ -421,36 +461,9 @@ Ring teatro(Library& lib,Kit& kit,float ground,const Ring& r) {
         side.grille(2.1f+2.55f*i,ground+.32f,false,false);
         side.grille(2.1f+2.55f*i,ground+3.46f,true);
     }
-    for (float x:{.982f,2.632f}) {
-        landing.put(Part::Window,x,ground+2.01f);
-        landing.put(Part::Fan,x,ground+4.235f);
-        landing.put(Part::Shutter,x+(x<1?-1:1)*.864f,ground+2.01f,.61f);
-    }
-    // The short lights and single tall arch turn round the canal corner.
-    // Keep the first landing pier clear up to the bridge handrail.
-    for (float x:{1.45f,3.06f}) {
-        north.put(Part::Window,x,ground+2.035f);
-        north.put(Part::Fan,x,ground+4.259f);
-    }
-    north.put(Part::Niche,5.94f,ground+.38f,1.39f,1.73f,1.5f);
-    north.put(Part::Window,5.94f,ground+.55f,.82f,1);
-    north.put(Part::Screen,5.94f,ground+3.11f,.742f,.72f);
-    for (float x:{8.78f,10.37f,11.96f,15.87f}) {
-        north.grille(x,ground+.229f,false,false);
-        north.grille(x,ground+2.67f,true);
-    }
-    for (float x:{5.94f,8.78f,10.37f,11.96f,15.87f})
-        north.put(Part::Screen,x,ground+5.481f,.891f,.354f);
-    for (int i=0;i<4;++i) {
-        float x=back.wall.length*(i+.5f)/4;
-        back.pair(x,ground+.37f,false);
-        back.pair(x,ground+3.49f,true);
-    }
     low.crown(terrace,low.wall.out,side.wall.out,true);
     side.crown(terrace,low.wall.out,landing.wall.out,true);
-    landing.crown(terrace,side.wall.out,north.wall.out,true);
-    north.crown(terrace,landing.wall.out,back.wall.out,true);
-    back.crown(terrace,north.wall.out,back.wall.out,true);
+    teatroLanding(landing,north,back,side.wall.out,ground);
     Geo& shell=lib.block(joint);
     roofSlab(shell,{joint,tip,elbow,inside},ground,limestone,Stone);
     roofSlab(shell,{inside,elbow,tip,r[3],r[4],r[5]},terrace,limestone,Stone);

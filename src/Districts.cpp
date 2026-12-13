@@ -20,7 +20,7 @@
 #include "PortoDriveways.hpp"
 #include "Shopfronts.hpp"
 #include "StreetSetbacks.hpp"
-#include "VeneziaFront.hpp"
+#include "TeatroFront.hpp"
 #include "VivaArrivals.hpp"
 #include <map>
 #include <optional>
@@ -1229,6 +1229,7 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
 void populate(Scene& scene,const MapData& map) {
     Library lib(scene);
     venezia::Kit veneziaKit{scene,storeVariants<3>};
+    const Way* teatro=teatrofront::fit(map);
     abrajbay::Kit abrajBay{scene,storeVariants<3>,storeVariants<2>};
     andalucia::Kit homes{scene,storeVariants<3>};
     const marsa::Plan passage(map);
@@ -1338,10 +1339,19 @@ void populate(Scene& scene,const MapData& map) {
         bool covered=false;
         for (size_t j=0;j<ring.size();++j) {
             if (plot==venezia::Plot::Teatro && j==2) {
-                // Retain the original six ground stations and both deep cuts.
-                streetWall(lib,site,Segment(ring[2],ring[3]),mix(site.seed+2),ring,
-                           {},canal::Front::None,true);
-                upper=venezia::teatro<Segment>(lib,veneziaKit,site.ground,ring);
+                if (&w==teatro) {
+                    auto access=[&](const Segment& wall,float mid) {
+                        constexpr float width=widthOf(Bay::Access);
+                        recessedWall(lib.block(wall.a),site,wall,mid,width,-.251f,sunflower,Bay::Access);
+                        lib.bay(Bay::Access,1,wall.at(mid),wall.yaw,width,site.ground,site,mix(site.seed+2));
+                    };
+                    upper=venezia::streetWing<Segment>(lib,veneziaKit,site.ground,ring,teatrofront::Wing(w),access);
+                } else {
+                    // Without the registered Corso and west walk, stay on the mapped line.
+                    streetWall(lib,site,Segment(ring[2],ring[3]),mix(site.seed+2),ring,
+                               {},canal::Front::None,true);
+                    upper=venezia::teatro<Segment>(lib,veneziaKit,site.ground,ring);
+                }
                 j=4;
                 continue;
             }
