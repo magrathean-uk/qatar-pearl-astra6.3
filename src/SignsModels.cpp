@@ -5,6 +5,7 @@
 #include "ParkMarker.hpp"
 #include "Signs.hpp"
 #include "SignsAtlas.hpp"
+#include "TeatroPosts.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -737,6 +738,7 @@ Mesh makeTemplate(const std::string& key) {
   if (key == "ped_post") pedPost(g, true);
   else if (key == "ped_plain") pedPost(g, false);
   else if (key == "round_post") roundPost(g);
+  else if (has("teatro_")) teatroposts::model(g,key);
   else if (key == "park_round_100") park::countdown(g);
   else if (key == "park_screen") park::screen(g);
   else if (key == "gewan_fork") gewan::island(g);

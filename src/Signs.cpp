@@ -6,6 +6,7 @@
 #include "MotionRoad.hpp"
 #include "ParkMarker.hpp"
 #include "Roads.hpp"
+#include "TeatroPosts.hpp"
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
@@ -409,6 +410,7 @@ std::vector<Placement> planSigns(const MapData& map) {
   p.speeds();
   p.spawnSpeed();
   p.crossings();
+  teatroposts::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   return std::move(p.out);
 }
 
@@ -417,6 +419,7 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
   for (const Placement& p : plan) {
     auto at = [&](float lx, float lz, float r, float h) { Vec3 w = {p.p.x + lx * std::cos(p.yaw) - lz * std::sin(p.yaw), p.p.y, p.p.z + lx * std::sin(p.yaw) + lz * std::cos(p.yaw)}; o.push_back({w, r, h, p.key}); };
     if (p.key.rfind("gantry_", 0) == 0) { float hx = std::atof(p.key.c_str() + 7) / 20.f; at(-hx, 0, 0.45f, 7.4f); at(hx, 0, 0.45f, 7.4f); }
+    else if (p.key.starts_with("teatro_")) teatroposts::contacts(p.key,at);
     else if (p.key == "park_round_100") at(0,0,.15f,parkmarker::finial);
     else if (p.key == "park_screen") {
       parkmarker::perimeter([&](Vec3 q) { at(q.x,q.z,parkmarker::radius,q.y); return true; });
