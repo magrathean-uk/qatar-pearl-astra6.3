@@ -18,8 +18,10 @@ inline constexpr std::array<Vec3, 2> posts{{{-305.12f, -0.105f, -956.62f}, {-292
 // Collision radius of each tall pier: 1.55 m shaft (inscribed 0.775), 1.75 m plinth (inscribed 0.875,
 // circumscribed 1.24). 1.0 keeps the car off the plinth faces without a phantom wall at the corners.
 inline constexpr float postRadius = 1.0f;
-// Lower stone pillars standing outboard of each tall pier past the folded gate leaf (optional, off every route).
-inline constexpr std::array<Vec3, 2> lowPiers{{{-307.86f, -0.105f, -953.31f}, {-289.58f, -0.105f, -975.42f}}};
+// The far plinth continues under the iron. Its inboard foot is also the
+// reference for Landscape's lantern. Moving this seat to the shaft centre
+// would lose the lamp to the existing shade tree's spacing exclusion.
+inline constexpr std::array<Vec3, 2> lowPiers{{{-307.86f, -0.105f, -953.31f}, {-287.53f, -0.105f, -972.72f}}};
 inline constexpr float lowPierRadius = 0.65f;
 
 // Survey metres from the lion bases. Only the transverse axis changes sign.
@@ -41,10 +43,31 @@ inline constexpr float splay=.80f;
 inline float sideEdge(float s) {
   return counter.inner-splay*(s-counter.front)/(counter.back-counter.front);
 }
-inline constexpr float roof=5.f, signHeight=1.32f;
-inline constexpr float signIn=-2.84f, signOut=2.37f;
-inline Vec3 signCentre() { return seat(1,signIn,signOut); }
-inline Vec3 signRight() { return unit(axis()*.52f-inward()*.85f); }
+inline constexpr float roof=5.f;
+// The splitter is raised above the plain terrain between the buildings.
+// Align the long face with the east slip, clear of the turn-arrow pole
+// and the narrow unpaved seam where the three pavement returns meet.
+inline constexpr float signIn=-5.71f, signOut=-10.94f, signGrade=.147f;
+inline constexpr float signHeight=.975f, signDepth=.54f;
+inline Vec3 signCentre() {
+  Vec3 p=seat(1,signIn,signOut);
+  p.y=signGrade;
+  return p;
+}
+inline Vec3 signRight() { return unit(Vec3{15.90f,0,4.07f}); }
+
+// Pier 1 local coordinates are (outboard, above grade, towards street).
+// The fixing plates land on the tall front face and the low inner face.
+namespace leaf {
+inline Vec3 foot() {
+  Vec3 d=lowPiers[1]-posts[1];
+  return {dot(d,axis()),d.y,-dot(d,inward())};
+}
+inline constexpr Vec3 low{4.925f,0,3.57f}, start{.535f,0,.81f};
+inline Vec3 end() { return low-Vec3{.58f,0,.17f}; }
+inline float rail(float t) { return 3.75f-1.70f*t+.78f*t*(1-t); }
+inline constexpr float sill=.68f;
+} // namespace leaf
 
 // The car is wider than a metre. Cover the perimeter with overlapping
 // rounds, inset so the cheeks and the dips both track the wall closely.
@@ -66,7 +89,19 @@ template<class Add> inline void contacts(Add add) {
   surround(1,wing);
   add(seat(1,4.93f,-4.20f),.445f,roof);
   add(seat(1,counter.back-.41f,sideEdge(counter.back)+.54f),.50f,roof);
-  for (int i=-2;i<=2;++i) add(signCentre()+signRight()*(i*.70f),.41f,signHeight);
+  for (int i=0;i<6;++i) add(signCentre()+signRight()*((i-2.5f)*.535f),signDepth*.5f,signHeight);
+  // The garden step joins the end shaft to the inboard plinth contact
+  // supplied by WorldObstacles. Do not double up under the leaf.
+  auto foot=leaf::foot(), low=leaf::low;
+  add(seat(1,-low.z,low.x),lowPierRadius,2.8f);
+  add(seat(1,-(low.z+foot.z)*.5f,(low.x+foot.x)*.5f),.63f,.30f);
+  // Eight touching rounds cover the exposed 3.36 m. Finer sampling
+  // exceeds Motion's candidate limit when the car enters the Corso.
+  for (int i=0;i<8;++i) {
+    float t=(i+.5f)*.091f;
+    Vec3 p=leaf::start+(leaf::end()-leaf::start)*t;
+    add(seat(1,-p.z,p.x),.21f,leaf::rail(t));
+  }
 }
 } // namespace houses
 

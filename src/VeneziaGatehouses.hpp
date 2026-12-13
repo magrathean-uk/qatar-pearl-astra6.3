@@ -397,26 +397,45 @@ inline void inscription(Geo& g) {
 }
 
 inline void boundary(Geo& g, bool fine) {
-  // A kerbed, chamfer-ended stone block. The lettering projects clear of
-  // the recessed course below the three stepped limestone copings.
-  auto band=[&](float width,float depth,float y,float top,Color c) {
+  // The foot follows the east slip's 1.5% crossfall. Its embedment
+  // takes up the intersecting falls at both ends. The courses above it
+  // are level. Join the outlines so opposing copings share no faces.
+  constexpr float bed=-.055f;
+  std::array<Vec3,8> previous{};
+  auto outline=[&](float width,float depth,float y,Color c) {
     float w=width*.5f,d=depth*.5f;
-    g.prism({{-w,0,d-.11f},{-w+.11f,0,d},{w-.11f,0,d},{w,0,d-.11f},
-             {w,0,-d+.11f},{w-.11f,0,-d},{-w+.11f,0,-d},{-w,0,-d+.11f}},
-             {},y,top-y,c,Stone,true,y>=.94f);
+    std::array<Vec3,8> ring{{{-w,y,d-.11f},{-w+.11f,y,d},{w-.11f,y,d},{w,y,d-.11f},
+                             {w,y,-d+.11f},{w-.11f,y,-d},{-w+.11f,y,-d},{-w,y,-d+.11f}}};
+    if (y==bed) {
+      for (auto& p:ring) p.y+=.015f*p.z;
+    } else {
+      for (size_t i=0;i<ring.size();++i) {
+        size_t j=(i+1)%ring.size();
+        g.quad(previous[i],previous[j],ring[j],ring[i],c,Stone);
+      }
+    }
+    previous=ring;
   };
-  if (!fine) {
-    g.box({0,.418f,0},{3.49f,1.116f,.72f},buff,Stone);
-    g.box({0,1.148f,0},{3.68f,.344f,.84f},lime,Stone);
-    return;
+  auto course=[&](float width,float depth,float y,float top,Color c) {
+    outline(width,depth,y,c);
+    outline(width,depth,top,c);
+  };
+  if (fine) {
+    course(3.24f,signDepth,bed,.115f,buff*.9f);
+    course(3.14f,.44f,.115f,.30f,buff);
+    course(3.09f,.34f,.30f,.69f,lime*.955f);
+    course(3.13f,.40f,.69f,.757f,shade);
+    course(3.19f,.46f,.757f,.84f,buff);
+    course(3.25f,signDepth,.84f,signHeight,lime);
+  } else {
+    course(3.16f,.45f,bed,.69f,buff);
+    course(3.25f,signDepth,.69f,signHeight,lime);
   }
-  band(3.65f,.82f,foot,.16f,buff*.9f);
-  band(3.52f,.72f,.16f,.46f,buff);
-  band(3.44f,.59f,.46f,.94f,lime*.955f);
-  band(3.51f,.68f,.94f,1.02f,shade);
-  band(3.60f,.76f,1.02f,1.13f,buff);
-  band(3.68f,.84f,1.13f,signHeight,lime);
+  g.polygon({previous.begin(),previous.end()},lime,Stone);
+  if (!fine) return;
+  auto start=g.mark();
   inscription(g);
+  g.transform(start,{0,-.213f,-.125f},0,0,0,{.92f,1,1});
 }
 
 // Use the same bounds at each handover. The renderer selects distance
@@ -461,7 +480,7 @@ inline void build(Scene& scene, const MapData& map, bool lions) {
   door(seat(1,3.91f,wing.inner),yaw+turn);
   auto sign=pair([&](Geo& g,bool fine) {
     boundary(g,fine);
-    g.transform({},{signOut,0,-signIn},std::atan2(-dot(signRight(),inward()),dot(signRight(),axis())));
+    g.transform({},{signOut,signGrade-posts[1].y,-signIn},std::atan2(-dot(signRight(),inward()),dot(signRight(),axis())));
   });
   place(sign,posts[1],yaw,106);
 }
