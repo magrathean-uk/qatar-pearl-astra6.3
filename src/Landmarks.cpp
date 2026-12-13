@@ -25,7 +25,7 @@ void buildLandmarks(Scene& scene,const MapData& map) {
                 gateway->tower(w,w.id==548147178);
                 break;
             case 10705010: marsa(scene,w); break;
-            case 876258916: regis(scene,w); break;
+            case 876258916: landmarks::regis(scene,w); break;
             case 1265637402: hilton(scene,w); break;
         }
     }

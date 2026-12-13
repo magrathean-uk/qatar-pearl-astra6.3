@@ -173,7 +173,7 @@ void survey(const MapData& map,const Scene& s,const std::vector<Placement>& fixe
     // Check the hotel's entry point too. A missing call, a second copy
     // or a change in the building's transform would break the film shot.
     Scene full;
-    regis(full,hotel);
+    pearl::landmarks::regis(full,hotel);
     size_t i=0;
     for(auto& o:full.objects) {
         auto& m=full.meshes[o.mesh];
