@@ -229,8 +229,12 @@ struct Pixel {
 // Static night Glass/Facade, other than shop rooms and cabin glass tags
 // (u >= 1024), with TAA active. The Renderer leaves jitter.xy at zero when TAA
 // is disabled or unavailable. Such panes beyond 18 m join TAA history.
+// PEARL_PANE_HISTORY=0 compiles the earlier unaccumulated panes (test baseline).
+#ifndef PEARL_PANE_HISTORY
+#define PEARL_PANE_HISTORY 1
+#endif
 inline bool historyPane(constant ViewData& view, uint mat, uint room, float u, bool protectedObject) {
-    return (view.pad0&night::flag) && any(view.jitter.xy!=0.f) && !protectedObject &&
+    return PEARL_PANE_HISTORY && (view.pad0&night::flag) && any(view.jitter.xy!=0.f) && !protectedObject &&
            (mat==Glass || mat==Facade) && !room && u<1024.f;
 }
 __attribute__((always_inline))
@@ -260,15 +264,22 @@ inline Pixel scenePixel(Vertex v, device const ObjectData& m, constant ViewData&
     // signs and water never qualify. This vertex test only sets the jitter;
     // material() classifies history per fragment, so a triangle crossing
     // 18 m does not flicker unaccumulated where its far end is jittered.
-    if (historyPane(view,o.mat,o.room,o.uv.x,protectedObject) && z>18.f) reflective=false;
+    bool distantPane=historyPane(view,o.mat,o.room,o.uv.x,protectedObject) && z>18.f;
+    if (distantPane) reflective=false;
     o.dynamicObject=protectedObject ? 1u : (reflective ? 2u : 0u);
     // Infinite projection, reverse floating point Z. Leave a few mm for
     // coplanar road paint without offsetting the entire road surface.
     o.position = float4(dot(o.p,view.right.xyz)/view.right.w,
                         dot(o.p,view.up.xyz)/view.up.w,view.forward.w,
                         z-(o.mat==RoadMark ? .002f : 0.f));
-    if (!o.dynamicObject)
-        o.position.xy += view.jitter.xy*view.viewport.zw*float2(2,-2)*o.position.w;
+    // A stationary view (pad1 bit 2) gives distant panes the full jitter to
+    // accumulate subpixel coverage. While moving they take 0.22 of it, faded
+    // in over 95 to 225 m: none on near bars and rails, which depth-edge
+    // rejection keeps from accumulating, a little on far towers.
+    if (!o.dynamicObject) {
+        float coverage=distantPane && !(view.pad1&2u) ? .22f*smoothstep(95.f,225.f,z) : 1.f;
+        o.position.xy += view.jitter.xy*view.viewport.zw*float2(2,-2)*o.position.w*coverage;
+    }
     passenger::encode(o,v,m,s);
     traffic::encode(o,v,m,s);
     return o;
@@ -1651,7 +1662,7 @@ fragment TemporalOutput temporalResolve(float4 frag [[position]],
     // At night, beyond 18 m (fully by 32 m), add the jitter step instead so
     // history is read at the current jittered position: a moving view then
     // accumulates subpixel coverage, as a stationary one does above.
-    else if ((v.pad0&night::flag) && z>18.f)
+    else if (PEARL_PANE_HISTORY && (v.pad0&night::flag) && z>18.f)
         q.xy+=(v.jitter.xy-previous.jitter.xy)*v.viewport.zw*smoothstep(18.f,32.f,z);
     if (q.z<=previous.forward.w || any(q.xy<=0) || any(q.xy>=1)) return {float4(current,1),encoded};
     float old=oldDepth.sample(nearest,q.xy).r;
@@ -1688,7 +1699,7 @@ fragment TemporalOutput temporalResolve(float4 frag [[position]],
     // weight in a fixed view (no reprojection, so nothing lags). Every other
     // reflector, and all daytime glass, keeps the original 0.55 cap.
     if (m==Paint || m==Chrome || m==Metal) weight=min(weight,.55f);
-    if (m==Glass || m==Facade) weight=min(weight,(v.pad0&night::flag) ? (stationary ? .95f : .68f) : .55f);
+    if (m==Glass || m==Facade) weight=min(weight,(PEARL_PANE_HISTORY && (v.pad0&night::flag)) ? (stationary ? .95f : .68f) : .55f);
     return {float4(mix(current,prior,weight),1),encoded};
 }
 

@@ -11,22 +11,16 @@ fi
 out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-panehistory.XXXXXX")
 printf 'Pane history fixture output: %s\n' "$out"
 mkdir -p "$out/current" "$out/base"
-# Baseline: PANEHISTORY_BASE=<rev>, else the committed change reverse-applied to
-# today's shader (later edits stay in both), else HEAD before the change lands.
-commit=$(git -C "$root" log -1 --format=%H --grep='^Accumulate distant static night panes' -- src/Pearl.metal 2>/dev/null || true)
-if [[ -n ${PANEHISTORY_BASE:-} ]]; then
-    git -C "$root" show "$PANEHISTORY_BASE:src/Pearl.metal" > "$out/base/Pearl.metal"
-elif [[ -n $commit ]]; then
-    cp "$root/src/Pearl.metal" "$out/base/Pearl.metal"
-    git -C "$root" diff "$commit^" "$commit" -- src/Pearl.metal | patch -s -R "$out/base/Pearl.metal"
-else
-    git -C "$root" show HEAD:src/Pearl.metal > "$out/base/Pearl.metal"
-fi
+# Baseline: the same source compiled with PEARL_PANE_HISTORY=0, the earlier
+# unaccumulated panes. Self-contained: no git, works in a source-only archive.
+grep -q '^#define PEARL_PANE_HISTORY 1' "$root/src/Pearl.metal" ||
+    { echo "pane history FAILED: src/Pearl.metal lacks the PEARL_PANE_HISTORY baseline switch"; exit 1; }
 cp "$root/src/Pearl.metal" "$out/current/Pearl.metal"
-if cmp -s "$out/current/Pearl.metal" "$out/base/Pearl.metal"; then
-    echo "note: baseline equals current shader; the check is expected to fail"
-fi
+cp "$root/src/Pearl.metal" "$out/base/Pearl.metal"
+pids=()
 for side in current base; do
+    flag=-UPEARL_PANE_HISTORY # the shipped default
+    [[ $side == base ]] && flag=-DPEARL_PANE_HISTORY=0
     cat > "$out/$side/probe.metal" <<'METAL'
 #include "Pearl.metal"
 // Classification and clip position from the production scene vertex path.
@@ -39,12 +33,13 @@ kernel void paneClass(device const Vertex* vertices [[buffer(0)]],
 }
 METAL
     (cd "$out/$side" &&
-     xcrun -sdk macosx metal -I"$root/src" -c Pearl.metal -o Pearl.air &&
+     xcrun -sdk macosx metal "$flag" -I"$root/src" -c Pearl.metal -o Pearl.air &&
      xcrun -sdk macosx metallib Pearl.air -o Pearl.metallib &&
-     xcrun -sdk macosx metal -I"$root/src" -c probe.metal -o probe.air &&
+     xcrun -sdk macosx metal "$flag" -I"$root/src" -c probe.metal -o probe.air &&
      xcrun -sdk macosx metallib probe.air -o probe.metallib) &
+    pids+=($!)
 done
-wait
+for pid in "${pids[@]}"; do wait "$pid"; done
 xcrun clang++ -std=c++20 -O2 -Wall -Wextra -fobjc-arc -I"$root/src" "$root/tests/native-panehistory.mm" "$root/src/Renderer.mm" \
     -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics \
     -o "$out/native-panehistory"

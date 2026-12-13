@@ -35,7 +35,7 @@ struct Case {
 };
 std::vector<std::array<float, 4>> classify(id<MTLDevice> d, const std::string &lib,
                                            const std::vector<Case> &cases,
-                                           bool night, bool jitter) {
+                                           bool night, bool jitter, bool stationary) {
   NSError *e = nil;
   id<MTLLibrary> l = [d newLibraryWithURL:[NSURL fileURLWithPath:@(lib.c_str())] error:&e];
   id<MTLFunction> f = [l newFunctionWithName:@"paneClass"];
@@ -60,6 +60,7 @@ std::vector<std::array<float, 4>> classify(id<MTLDevice> d, const std::string &l
     v.viewport = {float(W), float(H), 1.f / W, 1.f / H};
     v.jitter = jitter ? render::RenderRow{.3f, -.2f, 3, 0} : render::RenderRow{0, 0, 0, 0};
     v.pad0 = night ? nightBit : 0u;
+    v.pad1 = stationary ? 3u : 1u; // history valid, plus bit 2 for a fixed view
   }
   id<MTLBuffer> bv = [d newBufferWithBytes:vs.data() length:n * sizeof(Vertex) options:0];
   id<MTLBuffer> bo = [d newBufferWithBytes:os.data() length:n * sizeof(os[0]) options:0];
@@ -99,31 +100,46 @@ void classMatrix(id<MTLDevice> d, const std::string &cur, const std::string &bas
       {"Metal 40 m", Metal, 40, .3f, .7f, 1, 2},
       {"Chrome 40 m", Chrome, 40, .3f, .7f, 1, 2},
       {"Stucco 40 m", Stucco, 40, .3f, .7f, 1, 0},
+      {"Facade 160 m", Facade, 160, .3f, .7f, 1, 0},
+      {"Glass 300 m", Glass, 300, .3f, .7f, 1, 0},
   };
-  auto cn = classify(d, cur, cases, true, true), cz = classify(d, cur, cases, true, false),
-       cd = classify(d, cur, cases, false, true);
-  auto bn = classify(d, base, cases, true, true), bz = classify(d, base, cases, true, false),
-       bd = classify(d, base, cases, false, true);
+  // Moving (pad1 bit 2 clear) and stationary views of every configuration.
+  auto cn = classify(d, cur, cases, true, true, false), cs = classify(d, cur, cases, true, true, true),
+       cz = classify(d, cur, cases, true, false, false), cd = classify(d, cur, cases, false, true, false),
+       cds = classify(d, cur, cases, false, true, true);
+  auto bn = classify(d, base, cases, true, true, false), bs = classify(d, base, cases, true, true, true),
+       bz = classify(d, base, cases, true, false, false), bd = classify(d, base, cases, false, true, false),
+       bds = classify(d, base, cases, false, true, true);
   int eligible = 0;
   for (size_t i = 0; i < cases.size(); ++i) {
     const Case &c = cases[i];
     unsigned got = unsigned(cn[i][0]);
-    std::printf("class %-22s night+TAA=%u (base %u) night,no TAA=%u day=%u room=%d\n", c.name, got,
-                unsigned(bn[i][0]), unsigned(cz[i][0]), unsigned(cd[i][0]), int(cn[i][3]));
-    check(got == c.nightClass, c.name);
+    float unit = .3f * 2 / W * c.z; // clip x offset of the full 0.3 px jitter
+    std::printf("class %-22s night+TAA=%u (base %u) night,no TAA=%u day=%u room=%d jitter moving=%.3f stationary=%.3f\n",
+                c.name, got, unsigned(bn[i][0]), unsigned(cz[i][0]), unsigned(cd[i][0]), int(cn[i][3]),
+                (cn[i][1] - cz[i][1]) / unit, (cs[i][1] - cz[i][1]) / unit);
+    check(got == c.nightClass && unsigned(cs[i][0]) == c.nightClass, c.name);
     // Disabled TAA and daytime must match the baseline exactly, position too.
     check(cz[i] == bz[i], "night without TAA differs from baseline");
-    check(cd[i] == bd[i], "daytime differs from baseline");
+    check(cd[i] == bd[i] && cds[i] == bds[i], "daytime differs from baseline");
     bool changed = c.nightClass == 0 && unsigned(bn[i][0]) == 2;
     eligible += changed;
     if (!changed)
-      check(cn[i] == bn[i], "non-eligible vertex differs from baseline at night");
+      check(cn[i] == bn[i] && cs[i] == bs[i], "non-eligible vertex differs from baseline at night");
     // Jitter: class 0 moves by jitter*2/viewport*w in clip space, others never.
-    float wantX = c.nightClass == 0 ? .3f * 2 / W * c.z : 0, wantY = c.nightClass == 0 ? -.2f * -2 / H * c.z : 0;
-    check(std::abs(cn[i][1] - cz[i][1] - wantX) < 1e-4f && std::abs(cn[i][2] - cz[i][2] - wantY) < 1e-4f,
-          "unexpected vertex jitter offset");
+    // A stationary view takes the full jitter. Moving, eligible panes take
+    // 0.22*smoothstep(95,225,z) of it: none at 19 and 40 m, 0.11 at 160 m.
+    for (bool fixed : {false, true}) {
+      float t = std::clamp((c.z - 95) / 130, 0.f, 1.f), scale = c.nightClass == 0 ? 1.f : 0.f;
+      if (changed && !fixed)
+        scale = .22f * t * t * (3 - 2 * t);
+      const auto &p = fixed ? cs[i] : cn[i];
+      check(std::abs(p[1] - cz[i][1] - scale * unit) < 1e-4f &&
+                std::abs(p[2] - cz[i][2] - scale * -.2f * -2 / H * c.z) < 1e-4f,
+            fixed ? "unexpected stationary vertex jitter offset" : "unexpected moving vertex jitter offset");
+    }
   }
-  check(eligible == 3, "expected three newly eligible pane cases");
+  check(eligible == 5, "expected five newly eligible pane cases");
   check(cn[5][3] == 1, "shop-room probe did not produce a room");
 }
 
@@ -376,18 +392,30 @@ int main(int argc, char **argv) {
       quad(wall, -half, 3.2f, half, top, -w.d, -w.d, barColour(mat), mat, 0, 2 * half * scale, (top - 3.2f) * scale, 0);
       s.objects.push_back({s.add(std::move(wall))});
       uploadAll(s);
-      Frame last = finalFrame(night, sub);
-      Image c = sequence(taaC, small, night, sub), b = sequence(taaB, small, night, sub);
-      Image cf = fresh(taaC, small, last), bf = fresh(taaB, small, last);
-      double cHist = meanDiff(c, cf, towers), bHist = meanDiff(b, bf, towers);
-      Image ref = draw(fxC, large, last);
-      double cErr = referenceError(c, ref, towers), bErr = referenceError(b, ref, towers);
-      save(c, W, H, out + "/towers-" + name.substr(0, name.find(' ')) + std::to_string(int(w.d)) + "-current.png");
-      save(b, W, H, out + "/towers-" + name.substr(0, name.find(' ')) + std::to_string(int(w.d)) + "-base.png");
-      std::printf("night %s wall: mean %.1f, history effect current=%.3f base=%.3f, 4x reference MAE current=%.3f base=%.3f\n",
-                  name.c_str(), mean(c, towers), cHist, bHist, cErr, bErr);
-      check(mean(c, towers) > 3, "night tower scene too dark to measure");
-      check(cHist > .2 && cHist > 5 * bHist, "eligible night panes do not accumulate history");
+      // History evidence compares a sequence's last frame with a fresh frame at
+      // the same view and jitter index. Drifting 0.12 m a frame (0.27 px at
+      // 80 m), both are moving views with the same reduced jitter, so the whole
+      // difference is history. A stopped car takes the full jitter.
+      for (float step : {.12f, 0.f}) {
+        Frame last = finalFrame(night, step);
+        Image c = sequence(taaC, small, night, step), b = sequence(taaB, small, night, step);
+        Image cf = fresh(taaC, small, last), bf = fresh(taaB, small, last);
+        double cHist = meanDiff(c, cf, towers), bHist = meanDiff(b, bf, towers);
+        Image ref = draw(fxC, large, last);
+        double cErr = referenceError(c, ref, towers), bErr = referenceError(b, ref, towers);
+        const std::string tag = name.substr(0, name.find(' ')) + std::to_string(int(w.d)) + (step ? "-moving" : "");
+        save(c, W, H, out + "/towers-" + tag + "-current.png");
+        save(b, W, H, out + "/towers-" + tag + "-base.png");
+        std::printf("night %s wall %s: mean %.1f, history effect current=%.3f base=%.3f, 4x reference MAE current=%.3f base=%.3f\n",
+                    name.c_str(), step ? "drifting" : "stationary", mean(c, towers), cHist, bHist, cErr, bErr);
+        check(mean(c, towers) > 3, "night tower scene too dark to measure");
+        check(cHist > .2 && cHist > 5 * bHist, step ? "eligible night panes do not accumulate history while moving"
+                                                     : "eligible night panes do not accumulate history when stationary");
+        // Facade albedo is jitter-invariant, so stationary coverage nears the
+        // 4x reference (0.87 against 1.63 at 80 m). Lit Glass rooms are not.
+        if (!step && mat == Facade)
+          check(cErr < bErr - .1, "stationary night Facade does not accumulate subpixel coverage");
+      }
       double cs = flicker(taaC, small, night, 0, towers), bs = flicker(taaB, small, night, 0, towers);
       std::printf("night %s wall stationary mean frame change current=%.3f base=%.3f\n", name.c_str(), cs, bs);
       // A stopped car: the fixed-pixel stationary weight converges the jitter.
@@ -397,6 +425,8 @@ int main(int argc, char **argv) {
         double ct = tracked(taaC, small, night, step, shift, towers), bt = tracked(taaB, small, night, step, shift, towers);
         std::printf("night %s wall drift %.2f px/frame tracked luma change current=%.3f base=%.3f (%+.1f%%)\n",
                     name.c_str(), shift, ct, bt, 100 * (ct / bt - 1));
+        // No worse than the unaccumulated baseline, beyond numerical noise.
+        check(ct <= bt * 1.01 + .005, "tracked night pane drift worse than baseline");
       }
     }
     // Thin geometric bars over a deeper backdrop: depth-edge rejection limits
@@ -406,6 +436,9 @@ int main(int argc, char **argv) {
       double cm = flicker(taaC, small, night, sub, centre), bm = flicker(taaB, small, night, sub, centre);
       std::printf("night %s 0.6 px bars at 40 m, subpixel drift frame change current=%.3f base=%.3f\n",
                   mat == Facade ? "Facade" : "Stucco", cm, bm);
+      // Full moving jitter flickered these bars by 94.5 against 6.9 levels.
+      if (mat == Facade)
+        check(cm <= bm * 1.05, "moving 40 m night Facade bars flicker more than the unjittered baseline");
     }
 
     // 2. Controls stay rejected: history must not change them (TAA output equals
