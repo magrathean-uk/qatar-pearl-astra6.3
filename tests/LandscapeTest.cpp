@@ -325,7 +325,8 @@ int main(int argc, char** argv) {
       if (s.kind == LandscapeSolidKind::Lamp && s.p.z < -800 && s.p.z > -915) {
         float cx = 0, dd = wayD(crest, s.p.x, s.p.z, &cx), h = qanatCrest(s.p.z);
         if (dd < 5.5f && h > 0.3f && s.p.y < h - 0.05f) crestLow++;
-        if (dd < 5.5f && h > 0.3f && s.p.x < cx - 0.5f) crestWall++;
+        // the measured west lanterns stand on the pavement between kerb (3.34 m) and parapet face (5.74 m): CanalLamps.md
+        if (dd < 5.5f && h > 0.3f && s.p.x < cx - 0.5f && !(dd > 3.34f + s.radius && dd < 5.74f - s.radius)) crestWall++;
       }
       if (wayD(corso, s.p.x, s.p.z) < 8.5f) { if (s.kind == LandscapeSolidKind::Trunk) corsoTrees++; if (s.kind == LandscapeSolidKind::Lamp) corsoLamps++; }
     }

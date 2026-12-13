@@ -1352,6 +1352,8 @@ void placeMedinaBowls(Ctx& c, Scene& sc) {
 #include "BoulevardGarden.hpp"   // Pearl Boulevard west slip: divider bed and lawn (docs/BoulevardGarden.md)
 #define PEARL_BOULEVARDLAMPS_PLACE
 #include "BoulevardLamps.hpp"   // the six swan-necks left of the same slip (docs/BoulevardLamps.md)
+#define PEARL_CANALLAMPS_PLACE
+#include "CanalLamps.hpp"   // Street 201 crest: measured west lanterns, garden path lantern (docs/CanalLamps.md)
 namespace pearl {
 namespace {
 #include "BoulevardMedian.hpp"
@@ -1507,6 +1509,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   thin(c);
   auto uprights = marsa_palms::place(c, scene);
   bool gardenFork = garden201::place(c, scene);
+  canallamps_place::place(c);   // after Garden201, whose near west standard is head e
   // Resolve only the intersecting Corso trees, after all site selections.
   if (c.lions) {
     const Vec3 from = venezia::houses::frontPit(), to = venezia::houses::rearPit();
