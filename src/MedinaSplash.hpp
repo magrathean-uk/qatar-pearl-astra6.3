@@ -3,6 +3,7 @@
 // south axes of the rectified floor, in metres. See docs/MedinaSplash.md.
 #include "MedinaFountains.hpp"
 #include "MedinaGalleries.hpp"
+#include "MedinaPlanters.hpp"
 #include "MotionRoad.hpp"
 
 namespace pearl::medina_splash {
@@ -25,7 +26,7 @@ constexpr std::array<Vec3,19> survey{{
     {117.94f,0,193.24f},{118.88f,0,194.06f},{120.05f,0,194.52f},{121.27f,0,194.57f},
     {122.45f,0,194.24f},{123.45f,0,193.54f},{124.19f,0,192.57f}}};
 
-inline bool locate(const MapData& map,Vec3& origin) {
+inline bool locate(const MapData& map,Vec3& origin,bool& fountain) {
     const Way *ring=nullptr,*north=nullptr,*south=nullptr,*point=nullptr;
     for (const Way& w:map.ways) {
         const Way** slot=nullptr;
@@ -42,8 +43,9 @@ inline bool locate(const MapData& map,Vec3& origin) {
         *slot=&w;
     }
     if (!point || point->closed || point->pts.size()!=1 || point->get("pearl")!="point" ||
-        point->get("amenity")!="fountain" || point->get("osm")!="node" ||
+        point->get("osm")!="node" ||
         !(length(point->pts[0]-Vec3{114.07f,0,193.01f})<.075f)) return false;
+    fountain=point->get("amenity")=="fountain";
     for (auto w:{ring,north,south}) {
         if (!w || w->get("pearl")!="path" || w->get("osm")!="way" || w->get("highway")!="footway" ||
             tagFloat(*w,"pearl:width",0)!=2 || isBridge(*w) ||
@@ -500,9 +502,14 @@ inline Geo plume(int k) {
 
 inline void build(Scene& scene,const MapData& map) {
     Vec3 origin;
-    if (!locate(map,origin)) return;
+    bool fountain;
+    if (!locate(map,origin,fountain)) return;
     gallery::Plan galleries(map);
     if (!galleries.sites[0].roof || !galleries.sites[1].roof) return;
+    // A fresh Scene exports the isolated splash surface. When furnishing
+    // Terrain, the dry borders belong to the walks even with the jets removed.
+    if (!scene.objects.empty()) medina_planters::build(scene,map,origin,bearing,deck,jade);
+    if (!fountain) return;
     auto put=[&](uint32_t id,Vec3 p,float angle,float end) {
         scene.objects.push_back({id,origin+water::rotate(p,bearing),bearing+angle,{1,1,1},{1,1,1},0,end});
     };
