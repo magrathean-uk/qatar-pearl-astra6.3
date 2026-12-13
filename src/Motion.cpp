@@ -3207,6 +3207,7 @@ struct Motion::Impl {
 #include "TurnFork.inl"
 #include "BendMeet.inl"
 #include "PartnerGap.inl"
+#include "PassHold.inl"
 
   // On a short link a turn can be inside stopping distance at the
   // instant the route becomes known. If that turn would put the car
@@ -3439,6 +3440,7 @@ struct Motion::Impl {
         c.p = next; c.h = h; c.yaw = yaw;
         continue;
       }
+      passHold(int(i), dt);
       if (c.giveWay > 0) { c.giveWay -= dt; c.acc = std::min(c.acc, 0.0f); c.braking = true; }
       else c.yieldTo = 0;
       // advance can enter a new lane and draw its turn. Commit the
