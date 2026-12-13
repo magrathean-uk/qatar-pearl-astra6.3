@@ -135,6 +135,87 @@ DriveOut drive(Motion& m, int key, int seconds, uint32_t seed, bool off) {
   s.ringAccessOff = false;
   return o;
 }
+
+// A deterministic encounter on the gated fork (lanes 249 and 250, the exit of
+// the small ring west of the clock: 6126/6127 into 254 is trapped, 6129/6130
+// stays on that ring). No natural traffic (density 0). The cars ahead of the
+// Cruiser make their turn at the fork through the real chooseRandom, hook
+// included, each with an RNG state pinned to a draw that sends the unguarded
+// choice into 254. Guarded, the same draws must keep to the open turn.
+Rng pinned(Sim& s, int fork, int k) {
+  const bool was = s.ringAccessOff; const Rng saved = s.rng; Rng out{};
+  s.ringAccessOff = true;
+  for (uint64_t st = 1, found = 0;; st++) {
+    s.rng.s = st * 0x9E3779B97F4A7C15ull; out = s.rng;
+    if (s.ringTrap[s.chooseRandom(fork)] && int(found++) == k) break;
+  }
+  s.ringAccessOff = was; s.rng = saved;
+  return out;
+}
+int drawAt(Sim& s, int fork, const Rng& r) { const Rng saved = s.rng; s.rng = r; int c = s.chooseRandom(fork); s.rng = saved; return c; }
+
+constexpr int kStream = 12;
+struct Meet { float held = 0, passAt = -1; int trapTurns = 0, sealed = 0, peak = 0, hits = 0; bool via254 = false; };
+Meet encounter(Motion& m, uint32_t seed, bool off) {
+  auto& s = *m.m;
+  m.setTrafficDensity(0); m.setSeed(seed);
+  s.ringAccessOff = off; s.buildRingAccess();
+  Smp at = sampleAt(s.paths[246], 10);
+  m.reset({at.p.x, 0, at.p.z}, yawOf(at.t));
+  s.cars.clear();
+  std::vector<uint32_t> ids; std::vector<int> drawn; int k = 0; Meet o;
+  auto ours = [&](uint32_t id) { return std::count(ids.begin(), ids.end(), id) > 0; };
+  auto turn = [&](Sim::Car& c) {
+    c.nextConn = drawAt(s, c.path, pinned(s, c.path, k++));
+    o.trapTurns += s.ringTrap[c.nextConn];
+    drawn.push_back(int(c.id));
+  };
+  // A stream of kStream cars joins lane 249 or 250 at s 4 every 2.5 s while
+  // the Cruiser waits 40 s on lane 246, then the pilot drives for 150 s.
+  bool close = false; float held = 0;
+  for (int i = 1; i <= 120 * 190; i++) {
+    if (i % 300 == 0 && int(ids.size()) < kStream) {
+      const int lane = 249 + int(ids.size() % 2); const Path& P = s.paths[lane];
+      Sim::Car c; c.style = 0; c.hl = kDims[0].length * 0.5f; c.hw = kDims[0].width * 0.5f;
+      c.id = s.nextId++; c.path = lane; c.s = 4; c.vScale = .85f + .05f * float(ids.size() % 5); c.T = 1.4f; c.speed = 6;
+      Smp q = sampleAt(P, c.s); c.p = q.p; c.yaw = yawOf(q.t); c.h = q.h;
+      turn(c); s.cars.push_back(c); ids.push_back(c.id);
+    }
+    for (auto& c : s.cars)
+      if ((c.path == 249 || c.path == 250) && ours(c.id) && !std::count(drawn.begin(), drawn.end(), int(c.id))) turn(c);
+    Controls ctl = m.autopilot();
+    if (i <= 120 * 40) ctl = Controls{0, 1, 0, true};
+    m.step(1.f / 120, ctl);
+    auto p = m.player(); V2 q{p.p.x, p.p.z};
+    if (i > 120 * 40) { held = std::fabs(p.speed) < .3f ? held + 1.f / 120 : 0; o.held = std::max(o.held, held); }
+    o.via254 = o.via254 || s.onPath(254, q).dist < 2.5f;
+    if (len(q - kClock) < 30) close = true;
+    if (close && o.passAt < 0 && len(q - kClock) > 80) o.passAt = i / 120.f - 40;
+    int now = 0; for (const auto& c : s.cars) now += ours(c.id) && s.ringSealed[c.path];
+    o.peak = std::max(o.peak, now);
+  }
+  for (const auto& c : s.cars) o.sealed += ours(c.id) && s.ringSealed[c.path];
+  o.hits = m.telemetry().hits;
+  std::printf("encounter seed=%u %s turns=%d trapped-turns=%d cruiser-on-254=%d longest-hold=%.1fs clock-passed=%.1fs ours-on-sealed peak=%d end=%d/%d hits=%d\n",
+              seed, off ? "baseline" : "guarded", k, o.trapTurns, int(o.via254), o.held, o.passAt, o.peak, o.sealed, kStream, o.hits);
+  s.ringAccessOff = false; m.setTrafficDensity(1);
+  return o;
+}
+
+// Every draw value at the fork, not one seed's: over 512 RNG states the
+// unguarded choice reaches the trap for its weight share, the guarded never.
+void draws(Motion& m) {
+  auto& s = *m.m; s.buildRingAccess();
+  int trapOff = 0, trapOn = 0; const Rng saved = s.rng;
+  for (int fork : {249, 250}) for (uint64_t st = 1; st <= 512; st++) {
+    Rng r{}; r.s = st * 0x9E3779B97F4A7C15ull;
+    s.ringAccessOff = true; trapOff += s.ringTrap[drawAt(s, fork, r)];
+    s.ringAccessOff = false; trapOn += s.ringTrap[drawAt(s, fork, r)];
+  }
+  s.rng = saved;
+  std::printf("fork draws 2x512: unguarded into 254 %d, guarded %d\n", trapOff, trapOn);
+  check(trapOff > 300 && trapOff < 724 && trapOn == 0, "fork draw shares");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -154,7 +235,19 @@ int main(int argc, char** argv) {
       drive(m, key, sec, uint32_t(std::strtoul(argv[a], nullptr, 10)), off);
     return 0;
   }
+  if (mode == "encounter") {
+    draws(m);
+    for (uint32_t seed : {17u, 3201u}) for (bool off : {true, false}) encounter(m, seed, off);
+    return failures;
+  }
   graph(m);
+  draws(m);
+  // The original fault as a fixed encounter, under two seeds (no natural traffic).
+  for (uint32_t seed : {17u, 3201u}) {
+    Meet b = encounter(m, seed, true), g = encounter(m, seed, false);
+    check(b.trapTurns == kStream && b.via254 && b.passAt < 0 && b.held > 100 && b.sealed >= 5, "encounter baseline did not jam at the clock");
+    check(g.trapTurns == 0 && g.via254 && g.passAt > 0 && g.peak == 0 && g.hits == 0 && b.hits == 0, "encounter guarded did not clear the clock");
+  }
   int base0 = 0, fix0 = 0;
   float baseHeld = replay(m, true, base0), fixHeld = replay(m, false, fix0);
   check(baseHeld > 140 && base0 == 7, "replay did not reproduce the sealed-lane hold");
@@ -162,16 +255,17 @@ int main(int argc, char** argv) {
   // Regression on the reported start: the Pearl entrance clock under seed 3201.
   DriveOut base = drive(m, 0, 240, 3201, true);
   DriveOut fix = drive(m, 0, 240, 3201, false);
-  check(base.entered + base.spawned > 0, "baseline never reached the sealed lane (negative control lost)");
   check(fix.entered == 0 && fix.spawned == 0 && fix.onSealed == 0, "traffic entered a sealed lane");
   check(fix.passAt > 0, "pilot did not get past the clock");
   check(fix.hits == 0, "player hits");
   check(fix.fill > 0.95 * base.fill, "traffic volume dropped");
-  // Seed 17 from the same start: on Linux the baseline pilot never gets past
-  // the clock in 240 s while ten cars end up on the sealed lane.
+  // Seed 17 from the same start. Which natural draw jams at the clock shifts
+  // with traffic changes (docs/RingAccess.md), so the jam is only reported
+  // here; the fixed encounter above is the witness.
   DriveOut base17 = drive(m, 0, 240, 17, true);
   DriveOut fix17 = drive(m, 0, 240, 17, false);
-  check(base17.passAt < 0 && base17.onSealed > 0, "seed 17 baseline passed the clock (negative control lost)");
+  check(base.entered + base.spawned + base17.entered + base17.spawned > 0 && base.onSealed + base17.onSealed > 0,
+        "neither baseline draw reached the sealed lane (negative control lost)");
   check(fix17.passAt > 0 && fix17.entered + fix17.spawned == 0 && fix17.hits == 0, "seed 17 guarded drive");
   check(fix17.fill > 0.95 * base17.fill, "seed 17 traffic volume dropped");
   std::printf("%s\n", failures ? "ringaccess FAIL" : "ringaccess ok");
