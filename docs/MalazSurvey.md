@@ -84,7 +84,7 @@ The ears and the left side are never in frame.
 - Footway 771916808 curves round the north and east of the horse, matching the planter seen in the frames. The raised flowerbed and plinth are not mapped.
 - The drive passes the horse on parking aisle 771916810 at about 30 m, heading SSE, then curves away to the south-west after about 805 s.
 
-## Not done
+## Scope of the first fit
 
-- The 695-752 s approach solve (171 cameras, f 1568 px) is straight for its first 30 s (8.9 units with 0.37 units of lateral wander) and then almost stops while the camera pans. A straight run on its own fixes neither scale nor position, so it is not tied to the map: no bridge line, lamp or fountain dimensions. The next step would be picking the hotel portal piers and the bow-tie fountain in those frames.
-- Near lamps and the wider landscape around the horse were not measured.
+- The approach run alone could not establish the scale. The [causeway study](MalazBridge.md) now fits the lamp pairs, water court and gatehouse in those 171 cameras. It also gives an independent distant view of the bronze horse.
+- The wider landscape around the horse was not measured in this fit.
