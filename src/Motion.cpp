@@ -403,7 +403,8 @@ struct Motion::Impl {
       }
       float total = wayLength(w), sAcc = 0;
       bool arrival = hasRegisDrive && regis::graded(w.id);
-      bool fine = arrival || w.id == marsa_span::inbound || w.id == marsa_span::outbound;
+      // A partial route keeps its two-metre grade samples without adding a whole forecourt.
+      bool fine = regis::graded(w.id) || w.id == marsa_span::inbound || w.id == marsa_span::outbound;
       bool elev = arrival || (!w.closed && (wayHasExplicitHeight(w) || isBridge(w) || isTunnel(w)));
       for (auto& run : runs) {
         float runLen = 0; for (size_t i = 1; i < run.size(); i++) runLen += len(run[i] - run[i - 1]);
