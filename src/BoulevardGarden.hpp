@@ -89,7 +89,7 @@ inline Vec3 point(float s, float d, float y = 0, P2* dir = nullptr) {
   return {};
 }
 // Contract yaw that lays a template's local +x along the direction of travel at station s.
-inline float alongYaw(float s) { P2 u; point(s, 0, 0, &u); return std::atan2(u.z, u.x); }
+inline float alongYaw(float s) { P2 u{1, 0}; point(s, 0, 0, &u); return std::atan2(u.z, u.x); }
 inline float boulevardGap(float s) {
   const Vec3 p = point(s, 0); float best = 1e30f;
   for (size_t i = 1; i < std::size(kBoulevardPts); ++i) {
