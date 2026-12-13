@@ -7,7 +7,6 @@
 // whose tail is wholly beside the Cruiser's flank, and only when the
 // Cruiser's own predicted sweep never comes closer to that car than now.
 // The release is kept while the same geometry holds and the car stands.
-uint32_t crossingPass = 0;  // car the standing Cruiser was released past
 static shortcrossing::Box crossingBox(V2 p, V2 f, float hl, float hw) { return {p.x, p.z, f.x, f.z, hl, hw}; }
 bool crossingClear(const Car& q) const {
   if (pilotSweep.empty() || P.u < -0.05f || q.speed >= 0.05f || q.backLeft > 0 || q.passId ||
@@ -26,22 +25,22 @@ bool crossingClear(const Car& q) const {
 // must be evaluated again because the pass changed.
 bool shortCrossingPilot(const DrvOut& o) {
   int k = -1;
-  if (crossingPass)
-    for (size_t i = 0; i < cars.size(); ++i) if (cars[i].id == crossingPass) { k = int(i); break; }
-  const bool renew = k >= 0 && (!ap.passId || ap.passId == crossingPass);
+  if (ap.crossingPass)
+    for (size_t i = 0; i < cars.size(); ++i) if (cars[i].id == ap.crossingPass) { k = int(i); break; }
+  const bool renew = k >= 0 && (!ap.passId || ap.passId == ap.crossingPass);
   if (!renew) {
-    crossingPass = 0;
+    ap.crossingPass = 0;
     if (ap.passId || o.leader < 0 || o.leader >= int(cars.size())) return false;
     k = o.leader;
     const Car& q = cars[k];
     if (std::fabs(P.u) >= 0.05f || ap.held <= 4 || ap.waitingFor != q.id || q.idle <= 4) return false;
   }
-  if (!crossingClear(cars[k])) { crossingPass = 0; return false; }
-  crossingPass = cars[k].id;
-  if (ap.passId == crossingPass) return false;
-  ap.passId = crossingPass;
+  if (!crossingClear(cars[k])) { ap.crossingPass = 0; return false; }
+  ap.crossingPass = cars[k].id;
+  if (ap.passId == ap.crossingPass) return false;
+  ap.passId = ap.crossingPass;
   return true;
 }
 // brakeForTraffic keeps room for a waiting car's corner to swing clear of
 // the Cruiser. That car's corner is already beside and behind the Cruiser.
-bool shortCrossingSkip(const Car& q) const { return crossingPass && q.id == crossingPass && ap.passId == crossingPass; }
+bool shortCrossingSkip(const Car& q) const { return ap.crossingPass && q.id == ap.crossingPass && ap.passId == ap.crossingPass; }

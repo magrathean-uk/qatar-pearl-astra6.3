@@ -292,6 +292,7 @@ struct Motion::Impl {
   std::vector<Footprint> pilotSweep;  // only valid between autopilot() and the next traffic step
   struct Ap { float goal = 0; int lastPath = -1; int ringCount = 0; int ringEdge = -1; int next = -1; uint32_t passId = 0;
               uint32_t waitingFor = 0; float held = 0; int follow = -1;
+              uint32_t crossingPass = 0;  // car the standing Cruiser was released past
               int path = -1, leaderDbg = -99, why = 0, roomDbg = -1; float s = 0, gapDbg = 0; bool yielding = false; } ap;  // *Dbg: debugState
   std::vector<uint8_t> mainNet;  // from this path the car can keep driving through the network (no dead-end trap)
   std::vector<uint8_t> gentleNet;  // ditto without taking a tight connector
