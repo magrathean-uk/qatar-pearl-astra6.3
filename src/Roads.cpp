@@ -280,9 +280,11 @@ struct Cover {
 // ---------- builder ----------
 #include "MarsaPlaza.hpp"  // Street 110 throughabout at Porto Arabia (namespace marsa)
 #include "MarsaPaving.hpp"
+#include "QuartierKerb.hpp"
 
 struct Builder {
   const MapData& map;
+  QuartierKerb quartier;
   RoadFaces faces;
   marsa_span::Span span;
   marsa::passage::Opening gate;
@@ -688,6 +690,7 @@ struct Builder {
       cover.addPoly(ring, J.y);
     }
     gate.addCover(cover);
+    quartier.fit(*this);
     // Include the surveyed shoulders in the public footprint and in the
     // drive clipping probes. The original centrelines remain in the grid.
     if (street110On) for (const Chain& c:chains) {
@@ -2077,6 +2080,16 @@ struct Builder {
       }
     }
     const auto id=roads[tv.front().road].w->id;
+    const bool court=quartier.active && (ci==quartier.drive[0] || ci==quartier.drive[1]);
+    const int drive=ci==quartier.drive[1];
+    const bool link=quartier.active && quartier.links.contains(ci);
+    // Differencing two points only 15 cm apart rotates the short join
+    // slightly. Reuse the junction's own cross-section at each cut.
+    if (link || court) for (auto* row:{&tv.front(),&tv.back()}) {
+      if (court && row==&tv.back()) continue;
+      auto f=frameAt(c,roads,row->a);
+      row->t=f.t; row->r=f.r;
+    }
     const bool avenue=street110On && (street110::approach(id) || id==marsa::kRing || id==street110::crossStreet);
     bool loop = c.closed && c.trimA == 0 && c.trimB == 0;
     // road surface, 7 columns across: dusty edges, darker wheel paths
@@ -2106,13 +2119,17 @@ struct Builder {
           off = sign * x[k]; tint = shade[k];
         }
         Vec3 p = v.p + v.r * off;
-        row.push_back(VX(p, n, p.x * 0.25f, p.z * 0.25f, asphaltTint(p.x, p.z, tint), Asphalt));
+        Color surface=asphaltTint(p.x, p.z, tint);
+        // Warm paved threshold, retaining one drivable section under paint.
+        if (court && v.a<11) surface=Color{.56f,.405f,.33f}*(j==0 || j==6 ? .8f : .98f+vnoise(p.x,p.z)*.04f);
+        row.push_back(VX(p, n, p.x * 0.25f, p.z * 0.25f, surface, Asphalt));
       }
       rows.push_back(row);
       if (i == 0 || i + 1 == tv.size() || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f ||
-          avenue ||
+          avenue || (court && std::abs(v.a-10.06f)<.05f) ||
           (regisDrive && regis::graded(road.w->id))) {
-        farRows.push_back({row[0], row[3], row[6]}); for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f);
+        farRows.push_back({row[0], row[3], row[6]});
+        if (!court || v.a>=11) for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f);
         lastFar = v.a;
         // far bridge deck: footway, outer face with the parapet and soffit, so a distant deck is not a floating sheet.
         // Set 0.1 m inside the detail fascia and 3 cm under the detail footway where both LODs draw.
@@ -2132,11 +2149,13 @@ struct Builder {
       }
     }
     for (auto& sk : skirt) strip(far, sk, {1, 0, 1, 0, 1});
+    if (court) quartier.threshold(drive,rows);
     strip(avenue ? avenueNear : detail, rows, {1, 1, 1, 1, 1, 1}, false);
     strip(avenue ? avenueFar : far, farRows, {1, 1}, false);
 
     // edges: kerb + pavement, bridge parapet, tunnel wall
     for (int side = -1; side <= 1; side += 2) {
+      if (link && side<0) continue;
       if (avenue) {
         bool inner=(side>0)!=tv.front().fwd;
         bool bed=street110::approach(id) && (inner || insidePlaza(c));
@@ -2284,6 +2303,7 @@ struct Builder {
           if (offset<verge201::kCrossHalf+.001f) row.n=unit2(park.crossB-park.crossA);
         }
       }
+      if (court) quartier.entrance(detail,2*drive+(side<0),er2);
       // black and white kerbs only on tertiary approaches to marked crossings; Qanat residential kerbs stay pale (q294)
       std::vector<EdgeRow> run; bool runBW = false;
       auto flush = [&]() { if (run.size() >= 2) edgeStrip(run, runBW); run.clear(); };
@@ -3477,6 +3497,7 @@ struct Builder {
     rasSaihan();
     headEmit();
     emitJunctions();
+    quartier.emit(detail,far);
     if (opening.ok) opening.emit(detail.at(opening.origin),grade);
     if (grade.ok) {
       gardenBank(southBank,false);
