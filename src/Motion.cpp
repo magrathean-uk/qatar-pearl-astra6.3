@@ -3091,12 +3091,34 @@ struct Motion::Impl {
     if (best >= 0) c.nextConn = best;
   }
 
+  // On neighbouring lanes at a fork, a tight turn can sweep into the
+  // other lane even when the two connector centrelines never cross.
+  bool tightExitConflict(const Car& c, const Car& q, int turn, float acc) const {
+    const Path& mine = paths[c.nextConn];
+    const Path& other = paths[turn];
+    if (mine.tight == other.tight || q.speed <= 0 || q.speed >= c.speed) return false;
+    if (mine.tight) {
+      // Our nose is at the turn. Leave a driver already turning
+      // alongside us space to finish before swinging across.
+      return q.path == turn && paths[c.path].len - mine.inTrim - c.s <= c.hl &&
+             sideBy(c.p, c.yaw, c.hl, q.p, false) && forecastOverlap(c, q, acc, Forecast::Turn);
+    }
+    // We are closing from behind. Anticipate the slower driver's turn
+    // if it starts before our next decision. Once it enters, only renew
+    // a wait for that same driver, rechecking both forecasts.
+    bool entering = q.path == turn ? c.waitingFor == q.id :
+                    paths[q.path].len - other.inTrim - q.s <= q.speed * c.decT;
+    return entering && dot(q.p - c.p, fwd2(c.yaw)) > 0 &&
+           forecastOverlap(c, q, acc, Forecast::Turn) && forecastOverlap(c, q, acc, Forecast::Continue);
+  }
+
   // A collision on a hypothetical stop alone is insufficient: one
   // driver may already be clearing the crossing. Intervene only if
   // waiting another decision also exhausts the braking reserve.
   void brakeForPair(int self, DrvOut& o) const {
     const Car& c = cars[self];
     if (c.backLeft > 0 || o.acc <= -kPairBrake || (c.speed == 0 && o.acc <= 0)) return;
+    const bool parallel = !pilotSweep.empty() && c.nextConn >= 0 && edges[paths[c.path].edge].nLanes > 1;
     for (int j = 0; j < int(cars.size()); ++j) {
       const Car& q = cars[j];
       if (j == self || q.backLeft > 0) continue;
@@ -3105,14 +3127,16 @@ struct Motion::Impl {
       bool meeting = paths[c.path].conn && q.waitingFor == c.id && q.why == 2 && q.speed < 0.05f && q.idle > 1.5f &&
                      headOn(c.p, c.yaw, c.hl, q.p, q.yaw, false) &&
                      forecastOverlap(c, q, o.acc, Forecast::Turn);
-      // An adjacent turn already braking for us can finish inside the
-      // reverse cushion before our ordinary pair forecast calls a stop.
-      if (!pilotSweep.empty() && q.waitingFor == c.id && q.acc <= -kPairBrake &&
-          q.gapDbg <= kStandstillGap && c.nextConn >= 0) {
-        int turn = paths[q.path].conn ? q.path : q.nextConn;
+      if (parallel) {
+        const int turn = paths[q.path].conn ? q.path : q.nextConn;
         if (turn >= 0 && paths[turn].node == paths[c.nextConn].node && paths[turn].from != c.path &&
-            paths[paths[turn].from].edge == paths[c.path].edge &&
-            forecastOverlap(c, q, o.acc, paths[q.path].conn ? Forecast::Turn : Forecast::Brake)) meeting = true;
+            paths[paths[turn].from].edge == paths[c.path].edge) {
+          // An adjacent turn already braking for us can finish inside the
+          // reverse cushion before our ordinary pair forecast calls a stop.
+          if (q.waitingFor == c.id && q.acc <= -kPairBrake && q.gapDbg <= kStandstillGap &&
+              forecastOverlap(c, q, o.acc, paths[q.path].conn ? Forecast::Turn : Forecast::Brake)) meeting = true;
+          if (tightExitConflict(c, q, turn, o.acc)) meeting = true;
+        }
       }
       if (!meeting && (!forecastOverlap(c, q, o.acc, Forecast::Brake) ||
                        !forecastOverlap(c, q, o.acc, Forecast::Continue))) continue;
