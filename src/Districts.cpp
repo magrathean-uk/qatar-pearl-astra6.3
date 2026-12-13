@@ -3,6 +3,7 @@
 #include "DistrictsPalazzi.hpp"
 #include "EntranceMosque.hpp"
 #include "MalazLodge.hpp"
+#include "MarinaThirty.hpp"
 #include "MarinaTowers.hpp"
 #include "MarsaPortal.hpp"
 #include "PortoArcades.hpp"
@@ -1110,6 +1111,16 @@ void populate(Scene& scene,const MapData& map) {
         const auto& group=groups.at(w.id);
         if (&w==passage.gate) {
             marsa::build(lib,site,passage,storeVariants<3>);
+            continue;
+        }
+        if (group.count==1 && thirty::fit(w,ring)) {
+            // Only the two mouth edges and the court get new elevations.
+            // Keep the quay wings' original bay choices and shop fittings.
+            auto wing=[&](size_t j) {
+                streetWall(lib,site,Segment(ring[j],ring[(j+1)%ring.size()]),
+                           mix(site.seed+uint32_t(j)),ring);
+            };
+            thirty::build(lib,ring,wing,storeVariants<2>);
             continue;
         }
         if (group.count==1 && portico::build<Segment>(lib,site,ring)) continue;
