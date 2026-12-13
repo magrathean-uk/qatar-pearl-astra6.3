@@ -308,7 +308,7 @@ void paint(const MapData& map,const Surface& after) {
   require(!bad,"paired solid lines across the deck");
   // Approach: hatched chevrons and two continuous taper lines.
   float s0=project(si,{-998,0,-361}), s1=project(si,si.pts.back());
-  int chev=0,broken=0; 
+  int chev=0,broken=0;
   for (float s=s0+1;s<s1-1;s+=.25f) {
     Vec3 dir; Vec3 c=along(si,s,&dir); Vec3 l{dir.z,0,-dir.x};
     int lines=0; bool in=false;
