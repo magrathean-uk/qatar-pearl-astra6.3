@@ -41,6 +41,9 @@ inline std::vector<Fixture> worldFixtures(const MapData& map) {
   if (venezia::present(map)) {
     for (Vec3 p : venezia::posts) out.push_back({p, venezia::postRadius, 5.44f, FixtureKind::Gate});
     for (Vec3 p : venezia::lowPiers) out.push_back({p, venezia::lowPierRadius, 2.46f, FixtureKind::Gate});
+    venezia::houses::contacts([&](Vec3 p, float radius, float height) {
+      out.push_back({p, radius, height, FixtureKind::Gate});
+    });
   }
   return out;
 }

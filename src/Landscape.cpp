@@ -12,6 +12,7 @@
 #include "VergeTrees.hpp"
 #include "ParkGrade.hpp"
 #include "VeneziaPosts.hpp"
+#include "VeneziaGatehouses.hpp"
 #include "WestGarden.hpp"
 #include "RegisDrive.hpp"
 #include "VergeClear.hpp"
@@ -1383,9 +1384,30 @@ void buildLandscape(Scene& scene, const MapData& map) {
   bool westGarden = westgarden::present(map);
   thin(c);
   auto uprights = marsa_palms::place(c, scene);
+  // Resolve only the intersecting Corso trees, after all site selections.
+  if (c.lions) {
+    const Vec3 from = venezia::houses::frontPit(), to = venezia::houses::rearPit();
+    auto conflicts = [&](const Plc& p) {
+      return p.kind == KTree && venezia::houses::treeConflict(p.p, p.yaw, p.scale, scene.meshes[c.kit.tree[p.variant][0]]);
+    };
+    auto stem = [](const LandscapeSolid& s, Vec3 p) {
+      return s.kind == LandscapeSolidKind::Trunk && s.p.x == p.x && s.p.z == p.z;
+    };
+    for (Plc& p : c.out) if (length(p.p - from) < .15f && conflicts(p) &&
+        c.groundOk(xz(to), 4.6f, -1, 3.f, 1.5f) && c.spacingOk(xz(to), c.kit.treeSpec[p.variant].crownR * p.scale.x, 0)) {
+      for (auto& s : c.solids) if (stem(s, p.p)) s.p = to;
+      p.p = to;
+    }
+    c.st.trees -= std::erase_if(c.out, [&](const Plc& p) {
+      if (!conflicts(p)) return false;
+      std::erase_if(c.solids, [&](const LandscapeSolid& s) { return stem(s, p.p); });
+      return true;
+    });
+  }
   emit(c, scene, westGarden);
   isolagarden::build(scene, map, c.kit, c.solids);   // Isola Dana islets (x > 2300), appended after the older placement
   marsa_palms::finish(scene, uprights);
+  venezia::houses::build(scene, map, c.lions);
   // The garden appends its private meshes after the shared kit and all other sites.
   if (westGarden)
     westgarden::build(scene, c.kit, c.solids, c.st, [&](Vec3 p) { return c.carNear(xz(p)); });
