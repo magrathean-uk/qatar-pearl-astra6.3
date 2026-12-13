@@ -9,6 +9,7 @@
 #include "VeneziaSun.hpp"
 #include "NobiliLink.hpp"
 #include "PortoWelcome.hpp"
+#include "VivaBasin.hpp"
 #include "AvenueFrames.hpp"
 #include "LandmarksMarsaSpan.hpp"
 #include "RegisPodium.hpp"
@@ -47,6 +48,7 @@ void buildLandmarks(Scene& scene,const MapData& map) {
     marinavillas::build(scene,map);
     nobili::build(scene,map);
     porto::build(scene,map);
+    viva_basin::build(scene,map);
     avenue::build(scene,map);
     veneziasun::build(scene,map);
 }
