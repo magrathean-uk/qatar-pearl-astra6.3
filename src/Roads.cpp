@@ -15,6 +15,7 @@
 #include "ParkGrade.hpp"
 #include "DrivewayTurf.hpp"
 #include "RoadPaint.hpp"
+#include "VeneziaRail.hpp"
 #include <chrono>
 #include <cstdio>
 #include <algorithm>
@@ -875,6 +876,23 @@ struct Builder {
     float start = std::ceil(std::min(s0,phase) / per) * per;  // phase on chain arc length so dashes continue across ways
     for (float s = start; s < s1; s += per) lineAlong(c, std::max(s, s0), std::min(s + dash, s1), off, width, col, sk);
   }
+  // Corso Venezia canal bridge approach: double solid centre line, solid west edge, east parking edge broken at the
+  // two service openings (docs/VeneziaRail.md).
+  void paintVenezia(const Chain& c, float v0, float v1, float hw, Color W) {
+    using namespace veneziarail;
+    lineAlong(c, v0, v1, -kCentreOff, kCentreW, W, marks); lineAlong(c, v0, v1, kCentreOff, kCentreW, W, marks);
+    const Frame mid = frameAt(c, roads, 0.5f * (v0 + v1));
+    for (int sd = -1; sd <= 1; sd += 2) {
+      const float off = float(sd) * (hw - kEdgeInset);
+      if (mid.r.x * float(sd) <= 0) { lineAlong(c, v0, v1, off, kEdgeW, W, marks); continue; }  // west
+      float u0 = v0; bool open = !eastGap(frameAt(c, roads, v0).p.z);
+      for (float s = v0 + 0.1f;; s += 0.1f) {
+        float q = std::min(s, v1); bool now = !eastGap(frameAt(c, roads, q).p.z);
+        if (now != open || q >= v1) { if (open) lineAlong(c, u0, q, off, kEdgeW, W, marks); u0 = q; open = now; }
+        if (q >= v1) break;
+      }
+    }
+  }
   // Open angular zigzag (Q_0882): vertices every ~2.2 m alternating off +- amp, 0.12 m line, ends overlapped at the knees.
   void zigzag(const Chain& c, float s0, float s1, float off, float amp, Sink& sk) {
     Color W{0.93f, 0.93f, 0.9f};
@@ -1423,6 +1441,7 @@ struct Builder {
           if (kind == 1) {  // bridge: cream parapet wall, outer fascia, half soffit
             float wh = 0.92f;
             if (crest) { float t = std::clamp(std::min(a - rows[i].along, rows[j].along - a) / 3.f, 0.f, 1.f); wh = 0.70f * t * t * (3 - 2 * t); }
+            if (r.road >= 0 && veneziarail::railWay(roads[r.road].w->id)) wh = veneziarail::kPlinthH;  // plinth under the iron bays
             Vec3 w0 = p1, w1 = p1 + kUp * wh, w2 = p1 + n * 0.32f + kUp * wh, w3 = Vec3{w2.x, E.y - 0.95f, w2.z};
             Vec3 c0 = r.e - n * r.hTop + Vec3{0, -0.95f, 0};  // hTop carries the half width here
             c0.y = E.y - 0.95f;
@@ -1601,6 +1620,7 @@ struct Builder {
       }
       if (kind == 1) {
         const bool corso = rows[i].road >= 0 && roads[rows[i].road].w->id == kCorsoBridge;
+        const bool venezia = rows[i].road >= 0 && veneziarail::railWay(roads[rows[i].road].w->id);
         // close both ends of the parapet wall
         for (int endI = 0; endI < 2 && !crest; endI++) {  // crest ends taper to the pavement instead
           size_t k = endI ? j : i, k2 = endI ? j - 1 : i + 1;
@@ -1613,6 +1633,7 @@ struct Builder {
           size_t before = m.i.size();
           Q(m, q0, q1, q2, q3);
           if (m.i.size()==before+6) faces.add(b,c2,a.y,d.y);
+          if (venezia) { const Vec3 up = kUp * (veneziarail::kOrigWallH - veneziarail::kPlinthH); faces.add(b + up, c2 + up, b.y, c2.y); }  // keep the 0.92 m end face
         }
         std::vector<std::vector<Vertex>> rail; Color white{0.95f, 0.95f, 0.93f};
         float lastPost = -1e9f;
@@ -1638,7 +1659,7 @@ struct Builder {
           }
         }
         for (size_t k = i; k <= j; k++) {
-          if (corso || crest) break;
+          if (corso || crest || venezia) break;
           const EdgeRow& r = rows[k]; Vec3 base = r.e + r.n * (kKerbW + r.pave + 0.16f) + kUp * (kKerbH + 0.92f);
           Vec3 t0 = base + kUp * 0.42f, n = r.n;
           rail.push_back({VX(t0 - n * 0.035f, -n, r.along, 0, white, Metal), VX(t0 - n * 0.035f + kUp * 0.05f, -n, r.along, 0.05f, white, Metal),
@@ -1650,6 +1671,17 @@ struct Builder {
           }
         }
         strip(detail, rail, {1, 0, 1, 0, 1});
+        if (venezia && R.size() == j - i + 1) {  // canal bridge footways (docs/VeneziaRail.md): piers and iron bays, instanced in finish()
+          std::vector<Vec3> line;
+          for (size_t k = i; k <= j; k++) line.push_back(R[k - i][6].p + rows[k].n * (veneziarail::kWallT * 0.5f));
+          veneziarail::Layout lay = veneziarail::layout(line);
+          venPiers.insert(venPiers.end(), lay.piers.begin(), lay.piers.end());
+          venBays.insert(venBays.end(), lay.bays.begin(), lay.bays.end());
+          // The barrier keeps the original 0.92 m parapet face above the lowered plinth.
+          const float up = veneziarail::kOrigWallH - veneziarail::kPlinthH;
+          for (size_t k = i; k < j; k++)
+            for (int col : {7, 10}) { Vec3 a = R[k - i][col].p, b = R[k + 1 - i][col].p; faces.add(a + kUp * up, b + kUp * up, a.y, b.y); }
+        }
       }
       i = j;
     }
@@ -2503,6 +2535,7 @@ struct Builder {
     emitMarkings(ci, tv, loop);
   }
   std::vector<Vec3> trenchPts;
+  std::vector<veneziarail::Place> venPiers, venBays;  // Corso Venezia canal bridge rail placements
   std::map<std::pair<int64_t, int64_t>, float> goreLog;
 
   // ---------- markings ----------
@@ -2531,17 +2564,24 @@ struct Builder {
         zz.push_back({x.s - kZZ1, x.s - kZZ0}); zz.push_back({x.s + kZZ0, x.s + kZZ1});
       }
       auto inZZ = [&](float s) { for (auto& z : zz) if (s >= z.first && s <= z.second) return true; return false; };
+      // Corso Venezia canal bridge approach (docs/VeneziaRail.md): measured paint replaces the generic lines here.
+      float v0 = 0, v1 = -1;
+      if (veneziarail::paintWay(r.w->id)) for (float s = a0; s <= a1 + 1e-3f; s += 0.1f) {
+        float q = std::min(s, a1);
+        if (veneziarail::inStretch(frameAt(c, roads, q).p.z)) { if (v1 < v0) v0 = q; v1 = q; }
+      }
       auto withGaps = [&](float b0, float b1, auto&& fn) {  // split [b0,b1] by zigzag and crossing ranges
         laneFlare.clip(ci,b0,b1);
         if (b1<=b0) return;
         std::vector<float> cuts{b0, b1};
+        if (v1 > v0) { cuts.push_back(v0); cuts.push_back(v1); }
         for (const Crossing& x : crossings) if (x.chain == ci) { cuts.push_back(x.s - kZZ0); cuts.push_back(x.s + kZZ0); if (r.rank >= 3) { cuts.push_back(x.s - kZZ1); cuts.push_back(x.s + kZZ1); } }
         std::sort(cuts.begin(), cuts.end());
         for (size_t k = 0; k + 1 < cuts.size(); k++) {
           float u0 = std::max(b0, cuts[k]), u1 = std::min(b1, cuts[k + 1]); if (u1 - u0 < 0.3f) continue;
           float mid = 0.5f * (u0 + u1); bool cross = false;
           for (const Crossing& x : crossings) if (x.chain == ci && std::fabs(mid - x.s) < kZZ0) cross = true;
-          if (!cross) fn(u0, u1, inZZ(mid));
+          if (!cross && !(v1 > v0 && mid > v0 && mid < v1)) fn(u0, u1, inZZ(mid));
         }
       };
       bool minor = r.rank >= 7;
@@ -2572,6 +2612,7 @@ struct Builder {
           });
         }
       }
+      if (v1 > v0) paintVenezia(c, v0, v1, hw, W);
       // broken edge blocks along kerbs in zig-zag zones (residential, as on Street 201)
       for (auto& z : zz) {
         float u0 = std::max(a0, z.first), u1 = std::min(a1, z.second); if (u1 - u0 < 1) continue;
@@ -3536,6 +3577,20 @@ struct Builder {
     out(avenueFar,st.bytesFar);
     out(avenueGround,st.bytesSurface);
     out(malazKerbs,st.bytesSurface);
+    // Corso Venezia canal bridge piers and iron bays: two shared meshes, one instance per placement.
+    auto place = [&](Mesh m, const std::vector<veneziarail::Place>& ps, float farD, bool bay) {
+      if (ps.empty()) return;
+      size_t b = m.v.size() * sizeof(Vertex) + m.i.size() * 4; st.bytes += b; st.bytesSurface += b;
+      st.vertices += m.v.size(); st.triangles += m.i.size() / 3;
+      uint32_t id = scene.add(std::move(m)); st.meshes++;
+      for (const auto& p : ps) {
+        Instance in; in.mesh = id; in.p = p.p; in.yaw = p.yaw; in.pitch = p.pitch; in.farD = farD;
+        if (bay) in.scale = {1, 1, p.len / veneziarail::kBay};
+        scene.objects.push_back(in); st.instances++;
+      }
+    };
+    place(veneziarail::pierMesh(), venPiers, veneziarail::kPierFar, false);
+    place(veneziarail::bayMesh(), venBays, veneziarail::kBayFar, true);
     out(detail, st.bytesSurface); out(marks, st.bytesMarkings); out(decals, dec); st.bytesMarkings += dec; out(far, st.bytesFar);
   }
 
