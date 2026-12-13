@@ -1776,7 +1776,7 @@ struct Motion::Impl {
     Obb o = mkObb(p.p, p.yaw, HL + 0.25f, HW + 0.25f);
     for (Car& c : cars) {
       if (std::fabs(c.p.x - p.p.x) > 7 || std::fabs(c.p.z - p.p.z) > 7 || std::fabs(groundAt(c.p) - c.h) > 1.3f) continue;
-      V2 n; float d; if (satObb(o, mkObb(c.p, c.yaw, c.hl, c.hw), n, d)) c.stun = 1.0f;
+      V2 n; float d; if (satObb(o, mkObb(c.p, c.yaw, c.hl, c.hw), n, d) && !passCreepFree(c)) c.stun = 1.0f;
     }
   }
 
@@ -2524,6 +2524,7 @@ struct Motion::Impl {
 #include "TripleYield.inl"
 #include "PlayerInterlock.inl"
 #include "CrossWait.inl"
+#include "PassCreep.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
