@@ -18,7 +18,12 @@ The same kind of stub exists elsewhere on the map (connectors 12502, 12778, 1278
 
 ## Rule
 `src/LaneSupply.hpp` (pure) and `src/LaneSupply.inl` (inside `Motion::Impl`). `avoidFullSpur` first looks for a
-through-network exit as before. Only if it finds none, `laneSupplyExit` checks whether the chosen dead end can ever
+through-network exit as before. If there is none, a car must have spent at least 1.5 s idling and be yielding
+to the full spur at a standstill. In guided mode, require at least three seconds of waiting and trace the
+stationary queue from the Cruiser to this driver. The manual driver has no such queue, so the rule applies
+within 32 m of the stopped Cruiser. This preserves unrelated traffic elsewhere on the island.
+
+Only then does `laneSupplyExit` check whether the chosen dead end can ever
 hold this car (room beyond the trim less than the car's standing room). If it cannot, the car takes another legal exit
 from the same lane:
 - never one whose connector start the car has already reached (0.25 m margin, as leaveQueue),
@@ -28,12 +33,12 @@ from the same lane:
 
 A full dead end that could hold the car keeps the existing wait. A lane whose only exit is such a stub keeps the
 existing hold (no alternative). The new connector is then judged by the normal give-way, room, conflict and
-full-spur checks; no motion is forced, no contact check is relaxed, no RNG draw is added or moved.
+full-spur checks; no motion is forced, no contact check is relaxed. The decision itself uses no random numbers.
 
 ## Hook (src/Motion.cpp)
 Three lines: `#include "LaneSupply.hpp"`, `#include "LaneSupply.inl"` beside `PilotTravel.inl`, and
 `if (r < 0) r = laneSupplyExit(c);` in `avoidFullSpur`. Cost: a list of the lane's exits, built only when a dead end
-ahead is already full and no through exit exists. No scan over cars.
+ahead is already full and no through exit exists. The queue walk is bounded by the number of live cars.
 
 ## Checks
 `bash tests/check-lanesupply.sh` (Linux): 16 pure decision checks (observed fork, controls for every unchanged wait,
