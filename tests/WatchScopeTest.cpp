@@ -198,7 +198,7 @@ int main() {
   // 3. Census on the real map: every pair of connectors at one node from
   // neighbouring lanes of one edge, by the first condition that fails.
   int pairs = 0, inScope = 0, notTight = 0, longer = 0, sameExit = 0, otherRoad = 0, turned = 0, crossing = 0;
-  int exTurn = -1, exTurnB = -1, exCross = -1, exCrossB = -1, exExit = -1, exExitB = -1, exThru = -1, exThruB = -1;
+  int exExit = -1, exExitB = -1, exThru = -1, exThruB = -1;
   for (int i = 0; i < int(sim.paths.size()); ++i)
     for (int j = 0; j < int(sim.paths.size()); ++j) {
       const Path &P = sim.paths[i], &Q = sim.paths[j];
@@ -217,9 +217,8 @@ int main() {
       bool cross = false;
       for (size_t a = 0; a + 1 < P.pts.size(); ++a)
         for (size_t b = 0; b + 1 < Q.pts.size(); ++b) cross |= segIntersect(P.pts[a], P.pts[a + 1], Q.pts[b], Q.pts[b + 1]);
-      if (cross) { ++crossing; if (exCross < 0) { exCross = i; exCrossB = j; } continue; }
+      if (cross) { ++crossing; continue; }
       ++turned;
-      if (exTurn < 0) { exTurn = i; exTurnB = j; }
     }
   std::printf("Census: %d ordered neighbour-lane connector pairs; in scope %d; out: not tight %d, longer than car %d, "
               "same exit %d, exits on other roads %d, crossing %d, turned or side swapped %d\n",
