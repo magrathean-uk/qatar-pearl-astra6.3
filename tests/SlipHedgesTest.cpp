@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <set>
 #include <tuple>
 #include <vector>
@@ -24,9 +25,13 @@ static Vec3 world(const Instance& o, Vec3 v) {
 }
 static bool hasMat(const Mesh& m, uint32_t mat) { for (const Vertex& v : m.v) if (v.mat == mat) return true; return false; }
 static bool clippedLeaves(const Mesh& m) { return std::any_of(m.v.begin(), m.v.end(), [](const Vertex& v) { return v.mat == Leaves && v.v == -65536.f; }); }
+// Exact content identity: every vertex byte (Vertex is 48 packed bytes, Pearl.hpp) and every index.
+static bool same(const Mesh& a, const Mesh& b) {
+  return a.i == b.i && a.v.size() == b.v.size() && (a.v.empty() || std::memcmp(a.v.data(), b.v.data(), a.v.size() * sizeof(Vertex)) == 0);
+}
 using Key = std::tuple<uint32_t, long, long, long, long>;
 static long q(float v) { return std::lround(v * 1000.f); }
-static Key key(const Instance& o) { return {o.mesh, q(o.p.x), q(o.p.y), q(o.p.z), q(o.yaw)}; }
+static Key key(const Instance& o, uint32_t mesh) { return {mesh, q(o.p.x), q(o.p.y), q(o.p.z), q(o.yaw)}; }
 
 // One emitted hedge piece, measured from its world vertices.
 struct Seen { float s, front, back, top, foot, yawOff; const Instance* o; };
@@ -56,10 +61,65 @@ int main(int argc, char** argv) {
   buildLandscape(C, control); const LandscapeStats stC = landscapeStats();
   const TerrainField field(map);
 
-  std::multiset<Key> kc; for (const auto& o : C.objects) kc.insert(key(o));
+#ifdef SLIPPROOF_PERTURB   // negative controls for tests/check-slipproof.sh; each must fail the checks below
+  {
+    auto& M = A.meshes; auto& O = A.objects;
+    const uint32_t last = uint32_t(M.size() - 1);
+    if (SLIPPROOF_PERTURB == 1) {   // one real low planting added on the open lawn, on an existing shared low mesh
+      for (const Instance& o : C.objects) {
+        const Mesh& m = C.meshes[o.mesh];
+        if (o.nearD != 0 || hasMat(m, Bark) || clippedLeaves(m) || m.v.empty()) continue;
+        for (uint32_t j = 0; j < M.size(); ++j) if (same(M[j], m)) {
+          Instance n = o; n.mesh = j; n.p = bg::point(156.f, 10.f); n.p.y = field.height(n.p.x, n.p.z); O.push_back(n); break;
+        }
+        break;
+      }
+    }
+    if (SLIPPROOF_PERTURB == 2) M[last].v[0].p.y += .01f;           // one shared vertex after the insert moved
+    if (SLIPPROOF_PERTURB == 3) std::swap(M[last], M[last - 1]);    // shared meshes after the insert reordered
+    if (SLIPPROOF_PERTURB == 4) M.push_back(bg::bedCap());          // a third private template
+  }
+#endif
+
+  // boulevard_site::finish inserts two private bed templates (bg::bedBody, bg::bedCap) as one adjacent pair; later passes
+  // append shared meshes after them, so a control mesh id i is A id i, or i + 2 from the insert on. Locate the pair by exact
+  // content, prove every shared mesh keeps its content across the map (far skyline chunks over the site aside), and compare
+  // placements in A's numbering. With no pair located every check still runs on the identity map and fails loudly.
+  const size_t nA = A.meshes.size(), nC = C.meshes.size();
+  const Mesh bodyRef = bg::bedBody(), capRef = bg::bedCap();
+  std::vector<uint32_t> bodyIds, capIds;
+  for (size_t i = 0; i < nA; ++i) {
+    if (same(A.meshes[i], bodyRef)) bodyIds.push_back(uint32_t(i));
+    if (same(A.meshes[i], capRef)) capIds.push_back(uint32_t(i));
+  }
+  size_t inControl = 0;
+  for (const Mesh& m : C.meshes) if (same(m, bodyRef) || same(m, capRef)) ++inControl;
+  CHECK(bodyIds.size() == 1 && capIds.size() == 1, "private templates: %zu bed bodies, %zu caps", bodyIds.size(), capIds.size());
+  CHECK(inControl == 0, "control holds %zu bed templates", inControl);
+  const bool located = bodyIds.size() == 1 && capIds.size() == 1 && capIds[0] == bodyIds[0] + 1 && nA == nC + 2;
+  if (bodyIds.size() == 1 && capIds.size() == 1)
+    CHECK(capIds[0] == bodyIds[0] + 1, "bed body %u and cap %u are not one adjacent pair", bodyIds[0], capIds[0]);
+  const size_t at = located ? bodyIds[0] : nC;
+  auto mapped = [&](uint32_t i) { return uint32_t(i < at ? i : (located ? i + 2 : i)); };
+  {
+    std::set<uint32_t> chunkA, chunkC;
+    for (const auto& o : A.objects) if (o.nearD >= 640) chunkA.insert(o.mesh);
+    for (const auto& o : C.objects) if (o.nearD >= 640) chunkC.insert(o.mesh);
+    size_t changed = 0, moved = 0;
+    for (uint32_t i = 0; i < nC; ++i) {
+      const uint32_t j = mapped(i);
+      if (j < nA && same(A.meshes[j], C.meshes[i])) { if (j != i) ++moved; continue; }
+      ++changed;
+      CHECK(j < nA && chunkA.count(j) && chunkC.count(i), "shared mesh %u (control %u) changed or moved", j, i);
+    }
+    CHECK(changed <= 8, "skyline chunks changed: %zu", changed);
+    std::printf("mesh map: bed pair at %zu, %zu shared meshes shifted by 2 and byte-identical, %zu skyline chunks differ\n", at, moved, changed);
+  }
+
+  std::multiset<Key> kc; for (const auto& o : C.objects) kc.insert(key(o, mapped(o.mesh)));   // control ids in A's numbering
   std::vector<Seen> seen; size_t lawnOther = 0, lod1 = 0;
   for (const auto& o : A.objects) {
-    if (o.nearD >= 640 || kc.count(key(o))) continue;
+    if (o.nearD >= 640 || kc.count(key(o, o.mesh))) continue;
     const Mesh& m = A.meshes[o.mesh];
     const bg::Frame f = bg::frame(o.p);
     if (f.d < bg::kSlipHalf || f.s < bg::kLawnFrom - 1 || f.s > bg::slipLength()) continue;   // divider and elsewhere
