@@ -66,6 +66,7 @@ struct Engine {
   film::Track track;
   double filmTime = 0;
   int sunSlot = 0; // interactive L cycle, src/CameraTrack.hpp
+  bool night = false;
   bool haze = false; // interactive H, independent of L; --haze starts with it on
   // Interactive chase orbit (mouse drag) and controller right-stick look; both centre on reset.
   float orbitYaw = 0, orbitPitch = 0, stickYaw = 0, stickPitch = 0;
@@ -110,6 +111,7 @@ struct Engine {
   bool init(id<MTLDevice> device, const std::string &res, Options o) {
     opt = o;
     haze = o.haze;
+    night = o.night;
     map = loadMap(res + "/pearl.map");
     if (map.ways.empty()) {
       fprintf(stderr, "Cannot load map: %s/pearl.map\n", res.c_str());
@@ -228,6 +230,7 @@ struct Engine {
   void prepare(const Options &o) {
     opt = o;
     haze = o.haze;
+    night = o.night;
     camera = o.camera;
     lookYaw = o.lookYaw;
     lookPitch = o.lookPitch;
@@ -355,6 +358,7 @@ struct Engine {
     else if (opt.sunSet)
       f.sun = opt.sun;
     f.haze = haze;
+    f.night = night;
     vehicles::setPlayerBraking(controls.brake > .05f || controls.handbrake);
     if ((opt.eye || filmed) && opt.showCar)
       // Frame the real player at its pose from the independent eye.
@@ -553,8 +557,12 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     engine->startCauseway();
   if (k == 38)
     engine->startArrival();
-  if (k == 37) // L: clear morning, low dawn, late afternoon; light only
+  if (k == 45) // N restores the last daylight setting on a second press
+    engine->night = !engine->night;
+  if (k == 37) { // L selects daylight even after dark
+    engine->night = false;
     engine->sunSlot = (engine->sunSlot + 1) % film::sunPresets;
+  }
   if (k == 4) // H: marine haze on/off; light only, Command-H never reaches here
     engine->haze = !engine->haze;
   if (k == 46) {
@@ -1026,7 +1034,7 @@ int main(int argc, const char **argv) {
               "[--demo | --tour | --causeway | --arrival] [--time seconds] "
               "[--vfov degrees] [--eye x y z yaw pitch [--show-car]] "
               "[--video file.mp4 [--audio file.wav] --seconds N --fps N] "
-              "[--track file] [--sun x y z] [--haze]\n");
+              "[--track file] [--sun x y z] [--haze] [--night]\n");
       return 2;
     }
     std::vector<Options> shots;

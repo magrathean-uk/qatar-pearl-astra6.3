@@ -31,6 +31,9 @@ int main(int argc, char **argv) {
   Options haze;
   assert(parse({}, haze) && !haze.haze);
   assert(parse({"--haze", "--sun", "1", "1", "0"}, haze) && haze.haze && haze.sunSet);
+  Options night;
+  assert(parse({}, night) && !night.night);
+  assert(parse({"--night", "--haze", "--arrival"}, night) && night.night && night.haze);
   Options edge;
   assert(parse({"--vfov", "15"}, edge));
   assert(parse({"--vfov", "100"}, edge));
@@ -56,6 +59,16 @@ int main(int argc, char **argv) {
   }
   assert(manifest(argv[1], o, shots, error) && shots.size() == 2 &&
          !shots[0].haze && shots[1].haze);
+  {
+    std::ofstream f(argv[1]);
+    f << "dusk.png --pose 1 2 90 --haze\nlate.png --pose 1 2 90 --night\ndawn.png --pose 1 2 90\n";
+  }
+  assert(manifest(argv[1], o, shots, error) && shots.size() == 3);
+  assert(!shots[0].night && shots[0].haze && shots[1].night && !shots[1].haze &&
+         !shots[2].night && !shots[2].haze);
+  Options dark = o;
+  dark.night = true;
+  assert(manifest(argv[1], dark, shots, error) && shots[0].night && shots[1].night && shots[2].night);
   Options hazy = o;
   hazy.haze = true;
   assert(manifest(argv[1], hazy, shots, error) && shots[0].haze && shots[1].haze);

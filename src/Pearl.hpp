@@ -41,6 +41,7 @@ struct Frame {
  float time=0;
  Vec3 sun{.878f,.413f,-.219f};
  std::vector<Instance> dynamic;
+ bool night=false;
  bool haze=false; // optional diffuse Gulf light, independent of the sun bearing
 };
 struct Way { int64_t id=0; bool closed=false; std::vector<Vec3> pts; std::unordered_map<std::string,std::string> tags;
