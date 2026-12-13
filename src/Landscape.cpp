@@ -1354,6 +1354,8 @@ void placeMedinaBowls(Ctx& c, Scene& sc) {
 #include "BoulevardLamps.hpp"   // the six swan-necks left of the same slip (docs/BoulevardLamps.md)
 #define PEARL_CANALLAMPS_PLACE
 #include "CanalLamps.hpp"   // Street 201 crest: measured west lanterns, garden path lantern (docs/CanalLamps.md)
+#define PEARL_CANALVERGE_PLACE
+#include "CanalVerge.hpp"   // Street 201 east of the Qanat bridge: hedge on the approach, understorey beyond the water (docs/CanalVerge.md)
 namespace pearl {
 namespace {
 #include "BoulevardMedian.hpp"
@@ -1510,6 +1512,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   auto uprights = marsa_palms::place(c, scene);
   bool gardenFork = garden201::place(c, scene);
   canallamps_place::place(c);   // after Garden201, whose near west standard is head e
+  canalverge_place::place(c, scene);   // after the crest lamps and Garden201 stems it keeps clear of
   // Resolve only the intersecting Corso trees, after all site selections.
   if (c.lions) {
     const Vec3 from = venezia::houses::frontPit(), to = venezia::houses::rearPit();
