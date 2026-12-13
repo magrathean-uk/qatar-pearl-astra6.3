@@ -2,6 +2,7 @@
 #include "RenderTypes.h"
 #include "Sky.metal.h"
 #include "GoldenHour.metal.h"
+#include "ClearSky.metal.h"
 #include "Streets.metal.h"
 #include "Probes.metal.h"
 #include "GroundLight.metal.h"
@@ -827,6 +828,9 @@ float3 sceneSky(texture2d<float> sky, texture2d<float> golden, float3 ray, float
         float cover=mix(.285f,.224f,clearDay)+.51f*amber;
         skyL=mix(skyL,horizonL*mix(1.16f,mix(.38f,.89f,lobe),amber),cover*veil)+amber*veil*float3(.117f,.067f,.029f);
     }
+    // Clear day: measured cirrus wisps from the golden layer (docs/ClearSky.md).
+    float wisp=(flags&goldenSkyFlag) ? pearlClearSkyWeight(clearDay,alt,rough) : 0.f;
+    if (wisp>0) skyL=pearlClearSky(golden,skyL,ray,sun,alt,lobe,rough,wisp);
     float scattering=mix(.053f,.029f,clearDay)/(1.016f-cosS);
     if (dust>0) {
         // Marine haze: forward-scattered sunlight spreads into a pearl veil.
