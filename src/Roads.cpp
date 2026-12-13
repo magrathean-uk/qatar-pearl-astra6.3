@@ -303,6 +303,7 @@ struct Cover {
 #include "HayrTaper.hpp"
 #include "BoulevardShoulder.hpp"
 #include "SlipLawn.hpp"
+#include "SlipParapet.hpp"
 #include "BoulevardMerge.hpp"
 #include "TeatroApron.hpp"
 
@@ -314,6 +315,7 @@ struct Builder {
   LaneFlare laneFlare;
   HayrTaper hayrTaper;
   BoulevardMerge boulevardMerge;
+  SlipParapet slipParapet;
   TeatroApron teatroApron;  // Corso Venezia garage apron at Teatro Palazzo 4 (TeatroApron.hpp)
   RoadFaces faces;
   marsa_span::Span span;
@@ -1486,6 +1488,8 @@ struct Builder {
         }
         R.push_back(std::move(row));
       }
+      if (slipParapet.slip>=0 && kind==0 && rows[i].road==slipParapet.slip && rows[i].n.z<0)
+        slipParapet.build(detail,marks,faces,rows,i,R);
       const bool apron = kind==0 && (driveEdge(rows[i]) || parkCorner(rows[i]));
       // Both approaches run eastwards. Only the south-facing normal
       // on the registered slip points into garden 1036003536.
@@ -2544,7 +2548,9 @@ struct Builder {
         if (hv && v.p.y < underpass::kYOpen) for (int k = 0; k < 2; k++) for (float o : {0.03f, 0.15f, 0.45f, 0.9f}) u.open[k] = u.open[k] || cover.covered(v.p + v.r * ((k ? 1.f : -1.f) * (v.hw + o)), 0.0f);
         us.push_back(u);
       }
-      if (any) for (const auto& run : underpass::runs(us)) underpass::build(detail, marks, run, uint32_t(ci), faces);
+      if (any) for (const auto& run : underpass::runs(us))
+        underpass::build(detail, marks, run, uint32_t(ci), faces,
+                          ci==slipParapet.trench ? SlipParapet::replacesRail : nullptr);
     }
     // tunnel roof (cut and cover) and portal headwalls of the plain (car park and service) tunnels
     {
@@ -3661,6 +3667,7 @@ struct Builder {
     prepareSplitter();
     headPrepare();
     findCrossings();
+    slipParapet.fit(*this);
     for (int ci = 0; ci < int(chains.size()); ci++)
       if (!regisDrive || keepOutsideDrive(ci)) emitChain(ci);
     if (regisDrive) {

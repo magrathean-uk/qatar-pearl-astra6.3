@@ -193,7 +193,7 @@ template <class SinkT> void stripRows(Out<SinkT>& o, const std::vector<std::vect
 
 // One tunnel run: walls on both sides, ceiling, headwalls, rails and fixtures.
 template <class SinkT> void build(SinkT& structure, SinkT& fixtures, const std::vector<Sec>& run, uint32_t seed,
-                                 roads_detail::RoadFaces faces = {}) {
+                                 roads_detail::RoadFaces faces = {}, bool (*railMoved)(Vec3, Vec3) = nullptr) {
   if (run.size() < 2) return;
   Out<SinkT> S{structure}, F{fixtures}; Look L; Tally& T = tally(); T.runs++;
   const Vec3 up{0, 1, 0};
@@ -328,6 +328,7 @@ template <class SinkT> void build(SinkT& structure, SinkT& fixtures, const std::
                            VX(b - n * r + up * r, -n, 0, 0, L.rail, Metal), VX(b - n * r - up * r, -n, 0, 0, L.rail, Metal)}) row.push_back(v); }
         rl.push_back(row);
         bool ok = k + 1 < run.size() && use[k] && !q.covered && !run[k + 1].covered;
+        if (ok && railMoved && railMoved(c,n)) ok=false;
         ru.push_back(ok);
         if (!q.covered && !q.open[si]) line.push_back({c, n});
       }
@@ -338,6 +339,7 @@ template <class SinkT> void build(SinkT& structure, SinkT& fixtures, const std::
         if (k && acc - last < kPost && k + 1 < line.size()) continue;
         if (k && acc - last > 3 * kPost) { acc = 0; last = 0; }  // a new rail stretch
         last = acc; Vec3 nn = line[k].second, X = unit(cross(nn, up)), b = line[k].first;
+        if (railMoved && railMoved(b,nn)) continue;  // preserve post spacing on the other approach
         // two faces (road side and along): rendered two sided, the post reads as a solid 50 mm square tube
         F.quad(b - X * 0.025f - nn * 0.025f, b + X * 0.025f - nn * 0.025f, b + X * 0.025f - nn * 0.025f + up * 0.6f, b - X * 0.025f - nn * 0.025f + up * 0.6f, -nn, L.rail, Metal);
         F.quad(b - X * 0.025f - nn * 0.025f, b - X * 0.025f + nn * 0.025f, b - X * 0.025f + nn * 0.025f + up * 0.6f, b - X * 0.025f - nn * 0.025f + up * 0.6f, -X, L.rail, Metal);
