@@ -288,6 +288,49 @@ int main(int argc, char **argv) {
     CHECK(capture::manifest(dir + "/film-bad.txt", free, one, error) && one.size() == 1 && one[0].eye &&
           one[0].sunSet && near(one[0].sun, {0, 1, 0}));
   }
+  // --blue-sky: optional cloudless daylight sky, light only. Off by default,
+  // independent of --haze, --night and --sun, valid in every capture mode,
+  // inherited by manifest lines and never carried from one line to the next.
+  {
+    using capture::Options;
+    using capture::parse;
+    auto ok = [](std::vector<std::string> a) {
+      Options o;
+      return parse(a, o);
+    };
+    Options plain, blue, mixed, hazy, dark;
+    CHECK(parse({}, plain) && !plain.blueSky);
+    CHECK(parse({"--blue-sky"}, blue) && blue.blueSky && !blue.haze && !blue.night && !blue.sunSet &&
+          !blue.lens && !blue.demo && blue.shot.empty() && !blue.frames);
+    CHECK(parse({"--haze"}, hazy) && hazy.haze && !hazy.blueSky);
+    CHECK(parse({"--night"}, dark) && dark.night && !dark.blueSky);
+    CHECK(parse({"--night", "--blue-sky", "--haze", "--sun", "-.697", ".585", ".421"}, mixed) &&
+          mixed.blueSky && mixed.haze && mixed.night && mixed.sunSet &&
+          near(mixed.sun, unit(Vec3{-.697f, .585f, .421f})));
+    CHECK(ok({"--blue-sky", "--blue-sky"}));
+    CHECK(ok({"--shot", "a.png", "--blue-sky"}) && ok({"--blue-sky", "--benchmark", "30"}) &&
+          ok({"--video", "a.mp4", "--seconds", "2", "--fps", "30", "--blue-sky"}) &&
+          ok({"--shots", "m.txt", "--blue-sky"}) && ok({"--tour", "--blue-sky"}));
+    CHECK(!ok({"--blue-sky", "1"}) && !ok({"--bluesky"}) && !ok({"--blue"}));
+    {
+      std::ofstream f(dir + "/blue-shots.txt");
+      f << "a.png --blue-sky\nb.png\nc.png --haze --blue-sky\nd.png --night\n";
+    }
+    Options normal, inherited;
+    CHECK(parse({"--shots", dir + "/blue-shots.txt"}, normal) && !normal.blueSky);
+    CHECK(parse({"--shots", dir + "/blue-shots.txt", "--blue-sky"}, inherited) && inherited.blueSky);
+    std::vector<Options> own, all;
+    std::string why;
+    CHECK(capture::manifest(dir + "/blue-shots.txt", normal, own, why) && own.size() == 4);
+    CHECK(own.size() == 4 && own[0].blueSky && !own[1].blueSky && own[2].blueSky && own[2].haze &&
+          !own[3].blueSky && own[3].night && !own[1].haze && !own[1].night);
+    CHECK(capture::manifest(dir + "/blue-shots.txt", inherited, all, why) && all.size() == 4);
+    CHECK(all.size() == 4 && all[0].blueSky && all[1].blueSky && all[2].blueSky && all[3].blueSky &&
+          all[3].night && !all[1].haze);
+    { std::ofstream f(dir + "/blue-bad.txt"); f << "x.png --blue-sky yes\n"; }
+    std::vector<Options> none;
+    CHECK(!capture::manifest(dir + "/blue-bad.txt", normal, none, why) && none.empty());
+  }
   if (failures) {
     std::fprintf(stderr, "%d camera track check(s) failed\n", failures);
     return 1;

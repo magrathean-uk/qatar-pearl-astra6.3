@@ -29,6 +29,9 @@ struct Options {
   // manifest line inherits it from the command line or sets it for itself.
   bool haze = false;
   bool night = false;
+  // --blue-sky: optional cloudless daylight sky (Frame.blueSky,
+  // docs/BlueSky.md), inherited by manifest lines like --haze.
+  bool blueSky = false;
 
   // Called on a key press as well as on each physics tick, so a short
   // brake or reverse tap releases guidance before the next step.
@@ -88,6 +91,8 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
       o.haze = true;
     else if (a == "--night")
       o.night = true;
+    else if (a == "--blue-sky")
+      o.blueSky = true;
     else if (a == "--look" && i + 2 < args.size()) {
       o.lens = true;
       if (!number(args[++i], o.lookYaw) || !number(args[++i], o.lookPitch))

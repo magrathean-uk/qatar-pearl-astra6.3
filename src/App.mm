@@ -68,6 +68,7 @@ struct Engine {
   int sunSlot = 0; // interactive L cycle, src/CameraTrack.hpp
   bool night = false;
   bool haze = false; // interactive H, independent of L; --haze starts with it on
+  bool blueSky = false; // interactive B, kept through H, N, L and restarts; --blue-sky starts with it on
   // Interactive chase orbit (mouse drag) and controller right-stick look; both centre on reset.
   float orbitYaw = 0, orbitPitch = 0, stickYaw = 0, stickPitch = 0;
   int camera = 0;
@@ -111,6 +112,7 @@ struct Engine {
   bool init(id<MTLDevice> device, const std::string &res, Options o) {
     opt = o;
     haze = o.haze;
+    blueSky = o.blueSky;
     night = o.night;
     map = loadMap(res + "/pearl.map");
     if (map.ways.empty()) {
@@ -230,6 +232,7 @@ struct Engine {
   void prepare(const Options &o) {
     opt = o;
     haze = o.haze;
+    blueSky = o.blueSky;
     night = o.night;
     camera = o.camera;
     lookYaw = o.lookYaw;
@@ -358,6 +361,7 @@ struct Engine {
     else if (opt.sunSet)
       f.sun = opt.sun;
     f.haze = haze;
+    f.blueSky = blueSky;
     f.night = night;
     vehicles::setPlayerBraking(controls.brake > .05f || controls.handbrake);
     if ((opt.eye || filmed) && opt.showCar)
@@ -565,6 +569,8 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
   }
   if (k == 4) // H: marine haze on/off; light only, Command-H never reaches here
     engine->haze = !engine->haze;
+  if (k == 11) // B: cloudless blue sky on/off; light only, Command-B never reaches here
+    engine->blueSky = !engine->blueSky;
   if (k == 46) {
     sound->muted = !sound->muted;
     [sound setActive:active];
@@ -1034,7 +1040,7 @@ int main(int argc, const char **argv) {
               "[--demo | --tour | --causeway | --arrival] [--time seconds] "
               "[--vfov degrees] [--eye x y z yaw pitch [--show-car]] "
               "[--video file.mp4 [--audio file.wav] --seconds N --fps N] "
-              "[--track file] [--sun x y z] [--haze] [--night]\n");
+              "[--track file] [--sun x y z] [--haze] [--blue-sky] [--night]\n");
       return 2;
     }
     std::vector<Options> shots;

@@ -34,6 +34,7 @@ constexpr auto filmFormat = MTLPixelFormatRGBA8Unorm;
 constexpr uint32_t collectHighlights = 1u<<7; // after the three rear-view bits in ViewData.pad0
 constexpr uint32_t goldenSkyFlag = 1u<<8;     // golden-hour sky layer bound (docs/GoldenHour.md)
 constexpr uint32_t hazeFlag = 1u<<9;          // optional marine haze, Frame.haze (docs/Haze.md)
+constexpr uint32_t blueSkyFlag = 1u<<12;      // optional cloudless sky, Frame.blueSky (docs/BlueSky.md)
 constexpr auto sharedWrite = MTLResourceStorageModeShared | MTLResourceCPUCacheModeWriteCombined;
 constexpr size_t inFlight = 3;
 
@@ -499,7 +500,7 @@ struct Renderer::Impl {
     Visibility visible;
     Slot slots[inFlight]{};
     size_t cursor = 0;
-    bool temporalRequested=true, historyValid=false, lastHaze=false, lastNight=false;
+    bool temporalRequested=true, historyValid=false, lastHaze=false, lastNight=false, lastBlueSky=false;
     unsigned historyIndex=0, jitterIndex=0, historyAge=0;
     ViewData previous{};
 
@@ -1042,10 +1043,11 @@ struct Renderer::Impl {
         const bool useNight=frame.night && nightReady();
         const bool useTemporal=temporalEnabled() && targets.temporalReady();
         // A lighting switch invalidates the accumulated colour, not the camera.
-        if (frame.haze!=lastHaze || useNight!=lastNight) {
+        if (frame.haze!=lastHaze || useNight!=lastNight || frame.blueSky!=lastBlueSky) {
             resetTemporal();
             lastHaze=frame.haze;
             lastNight=useNight;
+            lastBlueSky=frame.blueSky;
         }
         // The analytic car cabins use this axis to shade the roof opening.
         // Keep it fixed in the dark and preserve the water plane in w.
@@ -1068,6 +1070,7 @@ struct Renderer::Impl {
         view.data.normals = normalMask;
         view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u) | (hasProbes ? 4u : 0u) | (hasGround ? 8u : 0u) |
                          (hasSky && hasGolden ? goldenSkyFlag : 0u) | (frame.haze ? hazeFlag : 0u) |
+                         (hasSky && frame.blueSky ? blueSkyFlag : 0u) |
                          (useNight ? nightFlag : 0u);
         if (targets.smallLight) view.data.pad0 |= collectHighlights;
         ProbeView probeView;
