@@ -1,30 +1,34 @@
 # Street 201 Mexican fan palms
 
-The east verge in Q_4080, Q_4083 and Q_4086 has a few upright, partly closed leaves above a deep skirt. In W_2037 individual pleats run into hanging strips with daylight between them. The old model left gaps through the centre, with broad pointed teeth, exposed spokes and a bright orange tuft. I used the near palm in Q_4083 for the overall profile and Q_4086 and W_2037 for the lower leaves and trunk.
+The Q_0876, Q_0882 and Q_0891 frames show the stalks between the upper fans and hanging strips on the lower leaves. The Washingtonia branch of `makePalm` uses six ages of leaf from the upright spear to the spent fans against the stem. The trunk and closed collar keep the previous geometry.
 
-## Construction
+## Blade construction
 
-Only the Washingtonia branch of `makePalm` uses `Washingtonia.hpp`. The trunk follows the existing bend, taper and flared foot. Uneven raised rings catch the light. The existing bark tile wraps with its grain across the stem and its knots drifting around it. The collar closes over the stalk bases. Each stalk has a capped end extending 12 mm past its blade root in template space, even at the far level.
+Each blade has one shared root inside its capped petiole. Neighbouring groups of pleats have different widths, lengths, bends and shading. The V between them stops 14% to 25% of the nominal blade length from the root. Two triangles join the sides of each V to the root. Raised strips can turn over a hinge. Older groups have a fork biased towards the longer side. Crests and troughs have different depths and tints.
 
-Six layers run from the upright spear to the spent leaves under the skirt. Four smaller fans fill the heart at close range. Each blade shares one root and one pleated arc. The raised tips can curl again at an intermediate fold. Older tips hang in narrow strips, some splitting part way down. Adjacent faces contribute to each shared normal, while a pointed end uses its own triangle normal. Solid Leaves stay within the unit UV square, with V from 0.05 at the stalk to 0.95 at the tip for `Breeze.metal.h`.
+The seed controls the arch, tilt and spread of the stalks. The three levels keep 42, 30 and 16 blades. Each retained root matches a root at the previous level within 0.1 mm. The short inner blades overlap more as the small heart fans drop out. The solid Leaves material keeps U inside the unit square and V from 0.05 at the root to 0.95 at each point for `Breeze.metal.h`.
 
-The main stalk layout consumes the same seeded sequence at every distance. The petioles shorten asymmetrically across the lean. Fewer leaves, wider fused cores and softer pleat contrast at range limit fine detail as it falls below a pixel. The three levels have 42, 30 and 16 attached blades. The near trunk uses ten sides in place of twelve. The far trunk uses three longitudinal sections in place of four. Placement, limewash, materials, distance bands and the shared distant chunk are unchanged.
+## Linux measurements against ae10ebba
 
-## Measurements
+`bash tests/check-fanfronds.sh` measures the mesh at the blade root. It projects the connected ribs onto the root plane. A deep cut has a radius below 60% of both neighbours. An uneven fan has a widest pleat over 1.45 times its narrowest, excluding pairs with a shorter radius below 70% of the longer. A tilted fan has outer unit rays whose vertical components differ by over 0.55.
 
-The table uses the four surveyed stems in [VergeTrees.md](VergeTrees.md), in approach order. Reach is the mean of the two horizontal half-spans in the template axes after scaling, as in `check-fanrow.sh`. Clearance is the minimum projected margin of the whole mesh against the Street 201 carriageway over all three levels, at rest.
+| Near template | Deep cuts, before / after | Uneven fans, before / after | Tilted fans, before / after | Triangles, before / after |
+| --- | ---: | ---: | ---: | ---: |
+| First | 0 / 101 | 0 / 41 | 2 / 8 | 4,542 / 4,460 |
+| Beacon and fourth | 0 / 100 | 0 / 41 | 1 / 5 | 4,884 / 4,782 |
+| Limewashed | 0 / 101 | 0 / 41 | 2 / 9 | 4,472 / 4,458 |
 
-| Stem | Near top (m) | Previous reach (m) | New reach (m) | Lowest leaf (m) | Clearance (m) | Near tips |
+The middle and far meshes retain 29 and 3 deep cuts respectively, with unchanged triangle and byte counts. The previous near mesh failed the new deep-cut check.
+
+`bash tests/check-washingtonia.sh` measures the four [surveyed stems](VergeTrees.md) on the real map. Reach averages the two horizontal half-spans in template axes after scaling. Clearance takes the minimum carriageway margin over all three levels at rest. Each near crown has 1,044 pointed ends. Hanging ends are the subset meeting the original width, drop and direction tests.
+
+| Stem | Near top (m) | Near reach before / after (m) | Lowest leaf (m) | Clearance (m) | Hanging ends | Skirt cover |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| First | 8.85 | 2.556 | 2.452 | 4.605 | 1.290 | 1,129 |
-| Beacon | 7.95 | 2.506 | 2.500 | 4.042 | 0.247 | 1,132 |
-| Limewashed | 8.20 | 2.127 | 2.200 | 4.196 | 0.382 | 1,113 |
-| Fourth | 9.30 | 2.630 | 2.623 | 4.729 | 0.206 | 1,132 |
+| First | 8.85 | 2.452 / 2.504 | 4.608 | 1.353 | 737 | 99% |
+| Beacon | 7.95 | 2.500 / 2.539 | 4.096 | 0.435 | 736 | 98% |
+| Limewashed | 8.20 | 2.200 / 2.214 | 4.240 | 0.320 | 791 | 89% |
+| Fourth | 9.30 | 2.623 / 2.664 | 4.792 | 0.310 | 714 | 89% |
 
-The fourth crown previously reached 0.679 m over the road. Its new margin exceeds the 0.08 m displacement cap. The alternate levels keep the tops within 0.085 m of the survey. On this WestGarden baseline, the landscape went from 36,636,444 to 36,530,712 unique mesh bytes, leaving 169,448 bytes below 35 MiB. Every fan mesh also uses fewer triangles than its predecessor.
+Skirt cover uses the existing 128 samples across the middle 70% of the width, 24% up from the lowest leaf. Centre cover averages nine parallel cuts around the mean blade root, each spanning 40% of the reach and spaced by 4.2% of the reach. The minimum across the four stems rose from 80.0% to 99.5% near, 42.4% to 89.5% at middle distance and 8.6% to 87.7% far. These are orthographic leaf measurements from the approach. The lowest face-to-corner normal dot product at rest and six breeze times was 0.261.
 
-## Reproducing the checks
-
-Run `bash tests/check-washingtonia.sh` on Linux with the real map. It checks attachment, UVs, colour, shared roots, pointed tips, road clearance, dimensions and per-mesh budgets. It checks each triangle against all three corner normals at rest and at six times with the shared breeze code.
-
-A 128-sample horizontal cut measures leaf coverage across the middle 70% of the crown width, 24% of the way up from the lowest leaf. The first palm rose from 82% to 98% coverage while its skirt extended 0.69 m lower. The fourth measured 88% against 89% before, on a skirt extending 0.46 m lower. This single cut supplements visual inspection. The Linux CPU comparisons use the approach cameras, approximate daylight, a shadow depth map and the existing bark albedo. Metal lighting, fine-edge shimmer in motion and the final in-car view still need the native integration pass.
+A comparison of the two Linux landscape builds found identical fields on all 63,944 instances and identical vertex and index data for all 12 date palm meshes. Unique landscape geometry fell from 36,639,024 to 36,627,144 bytes, leaving 73,016 bytes below 35 MiB. The CPU projections use approximate daylight. The street, Metal lighting and motion checks belong to the native integration pass.
