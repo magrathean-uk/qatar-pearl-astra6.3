@@ -9,7 +9,7 @@ namespace pearl::marsa_span {
 inline constexpr float start=-1.8f, landing=178.6f, lip=9.84f, outside=10.04f;
 inline constexpr Vec3 up{0,1,0};
 inline constexpr Color cream{.83f,.78f,.67f}, grey{.64f,.63f,.60f}, walk{.78f,.75f,.70f};
-inline constexpr Color brick{.69f,.415f,.335f}, drain{.405f,.387f,.37f}, shade{.49f,.47f,.435f};
+inline constexpr Color brick{.729f,.547f,.498f}, drain{.493f,.47f,.455f}, shade{.49f,.47f,.435f};
 inline constexpr Color asphalt{.325f,.327f,.334f};
 inline constexpr float supports[]={17.8f,47.8f,77.8f,101.7f,132.f,162.1f,184.1f};
 
@@ -147,7 +147,7 @@ void surface(Sink& sink,bool far,roads_detail::RoadFaces faces={}) {
                 if (far) q.band(.72f,0,4.53f,0,n,red,Pavers);
                 else {
                     for (float d:{.72f,2.26f,3.06f,3.86f,4.53f}) {
-                        float wear=(d==2.26f || d==3.86f) ? .92f : 1.f;
+                        float wear=(d==2.26f || d==3.86f) ? .886f : 1.f;
                         q.row.push_back(q.v(d,0,n,red*wear,Pavers));
                     }
                 }

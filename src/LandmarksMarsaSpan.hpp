@@ -49,8 +49,8 @@ inline bool present(const MapData& map) {
     return in && back;
 }
 
-constexpr Color cream{.925f, .842f, .632f}, creamShade{.86f, .78f, .60f}, salmon{.86f, .565f, .405f},
-                roofRed{.655f, .27f, .18f}, terracotta{.70f, .345f, .205f}, soil{.22f, .16f, .11f},
+constexpr Color cream{.92f, .80f, .62f}, creamShade{.58f, .49f, .37f}, salmon{.74f, .49f, .39f},
+                roofRed{.48f, .285f, .244f}, terracotta{.39f, .218f, .129f}, soil{.22f, .16f, .11f},
                 iron{.045f, .05f, .05f}, floorTone{.80f, .745f, .655f}, signBlue{.03f, .25f, .62f},
                 signWhite{.95f, .96f, .97f}, signBack{.55f, .57f, .58f};
 
