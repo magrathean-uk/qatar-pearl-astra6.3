@@ -16,6 +16,7 @@
 #include "DrivewayTurf.hpp"
 #include "RoadPaint.hpp"
 #include "VeneziaRail.hpp"
+#include "RoadIron.hpp"
 #include <chrono>
 #include <cstdio>
 #include <algorithm>
@@ -917,10 +918,12 @@ struct Builder {
     st.zigzags++;
   }
   // Local-frame decal from triangles/quads given as (lat, fwd) points.
-  void decalPoly(const Frame& f, std::vector<std::array<float, 2>> pts, Color col, Material mt, Sink& sk, float lift = kMarkY) {
+  void decalPoly(const Frame& f, std::vector<std::array<float, 2>> pts, Color col, Material mt, Sink& sk, float lift = kMarkY, uint32_t iron = 0) {
     std::vector<Vec3> ring; Vec3 n = unit(cross(f.r, Vec3{f.t.x, f.g, f.t.z}));
     for (auto& q : pts) ring.push_back(f.p + f.r * q[0] + Vec3{f.t.x, f.g, f.t.z} * q[1] + n * lift);
-    flatPoly(sk.at(f.p), ring, n, col, mt, 1.f);
+    Mesh& m = sk.at(f.p); uint32_t first = uint32_t(m.v.size());
+    flatPoly(m, ring, n, col, mt, 1.f);
+    if (iron) roadiron::tag(m, first, f.r, Vec3{f.t.x, f.g, f.t.z}, iron);  // cast iron covers (docs/RoadIron.md)
   }
   void bar(const Frame& f, float x0, float y0, float x1, float y1, float w, Color col, Sink& sk) {
     float dx = x1 - x0, dy = y1 - y0, l = std::hypot(dx, dy); if (l < 1e-4f) return;
@@ -2414,7 +2417,7 @@ struct Builder {
           bool flare=laneFlare.keep(ci,tv.front().a+g) || hayrTaper.keep(ci,tv.front().a+g);
           if (flare) f=laneFlare.kerbFrame(er,g,side);
           if (abraj::onBed(r.w->id)) f.g *= side;
-          decalPoly(f, {{f.hw - 0.48f, -0.45f}, {f.hw - 0.06f, -0.45f}, {f.hw - 0.06f, 0.45f}, {f.hw - 0.48f, 0.45f}}, {0.10f, 0.10f, 0.105f}, Metal, decals, kDecalY);
+          decalPoly(f, {{f.hw - 0.48f, -0.45f}, {f.hw - 0.06f, -0.45f}, {f.hw - 0.06f, 0.45f}, {f.hw - 0.48f, 0.45f}}, {0.10f, 0.10f, 0.105f}, Metal, decals, kDecalY, roadiron::Grate);
           // service cover sits 6 m on: take the footway there, not at this row, so it never hangs past a narrowing or a junction
           float gc = g + 6, pc = gc + 0.4f <= er.back().along ? 1e9f : 0.f;
           for (size_t q = 1; q < er.size() && pc > 0; q++) if (er[q].along >= gc - 0.4f && er[q - 1].along <= gc + 0.4f)
@@ -2426,7 +2429,7 @@ struct Builder {
               f=laneFlare.kerbFrame(er,gc,side,pc); d=0;
             }
             float x = f.hw + kKerbW + pc * 0.55f, h = kKerbH + 0.004f + 0.015f * pc * 0.55f + 0.004f;
-            decalPoly(f, {{x - 0.3f, -0.3f + d}, {x + 0.3f, -0.3f + d}, {x + 0.3f, 0.3f + d}, {x - 0.3f, 0.3f + d}}, {0.52f, 0.52f, 0.5f}, Metal, decals, h);
+            decalPoly(f, {{x - 0.3f, -0.3f + d}, {x + 0.3f, -0.3f + d}, {x + 0.3f, 0.3f + d}, {x - 0.3f, 0.3f + d}}, {0.52f, 0.52f, 0.5f}, Metal, decals, h, roadiron::Hatch);
           }
         }
       }
@@ -2658,7 +2661,7 @@ struct Builder {
           float x = (hashf(int(s), ci, 12) - 0.5f) * (2 * hw - 1.6f);
           std::vector<std::array<float, 2>> disc;
           for (int k = 0; k < 14; k++) { float an = k * 2 * kPi / 14; disc.push_back({x + 0.33f * std::cos(an), 0.33f * std::sin(an)}); }
-          decalPoly(f, disc, {0.17f, 0.165f, 0.16f}, Metal, decals, kDecalY);
+          decalPoly(f, disc, {0.17f, 0.165f, 0.16f}, Metal, decals, kDecalY, roadiron::Manhole);
         }
       }
     }
