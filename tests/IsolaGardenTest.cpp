@@ -57,17 +57,30 @@ int main(int argc, char** argv) {
   CHECK(ls.meshBytes < 35u * 1048576u, "landscape mesh data %.2f MB over 35", ls.meshBytes / 1048576.0);
   CHECK(st.instances <= ig::kInstanceBudget, "isola instances %zu over %zu", st.instances, ig::kInstanceBudget);
   CHECK(st.bytes <= ig::kByteBudget, "isola bytes %.2f MB over its share", st.bytes / 1048576.0);
-  CHECK(st.firstInstance + st.instances == sc.objects.size() && st.firstMesh + st.meshes == sc.meshes.size(), "isola output must be the tail of the layer");
+  // West Garden is emitted afterwards. Inspect exactly the contiguous range
+  // reported by Isola, and catch misplaced references outside it.
+  bool valid = st.firstInstance <= sc.objects.size() && st.instances > 0 &&
+               st.instances <= sc.objects.size()-st.firstInstance &&
+               st.firstMesh <= sc.meshes.size() && st.meshes > 0 &&
+               st.meshes <= sc.meshes.size()-st.firstMesh;
+  CHECK(valid,"Isola range is outside the landscape");
+  if (!valid) return 1;
+  const size_t meshEnd = st.firstMesh+st.meshes, objectEnd = st.firstInstance+st.instances;
+  for (size_t i=0;i<sc.objects.size();++i) {
+    auto mesh=sc.objects[i].mesh;
+    if (mesh>=st.firstMesh && mesh<meshEnd)
+      CHECK(i>=st.firstInstance && i<objectEnd, "Isola mesh %u used by outside object %zu", unsigned(mesh), i);
+  }
   CHECK(st.trees >= 40 && st.palms >= 60 && st.shrubs + st.beds >= 120 && st.hedges >= 60, "planting too thin");
   CHECK(st.slips == 2, "slips %zu (one per large home)", st.slips);
   CHECK(st.gates >= 4 && st.piers >= 7, "gates %zu piers %zu", st.gates, st.piers);
   CHECK(st.sails >= 3, "sails %zu", st.sails);
   CHECK(st.lawnArea > 15000.f && st.lawnArea < 60000.f, "lawn area %.0f", st.lawnArea);
-  for (size_t i = st.firstMesh; i < sc.meshes.size(); i++) { std::string e = Geo::validate(sc.meshes[i]); CHECK(e.empty(), "mesh %zu invalid: %s", i, e.c_str()); }
-  size_t badBand = 0, west = 0; for (size_t i = st.firstInstance; i < sc.objects.size(); i++) { const Instance& o = sc.objects[i]; if (!(o.farD > o.nearD) || o.mesh >= sc.meshes.size()) badBand++; if (o.p.x < ig::kX0) west++; }
+  for (size_t i = st.firstMesh; i < meshEnd; i++) { std::string e = Geo::validate(sc.meshes[i]); CHECK(e.empty(), "mesh %zu invalid: %s", i, e.c_str()); }
+  size_t badBand = 0, west = 0; for (size_t i = st.firstInstance; i < objectEnd; i++) { const Instance& o = sc.objects[i]; if (!(o.farD > o.nearD) || o.mesh >= meshEnd) badBand++; if (o.p.x < ig::kX0) west++; }
   CHECK(badBand == 0 && west == 0, "%zu bad bands, %zu instances west of x = 2300", badBand, west);
   { size_t org = 0;   // the landscape placement invariant: every full-detail origin on land, outside buildings and any water ring
-    for (size_t i = st.firstInstance; i < sc.objects.size(); i++) { const Instance& o = sc.objects[i]; if (o.nearD != 0) continue; if (!isLand(map, o.p.x, o.p.z) || inAny(blds, o.p.x, o.p.z) || inAny(pools, o.p.x, o.p.z) || inAny(waters, o.p.x, o.p.z)) org++; }
+    for (size_t i = st.firstInstance; i < objectEnd; i++) { const Instance& o = sc.objects[i]; if (o.nearD != 0) continue; if (!isLand(map, o.p.x, o.p.z) || inAny(blds, o.p.x, o.p.z) || inAny(pools, o.p.x, o.p.z) || inAny(waters, o.p.x, o.p.z)) org++; }
     CHECK(org == 0, "%zu full-detail isola origins off land, in a building or in water", org); }
 
   // ---------------- determinism, and the older layer is untouched (same output before the isola tail)
@@ -140,7 +153,7 @@ int main(int argc, char** argv) {
                       {"west gate", 2575.f, 935.f, 2480.f, 880.f}};
   for (const Cam& c : cams) {
     float yaw = std::atan2(c.tx - c.x, -(c.tz - c.z)); size_t seen = 0, near = 0;
-    for (size_t i = st.firstInstance; i < sc.objects.size(); i++) {
+    for (size_t i = st.firstInstance; i < objectEnd; i++) {
       const Instance& o = sc.objects[i]; float dx = o.p.x - c.x, dz = o.p.z - c.z, d = std::hypot(dx, dz);
       if (d < 1 || d > 320) continue;
       float a = std::atan2(dx, -dz) - yaw; while (a > 3.14159f) a -= 6.28318f; while (a < -3.14159f) a += 6.28318f;
