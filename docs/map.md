@@ -91,7 +91,7 @@ The current file has 6,712 ways and 56,637 points in 1,689,226 bytes. The island
 ## Caveats
 - OSM is thin on street furniture here: only 5 street lamps, 24 signals and 168 single trees are mapped. Place lamps and trees procedurally along roads and paths; use mapped ones as anchors.
 - Sidewalks are mostly implicit (10 roads carry sidewalk tags, 2 sidewalk ways). Infer from road class.
-- 426 buildings have no height or levels; their height is a type default.
+- 445 footprints have no tagged height or floor count. The importer starts with a type estimate and applies surveyed corrections where available. See the [map comparison](MapComparison.md).
 - One building ring fails shapely validity after simplification (self-touching); renderers should tolerate it.
 - Elevation is not in the file. Use bridge, tunnel and layer tags.
 - Pearl Boulevard eastbound at Abraj is tagged 2 lanes in OSM; the 03 frame shows 2 lanes at that point.
