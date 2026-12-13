@@ -154,12 +154,29 @@ void placement(const Scene& scene, const MapData& map) {
     if(s>-16 && s<20 && side>5.8f && side<9) row=s<0 ? 2:3;
     if (row<0) continue;
     const Mesh& m=scene.meshes[i.mesh];
-    cost+=int(m.i.size()/3);
+    // The measured fork shares the last lawn with the bed. Test the trunk
+    // and limb against the sightlines too, but measure the hedge at its own
+    // vertices. Garden201Test checks the tree's overhang and all three LODs.
+    bool fork=row==3 && distance(i.p,{-291.78f,0,-940.95f})<.2f &&
+              std::any_of(m.v.begin(),m.v.end(),[](auto& v){return v.mat==Bark;});
+    if (fork) {
+      auto stem=std::find_if(landscapeSolids().begin(),landscapeSolids().end(),[&](const auto& t){
+        return t.kind==LandscapeSolidKind::Trunk && length(i.p-t.p)<.001f;
+      });
+      check(stem!=landscapeSolids().end() && s-stem->radius>8.46f &&
+            terrain.kind(i.p.x,i.p.z)==Ground::Grass && std::abs(terrain.height(i.p.x,i.p.z)-i.p.y)<.012f,
+            "fork has its own grass seat beyond the second bed");
+    } else cost+=int(m.i.size()/3);
     bool lamp=std::any_of(m.v.begin(),m.v.end(),[](auto& v){return v.mat==Lamp;});
     float a=100,b=-100,h=-100,base=100;
     std::vector<Vec3> coords;
     for (const auto& v:m.v) {
       Vec3 p=world(i,v.p); coords.push_back(p);
+      if (fork) {
+        if (p.y>i.p.y && p.y<.7f)
+          check(dot(p-origin,along)>8.46f && !roads.onCarriageway(p.x,p.z),"trunk clears the clipped bed and drive");
+        continue;
+      }
       float x=row<2 ? dot(p-venezia::posts[row],axis)*(row?1:-1):dot(p-origin,along);
       a=std::min(a,x); b=std::max(b,x);
       h=std::max(h,p.y-i.p.y); base=std::min(base,p.y-i.p.y);
@@ -171,7 +188,7 @@ void placement(const Scene& scene, const MapData& map) {
       onRoad+=roads.onCarriageway(p.x,p.z);
       offGround+=std::abs(terrain.height(p.x,p.z)-i.p.y)>.012f || (row>=2 && terrain.kind(p.x,p.z)!=Ground::Grass);
     }
-    check(base<0 && base>-.15f,"base embedded in grade");
+    if (!fork) check(base<0 && base>-.15f,"base embedded in grade");
     if(lamp) {
       check(row<2 && h>4.7f && h<5.f,"pedestrian lantern height");
       if(row>=2) continue;
@@ -180,7 +197,7 @@ void placement(const Scene& scene, const MapData& map) {
       check(d>1.1f && d<1.7f && dot(i.p-venezia::lowPiers[row],face)>.85f,"lamp beside lower pier");
       for (const auto& o:landscapeSolids())
         if (o.kind==LandscapeSolidKind::Lamp && length(o.p-i.p)<.01f && o.radius>=.2f) ++lampContacts;
-    } else {
+    } else if (!fork) {
       check(i.tint.y<.9f && (row<2 ? h>.95f && h<1.15f : h>.55f && h<.75f),"low dark hedge");
       if (row<2) check(dot(i.p-venezia::posts[row],face)<-1.5f,"bed behind folded gate");
       spans[row].emplace_back(a,b);
