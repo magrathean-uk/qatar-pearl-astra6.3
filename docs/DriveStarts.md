@@ -77,8 +77,12 @@ plain-spawn.png
   exact start against both command-line forms, Delete in a `--venezia`
   launch, Command and repeat, takeover by W, arrow and brake, P, T, I, J,
   number keys, light and camera keys, and 20 s hands-free from each point with
-  road walls and fixtures and no hits. E shares the same key path; the lead
-  replays it through real keys.
+  road walls and fixtures and no hits. E (key code 14) has its own block in
+  the same file: exact start against `--eastbound` and `--pose 39.25 -163.41
+  108 --demo` (placed on the keyDown, before any tick), Command-E and repeat
+  ignored, 20 s hands-free with no hits or off-road ticks, then S takes over
+  in place, brakes to a standstill and backs up (negative speed, backwards
+  travel, wheel roll and gear -1), and E against V, G, P and Delete.
 
 ## Measurement (Linux, 120 Hz)
 
