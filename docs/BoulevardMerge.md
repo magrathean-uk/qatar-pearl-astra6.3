@@ -36,7 +36,7 @@ Run `bash tests/check-boulevardmerge.sh` from the project root. It builds the re
 | Neighbouring traffic samples in the site (72,104) | | 0 regressions |
 
 * Paired solid lines found on all 52 deck sections; both taper lines continuous on every approach section, 495 of them crossing a chevron. 2,412 paint triangles seated on asphalt.
-* Every triangle outside the site box (x −1045 to −805, z −505 to −320) is byte-identical to the generic build, including the boulevard divider kerb wear west of the nose.
+* With the [slip profile](BoulevardShoulder.md) held at its generic width, every triangle outside the site box (x −1045 to −805, z −505 to −320) is byte-identical to the generic build, including the boulevard divider kerb wear west of the nose.
 * Road meshes go from 102,018,852 to 101,943,204 bytes.
 * Fallbacks: a shifted boulevard deck, a changed lane count, a removed bridge tag and a missing 162348044 each give the generic mesh exactly; the seven-way partial map keeps the fixture.
 

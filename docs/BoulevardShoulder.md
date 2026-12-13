@@ -38,6 +38,6 @@ Run `bash tests/check-boulevardshoulder.sh` from the project root. The check cut
 | Generic control | Matching hash across 1,556,227 triangles outside the slip corridor and original merge box |
 | Road mesh size with the merge | 102,003,756 to 101,938,860 bytes, a saving of 64,896 bytes |
 
-The original `check-boulevardmerge.sh` treats the slip west of its merge box as exterior. Its generic control also disables this profile, so its exterior hash now differs there. The physical checks still find both deck lines in 52 of 52 cuts, no broken approach sections and no gaps, steps, duplicate surfaces or raised obstructions in 78,638 samples. The new comparison covers the combined area separately and also checks the deck against the merge-only control.
+The deck and slip have separate comparison runs. Removing 188684803 disables both changes. Spelling the mapped width as `3.40` keeps the numeric width and the merge but disables the measured slip profile. The bridge check uses those two controls to isolate the merge for its original exterior hash. It also checks the barriers against the full map. All the driving and paint probes use the actual map. The shoulder check compares the full map with both controls, including the exterior beyond the narrow strip west of the merge.
 
-The native view still needs comparison under the same cameras. These measurements check geometry and vertex tints. They do not establish the final apparent brightness in sunlight or the exact position of individual drains in the film.
+The physical checks found both deck lines in 52 of 52 cuts and no gaps, steps, duplicate surfaces or raised obstructions in 78,638 samples.

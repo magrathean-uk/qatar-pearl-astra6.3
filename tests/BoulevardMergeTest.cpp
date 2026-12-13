@@ -368,9 +368,20 @@ int main() {
   Surface before(generic),after(map);
   std::printf("Road meshes %zu -> %zu bytes; site triangles detail %zu -> %zu, far %zu -> %zu\n",before.stats.bytes,after.stats.bytes,
               before.localTris[0],after.localTris[0],before.localTris[1],after.localTris[1]);
-  require(before.outside==after.outside,"unchanged geometry elsewhere");
-  if (before.outside!=after.outside) {
-    auto a=before.far,b=after.far;
+  // The profile on the incoming slip is conditional on the joined deck.
+  // Isolate the merge for the original strict exterior hash by spelling the
+  // same physical width with an extra zero. This disables only the measured
+  // profile. BoulevardShoulderTest compares the full map to both controls.
+  auto isolated=map;
+  for (auto& w:isolated.ways) if (w.id==slipIn) w.tags["pearl:width"]="3.40";
+  Surface mergeOnly(isolated);
+  require(mergeOnly.barriers.size()==after.barriers.size() &&
+          !std::memcmp(mergeOnly.barriers.data(),after.barriers.data(),
+                       after.barriers.size()*sizeof(RoadBarrier)) &&
+          before.barriers.size()!=mergeOnly.barriers.size(),"control retains joined deck");
+  require(before.outside==mergeOnly.outside,"unchanged geometry outside the isolated merge");
+  if (before.outside!=mergeOnly.outside) {
+    auto a=before.far,b=mergeOnly.far;
     auto less=[](auto& x,auto& y){return x.first<y.first;};
     std::sort(a.begin(),a.end(),less); std::sort(b.begin(),b.end(),less);
     std::vector<std::pair<uint64_t,Vec3>> gone,added;
