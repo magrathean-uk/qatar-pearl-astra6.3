@@ -1,7 +1,9 @@
 #pragma once
 // Private Paint UVs, read before interpolation. U carries elapsed flight
-// seconds. V has a family, a five-bit source phase and a half-slot for
-// normalised flight progress (or the mobile part of an impact fleck).
+// seconds from one of two clocks: Clock for the five original pools, Splash
+// for the ground-level Medina Centrale court (docs/MedinaSplash.md). V has a
+// family, a five-bit source phase and a half-slot for normalised flight
+// progress (or the mobile part of an impact fleck).
 #ifdef __METAL_VERSION__
 namespace medinaSpray {
 #else
@@ -9,7 +11,7 @@ namespace medinaSpray {
 namespace pearl::medinaSpray {
 #endif
 enum Kind : unsigned { Jet, Drop, Sheet, Foam, Fleck, Ripple, Kinds };
-enum : unsigned { Clock = 3296, Code = 3300, Phases = 32 };
+enum : unsigned { Clock = 3296, Splash = 3298, Code = 3300, Phases = 32 };
 
 #ifndef __METAL_VERSION__
 inline void mark(Vertex& v, Kind kind, float seconds, int seed, float weight=0) {
@@ -36,18 +38,32 @@ inline bool site(float3 p) {
            (abs(dot(court,axis))<1.5f && z>3.f && z<16.f);
 }
 
+// The splash court has its own clock, so it never widens the pool guard
+// above. A tight static disc round the court drain, from the original world
+// position: its 24 flush outlets, the 2.17 m crest and every landing.
+inline bool court(float3 p) {
+    float2 d=p.xz-float2(120.836f,190.857f);
+    return p.y>=-.03f && p.y<=3.70f && dot(d,d)<=9.f;
+}
+
 // Keep the common reject path in registers. Passing the packed Vertex to
 // an out-of-line function otherwise forces a thread-local copy on every draw.
 __attribute__((always_inline))
 inline void animate(thread Vertex& v, device const ObjectData& m, constant ViewData& view) {
-    if (v.mat!=Paint || v.u<Clock || v.u>Clock+1.5f || v.v>-float(Code) ||
+    // Exactly the court interval takes the court clock and bound. Anything
+    // else, NaN included, meets the original pool test unchanged.
+    bool splash=v.u>=Splash && v.u<=Splash+1.5f;
+    if (v.mat!=Paint || (!splash && (v.u<Clock || v.u>Clock+1.5f)) || v.v>-float(Code) ||
         v.v<=-float(Code+Kinds*Phases) || m.tint.w<.5f) return;
     float key=-v.v-Code;
     float weight=2.f*fract(key);
     if (weight>1.f) return;
     float3 origin=float3(m.x.w,m.y.w,m.z.w)+view.eyeTime.xyz;
     float3 p=v.p;
-    if (!site(origin+m.x.xyz*p.x+m.y.xyz*p.y+m.z.xyz*p.z)) return;
+    float3 world=origin+m.x.xyz*p.x+m.y.xyz*p.y+m.z.xyz*p.z;
+    if (splash ? !court(world) : !site(world)) return;
+    // Both subtractions are exact in binary32, so the pools keep their bits.
+    float elapsed=v.u-(splash ? float(Splash) : float(Clock));
 
     uint kind=uint(key)/Phases;
     // Reused spouts have different origins, reused crown sectors different
@@ -56,7 +72,7 @@ inline void animate(thread Vertex& v, device const ObjectData& m, constant ViewD
                 +float(uint(key)%Phases)*.618034f;
     // Both waves make an integer number of turns in 16 s. Reduce the clock
     // before subtracting transit time, so a long drive retains fine glints.
-    float t=16.f*fract(view.eyeTime.w/16.f)-(v.u-Clock);
+    float t=16.f*fract(view.eyeTime.w/16.f)-elapsed;
     float a=6.2831853f*fract(3.375f*t+phase);
     float b=6.2831853f*fract(5.6875f*t+.73f*phase);
     float crest=.5f+.5f*cos(a), small=.5f+.5f*cos(b);
