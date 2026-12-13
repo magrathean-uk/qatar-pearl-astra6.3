@@ -15,6 +15,7 @@
 #include "ShortCrossing.hpp"
 #include "TurnStand.hpp"
 #include "ShoulderLock.hpp"
+#include "ForkHold.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -2484,6 +2485,7 @@ struct Motion::Impl {
 #include "FacingArcs.inl"
 #include "MergePocket.inl"
 #include "ShoulderLock.inl"
+#include "ForkHold.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
@@ -2748,7 +2750,7 @@ struct Motion::Impl {
         Loc l = behind(q, x);
         auto [p, yaw, h] = backPose(q, x);
         if (!paths[l.path].conn && l.s < 0.3f) return;
-        if (!reverseClear(j, mkObb(p, yaw, q.hl + 0.3f, q.hw + 0.3f), h, line, x)) return;
+        if (!reverseClear(j, mkObb(p, yaw, q.hl + 0.3f, q.hw + 0.3f), h, line, x) && !forkLineClear(j, line, x)) return;
         const float step = partner == -1 ? 0 : sustained ? 0.125f : meetingStep(head, cars[partner]);
         if (partner == -1 ? pilotContact(mkObb(p, yaw, q.hl, q.hw), h, 0.5f) < 1e8f :
                            !sweepClear(partner, p, yaw, q.hl, q.hw, 0.4f, step) ||
