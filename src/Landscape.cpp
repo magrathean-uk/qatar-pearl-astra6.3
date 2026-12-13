@@ -1245,7 +1245,10 @@ void buildKit(Scene& sc, Kit& k) {
 
 void thin(Ctx& c) {
   // keep the instance budget: every placement costs 1..3 instances; shed the least important decoration first (deterministic)
-  const long cap = 61500;
+  // Reserve a further 400 instances for the surveyed Pearl Boulevard
+  // planting and standards added after this pass. Keep the same selection
+  // on the main map and on the clock and boulevard control maps.
+  const long cap = 61100;
   static const int mult[9] = {3, 3, 2, 2, 2, 1, 2, 1, 2};
   // Surveyed poles stand outside the decorative budget. Charge only the
   // generic lamps they replace so the bridge does not thin other districts.

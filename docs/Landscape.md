@@ -70,5 +70,5 @@ About 62k instances (limit 65k): trees 5.9k and palms 4.1k at 3 LOD instances ea
 - Cutout sprays need alpha test (discard below 0.5) and two-sided rendering; the shader's Leaves path already does both.
 - Canopy preview (12 Dec 2026): a temporary software raster with a sun shadow map rendered the templates and the real-map Landscape layer at key 1 before and after; images and the tool are kept with the job, not in the repo. The Metal renderer has not been captured for this pass.
 - Preview used while building (software raster of the real map, not committed): lanterns, palms and trees were inspected at car-eye height at all nine spawns. The gardens pass (gateway, Street 201, gate, Corso Venezia) was checked by placement tests only; it has not been captured in the Metal renderer yet.
-- The instance budget is at the thinning cap (61.5k plus chunks); extra planting sheds distant tufts and hedge segments first.
+- The generic pass reserves 400 more instances for the surveyed Pearl Boulevard divider and lamps. Its cap is 61,100 before site additions and skyline chunks. Deterministic thinning starts with scattered grass after the first 400 tufts. The full layer still has to fit below 64,700 instances and 35 MiB.
 - Sign positions belong to StreetLife and are not known here; only the gate reserve, Gewan clearance and the tower sightlines are enforced.
