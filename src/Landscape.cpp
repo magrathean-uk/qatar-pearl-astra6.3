@@ -3,6 +3,7 @@
 #include "Geo.hpp"
 #include "Map.hpp"
 #include "MotionRoad.hpp"
+#include "Street110.hpp"
 #include "World.hpp"
 #include "AbrajLandscape.hpp"
 #include "GatewayPoles.hpp"
@@ -1030,6 +1031,7 @@ void placeRoundabouts(Ctx& c) {
 }
 
 void placeRoadside(Ctx& c) {
+  const bool avenue=street110::present(c.w.map);
   for (int wi : c.w.roadWays) {
     const Way& way = c.w.map.ways[size_t(wi)];
     int rank = roadRank(way);
@@ -1063,7 +1065,23 @@ void placeRoadside(Ctx& c) {
         // On this bay it crosses the near lion between lc0 and lc1.
         bool atLeaf = c.lions && way.id == 256499042 && side > 0 && s < 16.f;
         if (c.regisOn && regis::graded(way.id)) { ++g_vc.regisLamps; s += lampStep; continue; }   // narrow lane offsets miss the flared ramp
-        if (!atLeaf && !median && !inKey1Window(c, p)) c.tryLamp(p + n * (hw + (k == 3 ? 0.7f : corso ? 1.1f : 0.95f)), ly, k, yawOf(d) + (k == 3 && side < 0 ? PI : 0.f), id, wi);
+        V2 base=p+n*(hw+(k==3 ? .7f : corso ? 1.1f : .95f));
+        if (avenue && side>0 && street110::approach(way.id)) {
+          float at=marsa_span::station({base.x,0,base.z});
+          if (at>street110::full && at<-48) {
+            // Keep the two lamps beside the flared mouth on the last
+            // straight paving stones. The next pair sit on the crescent bays.
+            if (at>-100 && at<-90) at=-100;
+            bool east=way.id==street110::in;
+            float outer=street110::section(at,east).outer;
+            // Set the whole base on one surface, clear of the utility strip.
+            float setback=at>-169 && at<-90 ? .84f : .55f;
+            base=xz(marsa_span::point(at,outer+(east ? setback : -setback)));
+            ly=at>-90 ? .20f : .12f;
+          }
+        }
+        if (!atLeaf && !median && !inKey1Window(c, p))
+          c.tryLamp(base, ly, k, yawOf(d) + (k == 3 && side < 0 ? PI : 0.f), id, wi);
         s += lampStep * (0.92f + 0.16f * hf(id, 1));
       }
       if (graded) continue;

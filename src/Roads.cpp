@@ -9,6 +9,7 @@
 #include "RoadFaces.hpp"
 #include "MalazBorder.hpp"
 #include "MarsaSpan.hpp"
+#include "Street110.hpp"
 #include "RoadsUnderpass.hpp"
 #include "TurningCircle.hpp"
 #include "ParkGrade.hpp"
@@ -286,6 +287,12 @@ struct Builder {
   marsa_span::Span span;
   marsa::passage::Opening gate;
   const bool regisDrive = regis::matches(map);
+  const bool street110On = street110::present(map);
+  marsa::Beds avenueBeds;
+  // Use the same edge rows and chunk grid for both street ribbons.
+  // Matching bounds let one LOD take over exactly where the other ends.
+  Sink avenueNear{kChunk,0,kDetailFar,{}}, avenueFar{kChunk,kDetailFar,9000,{}};
+  Sink avenueGround{kChunk,0,9000,{}}; // one continuous kerb and lawn through the handoff
   std::vector<Road> roads;
   std::vector<Chain> chains;
   std::unordered_map<uint64_t, int> nodeOf;
@@ -327,6 +334,7 @@ struct Builder {
       std::string sw = w.get("sidewalk");
       if (sw == "no" || sw == "none" || sw == "separate") r.paveL = r.paveR = false;
       else if (sw == "left") r.paveR = false; else if (sw == "right") r.paveL = false;
+      if (street110On && street110::approach(w.id)) r.paveL=false;
       // Only the outside has room for a walk beside the northbound slip.
       if (w.id == lusail::northLocal) r.paveL = false;
       if (r.round) r.pave = std::min(r.pave, 2.0f);
@@ -496,6 +504,10 @@ struct Builder {
     }
     return false;
   }
+  static bool insidePlaza(const Chain& c) {
+    float a=marsa_span::station(c.v.front().p), b=marsa_span::station(c.v.back().p);
+    return std::min(a,b)>-89 && std::max(a,b)<-43;
+  }
   void buildJunctions() {
     gate.locate(span, chains, roads);
     std::unordered_map<int, std::vector<std::pair<int, bool>>> at;
@@ -514,6 +526,10 @@ struct Builder {
         Vec3 q = endPoint(c, st0, std::min(5.f, c.len * 0.4f));
         End e; e.chain = ci; e.atStart = st0; e.d = unit2(q - P); e.ang = std::atan2(e.d.z, e.d.x);
         const CV& cv = st0 ? c.v.front() : c.v.back(); e.road = cv.r; e.hw = roads[cv.r].hw; e.trim = 0.5f;
+        if (street110On && street110::approach(roads[cv.r].w->id)) {
+          Vec3 centre=P, tangent=e.d;
+          street110::fit(roads[cv.r].w->id,centre,tangent,e.hw);
+        }
         bool otherJ = st0 ? c.nodeB >= 0 : c.nodeA >= 0;
         if (otherJ && c.nodeA == c.nodeB) otherJ = true;
         e.maxTrim = std::min(32.f, c.len * (otherJ ? 0.45f : 0.8f));
@@ -556,6 +572,13 @@ struct Builder {
       }
       for (End& e : J.ends) {
         int64_t id = roads[e.road].w->id;
+        if (street110On && id==marsa::kRing && chains[e.chain].len<9) {
+          // Put the short transverse seam between the two new divider
+          // faces. The original 45% cut landed in the incoming shoulder.
+          float d=marsa_span::lateral(P);
+          e.trim=e.maxTrim=std::abs(d-(d>0 ? .59f : -.08f)) /
+                           std::abs(dot(e.d,marsa_span::across));
+        }
         if (J.fork) e.trim = e.maxTrim = J.fork->cut(id);
         // Both short forecourt links start inside the broad Street 100
         // cross-section. A 45% trim cut through the outside lane and pointed
@@ -589,6 +612,8 @@ struct Builder {
         Vec3 T; Vec3 Pc = endPoint(c, e.atStart, e.trim, &T);
         float hw = roads[(e.atStart ? c.v.front() : c.v.back()).r].hw;
         Frame f = frameAt(c, roads, e.atStart ? e.trim : c.len - e.trim); hw = f.hw;
+        if (street110On && street110::approach(roads[f.road].w->id))
+          street110::fit(roads[f.road].w->id,Pc,T,hw);
         Vec3 pr = perpR(T);
         plusC[k] = Pc + pr * hw;
         minusC[k] = Pc - pr * hw;
@@ -618,6 +643,7 @@ struct Builder {
           }
           continue;
         }
+        size_t cornerStart=ring.size()-1;
         // corner: quadratic Bezier with control at the meeting of both kerb lines
         Vec3 ta = -tang[k], tb = -tang[m];
         float det = ta.x * (-tb.z) - ta.z * (-tb.x); Vec3 d = b - a;
@@ -640,12 +666,38 @@ struct Builder {
             ring.push_back(q); kerbSide.push_back(1);
           }
         } else kerbSide.back() = 1;
+        if (street110On && marsa_span::station(P)>street110::west) {
+          // A return facing a bed belongs to the bed, including the
+          // unbroken median opposite a shop drive. Keep the outer returns.
+          auto planted=[&](const End& arm,const End& other,Vec3 q) {
+            if (!street110::approach(roads[arm.road].w->id) || gate.arm(arm.chain)) return false;
+            auto id=roads[other.road].w->id;
+            if (id==street110::crossStreet) return true;
+            if (street110::approach(id)) return std::abs(marsa_span::lateral(q))<2;
+            return id==marsa::kRing && (chains[other.chain].len<9 || insidePlaza(chains[arm.chain]));
+          };
+          if (planted(e,J.ends[m],a) || planted(J.ends[m],e,b)) {
+            marsa::Poly edge(ring.begin()+cornerStart,ring.end());
+            edge.push_back(b); avenueBeds.add(std::move(edge));
+            std::fill(kerbSide.begin()+cornerStart,kerbSide.end(),0);
+          }
+        }
       }
       while (from.size() < ring.size()) from.push_back(int(n) - 1);
       J.from = from; J.ring = ring; cornerKerbs.push_back({&J - junctions.data(), kerbSide});
       cover.addPoly(ring, J.y);
     }
     gate.addCover(cover);
+    // Include the surveyed shoulders in the public footprint and in the
+    // drive clipping probes. The original centrelines remain in the grid.
+    if (street110On) for (const Chain& c:chains) {
+      if (!street110::approach(roads[c.v.front().r].w->id)) continue;
+      auto rows=trimmed(c);
+      for (size_t k=1;k<rows.size();++k) {
+        const auto& a=rows[k-1]; const auto& b=rows[k];
+        cover.addPoly({a.p-a.r*a.hw,a.p+a.r*a.hw,b.p+b.r*b.hw,b.p-b.r*b.hw},0);
+      }
+    }
     st.junctions = junctions.size();
     if (clampedEnds) st.notes.push_back(std::to_string(clampedEnds) + " junction arms shorter than their corner radius (acute merges, short links); arms clamped to 45-80% of length");
   }
@@ -701,6 +753,12 @@ struct Builder {
     for (size_t i = 0; i < out.size(); i++) out[i].hw = hw[i];
     // junction ends keep their exact widths so the ribbon meets the junction patch edge
     if (!out.empty()) { out.front().hw = frameAt(c, roads, s0).hw; out.back().hw = frameAt(c, roads, s1).hw; }
+    if (street110On) for (TV& v:out) {
+      int64_t id=roads[v.road].w->id;
+      if (!street110::approach(id)) continue;
+      street110::fit(id,v.p,v.t,v.hw);
+      v.r=perpR(v.t);
+    }
     if (throat && (c.nodeA == forkNode || c.nodeB == forkNode)) {
       TV& join = c.nodeA == forkNode ? out.front() : out.back();
       bool ramp = roads[join.road].w->id == kGewanEntry;
@@ -1281,6 +1339,12 @@ struct Builder {
       // utility strip only on residential streets (Qanat); one column layout per run
       const bool utilRun = kind == 0 && rows[i].road >= 0 && roads[rows[i].road].rank == 5 && !roads[rows[i].road].service;
       const int lawnSide=kind==0 ? openingSide(rows[i]) : -1;
+      const bool avenue=street110On && kind==0 && rows[i].road>=0 &&
+                        street110::approach(roads[rows[i].road].w->id);
+      // The two continuous verges between the shop drives (Q_4962, Q_4971).
+      float s0=marsa_span::station(rows[i].e), s1=marsa_span::station(rows[j].e);
+      const bool shop=avenue && std::min(s0,s1)<-190 && std::max(s0,s1)>-190;
+      Sink& verge=avenue ? avenueGround : detail;
       std::vector<std::vector<Vertex>> R; std::vector<char> link;
       for (size_t k = i; k <= j; k++) {
         EdgeRow r = rows[k]; if (r.kind != kind) r.hTop = rows[k == i ? i + 1 : k - 1].hTop;  // crest end row: deck half width
@@ -1299,7 +1363,7 @@ struct Builder {
           Vec3 p1 = E + n * (kKerbW + r.pave) + kUp * (kh + 0.004f + 0.015f * r.pave);
           // pale worn unpainted kerb (q294): slow tonal drift per metre instead of one flat stone colour
           float wear = 0.94f + 0.09f * vnoise(a / 3.1f, float(i & 7) * 13.f);
-          Color sc = bwKerb ? Color{0.9f, 0.9f, 0.88f} : stone * wear; Material sm = bwKerb ? Paint : Stone;
+          Color sc = (bwKerb || shop) ? Color{0.9f, 0.9f, 0.88f} : stone * wear; Material sm = (bwKerb || shop) ? Paint : Stone;
           const auto id = r.road >= 0 ? roads[r.road].w->id : 0;
           const bool entrance = id == abraj::safliya || id == abraj::street100 || id == abraj::slip;
           const Color pink{.64f,.56f,.54f};
@@ -1375,19 +1439,39 @@ struct Builder {
           Bank& bank=grade.s(q)>0 ? northBank : southBank;
           (driveEdge(rows[i]) ? bank.drive : bank.corner).push_back(q);
         }
-      } else if (bwKerb && kind == 0) {
+      } else if ((shop || bwKerb) && kind == 0) {
+        if (shop) {
+          // Turf replaces the walk up to the planted shop frontage. Match
+          // the dropped paving at both ends so each driveway stays open.
+          for (size_t k=0;k<R.size();++k) {
+            auto& row=R[k];
+            auto& edge=rows[i+k];
+            float s=marsa_span::station(edge.e);
+            float width=marsa_span::lateral(edge.e)>0 ? 5.40f : 3.75f;
+            float t=std::clamp(std::min(std::abs(s-s0),std::abs(s-s1))/3.f,0.f,1.f);
+            Vec3 back=lerp(row[row.size()-3].p,row[3].p+edge.n*width,t);
+            Color lawn=Color{.39f,.52f,.235f}*(.92f+.12f*hashf(int(k),34));
+            row.resize(4);
+            for (Vec3 p:{row[3].p,back}) row.push_back(VX(p,kUp,p.x*.5f,p.z*.5f,lawn,Grass));
+            row.push_back(VX(back,edge.n,edge.along,0,lawn*.8f,Grass));
+            row.push_back(VX({back.x,-.25f,back.z},edge.n,edge.along,.35f,lawn*.8f,Grass));
+          }
+          link={1,0,1,0,1,0,1};
+        }
         // black and white kerb blocks (1 m): emit kerb faces per block with hard colour change, pavement as usual
         std::vector<char> paveOnly(link.size(), 0); for (size_t q = 4; q + 1 < link.size(); q++) paveOnly[q] = link[q];
-        strip(detail, R, paveOnly);
+        strip(verge, R, paveOnly);
         for (size_t k = 0; k + 1 < R.size(); k++) {
           float a0 = rows[i + k].along, a1 = rows[i + k + 1].along;
           for (float a = std::floor(a0); a < a1; a += 1.0f) {
             float t0 = std::max(0.f, (a - a0) / (a1 - a0)), t1 = std::min(1.f, (a + 1 - a0) / (a1 - a0)); if (t1 <= t0) continue;
             Color c = (int(a) & 1) ? Color{0.07f, 0.07f, 0.075f} : Color{0.92f, 0.92f, 0.9f};
+            if (shop) c=((int(a)&1) ? Color{.14f,.15f,.13f} : Color{.88f,.77f,.52f})*
+                        (.95f+.08f*hashf(int(a),26));
             std::vector<std::vector<Vertex>> blk(2);
             for (int z = 0; z < 2; z++) { float t = z ? t1 : t0;
               for (int q = 0; q < 4; q++) { Vertex v = R[k][q]; v.p = lerp(R[k][q].p, R[k + 1][q].p, t); v.c = c; blk[z].push_back(v); } }
-            strip(detail, blk, {1, 0, 1});
+            strip(verge, blk, {1, 0, 1});
           }
         }
       } else if (kind == 0 && park.ok) {
@@ -1409,7 +1493,7 @@ struct Builder {
         // must be no rose retaining panel through the walk at the landing.
         if (parkSide(rows[i]) && grade.s(rows[i].e)>0 && grade.s(rows[j].e)>0)
           link.back()=0;
-        if (!any) strip(detail, R, link);
+        if (!any) strip(verge, R, link);
         else {
           std::vector<char> kerbOnly(link.size(), 0); kerbOnly[0] = kerbOnly[2] = 1;
           for (size_t a = 0, M = R.size(); a + 1 < M;) {
@@ -1435,7 +1519,7 @@ struct Builder {
         gewanwalls::build(detail,R);
       } else if (kind==1 || kind==4) strip(detail, R, link, false, {faces,6});
       else if (kind==2) strip(detail, R, link, false, {faces,0});
-      else strip(detail, R, link);
+      else strip(verge, R, link);
       if (kind == 0) {
         // end caps: no open kerb or pavement section (black walls) where a run stops at a throat or a gore
         for (int endI = 0; endI < 2; endI++) {
@@ -1449,7 +1533,7 @@ struct Builder {
         // concrete gutter band on the asphalt beside the kerb (decal band)
         std::vector<std::vector<Vertex>> gut; const Color gc{0.47f, 0.465f, 0.45f};
         const int grk = rows[i].road >= 0 ? roads[rows[i].road].rank : 9;
-        for (size_t k = i; k <= j && (grk == 4 || grk == 5); k++) { const EdgeRow& r = rows[k];
+        for (size_t k = i; k <= j && !avenue && (grk == 4 || grk == 5); k++) { const EdgeRow& r = rows[k];
           gut.push_back({VX(r.e - r.n * 0.3f + kUp * kDecalY, kUp, r.along, 0, gc, Concrete), VX(r.e + kUp * kDecalY, kUp, r.along, 0.3f, gc, Concrete)}); }
         strip(decals, gut, {1});
       }
@@ -1992,6 +2076,8 @@ struct Builder {
         v->g=0;
       }
     }
+    const auto id=roads[tv.front().road].w->id;
+    const bool avenue=street110On && (street110::approach(id) || id==marsa::kRing || id==street110::crossStreet);
     bool loop = c.closed && c.trimA == 0 && c.trimB == 0;
     // road surface, 7 columns across: dusty edges, darker wheel paths
     static const float colX[7] = {-1.f, -0.88f, -0.55f, 0.f, 0.55f, 0.88f, 1.f};
@@ -2024,6 +2110,7 @@ struct Builder {
       }
       rows.push_back(row);
       if (i == 0 || i + 1 == tv.size() || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f ||
+          avenue ||
           (regisDrive && regis::graded(road.w->id))) {
         farRows.push_back({row[0], row[3], row[6]}); for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f);
         lastFar = v.a;
@@ -2045,11 +2132,22 @@ struct Builder {
       }
     }
     for (auto& sk : skirt) strip(far, sk, {1, 0, 1, 0, 1});
-    strip(detail, rows, {1, 1, 1, 1, 1, 1}, false);
-    strip(far, farRows, {1, 1}, false);
+    strip(avenue ? avenueNear : detail, rows, {1, 1, 1, 1, 1, 1}, false);
+    strip(avenue ? avenueFar : far, farRows, {1, 1}, false);
 
     // edges: kerb + pavement, bridge parapet, tunnel wall
     for (int side = -1; side <= 1; side += 2) {
+      if (avenue) {
+        bool inner=(side>0)!=tv.front().fwd;
+        bool bed=street110::approach(id) && (inner || insidePlaza(c));
+        if (id==marsa::kRing) bed=inner || (c.len<9 && ci!=gate.arc);
+        if (bed || id==street110::crossStreet) {
+          marsa::Poly edge;
+          for (const auto& q:tv) edge.push_back(q.p+q.r*(side*q.hw));
+          avenueBeds.add(std::move(edge));
+          continue;
+        }
+      }
       std::vector<EdgeRow> er; float along = 0;
       for (size_t i = 0; i < tv.size(); i++) {
         const TV& v = tv[i]; const Road& r = roads[v.road];
@@ -2199,6 +2297,7 @@ struct Builder {
       for (size_t i = 1; i < er.size(); i++) {
         const TV& v = tv[i]; const Road& r = roads[v.road];
         if (er[i].kind != 0 || !er[i].kerb || r.rank > 6) continue;
+        if (street110On && street110::approach(r.w->id)) continue;
         float a0 = er[i - 1].along, a1 = er[i].along;
         float spacing = r.rank <= 3 ? 30.f : 38.f;
         for (float g = std::ceil((a0 + side * 7) / spacing) * spacing - side * 7; g < a1; g += spacing) {
@@ -2403,6 +2502,8 @@ struct Builder {
         float u0 = std::max(a0, z.first), u1 = std::min(a1, z.second); if (u1 - u0 < 1) continue;
         for (int sd = -1; sd <= 1; sd += 2) zigzag(c, u0, u1, sd * (hw - 0.75f), 0.28f, marks);  // kerb-side approach zigzag (Q_0882)
       }
+      // The rose pavers have transverse drain courses, no asphalt repairs.
+      if (street110On && street110::approach(r.w->id)) continue;
       // patches and covers (decals, near band only)
       for (float s = std::ceil(a0 / 23.f) * 23.f; s < a1; s += 23.f) {
         float h = hashf(int(s), ci, 7);
@@ -2495,6 +2596,17 @@ struct Builder {
       // Marsa Arabia plaza: Street 110 runs straight through, so two crescents and a divider replace the disc
       if (std::any_of(lst.begin(), lst.end(), [&](int ri) { return roads[ri].w->id == marsa::kRing; })) {
         marsaSite = marsa::site(roads, c);
+        if (marsaSite.ok && street110On) {
+          marsaSite.avenue=true;
+          marsa::drainage(avenueGround);
+          marsa::IslandStats stats;
+          for (const auto& p:avenueBeds.runs) {
+            if (std::abs(marsa_span::lateral(p.front()))>4)
+              marsa::island(avenueGround,p,.6f,true,stats);
+            else marsa::divider(avenueGround,p);
+          }
+          continue;
+        }
         if (marsaSite.ok) { marsa::islands(detail, marsaSite, ring); continue; }
       }
       Color grass{0.42f, 0.55f, 0.27f}, cobble{0.66f, 0.63f, 0.58f};
@@ -2573,7 +2685,11 @@ struct Builder {
         const Road& r = roads[e.road];
         if (r.w->id == abraj::street100 || r.w->id == abraj::safliya) { approach = &r; break; }
       }
-      for (Sink* sk : {&detail, &far}) {
+      bool avenue=street110On && marsa_span::station(nodeP[J.node])>street110::west &&
+                  std::any_of(J.ends.begin(),J.ends.end(),[&](const End& e) {
+                    return street110::approach(roads[e.road].w->id);
+                  });
+      for (Sink* sk : {avenue ? &avenueNear : &detail, avenue ? &avenueFar : &far}) {
         Mesh& m = sk->at(nodeP[J.node]); uint32_t b = uint32_t(m.v.size());
         for (Vec3 p : ring) {
           float tint = 1;
@@ -2625,6 +2741,7 @@ struct Builder {
       for (auto& e : J.ends) {
         const Road& r = roads[e.road];
         if (r.w->id==1043268024 && span.paired()) continue; // unmarked hotel landing (Q_5190)
+        if (street110On && rounds && street110::approach(r.w->id)) continue;
         if (gate.atMouth(e.chain, J.node)) continue; // the ramp carries the only paint
         int ei = int(&e - J.ends.data()); if (goreCorner(J, ei) || goreCorner(J, ei - 1)) continue;  // merges carry no give-way line
         bool gw = (rounds >= 1 && !r.round) || (r.rank > best && r.rank >= 4 && J.ends.size() >= 3);
@@ -3274,6 +3391,7 @@ struct Builder {
     for (Sink* sk : {&marks, &decals}) for (const auto& [k, m] : sk->chunks) s.wantMesh(m, RoadMark);
     for (const auto& [k, m] : detail.chunks) s.addMesh(m, Asphalt);
     for (const auto& [k, m] : malazKerbs.chunks) s.addMesh(m, Asphalt);
+    for (const auto& [k, m] : avenueNear.chunks) s.addMesh(m, Asphalt);
     s.finish();
     double buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     roadpaint::Stats ps;
@@ -3331,6 +3449,9 @@ struct Builder {
     if (!goreLog.empty()) { std::string s = "merge gores (way pair, edge m):"; for (auto& [k, m] : goreLog) if (m >= 15) s += " " + std::to_string(k.first) + "|" + std::to_string(k.second) + " " + std::to_string(int(m)); st.notes.push_back(s); }
     drapePaint();
     size_t dec = 0;
+    out(avenueNear,st.bytesSurface);
+    out(avenueFar,st.bytesFar);
+    out(avenueGround,st.bytesSurface);
     out(malazKerbs,st.bytesSurface);
     out(detail, st.bytesSurface); out(marks, st.bytesMarkings); out(decals, dec); st.bytesMarkings += dec; out(far, st.bytesFar);
   }
@@ -3368,7 +3489,10 @@ struct Builder {
     buildIslands();
     lanesFromTags();
     bumps();
-    if (marsaSite.ok) marsa::pave(detail, far, marsaSite);
+    if (marsaSite.ok) {
+      marsa::pave(detail, far, marsaSite);
+      if (street110On) marsa::pave(avenueNear,avenueFar,marsaSite);
+    }
     if (gate.active()) gate.build(detail, far, marks);
     if (lawnM > 0) {
       char b[128]; std::snprintf(b, sizeof b, "street 201 verge: lawn %.1f m, cross band %.1f m, bank toe max %.2f m", lawnM, dustM, toeMax);
