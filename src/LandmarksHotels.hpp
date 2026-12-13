@@ -3,6 +3,7 @@
 #include "LandmarksResort.hpp"
 #include "LandmarksRegis.hpp"
 #include "MalazArrival.hpp"
+#include "MalazHorse.hpp"
 
 namespace pearl::landmarks {
 constexpr Color coral{.904f,.643f,.497f}, peach{.963f,.751f,.592f},
@@ -447,6 +448,8 @@ inline void marsa(Scene& s,const Way& w) {
     lodge(13,16,14,false);
     // Street-facing arrival gardens and the vestibule door screen.
     malaz::arrival(s,p);
+    // The giant bronze horse on its court by the Public House wing.
+    malaz::giantHorse(s);
     float h=library.height();
     auto at=[&](int i,float x,float z,float rise=0) {return p[i]+Vec3{x,h+rise,z};};
     Terrace terrace(s,true);
