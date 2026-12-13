@@ -50,8 +50,8 @@ class Drive {
   }
 
   struct Position {
-    float s = 0, distance = 0;
-    Vec3 direction{};
+    float s = 0;
+    Vec3 direction{}, offset{};
   };
   Position nearest(Vec3 p) const {
     p.y = 0;
@@ -66,10 +66,10 @@ class Drive {
         best = dot(off, off);
         hit.s = a.s + t * (b.s - a.s);
         hit.direction = axis;
+        hit.offset = off;
       }
     }
     hit.direction = unit(hit.direction);
-    hit.distance = std::sqrt(best);
     return hit;
   }
   Node at(float s) const {
@@ -87,6 +87,7 @@ class Drive {
   // coming off the rings or turning across the approach. A crossing car
   // must clear the lane before we can use its space.
   void traffic(const Motion &motion, float here, float &wanted, float &brakeLimit) const {
+    constexpr float halfLength = 2.475f;
     Pose p = motion.player();
     float speed = std::max(p.speed, 0.f);
     for (const auto &car : motion.traffic()) {
@@ -105,9 +106,14 @@ class Drive {
         if (c < -.65f && t > .4f) continue;
         float width = .5f * (a * size.width + b * size.length);
         float extent = .5f * (a * size.length + b * size.width);
-        if (lead.distance > 1.24f + width) continue;
-        float gap = lead.s - here - 2.475f - extent;
+        if (length(lead.offset) > 1.24f + width) continue;
+        float gap = lead.s - here - halfLength - extent;
         if (t > 0 && gap > 4 + (t + .8f) * speed) continue;
+        // Leave half a Cruiser length for the corner of a crossing car to
+        // swing past our nose. Only reserve it for a near, inward crossing,
+        // not a parallel oncoming car or one already clearing the lane.
+        if (t <= .4f && c <= .7f && b > .25f && dot(front, lead.offset) < 0)
+          gap -= halfLength;
         float pace = c > .7f ? std::max(0.f, car.pose.speed * c) : 0;
         float room = std::max(0.f, gap - 2.f);
         wanted = std::min(wanted, std::sqrt(pace * pace + 3.f * room));

@@ -220,8 +220,35 @@ struct Survey {
   }
 };
 
+// Witness the actual crossing. A change in earlier traffic can otherwise
+// make a stuck drive pass simply by missing the encounter altogether.
+struct Crossing {
+  float from;
+  uint32_t id = 0;
+  float gap = 100;
+  bool cleared = false;
+
+  void observe(const Motion &m) {
+    float s = m.telemetry().odometer;
+    if (cleared || s < from || s > from + 25) return;
+    Pose p = m.player();
+    Vec3 f = forward(p.yaw), r = right(p.yaw);
+    for (const auto &car : m.traffic()) {
+      Vec3 d = car.pose.p - p.p;
+      float ahead = dot(d, f), side = dot(d, r);
+      if (!id && ahead > 4 && ahead < 15 && side > -6 && side < -2 &&
+          std::abs(d.y - ahead * std::tan(p.pitch)) < 1.3f && dot(forward(car.pose.yaw), r) > .5f)
+        id = car.id;
+      if (id != car.id) continue;
+      gap = std::min(gap, separation(p, car));
+      cleared = ahead > 0 && side > 4 && car.pose.speed > .5f;
+      return;
+    }
+  }
+};
+
 Margins run(Motion &m, arrival::Drive &driver, const Survey &survey, const RoadFootprint &roads,
-            SoundScene &sound, int seed) {
+            SoundScene &sound, int seed, Crossing *crossing = nullptr) {
   Mark marks[] = {
     {"Street 110", {-1060, 0, -68.3f}, 1}, {"plaza west", {-1013.83f, 0, -51.56f}, .5f},
     {"plaza east", {-972.67f, 0, -38.27f}, .5f}, {"arch", {-952, 0, -32.3f}, .6f},
@@ -270,6 +297,7 @@ Margins run(Motion &m, arrival::Drive &driver, const Survey &survey, const RoadF
       if (!stopped) survey.corner(q, g);
     }
     survey.obstacles(m, g, driver.holding());
+    if (crossing) crossing->observe(m);
     for (auto &mark : marks) {
       float miss = length(p.p - mark.ref);
       if (miss < mark.miss) {
@@ -351,6 +379,16 @@ int main() {
   Survey survey(map, m);
   SoundScene sound;
   sound.build(map);
+#ifdef PEARL_ARRIVAL_QUEUE
+  // Three crossings on Street 110 and a left turn across the uphill drive.
+  struct Trial { int seed; float from; };
+  for (Trial trial : {Trial{116351795, 40}, {608723301, 40}, {659870306, 40}, {600161220, 445}}) {
+    Crossing crossing{trial.from};
+    run(m, driver, survey, roads, sound, trial.seed, &crossing);
+    std::printf("  crossing car %u, minimum gap %.3f m\n", crossing.id, crossing.gap);
+    check(crossing.cleared && crossing.gap > .35f && crossing.gap < 6, "crossing did not clear safely");
+  }
+#else
   float meeting = 100, passing = 100;
   for (int seed : {0, 3, 6, 7, 17}) {
     auto g = run(m, driver, survey, roads, sound, seed);
@@ -360,4 +398,5 @@ int main() {
   std::printf("Minimum gaps for oncoming traffic on the ramp %.3fm, circulating past the stop %.3fm\n",
               meeting, passing);
   check(meeting < 5 && passing < 5, "missing oncoming or passing coverage");
+#endif
 }
