@@ -231,13 +231,13 @@ int main(int argc,char** argv) {
     const float gateYaw=std::atan2(.915f,.403f);
     const size_t welcome=vertices.size();
     for(float sign:{-1.f,1.f}) for(bool outer:{false,true}) {
-        Vec3 p=gate+right(gateYaw)*(sign*(outer ? 2.525f : .849f))
+        Vec3 p=gate+right(gateYaw)*(sign*(outer ? 2.525f : .849f)-.154f)
                    +forward(gateYaw)*(outer ? 1.38f : 1.17f);
         place(flow,2,p+Vec3{0,.75f,0},gateYaw,gateEye);
         place(flow,2.125f,p+Vec3{0,.75f,0},gateYaw,gateEye);
         place(basin(ms::Drop,.46f,.7f),2,p+Vec3{0,1.11f,.14f},gateYaw,gateEye);
         place(basin(ms::Ripple,.94f,0),2,p+Vec3{.35f,0,0},gateYaw,gateEye);
-        for(Vec3 d:{Vec3{0,-.09f,0},Vec3{0,1.4f,0},Vec3{.61f,.3f,0},Vec3{0,.3f,-.61f}})
+        for(Vec3 d:{Vec3{0,-.05f,0},Vec3{0,1.2f,0},Vec3{.41f,.3f,0},Vec3{0,.3f,-.41f}})
             place(flow,2,p+d,gateYaw,gateEye);
         place(hit,2,p,0,gateEye);
     }

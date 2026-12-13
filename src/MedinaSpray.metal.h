@@ -54,10 +54,10 @@ inline bool boulevard(float3 p) {
     // onto the pavilion chord, then select one of four independent nozzles.
     if (p.x>-1250.f) {
         float2 d=p.xz-float2(-1243.70f,-157.20f);
-        float2 axis=float2(.403f,.915f);
-        float x=abs(dot(d,axis)), z=dot(d,float2(-axis.y,axis.x));
+        float2 axis=float2(.403074f,.915168f);
+        float x=abs(dot(d,axis)+.154f), z=dot(d,float2(-axis.y,axis.x));
         float2 delta=float2(x,z)-(x>1.69f ? float2(2.525f,-1.38f) : float2(.849f,-1.17f));
-        return p.y>=.70f && p.y<=2.1f && dot(delta,delta)<=.56f*.56f;
+        return p.y>=.74f && p.y<=1.96f && dot(delta,delta)<=.4f*.4f;
     }
     float2 d=p.xz-float2(-1317.5f,-154.f);
     float2 east=float2(.98162455f,-.19082252f);
