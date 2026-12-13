@@ -1,6 +1,7 @@
 // Landscape templates: cast-metal black lanterns (park, single street, twin boulevard) and benches. See docs/Landscape.md.
 #include "LandscapeKit.hpp"
 #include "AbrajLandscape.hpp"
+#include "BoulevardStandard.hpp"
 namespace pearl::landscape {
 using namespace kit;
 namespace {
@@ -119,6 +120,7 @@ Mesh swanLamp(int kind, int lod) {
 }  // namespace
 
 Mesh makeLantern(int kind, int lod) {
+  if (kind == boulevardstandard::kKind) return boulevardstandard::make(lod);   // Pearl Boulevard slip standard
   if (kind >= 3) return swanLamp(kind, lod);
   Geo g;
   g.reserve(2500, 2800);

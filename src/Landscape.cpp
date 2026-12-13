@@ -150,7 +150,8 @@ struct Plc {
 struct Kit {
   static constexpr int kTreeV = 14, kPalmV = 7, kHedgeV = 6, kShrubV = 8, kBedV = 4, kTuftV = 5, kLampV = 5;
   static constexpr int kMalazLamp = kLampV;  // private surveyed variant, added only on the causeway map
-  uint32_t tree[kTreeV][3], palm[kPalmV][3], hedge[kHedgeV][2], shrub[kShrubV][2], bed[kBedV][2], tuft[kTuftV], lamp[kLampV + 1][2], bench[2];
+  static constexpr int kSlipStandard = kLampV + 1;  // Pearl Boulevard slip standard (BoulevardStandard.hpp), every map
+  uint32_t tree[kTreeV][3], palm[kPalmV][3], hedge[kHedgeV][2], shrub[kShrubV][2], bed[kBedV][2], tuft[kTuftV], lamp[kLampV + 2][2], bench[2];
   TreeSpec treeSpec[kTreeV]; PalmSpec palmSpec[kPalmV];
   float hedgeH[kHedgeV] = {0.75f, 0.75f, 1.1f, 1.1f, 1.5f, 1.5f};
   // Abraj entrance (AbrajLandscape.hpp): 0,1 waist-high box hedge, 2,3 cone topiary, 4..6 flower ribbon, 7 dressed lamp, 8 low island hedge,
@@ -1241,6 +1242,8 @@ void buildKit(Scene& sc, Kit& k) {
     k.ab[8][l] = sc.add(makeAbrajHedge(2.0f, 0.75f, 0.9f, 950, l));
     for (int v = Kit::firstPole; v < Kit::kAbV; ++v) k.ab[v][l] = sc.add(makeGatewayPole(v - Kit::firstPole, l));
   }
+  // After the shared kit on every map, so the slip's lamp controls keep identical mesh ids and bytes.
+  for (int l = 0; l < 2; l++) k.lamp[Kit::kSlipStandard][l] = sc.add(makeLantern(Kit::kSlipStandard, l));
 }
 
 #include "PortoGarden.hpp"
