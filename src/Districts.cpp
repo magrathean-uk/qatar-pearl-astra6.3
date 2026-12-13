@@ -6,6 +6,7 @@
 #include "MarinaThirty.hpp"
 #include "MarinaTowers.hpp"
 #include "MarsaPortal.hpp"
+#include "MarsaShowroom.hpp"
 #include "PearlGarages.hpp"
 #include "PortoArcades.hpp"
 #include "PortoDriveways.hpp"
@@ -1121,6 +1122,8 @@ void populate(Scene& scene,const MapData& map) {
         }
         Site site(w,centre);
         const auto& group=groups.at(w.id);
+        if (group.count==1 && w.id==showroom::plot)
+            showroom::build(scene,map,w,ring,storeVariants<2>);
         if (&w==passage.gate) {
             marsa::build(lib,site,passage,storeVariants<3>);
             continue;
