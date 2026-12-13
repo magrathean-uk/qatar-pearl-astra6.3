@@ -84,7 +84,10 @@ std::vector<Instance> place(Ctx& c, Scene& sc) {
   clearGeneric(c);
   const float along = std::atan2(marsa_span::axis.z, marsa_span::axis.x);
   std::vector<Instance> uprights;
-  auto seat = [](float s) { return s < -90 ? -.05f : .21f; };
+  auto seat = [](float s, float d) {
+    if (std::abs(d)<2) return street110::top-.025f;
+    return s < -90 ? .085f : .21f;
+  };
   auto free = [&](V2 p, float margin) {
     return !c.carNear(p) && c.groundOk(p, margin, -1, .45f, .2f, true) && c.w.crossDist(p) > 3;
   };
@@ -114,7 +117,7 @@ std::vector<Instance> place(Ctx& c, Scene& sc) {
   auto palm = [&](Stem t, bool centre) {
     V2 p = xz(point(t.s, t.d));
     if (!free(p, .35f)) return;
-    float y = seat(t.s);
+    float y = seat(t.s, t.d);
     Vec3 lo, hi;
     Geo::bounds(sc.meshes[c.kit.palm[t.stock][0]], lo, hi);
     float sy = (t.peak - y) / hi.y;
@@ -139,9 +142,12 @@ std::vector<Instance> place(Ctx& c, Scene& sc) {
   // and portal visible as the median opens into the throughabout.
   auto tree = [&](float s, float d, uint8_t family, float yaw, float scale) {
     V2 p = xz(point(s, d));
-    if (!free(p, 1.5f) || !c.canopyClear(c.treeReach[family], p, yaw, scale, scale)) return;
-    c.out.push_back({KTree, family, point(s, d, seat(s)), yaw, {scale, scale, scale}, {.96f, 1, .94f}, 0, .30f});
-    c.solids.push_back({point(s, d, seat(s)), c.kit.treeSpec[family].trunkR * scale * 1.1f, LandscapeSolidKind::Trunk});
+    // The spreading return-side crown extended half a metre across the
+    // new kerb at van height. Clip its spread while keeping the stem seat.
+    float radius=family==13 ? .60f : scale;
+    if (!free(p, 1.5f) || !c.canopyClear(c.treeReach[family], p, yaw, radius, scale)) return;
+    c.out.push_back({KTree, family, point(s, d, seat(s, d)), yaw, {radius, scale, radius}, {.96f, 1, .94f}, 0, .30f});
+    c.solids.push_back({point(s, d, seat(s, d)), c.kit.treeSpec[family].trunkR * radius * 1.1f, LandscapeSolidKind::Trunk});
     ++c.st.trees;
   };
   tree(-203.2f, 10.2f, 11, 1.6f, .76f);
@@ -164,15 +170,17 @@ std::vector<Instance> place(Ctx& c, Scene& sc) {
       float s = a + (k + .5f) * step;
       V2 p = xz(point(s, d));
       if (!free(p, width * .5f + .04f)) continue;
-      clipped(c.kit.ab[k % 2], point(s, d, seat(s)), along,
-              {step * .5f, top - seat(s), width / abrajscape::hedgeW}, {.88f, .80f, .68f}, 23, 380);
+      // Tuck the end blocks inside the curved stone returns.
+      float w=width;
+      if (std::abs(d)<2 && (k==0 || k+1==n)) w*=s>-90 ? .67f : .87f;
+      clipped(c.kit.ab[k % 2], point(s, d, seat(s, d)), along,
+              {step * .5f, top - seat(s, d), w / abrajscape::hedgeW}, {.88f, .80f, .68f}, 23, 380);
       ++c.st.hedgeRuns;
     }
   };
   box(-212.f, -155.f, .06f, 1.42f, .83f);
-  box(-146.4f, -93.f, .24f, 1.32f, .84f);
-  // The through lane and the plaza planter each have a 24 cm kerb.
-  box(-82.5f, -49.5f, .42f, .96f, .88f);
+  box(-146.4f, -93.f, .24f, 1.08f, .84f);
+  box(-82.5f, -49.5f, .38f, .84f, .88f);
   box(-208.f, -175.f, 8.86f, .87f, .64f);
   box(-199.f, -180.f, -8.52f, .78f, .60f);
 
@@ -181,15 +189,15 @@ std::vector<Instance> place(Ctx& c, Scene& sc) {
   auto flowers = [&](float s, float d, uint8_t palette, float length) {
     V2 p = xz(point(s, d));
     if (!free(p, .84f)) return;
-    clipped(c.kit.ab[palette], point(s, d, seat(s) + .03f), along, {length * .5f, 1, 1}, {1, 1, 1}, 18, 125);
+    clipped(c.kit.ab[palette], point(s, d, seat(s, d) + .03f), along, {length * .5f, 1, 1}, {1, 1, 1}, 18, 125);
     ++c.st.beds;
   };
   // Separate drifts of bougainvillea tucked into the two departure hedges.
   for (int i = 0; i < 4; ++i) {
-    for (Vec3 q : {point(-202.f + i * 1.14f, 8.34f), point(-196.f + i * 1.1f, -8.07f)}) {
+    for (Vec3 q : {point(-202.f + i * 1.14f, 8.78f), point(-196.f + i * 1.1f, -8.62f)}) {
       if (!free(xz(q), 1.15f)) continue;
-      q.y = -.04f;
-      clipped(c.kit.shrub[6], q, i * 2.4f, {.70f, .56f + .04f * (i % 3), .62f}, {1, .96f, .98f}, 14, 140);
+      q.y = .09f;
+      clipped(c.kit.shrub[6], q, i * 2.4f, {.59f, .56f + .04f * (i % 3), .52f}, {1, .96f, .98f}, 14, 140);
       ++c.st.shrubs;
     }
   }
@@ -200,7 +208,7 @@ std::vector<Instance> place(Ctx& c, Scene& sc) {
       if (!free(p, .92f)) continue;
       Color tint = j % 2 ? Color{1.52f, 1.26f, .74f} : Color{.76f, .86f, .69f};
       float w = j == -3 ? .90f : .66f;
-      clipped(c.kit.shrub[j % 2 ? 2 : 3], point(s, d, seat(s)), j * 1.32f, {w, w * .78f, w}, tint, 24, 175);
+      clipped(c.kit.shrub[j % 2 ? 2 : 3], point(s, d, seat(s, d)), j * 1.32f, {w, w * .78f, w}, tint, 24, 175);
       ++c.st.shrubs;
       flowers(s, d - side * .58f, j % 2 ? 5 : 6, 1.64f);
     }

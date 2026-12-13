@@ -9,7 +9,7 @@
 // Included by Roads.cpp inside namespace pearl::roads_detail, after the mesh helpers. Geometry from the Qatar Centre
 // for GIS aerial (survey/lanes17/street110.jpg) and the mapped ways only; no map, lane or movement change.
 namespace marsa {
-constexpr int64_t kRing = 135192319, kEastbound = 135192352, kWestbound = 211254570;
+constexpr int64_t kRing = street110::ring, kEastbound = street110::in, kWestbound = street110::out;
 constexpr int64_t kBridgeOut = 211254571, kBridgeIn = 150117963;
 constexpr float kIslandH = 0.20f;            // raised planter kerb: clears the 0.12 m chain kerb and its footway
 constexpr float kWest = 132.f, kBlend = 8.f;  // rose paving along Street 110 past the circle, then a blend to asphalt
@@ -18,7 +18,7 @@ constexpr float kIslandFoot = 0.f;           // plaza carriageway grade (all fiv
 struct Cut { Vec3 a{}, d{}; float hw = 0; };
 struct Seg { Vec3 a{}, b{}; float s0 = 0, s1 = 0, hw = 0; };  // approach centreline, along-distance past the circle
 struct Site {
-  bool ok = false; Vec3 c{}; float rRing = 0, hwRing = 0, rOut = 0; Cut cut[2]; std::vector<Seg> segs;
+  bool ok = false, avenue = false; Vec3 c{}; float rRing = 0, hwRing = 0, rOut = 0; Cut cut[2]; std::vector<Seg> segs;
 };
 
 inline float smooth01(float x) { x = std::clamp(x, 0.f, 1.f); return x * x * (3 - 2 * x); }
@@ -103,7 +103,13 @@ inline Color paving(const Site& s, Vec3 p) {
       if (dist2d(p, g.a + t * a) < bd) { bd = dist2d(p, g.a + t * a); best = &g; u = g.s0 + a; v = dot(p - g.a, perpR(t)); }
     }
     if (!best) return rose;
-    if (best->hw - std::fabs(v) < 0.4f) return border * (0.97f + 0.06f * hashf(int(u / 0.9f), 5, 13));
+    float clear=best->hw-std::fabs(v);
+    if (s.avenue && marsa_span::station(p)<-90) {
+      float lat=marsa_span::lateral(p);
+      auto [inner,outer]=street110::section(marsa_span::station(p),lat>0);
+      clear=std::min(std::abs(lat-inner),std::abs(lat-outer));
+    }
+    if (clear < 0.4f) return border * (0.97f + 0.06f * hashf(int(u / 0.9f), 5, 13));
     int i = int(std::floor(u / 0.5f));
     int j = int(std::floor(v / 1.0f + 0.5f * float(i & 1)));
     shade = (i % 12 == 11) ? 0.84f : 0.93f + 0.12f * hashf(i, j, 9);
@@ -164,6 +170,53 @@ inline size_t pave(Sink& detail, Sink& far, const Site& s) {
   return pieces;
 }
 
+// Street 110 has shallow longitudinal channels. At each cross drain
+// the channels and paint stop at the first course and resume after the
+// last. No repair patch, overlapping coplanar strips or new road level.
+inline void drainage(Sink& sink) {
+  using namespace marsa_span;
+  constexpr float half=.255f;
+  for (bool east:{false,true}) {
+    const float sign=east ? 1.f : -1.f;
+    const Color slate{.285f,.282f,.263f}, ochre{.85f,.64f,.30f};
+    auto band=[&](float a,float b,float offset,float width,Color c,bool outer=false,bool paint=false) {
+      int n=std::max(1,int(std::ceil((b-a)/4.2f)));
+      std::vector<std::vector<Vertex>> rows;
+      for (int k=0;k<=n;++k) {
+        float s=a+(b-a)*k/n;
+        auto [i,o]=street110::section(s,east);
+        float d=(outer ? o : i)+sign*offset;
+        float end=width ? d+sign*width : o;
+        Color tint=c*(.92f+.14f*hashf(int(std::floor(s)),east,19));
+        auto v=[&](float x) {
+          return VX(point(s,x,paint ? kMarkY : kDecalY),kUp,s,x,tint,paint ? RoadMark : Concrete);
+        };
+        rows.push_back({v(d),v(end)});
+      }
+      strip(sink,rows,{1});
+    };
+    // Q_4971 and Q_4995. Two worn ochre lines beside the pale divider,
+    // dark returns stopping either side of each shop entrance.
+    auto median=[&](float a,float b) {
+      band(a,b,0,.27f,{.43f,.39f,.34f});
+      band(a,b,.28f,.075f,ochre,false,true);
+      band(a,b,.415f,.075f,ochre*.91f,false,true);
+    };
+    auto shop=[&](float a,float b) { band(a,b,-.44f,.44f,slate,true); };
+    median(-210,-199-half); median(-199+half,-155);
+    median(-145.7f,-144-half); median(-144+half,-93);
+    shop(-210,-199-half); shop(-199+half,east ? -171.f : -169.f);
+    shop(east ? -164.f : -162.f,-157);
+    shop(-145.7f,-144-half); shop(-144+half,-98);
+    shop(-75,-56);
+    for (float s:{-199.f,-144.f}) {
+      band(s-half,s-.14f,0,0,slate*1.13f);
+      band(s-.14f,s+.14f,0,0,slate*.83f);
+      band(s+.14f,s+half,0,0,slate*1.10f);
+    }
+  }
+}
+
 // ---------- islands ----------
 using Poly = std::vector<Vec3>;
 inline Poly clipHalf(const Poly& P, Vec3 a, Vec3 n, float off) {  // keep dot(p - a, n) >= off
@@ -187,6 +240,47 @@ inline Poly inset(const Poly& P, float d) {  // convex polygon, counter-clockwis
 }
 inline Vec3 en(const Poly& P, size_t k) { return perpR(unit2(P[(k + 1) % P.size()] - P[k])); }  // inward edge normal
 inline float signedArea(const Poly& P) { float a = 0; for (size_t k = 0; k < P.size(); k++) { Vec3 p = P[k], q = P[(k + 1) % P.size()]; a += p.x * q.z - q.x * p.z; } return a * 0.5f; }
+
+// Trace the actual ribbon and junction boundaries. A second circular cut
+// would put an extra kerb over the asphalt on the curved approaches.
+struct Beds {
+  std::vector<Poly> runs;
+  void add(Poly edge) {
+    if (edge.size()<2) return;
+    for (size_t i=0;i<runs.size();) {
+      Poly& next=runs[i];
+      auto joins=[&](Vec3 p,Vec3 q) { return dist2d(p,q)<.01f; };
+      if (joins(edge.front(),next.front()) || joins(edge.front(),next.back()))
+        std::reverse(edge.begin(),edge.end());
+      if (joins(edge.back(),next.back())) std::reverse(next.begin(),next.end());
+      if (!joins(edge.back(),next.front())) { ++i; continue; }
+      edge.insert(edge.end(),next.begin()+1,next.end());
+      runs.erase(runs.begin()+i);
+    }
+    runs.push_back(std::move(edge));
+  }
+};
+
+inline void divider(Sink& sink,Poly p) {
+  if (p.size()<3) return;
+  if (dist2d(p.front(),p.back())<.01f) p.pop_back();
+  if (signedArea(p)<0) std::reverse(p.begin(),p.end());
+  auto lip=inset(p,.012f), lawn=inset(p,street110::kerb);
+  for (auto& v:lawn) v.y=street110::top;
+  for (auto& v:lip) v.y=street110::top-.004f;
+  for (size_t i=0;i<p.size();++i) {
+    size_t j=(i+1)%p.size();
+    Vec3 n=-en(p,i);
+    Color c=Color{.75f,.72f,.65f}*(.94f+.08f*hashf(int(i),43));
+    Mesh& m=sink.at(p[i]);
+    uint32_t b=uint32_t(m.v.size());
+    for (Vec3 v:{p[i],p[j],lip[j],lip[i]}) V(m,v,n,dot(v,perpR(n)),v.y,c*.89f,Stone);
+    for (Vec3 v:{lip[i],lip[j],lawn[j],lawn[i]}) V(m,v,kUp,v.x,v.z,c,Stone);
+    Q(m,b,b+1,b+2,b+3);
+    Q(m,b+4,b+5,b+6,b+7);
+  }
+  flatPoly(sink.at(lawn.front()),lawn,kUp,{.35f,.46f,.19f},Grass,.5f);
+}
 
 struct IslandStats { int islands = 0, blocks = 0; };
 inline void island(Sink& detail, Poly P, float bay, bool hedge, IslandStats& is) {
