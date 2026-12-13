@@ -297,7 +297,8 @@ id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> library
                                     NSString* vertex, NSString* fragment, MTLPixelFormat colour,
                                     MTLPixelFormat depth = MTLPixelFormatInvalid,
                                     MTLPixelFormat extra = MTLPixelFormatInvalid,
-                                    MTLFunctionConstantValues* constants = nil) {
+                                    MTLFunctionConstantValues* constants = nil,
+                                    NSString* fallback = @"") {
     MTLRenderPipelineDescriptor* d = [MTLRenderPipelineDescriptor new];
     d.label = fragment ?: vertex;
     d.vertexFunction = [library newFunctionWithName:vertex];
@@ -305,14 +306,14 @@ id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> library
     if (constants) d.fragmentFunction=[library newFunctionWithName:fragment constantValues:constants error:&error];
     else if (fragment) d.fragmentFunction = [library newFunctionWithName:fragment];
     if (!d.vertexFunction || (fragment && !d.fragmentFunction)) {
-        NSLog(@"Pearl missing shader in pipeline %@: %@",d.label,error);
+        NSLog(@"Pearl missing shader in pipeline %@%@: %@",d.label,fallback,error);
         return nil;
     }
     d.colorAttachments[0].pixelFormat = colour;
     d.colorAttachments[1].pixelFormat = extra;
     d.depthAttachmentPixelFormat = depth;
     id<MTLRenderPipelineState> p = [device newRenderPipelineStateWithDescriptor:d error:&error];
-    if (!p) NSLog(@"Pearl pipeline %@ failed: %@",d.label,error);
+    if (!p) NSLog(@"Pearl pipeline %@ failed%@: %@",d.label,fallback,error);
     return p;
 }
 
@@ -507,6 +508,25 @@ struct Renderer::Impl {
         return std::min(.25f,shutterGain/(440.f*dt));
     }
 
+    bool nightReady() const { return nightOcclusion && traceBeams && beamStops; }
+
+    void loadNight(id<MTLLibrary> lib) {
+        nightOcclusion = pipeline(device,lib,@"fullscreen",@"nightOcclusion",ambientFormat,
+                                  MTLPixelFormatInvalid,MTLPixelFormatInvalid,nil,@", using daylight");
+        if (!nightOcclusion) return;
+        NSError* error = nil;
+        id<MTLFunction> trace=[lib newFunctionWithName:@"driveBlockers"];
+        if (trace) traceBeams=[device newComputePipelineStateWithFunction:trace error:&error];
+        if (!traceBeams) {
+            NSLog(@"Pearl night unavailable (driveBlockers), using daylight: %@",
+                  error ?: (trace ? @"compute pipeline rejected" : @"missing shader"));
+            return;
+        }
+        beamStops=[device newBufferWithLength:DriveBlockBytes options:MTLResourceStorageModePrivate];
+        beamStops.label=@"Dipped beam visibility";
+        if (!beamStops) NSLog(@"Pearl night unavailable (beamStops allocation), using daylight");
+    }
+
     bool load(id<MTLDevice> gpu, MTLPixelFormat target, NSString* dir) {
         device = gpu;
         format = target;
@@ -539,15 +559,7 @@ struct Renderer::Impl {
             if(!rearSkyState || !rearSceneState) {NSLog(@"Pearl rear mirrors unavailable; using chrome");rearRequested=false;}
         }
         occlusion = pipeline(device,lib,@"fullscreen",@"occlusion",ambientFormat);
-        nightOcclusion = pipeline(device,lib,@"fullscreen",@"nightOcclusion",ambientFormat);
-        id<MTLFunction> trace=[lib newFunctionWithName:@"driveBlockers"];
-        if (trace) traceBeams=[device newComputePipelineStateWithFunction:trace error:&error];
-        beamStops=[device newBufferWithLength:DriveBlockBytes options:MTLResourceStorageModePrivate];
-        beamStops.label=@"Dipped beam visibility";
-        if (!traceBeams || !beamStops) {
-            NSLog(@"Pearl driving light setup failed: %@",error);
-            return false;
-        }
+        loadNight(lib);
         lighting = pipeline(device,lib,@"fullscreen",@"lighting",lightFormat);
         develop = pipeline(device,lib,@"fullscreen",@"develop",filmFormat);
         antialias = pipeline(device,lib,@"fullscreen",@"antialias",format);
@@ -579,7 +591,7 @@ struct Renderer::Impl {
         if (temporalRequested && !temporal) {NSLog(@"Pearl temporal pipeline unavailable; using FXAA");temporalRequested=false;}
         less = depthState(device,MTLCompareFunctionLess);
         greater = depthState(device,MTLCompareFunctionGreater);
-        if (!shadow || !top || !mirror || !geometry || !occlusion || !nightOcclusion ||
+        if (!shadow || !top || !mirror || !geometry || !occlusion ||
             !lighting || !develop || !antialias || !less || !greater)
             return false;
 
@@ -654,7 +666,7 @@ struct Renderer::Impl {
 
     void upload(const Scene& scene) {
         resetTemporal();
-        night.upload(device,scene);
+        if (nightReady()) night.upload(device,scene);
         // One vertex and index allocation for the whole catalogue. The CPU
         // retains only bounds and pretransformed placements after upload.
         ranges.clear();
@@ -762,7 +774,13 @@ struct Renderer::Impl {
 
     void bindDriving(id<MTLRenderCommandEncoder> e) const {
         [e setFragmentBytes:&driving length:sizeof(driving) atIndex:7];
-        [e setFragmentBuffer:beamStops offset:0 atIndex:8];
+        if (beamStops) [e setFragmentBuffer:beamStops offset:0 atIndex:8];
+        else {
+            // Lighting, rearMaterial and waterfront still declare slot 8 by day.
+            // Supply the full zero profile without another buffer allocation.
+            static constexpr DriveByte empty[DriveBlockBytes]{};
+            [e setFragmentBytes:empty length:sizeof(empty) atIndex:8];
+        }
     }
 
     bool traceDriving(id<MTLCommandBuffer> cmd, const ViewData& view) {
@@ -992,16 +1010,17 @@ struct Renderer::Impl {
             if (lightGain) targets.makeLightFields(device,w,h);
         }
         View view(frame,uint32_t(w),uint32_t(h));
+        const bool useNight=frame.night && nightReady();
         const bool useTemporal=temporalEnabled() && targets.temporalReady();
         // A lighting switch invalidates the accumulated colour, not the camera.
-        if (frame.haze!=lastHaze || frame.night!=lastNight) {
+        if (frame.haze!=lastHaze || useNight!=lastNight) {
             resetTemporal();
             lastHaze=frame.haze;
-            lastNight=frame.night;
+            lastNight=useNight;
         }
         // The analytic car cabins use this axis to shade the roof opening.
         // Keep it fixed in the dark and preserve the water plane in w.
-        if (frame.night) view.data.sun={0,1,0,view.data.sun.w};
+        if (useNight) view.data.sun={0,1,0,view.data.sun.w};
         if (useTemporal) {
             if (!historyValid || cameraCut(view.data)) resetTemporal();
             const bool stationary=historyValid && length(xyz(view.data.eyeTime)-xyz(previous.eyeTime))<.00001f &&
@@ -1020,10 +1039,10 @@ struct Renderer::Impl {
         view.data.normals = normalMask;
         view.data.pad0 = (hasSky ? 1u : 0u) | (hasStreets ? 2u : 0u) | (hasProbes ? 4u : 0u) | (hasGround ? 8u : 0u) |
                          (hasSky && hasGolden ? goldenSkyFlag : 0u) | (frame.haze ? hazeFlag : 0u) |
-                         (frame.night ? nightFlag : 0u);
+                         (useNight ? nightFlag : 0u);
         if (targets.smallLight) view.data.pad0 |= collectHighlights;
         ProbeView probeView;
-        if (hasProbes && !frame.night) {
+        if (hasProbes && !useNight) {
             probeView.selection=selectStableProbes(probes.file.points,view.eye);
             const auto& sun=probes.file.header.sun;
             probeView.bakeSun={sun[0],sun[1],sun[2],0};
@@ -1031,7 +1050,7 @@ struct Renderer::Impl {
         visible.collect(view,fixed,frame.dynamic,models);
         // Night shadows use the local overhead field. Omit solar draws and
         // their instance uploads while keeping visibility collection shared.
-        if (frame.night) for (int i=0;i<CascadeCount;++i) visible.shadows[i].clear();
+        if (useNight) for (int i=0;i<CascadeCount;++i) visible.shadows[i].clear();
         std::array<DrawList,3> rearLists;
         std::array<ViewData,3> rearViews{};
         CabinMirrors cabin;
@@ -1048,7 +1067,7 @@ struct Renderer::Impl {
                 View rear(back,uint32_t(std::round(rearHeight*face.aspect)),uint32_t(rearHeight));
                 rear.data.viewport={float(rearWidth),float(rearHeight),1.f/rearWidth,1.f/rearHeight};
                 rear.data.pad0=view.data.pad0;rear.data.albedos=albedoMask;
-                if (frame.night) rear.data.sun={0,1,0,rear.data.sun.w};
+                if (useNight) rear.data.sun={0,1,0,rear.data.sun.w};
                 rearViews[i]=rear.data;
                 collectRear(rear,fixed,frame.dynamic,models,cabin.instance,cabin.steering,rearLists[i]);
             }
@@ -1064,18 +1083,18 @@ struct Renderer::Impl {
         id<MTLCommandBuffer> cmd = [queue commandBuffer];
         if (!cmd) return nil;
         cmd.label = @"The Pearl";
-        driving=driveLightBuffer(frame);
+        driving=useNight ? driveLightBuffer(frame) : DriveLightBuffer{};
         // Night reuses one overhead pass before the rear and water views.
         // All three draw from the same world-space obstruction profile.
-        if (frame.night) {
+        if (useNight) {
             raster(cmd,slot,view.data,Overhead);
             if (!traceDriving(cmd,view.data)) return nil;
         }
         for(int i=0;i<3;++i)if((rearMask&(1u<<i)) && !rasterRear(cmd,slot,rearViews[i],rearLists[i],i))rearMask&=~(1u<<i);
         view.data.pad0=(view.data.pad0&~(7u<<4))|(rearMask<<4);
-        for (uint32_t j=frame.night ? mirrorPass : 0; j<=opaquePass; ++j) raster(cmd,slot,view.data,j);
+        for (uint32_t j=useNight ? mirrorPass : 0; j<=opaquePass; ++j) raster(cmd,slot,view.data,j);
         auto& t = targets;
-        screen(cmd,view.data,frame.night ? nightOcclusion : occlusion,t.ambient,{t.depth,t.surface,overhead});
+        screen(cmd,view.data,useNight ? nightOcclusion : occlusion,t.ambient,{t.depth,t.surface,overhead});
         screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps,sky.specular,sky.diffuse,streets,ground.texture,golden});
         screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour,sky.specular,probes.atlas,golden},&probeView);
         if (useTemporal) {
@@ -1102,6 +1121,10 @@ bool Renderer::init(id<MTLDevice> device, MTLPixelFormat format, const std::stri
         auto state = std::make_unique<Impl>();
         NSString* path = [NSString stringWithUTF8String:resourceDir.c_str()];
         if (!device || !path || !state->load(device,format,path)) return false;
+#ifdef PEARL_TEST_NIGHT_FALLBACK
+        // The fixture proxies resource creation only. Draw on the real device.
+        state->device = state->queue.device;
+#endif
         impl = std::move(state);
         return true;
     }
