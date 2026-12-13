@@ -6,6 +6,7 @@
 #include "BayShowroom.hpp"
 #include "DistrictsPalazzi.hpp"
 #include "CanalColours.hpp"
+#include "CoolCorner.hpp"
 #include "EntranceMosque.hpp"
 #include "GiardinoCourt.hpp"
 #include "GiardinoRow.hpp"
@@ -1316,6 +1317,7 @@ void populate(Scene& scene,const MapData& map) {
         passage.join(w.id,ring);
         if (ring.size()<3 || !groups.contains(w.id) || buildingHeight(w)<=buildingMinHeight(w)) continue;
         if (groups.at(w.id).count==1 && garages.build(w,ring)) continue;
+        if (groups.at(w.id).count==1 && coolcorner::build(scene,w,ring,storeVariants<2>)) continue;
         if (groups.at(w.id).count==1 && giardino::build(scene,w,ring,storeVariants<2>)) continue;
         if (groups.at(w.id).count==1 && giardinoRow.build(w,ring)) continue;
         if (groups.at(w.id).count==1 && souq::fits(w,ring)) {
