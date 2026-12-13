@@ -2,6 +2,7 @@
 // The two ends of the Via Marsa Arabia passage. Private to Districts.cpp.
 // Local +x is right on the drive out, +z looks back towards Street 110.
 #include "DistrictsRoofs.hpp"
+#include "MarsaShopfront.hpp"
 #include "PortalFurniture.hpp"
 
 namespace pearl::districts::marsa {
@@ -68,7 +69,9 @@ struct Plan {
             auto [x,y,z]=local(p);
             if (id==south && std::abs(x-6.51f)<.5f && z> -1 && z<18)
                 p=at(11.48f,std::min(z,14.6f));
-            if (id==south && std::abs(x-16.54f)<.6f && std::abs(z-21.28f)<1.6f) p=at(20.43f,24.32f);
+            // Keep the covered corner inside the outer jamb. At the old
+            // splay the 8 m party roof cut through the right-hand grille.
+            if (id==south && std::abs(x-16.54f)<.6f && std::abs(z-21.28f)<1.6f) p=at(20.90f,22.37f);
             if (id==north && std::abs(x+13.78f)<.6f && std::abs(z-19.34f)<1.6f) p=at(-20.43f,24.32f);
         }
     }
@@ -230,84 +233,84 @@ inline float head(float x) {
     return 15.14f+1.94f*(1-u*u*.43f-u*.57f)+.082f*std::cos(u*8*pi);
 }
 
-// Plain raised shop lettering from P_0838. A gilt plaque and a little
-// marquetry sit above it. No texture or copy of the tenant's logo.
-inline void shopSign(Geo& g) {
-    const Color inlay{.823f,.738f,.553f};
-    auto stroke=[&](float x,float y,float w,float h) {
-        g.box({x,11.75f+y,-2.747f},{w,h,.077f},inlay,Lamp);
-    };
-    for (float x:{-.937f,-.46f}) {
-        stroke(x-.155f,0,.064f,.458f);
-        stroke(x,.217f,.305f,.062f);
-        stroke(x+.155f,.141f,.061f,.134f);
+// Two courses of pierced lattice, cut flush with the edges of the inset.
+// Each diagonal is one strip, even where it crosses a dozen openings.
+inline void lattice(Geo& g,float x,float y,float z,float w,float h,float pitch,
+                    float gauge,Color c,Material material) {
+    for (float s:{-1.f,1.f}) for (float t=.5f*pitch-h;t<w;t+=pitch) {
+        float a=std::max(0.f,t),b=std::min(w,t+h);
+        auto at=[&](float u,float dy) {
+            return Vec3{x-w*.5f+u,y+h*.5f+s*(u-t-h*.5f)+dy,z+s*.006f};
+        };
+        g.quad(at(a,-gauge),at(b,-gauge),at(b,gauge),at(a,gauge),s>0?c:c*.88f,material);
     }
-    stroke(-.937f,-.214f,.33f,.062f);
-    stroke(-.78f,-.112f,.062f,.247f);
-    stroke(-.842f,.002f,.182f,.062f);
-    stroke(-.458f,.014f,.351f,.062f);
-    g.beam({-.483f,11.75f,-2.747f},{-.296f,11.511f,-2.747f},.077f,.065f,inlay,Lamp);
-    stroke(-.066f,0,.065f,.493f);
-    for (float x:{.184f,.61f}) {
-        stroke(x,0,.065f,.492f);
-        stroke(x+.134f,-.213f,.295f,.068f);
-    }
-    for (float s:{-1.f,1.f}) {
-        face(g,s*.576f,11.264f,-2.748f,.849f,.047f,brass,Metal);
-        lozenge(g,s*.066f,11.29f,-2.737f,.054f,brass,Metal);
-    }
-    g.box({0,14.646f,-3.209f},{1.865f,.928f,.17f},brass,Metal);
-    border(g,0,14.214f,-3.098f,1.801f,.858f,.043f,light,Metal);
-    for (int j=-2;j<=2;++j)
-        lozenge(g,j*.309f,14.643f,-3.091f,j==0?.224f:.137f,bronze,Metal);
 }
 
 inline Geo restaurant(Lod lod) {
     Geo g;
     bool far=lod==Lod::Far;
     constexpr Color oak{.518f,.349f,.245f};
+    constexpr Color alabaster{.979f,.933f,.735f},walnut{.292f,.261f,.223f};
+    constexpr float board=-.68f;
     face(g,0,6.09f,-3.32f,18.6f,16.73f,{.167f,.136f,.111f},Wood);
     face(g,0,12.04f,-3.29f,13.05f,5.23f,{.262f,.247f,.201f},Wood);
     if (far) {
         for (int i=-1;i<=1;++i)
-            g.disc({i*3.81f,8.23f,-2.81f},1.14f,front,{.815f,.764f,.56f},Lamp,10);
-        face(g,0,12.85f,-2.83f,12.94f,1.04f,oak,Wood);
+            g.disc({i*3.81f,8.23f,-2.81f},1.14f,front,alabaster,Lamp,10);
+        face(g,0,9.96f,board,13.62f,2.16f,walnut,Wood);
+        face(g,0,12.28f,board,12.94f,1.04f,oak,Wood);
         return g;
     }
-    shopSign(g);
+    // Keep the lower lines clear of the lintel when seen from a driver's
+    // eye. The face of the board projects 2.13 m beyond the round lights.
+    auto letters=g.mark();
+    shopfront::restaurant(g,lod);
+    g.transform(letters,{0,10.89f,board});
+    if (lod==Lod::Near) {
+        // Fine horizontal rails visible in the shade between the lights.
+        for (int i=0;i<17;++i)
+            face(g,0,7.852f+i*.112f,-3.27f,12.32f,.028f,recess*1.42f,Wood);
+    }
+    g.box({0,14.646f,-3.209f},{1.865f,.928f,.17f},brass,Metal);
+    border(g,0,14.214f,-3.098f,1.801f,.858f,.043f,light,Metal);
+    for (int j=-2;j<=2;++j)
+        lozenge(g,j*.309f,14.643f,-3.091f,j==0?.224f:.137f,bronze,Metal);
     for (int j=-1;j<=1;++j) {
         float x=j*3.81f;
         // Round patterned lights set well behind the lower cedar rail.
-        constexpr Color alabaster{.875f,.818f,.624f};
         g.disc({x,8.23f,-2.84f},1.226f,front,oak,Metal,24);
         g.disc({x,8.23f,-2.81f},1.145f,front,alabaster,Lamp,24);
         if (lod==Lod::Near) {
-            for (int k=-4;k<=4;++k) for (int i=-4;i<=4;++i) {
-                float dx=.247f*(i+.5f*(k&1)),dy=.231f*k;
-                if (dx*dx+dy*dy>1.05f) continue;
-                lozenge(g,x+dx,8.23f+dy,-2.776f,.137f,buff*.82f,Wood);
-                lozenge(g,x+dx,8.23f+dy,-2.76f,.099f,alabaster,Lamp);
+            // Interlocking pierced hexagons. The glazing remains continuous
+            // behind the grille, with no second layer of emitting surfaces.
+            for (int k=-2;k<=2;++k) for (int i=-2;i<=2;++i) {
+                float dx=.431f*(i+.5f*(k&1)),dy=.374f*k;
+                if (dx*dx+dy*dy>.811f) continue;
+                Vec3 centre{x+dx,8.23f+dy,-2.766f};
+                for (int n=0;n<6;++n) {
+                    auto knot=[&](int j,float r) {
+                        float a=j*pi/3;
+                        return centre+Vec3{std::sin(a)*r,std::cos(a)*r,0};
+                    };
+                    g.quad(knot(n,.207f),knot(n+1,.207f),knot(n+1,.249f),knot(n,.249f),
+                           n%2?cream:buff,Stone);
+                }
             }
         }
-        // Small gilt eight-point rosettes in place of brand decals.
-        if (j) for (int k=0;k<8;++k) {
-            float a=k*pi*.25f;
-            auto tip=[&](float b,float r) {return Vec3{x+std::cos(b)*r,11.72f+std::sin(b)*r,-2.77f};};
-            g.tri(tip(a,.553f),tip(a+.335f,.202f),tip(a-.335f,.202f),brass,Metal);
-        }
-        if (j) g.disc({x,11.72f,-2.76f},.204f,front,brass,Metal,8);
         for (float s:{-1.f,1.f}) {
             float p=x+1.667f*s;
             g.box({p,13.34f,-2.89f},{.154f,4.32f,.305f},oak,Wood);
             g.box({p,15.28f,-2.84f},{.26f,.231f,.354f},buff*.73f,Wood);
-            g.box({p,11.98f,-2.86f},{.304f,1.406f,.379f},oak,Wood);
+            g.box({p,11.41f,board-.055f},{.304f,1.406f,.379f},oak,Wood);
+            g.box({p,12.793f,board-.072f},{.153f,1.293f,.286f},oak,Wood);
         }
     }
-    g.box({0,11.61f,-3.052f},{13.62f,2.16f,.503f},{.228f,.197f,.161f},Wood);
-    // A deep lintel shades the three fanlights.
-    g.box({0,10.48f,-2.17f},{13.14f,.196f,2.34f},recess,Wood);
-    fret(g,0,12.91f,-2.806f,12.91f,1.03f,oak*1.3f,lod);
-    g.box({0,12.745f,-2.884f},{13.1f,.296f,.417f},cedar,Wood);
+    g.box({0,11.04f,board-1.312f},{13.62f,2.16f,2.624f},walnut,Wood);
+    g.box({0,9.915f,board-1.302f},{13.14f,.196f,2.69f},recess,Wood);
+    constexpr Color maple{.816f,.627f,.472f};
+    lattice(g,0,12.34f,board-.026f,12.91f,1.03f,lod==Lod::Near?.29f:.41f,.055f,maple,Wood);
+    for (float h:{12.34f,13.37f}) g.box({0,h,board-.041f},{12.95f,.119f,.149f},maple,Wood);
+    g.box({0,12.175f,board-.105f},{13.1f,.296f,.417f},cedar,Wood);
     int steps=lod==Lod::Near?96:48;
     for (int j=0;j<steps;++j) {
         float x=-6.46f+j*12.92f/steps,u=x+12.92f/steps;
@@ -457,6 +460,70 @@ inline Geo piers(Lod lod) {
     return g;
 }
 
+// One continuous room image behind each set of real door leaves. The two
+// upper lights and the fine transom sit just in front of the reveal.
+inline void showroom(Geo& g,float s,bool close) {
+    float x=2.575f*s;
+    constexpr float w=3.214f, glass=-1.934f;
+    constexpr Color stone{.764f,.591f,.423f}, timber{.305f,.191f,.131f};
+    face(g,2.825f*s,.05f,-2.113f,5.65f,5.087f,stone,Stucco);
+    g.box({x,2.589f,-2.024f},{w+.327f,4.962f,.157f},timber,Wood);
+    float left=x-w*.5f,right=x+w*.5f,u=s<0?.006f:.506f;
+    g.quadUV({left,.231f,glass},{right,.231f,glass},{right,3.142f,glass},{left,3.142f,glass},
+             {.983f,.911f,.806f},Facade,u,.994f,u+.488f,.506f);
+    face(g,x,3.146f,glass,w,.743f,pane*.81f,Glass);
+    g.box({x,4.4575f,-1.893f},{w+.18f,1.081f,.134f},{.204f,.181f,.147f},Wood);
+    for (float p:{left,x,right}) g.box({p,2.037f,-1.902f},{.075f,3.746f,.133f},iron,Metal);
+    for (float y:{.244f,3.146f,3.902f}) g.box({x,y,-1.891f},{w+.103f,.083f,.149f},iron,Metal);
+    for (float t:{-1.f,1.f}) {
+        float a=x+t*(w*.5f+.113f);
+        g.box({a,2.585f,-1.902f},{.151f,4.943f,.306f},timber,Wood);
+        if (!close) continue;
+        // Narrow timber beads and the warm metal return of each pull.
+        face(g,a-t*.055f,.238f,-1.737f,.018f,4.694f,brass,Metal);
+        face(g,x+t*.792f,3.18f,-1.857f,.048f,.687f,iron,Metal);
+        face(g,x+t*1.465f,.34f,-1.905f,.024f,2.634f,buff,Glass);
+        g.box({x+t*.133f,1.475f,-1.778f},{.047f,.861f,.091f},brass,Metal);
+        for (float y:{1.103f,1.847f})
+            g.box({x+t*.133f,y,-1.872f},{.043f,.045f,.133f},brass*.76f,Metal);
+        face(g,x+t*.143f,1.081f,-1.726f,.013f,.788f,light,Metal);
+    }
+    if (!close) return;
+    face(g,x,3.073f,-1.85f,w,.039f,cedar*1.36f,Wood);
+    face(g,x,3.173f,-1.808f,w,.016f,brass,Metal);
+    face(g,x,.338f,-1.858f,w,.04f,timber,Wood);
+    // The dark pierced inserts on the stone returns are visible obliquely.
+    float p=s*4.986f;
+    face(g,p,.359f,-2.084f,.522f,2.39f,recess,Wood);
+    lattice(g,p,.384f,-2.05f,.47f,2.34f,.26f,.029f,sillBronze,Metal);
+    border(g,p,.313f,-2.03f,.603f,2.477f,.071f,buff);
+    downlight(g,x,5.084f,-.617f,true);
+}
+
+// Keep the shaft ahead of all three horizontal mouldings. Follow the same
+// 16 meridians as the turned core, sharing a pair of vertices at each one.
+inline void twistedColumn(Geo& g,bool close) {
+    constexpr float z=.214f;
+    g.box({0,.659f,z},{1.139f,1.808f,1.142f},buff,Stone);
+    g.lathe({0,1.544f,z},up,{{.543f,0},{.543f,.18f},{.509f,.24f},{.509f,8.69f},
+                             {.582f,9.338f},{.652f,9.416f},{.612f,9.687f}},cream,Stone,16);
+    if (!close) return;
+    for (int course=-2;course<=26;++course) {
+        bool join=false;
+        for (int j=-5;j<=5;++j) {
+            float y=1.796f+.347f*(course+j*.5f);
+            if (y<1.78f || y>10.17f) continue;
+            float a=j*pi/8;
+            Vec3 n{std::sin(a),0,std::cos(a)};
+            Vec3 p{0,y,z};
+            auto k=g.vtx(p+n*.517f,n,a,y,buff*.431f,Stone);
+            g.vtx(p+n*.528f+up*.109f,unit(n-up*.3f),a,y+.109f,cream,Stone);
+            if (join) g.quad4(k-2,k,k+1,k-1);
+            join=true;
+        }
+    }
+}
+
 // Two smaller open arches follow the splayed plan on either side of the
 // entrance. The balcony, recessed doors and spiral flute sit at different
 // depths. Both hands instance the same pair, turned in plan.
@@ -472,7 +539,7 @@ inline Geo loggia(Lod lod) {
             face(g,x,8.618f,.09f,4.86f,2.59f,bronze,Wood);
             g.disc({x,11.193f,.113f},2.434f,front,bronze,Wood,12);
         }
-        face(g,0,5.582f,.097f,11.336f,1.592f,cedar,Wood);
+        face(g,0,5.582f,.097f,11.336f,1.592f,{.439f,.418f,.388f},Wood);
         face(g,0,7.53f,.105f,11.336f,1.128f,buff,Stone);
         return g;
     }
@@ -498,44 +565,33 @@ inline Geo loggia(Lod lod) {
         // Deep shade behind the open head, narrow blind windows upstairs.
         face(g,x,7.72f,-2.11f,4.65f,5.432f,{.376f,.299f,.233f},Stucco);
         face(g,x,7.76f,-2.082f,2.879f,4.424f,pane,Glass);
-        g.box({x,2.573f,-2.03f},{5.394f,4.998f,.246f},bronze,Metal);
-        for (int j=-2;j<=2;++j) {
-            float p=x+j*.989f;
-            face(g,p,.265f,-1.881f,.917f,3.397f,pane,Glass);
-            face(g,p,3.747f,-1.88f,.917f,.839f,seaGlass*.72f,Glass);
-            g.box({p+.49f,2.453f,-1.84f},{.058f,4.41f,.138f},bronze,Metal);
-            if (std::abs(j)<=1) g.box({p+.36f,1.474f,-1.759f},{.036f,.715f,.081f},brass,Metal);
-        }
+        showroom(g,s,close);
         border(g,x,7.915f,-2.023f,3.05f,4.37f,.125f,bronze,Metal);
         face(g,x,7.76f,-2.002f,.073f,4.415f,brass*.7f,Metal);
         border(g,s*6.056f,1.896f,.183f,1.035f,8.81f,.077f,buff);
-        // Small brass medallion in the fascia, without new lettering.
-        for (float t:{-1.f,1.f}) face(g,x+t*1.382f,6.365f,.125f,1.583f,.043f,brass,Metal);
-        lozenge(g,x,6.386f,.138f,.417f,brass,Metal);
-        lozenge(g,x,6.386f,.145f,.319f,bronze,Metal);
-        lozenge(g,x,6.386f,.151f,.173f,brass,Metal);
+        // Alternating narrow punched standards and wider diagonal panels.
+        for (float t:{-1.f,1.f}) {
+            float mid=x+t*1.122f;
+            lattice(g,mid,7.709f,.033f,1.975f,.788f,close?.211f:.328f,.039f,cream,Stone);
+            border(g,mid,7.631f,.067f,2.073f,.958f,.086f,buff);
+        }
+        for (float p:{x-2.24f,x,x+2.24f}) {
+            face(g,p,7.641f,.082f,.298f,.971f,cream,Stone);
+            for (int j=0;j<3;++j) lozenge(g,p,7.858f+j*.268f,.098f,.102f,bronze,Wood);
+        }
     }
     g.box({0,5.326f,-1.14f},{11.68f,.483f,2.497f},buff,Stone);
-    g.box({0,6.328f,-1.128f},{11.41f,1.521f,2.425f},{.339f,.288f,.245f},Wood);
+    g.box({0,6.328f,-1.128f},{11.41f,1.521f,2.425f},recess,Wood);
+    // A muted grey receiver for the relief. Use plain Sign UVs so the
+    // shaded board and letters retain contrast in the night pass.
+    g.quadUV({-5.44f,5.628f,.089f},{5.44f,5.628f,.089f},{5.44f,7.013f,.089f},
+             {-5.44f,7.013f,.089f},{.449f,.425f,.392f},Sign,0,0,1,1);
+    for (float y:{5.611f,7.015f}) face(g,0,y,.114f,10.89f,.033f,sillBronze,Metal);
     g.box({0,7.356f,-1.115f},{11.7f,.549f,2.531f},cream,Stone);
     for (float y:{5.534f,7.134f,15.865f,16.961f})
         g.box({0,y,-.064f},{13.49f,.157f,.551f},light,Stone);
-    fret(g,0,7.606f,.042f,11.21f,1.013f,buff,lod);
-    g.box({0,.659f,-.263f},{1.139f,1.808f,1.142f},buff,Stone);
-    g.lathe({0,1.544f,-.264f},up,{{.521f,0},{.522f,.18f},{.457f,.24f},{.456f,8.69f},
-                                  {.582f,9.338f},{.652f,9.416f},{.612f,9.687f}},cream,Stone,16);
-    if (close) {
-        // Shallow helical grooves, seen especially clearly in Q_5020.
-        auto flute=[](int i,int j) {
-            float a=2*pi*(i/9.f+j/48.f);
-            return Vec3{.463f*std::sin(a),1.796f+j*.087f,.463f*std::cos(a)-.264f};
-        };
-        for (int i=0;i<9;++i) for (int j=0;j<96;++j) {
-            Vec3 a=flute(i,j),b=flute(i,j+1);
-            if (a.z<-.56f && b.z<-.56f) continue;
-            g.quad(a,b,b+up*.088f,a+up*.088f,buff*.694f,Stone);
-        }
-    }
+    g.box({0,8.618f,.025f},{11.07f,.127f,.297f},cream,Stone);
+    twistedColumn(g,close);
     return g;
 }
 
@@ -838,17 +894,29 @@ void build(Library& lib,const Site& site,const Plan& plan,Store store) {
     };
     auto arches=variants(archivolt),balconies=variants(gallery),wings=variants(loggia);
     auto door=quayDoor().finish(scene);
+    // Set the right-hand loggia back against its surveyed fascia. Both
+    // hands still use the same masonry, balustrade, glass and door fittings.
+    constexpr float wingX=16.21f,wingYaw=.69f,shopZ=18.9f;
     for (float s:{-1.f,1.f}) {
         Vec3 p=plan.at(0,centreZ+s*z);
         float angle=plan.yaw+(s<0?pi:0);
         place(arches,p,angle);
         place(balconies,p,angle);
-        place(wings,plan.at(s*16.21f,20.39f),plan.yaw+s*.69f);
+        place(wings,plan.at(s*wingX,s>0?shopZ:20.39f),plan.yaw+s*wingYaw);
         Vec3 corner=plan.local(s>0?plan.quayB:plan.quayC);
         Vec3 foot=plan.at((corner.x+s*8.754f)*.5f,corner.z);
         scene.objects.push_back({door,foot,plan.yaw+pi,{1,1,1},{1,1,1},0,319});
     }
-    place(variants(piers),plan.at(0,z-centreZ),plan.yaw);
+    // The pier pair is unique to the approach. Batch the tenant with it,
+    // using the exact transform of the right wing, never the shared mesh.
+    auto approach=[&](Lod lod) {
+        Geo g=piers(lod);
+        auto mark=g.mark();
+        shopfront::tenant(g,lod);
+        g.transform(mark,{wingX,0,shopZ-(z-centreZ)},wingYaw);
+        return g;
+    };
+    place(variants(approach),plan.at(0,z-centreZ),plan.yaw);
     place(variants(restaurant),plan.at(0,centreZ+z),plan.yaw);
     scene.objects.push_back({glazing().finish(scene),plan.at(0,centreZ-z),plan.yaw+pi,{1,1,1},{1,1,1},0,16000});
     Geo ceiling,lantern;
