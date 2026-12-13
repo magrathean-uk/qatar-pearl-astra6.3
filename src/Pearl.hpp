@@ -1,4 +1,5 @@
 #pragma once
+#include "DriveLightTypes.h"
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -43,6 +44,7 @@ struct Frame {
  std::vector<Instance> dynamic;
  bool night=false;
  bool haze=false; // optional diffuse Gulf light, independent of the sun bearing
+ render::DriveLights drivingLights{}; // moving vehicles only, rebuilt by drawVehicles at night
 };
 struct Way { int64_t id=0; bool closed=false; std::vector<Vec3> pts; std::unordered_map<std::string,std::string> tags;
  std::string get(const std::string& k)const{auto t=tags.find(k);return t==tags.end()?std::string{}:t->second;} };

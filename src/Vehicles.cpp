@@ -1,5 +1,6 @@
 // Vehicle fleet (see Vehicles.hpp and docs/Vehicles.md). Portable C++20.
 #include "Vehicles.hpp"
+#include "DrivingLights.hpp"
 #include "Motion.hpp"
 #include "VehiclesLoft.hpp"
 #include "TrafficGlass.metal.h"
@@ -9,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <tuple>
 
 namespace pearl::vehicles {
 using namespace veh;
@@ -561,10 +563,89 @@ void placeParked(Scene& sc, const Fleet& f, const std::vector<TrafficCar>& parke
 }
 
 namespace {
+// The near models remain the authority when a car switches detail. Store
+// the optical centre on the right. The opposite unit mirrors it across x.
+struct Lenses { Vec3 head, rear; };
+Lenses mounts(const Spec& s) {
+  const float half=s.L*.5f, hw=s.W*.5f;
+  // tbHeadlamp uses the first projector at 24% of the housing span.
+  auto projector=[&](float a,float b,float top,bool tall) -> Vec3 {
+    return {lerp(a,b,.24f),top-.5f*(tall ? .105f : .075f)+.004f,-half-.019f};
+  };
+  switch (s.style) {
+    case 1: { // central reflector well and the LED brake strip on the curved end panels
+      lc300::End front{half,1,-1}, back{half,1,1};
+      return {front(.768f,1.061f,.006f-.0185f),back(.795f,1.079f,-.034f)};
+    }
+    case 2: return {vanShape(s).nose(.67f,.88f,.013f),{.8625f,.985f,half+.009f}};
+    case 4: return {projector(.52f*hw+.085f,.90f*hw-.03f,s.lip-.065f,true),
+                    {.5f*(.47f+.88f*hw-.01f),s.belt-.09f,half+.017f}};
+    case 6: return {projector(.515f,.835f,1.03f,true),{.91f,1.01f,half+.0195f}};
+    case 7: return {projector(.43f,.775f,.672f,false),{.615f,.846f,half+.0195f}};
+    default: return {projector(.40f*hw+.045f,.80f*hw-.025f,s.lip-.074f,false),
+                     s.kind==0 ? Vec3{.62f*hw,s.belt-.23f,half+.0195f}
+                               : Vec3{.74f*hw,s.belt-.315f,half+.0195f}};
+  }
+}
+
+float bodyRoll(const Pose& p) {
+  if (std::fabs(p.roll)<1e-3f) return clampf(-p.steer*p.speed*.0035f,-.04f,.04f);
+  return p.roll;
+}
+
+void appendLight(Frame& f, Pose p, uint32_t style, bool brake, bool cockpit, float fade, float power) {
+  static const auto units=[] {
+    std::array<Lenses,kCarStyles> a;
+    for (uint32_t i=0;i<kCarStyles;++i) a[i]=mounts(spec(i));
+    return a;
+  }();
+  if (!cockpit) p.roll=bodyRoll(p);
+  const auto& l=units[style%kCarStyles];
+  auto light=render::driveLight(p,l.head,l.rear,brake,fade,power);
+  auto& list=f.drivingLights;
+  if (list.count<render::DriveLimit && render::validDriveLight(light)) list.cars[list.count++]=light;
+}
+
+// Hold one runner-up. Fade down to zero before the next car displaces
+// this one, even in a queue. No dependence on fleet order or camera yaw.
+struct Nearby {
+  struct Candidate { const TrafficCar* car; float d2; };
+  std::array<Candidate,render::DriveLimit+1> nearest{};
+  unsigned count=0;
+  void consider(const TrafficCar& car,float d2) {
+    if (!(d2<88.f*88.f) || !std::isfinite(car.pose.yaw) ||
+        !std::isfinite(car.pose.pitch) || !std::isfinite(car.pose.roll)) return;
+    auto key=[](const TrafficCar& c,float d) {
+      const Pose& p=c.pose;
+      return std::tuple{d,c.id,p.p.x,p.p.z,p.p.y,p.yaw,p.pitch,p.roll,c.style,c.braking};
+    };
+    unsigned i=count;
+    while (i && key(car,d2)<key(*nearest[i-1].car,nearest[i-1].d2)) {
+      if (i<nearest.size()) nearest[i]=nearest[i-1];
+      --i;
+    }
+    if (i<nearest.size()) nearest[i]={&car,d2};
+    if (count<nearest.size()) ++count;
+  }
+  void append(Frame& f) const {
+    const unsigned slots=render::DriveLimit-f.drivingLights.count;
+    auto ramp=[](float x) { x=clampf(x,0,1); return x*x*(3-2*x); };
+    const float limit=std::min(88.f,g_state.farCull);
+    if (limit<=0) return;
+    const float cutoff=count>slots ? std::sqrt(nearest[slots].d2) : limit;
+    for (unsigned i=0;i<std::min(count,slots);++i) {
+      const auto& c=*nearest[i].car;
+      float d=std::sqrt(nearest[i].d2);
+      float fade=ramp((limit-d)/std::min(34.f,.45f*limit));
+      fade*=ramp((cutoff-d)/5.f);
+      if (fade>0) appendLight(f,c.pose,c.style,c.braking,false,fade,.78f);
+    }
+  }
+};
+
 void pushCar(std::vector<Instance>& out, const Fleet& f, uint32_t s, const Pose& p, Color paint, bool braking, bool taxi, bool full, float farD) {
   const Spec& S = spec(s);
-  float roll = p.roll;
-  if (std::fabs(roll) < 1e-3f) roll = clampf(-p.steer * p.speed * 0.0035f, -0.04f, 0.04f);   // body lean when the pose carries none
+  float roll = bodyRoll(p);
   if (!full) { out.push_back(inst(f.extra[kLod + s], p.p, p.yaw, paint, 0, farD, p.pitch, roll)); return; }
   out.push_back(inst(f.body[s], p.p, p.yaw, paint, 0, farD, p.pitch, roll));
   out.push_back(inst(f.extra[kTrim + s], p.p, p.yaw, {1, 1, 1}, 0, farD, p.pitch, roll));
@@ -581,12 +662,15 @@ void pushCar(std::vector<Instance>& out, const Fleet& f, uint32_t s, const Pose&
 }  // namespace
 
 void drawFleet(Frame& f, const Fleet& fl, const Pose& player, const std::vector<TrafficCar>& traffic, bool cockpit) {
+  f.drivingLights={};
   if (!built(fl)) return;
   const Vec3 cam = f.camera.p;
   const float lod2 = g_state.lodStart * g_state.lodStart, far2 = g_state.farCull * g_state.farCull;
   f.dynamic.reserve(f.dynamic.size() + 8 + traffic.size() * 8);
   const bool hidden = !(std::fabs(player.p.x) < 1e6f && std::fabs(player.p.z) < 1e6f);
+  Nearby nearby;
   if (!hidden) {
+    if (f.night) appendLight(f,player,1,g_state.braking,cockpit,1.f,1.f);
     if (cockpit) {
       // The cabin carries its own lowered hood, so the exterior LC300 is not drawn: no second player in the cockpit.
       f.dynamic.push_back(inst(fl.cabin, player.p, player.yaw, g_state.paint, 0, 1e9f, player.pitch, player.roll));
@@ -615,8 +699,10 @@ void drawFleet(Frame& f, const Fleet& fl, const Pose& player, const std::vector<
     }
     Vec3 d = c.pose.p - cam; float d2 = dot(d, d);
     if (d2 > far2) continue;
+    if (f.night) nearby.consider(c,d2);
     pushCar(f.dynamic, fl, s, c.pose, paintColour(s, seed), c.braking, isTaxi(s, seed), d2 < lod2, g_state.farCull + 60.f);
   }
+  if (f.night) nearby.append(f);
   T.erase(std::remove_if(T.begin(), T.end(), [&](const State::Track& t) { return !t.used && f.time - t.seen > 1.0f; }), T.end());
 }
 }  // namespace pearl::vehicles
