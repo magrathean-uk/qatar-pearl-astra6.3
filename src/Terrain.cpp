@@ -3,6 +3,7 @@
 #include "Terrain.hpp"
 #include "CanalArch.hpp"
 #include "EastLawn.hpp"
+#include "EastWalk.hpp"
 #include "FarCoast.hpp"
 #include "Geo.hpp"
 #include "LawnFringe.hpp"
@@ -1220,6 +1221,7 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   medina_splash::build(scene, map);
   marinacourt::build(scene, map);
   eastlawn::build(scene, eastlawn::Surface(w));
+  eastwalk::build(scene, eastwalk::Surface(w));  // EastWalk hook: Street 100 right park edge
   vivawall::build(scene, w);
   lawnfringe::build(scene, map);  // LawnFringe hook: Street 201 kerbed grass tips
   b.finish(m0);
@@ -1233,7 +1235,8 @@ struct TerrainField::Impl {
   World w;
   marinacourt::detail::Surface court;
   eastlawn::Surface boulevard;
-  explicit Impl(const MapData& m) : w(m), court(m), boulevard(w) {}
+  eastwalk::Surface walk;
+  explicit Impl(const MapData& m) : w(m), court(m), boulevard(w), walk(w) {}
 };
 TerrainField::TerrainField(const MapData& m) : m(std::make_unique<Impl>(m)) {}
 TerrainField::~TerrainField() = default;
@@ -1253,11 +1256,13 @@ static Ground groundKind(const World& w, float x, float z, float* lagoonLevel = 
 }
 Ground TerrainField::kind(float x, float z) const {
   Ground kind; float height;
+  if (m->walk.sample(x,z,kind,height)) return kind;
   if (m->boulevard.sample(x,z,kind,height)) return kind;
   return m->court.sample(x,z,kind,height) ? kind : groundKind(m->w, x, z);
 }
 float TerrainField::height(float x, float z) const {
   Ground kind; float height;
+  if (m->walk.sample(x,z,kind,height)) return height;
   if (m->boulevard.sample(x,z,kind,height)) return height;
   if (m->court.sample(x,z,kind,height)) return height;
   float lagoonLevel = kLagoon;
