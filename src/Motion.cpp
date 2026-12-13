@@ -18,6 +18,7 @@
 #include "TurnStand.hpp"
 #include "ShoulderLock.hpp"
 #include "ForkHold.hpp"
+#include "TurnClash.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -3163,6 +3164,8 @@ struct Motion::Impl {
     return false;
   }
 
+#include "TurnClash.inl"
+
   // On a short link a turn can be inside stopping distance at the
   // instant the route becomes known. If that turn would put the car
   // across a neighbour even under braking, take a clear through lane.
@@ -3173,7 +3176,7 @@ struct Motion::Impl {
     auto blocked = [&](int n) {
       Car test = c;
       test.nextConn = n;
-      if (turnClipsPlayer(test)) return true;
+      if (turnClipsPlayer(test) || turnClashPlayer(test)) return true;
       for (const Car& q : cars)
         if (c.id != q.id && q.backLeft <= 0 && forecastOverlap(test, q, c.acc, Forecast::Turn)) return true;
       return false;
