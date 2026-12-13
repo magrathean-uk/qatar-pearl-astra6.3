@@ -40,3 +40,9 @@ Starts (150 m): Qanat 27 -> 15, Porto Arabia 70 -> 61, Medina Centrale 273 -> 28
 ## Street 201, first row
 
 The approach from the south at 04:50 in drive 01 shows a passenger van and a busy row of cars along the west side. Way 1034551142 gets a locally chosen mix in the first thirteen bays, with two left open, and ordinary seeded occupancy elsewhere. These are representative vehicles. The 5.3 m van only fits at the wider end. Test each 5 cm shift against the same footprint, kerb, path, vegetation and tyre support checks before trying a shorter body. The regression includes the van, row occupancy and all existing island-wide clearance limits.
+
+## Qanat basement car parks
+
+Qanat blocks 1039490906, 1040413741 and 1041586102 have parking on layer −1. The overhead survey shows courtyards, commercial terraces and waterfront paths above. Filling each basement polygon at street level put 440 cars among the tables and behind the shopfronts. The surface placement pass now omits underground lots. Explicit outdoor bays still take precedence. The basements themselves are outside the modelled road network.
+
+The full-map test rejected all 440 stray cars before the fix. On the corrected map 3,713 parked cars remain, including the hotel apron and the separate garages with ground-floor openings. A separate wheel-to-triangle survey found all 14,852 tyres above a surface, with 40 differing by more than 20 mm at a kerb or overlapping plot edge. The survey uses rendered triangles and gives a stricter result than the map-based bay check.

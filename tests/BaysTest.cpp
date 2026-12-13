@@ -71,10 +71,13 @@ int main(int argc, char** argv) {
       apron.push_back(mkPoly(w));
     }
   }
-  std::vector<Poly> lots, spaces, greens, buildings; std::vector<Line> roads, paths;
+  std::vector<Poly> lots, underground, spaces, greens, buildings; std::vector<Line> roads, paths;
   for (const Way& w : map.ways) {
     if (w.closed && w.pts.size() >= 3) {
-      if (w.get("amenity") == "parking") lots.push_back(mkPoly(w));
+      if (w.get("amenity") == "parking") {
+        if (w.get("parking") == "underground") underground.push_back(mkPoly(w));
+        else lots.push_back(mkPoly(w));
+      }
       else if (w.get("amenity") == "parking_space") spaces.push_back(mkPoly(w));
       else if (!w.get("building").empty() && w.get("building") != "roof") buildings.push_back(mkPoly(w));
       else if (greenKind(w) && w.get("amenity") != "parking") greens.push_back(mkPoly(w));
@@ -118,7 +121,7 @@ int main(int argc, char** argv) {
   zones.push_back({"all", 0, 0, 1e9f, {}});
   zones.push_back({"qanat-201", -380, -815, 120, {}});
   { std::ifstream sp("assets/spawns.txt"); std::string line; while (std::getline(sp, line)) { if (line.empty() || line[0] == '#') continue; std::istringstream is(line); float x, z, h; std::string nm; is >> x >> z >> h; std::getline(is, nm); zones.push_back({nm.substr(nm.find_first_not_of(' ')), x, z, 150, {}}); } }
-  int west201 = 0;
+  int west201 = 0, onRoof = 0;
   for (size_t i = 0; i < pk.size(); i++) {
     const TrafficCar& c = pk[i]; const Pose& p = c.pose; CarDims d = carDims(c.style);
     float hl = d.length * 0.5f, hw = d.width * 0.5f;
@@ -126,6 +129,7 @@ int main(int argc, char** argv) {
     auto at = [&](float a, float l) { return P2{ctr.x + f.x * a + r.x * l, ctr.z + f.z * a + r.z * l}; };
     float roadY = m.groundHeight(p.p, p.p.y);
     bool inLot = inside(lots, ctr), inSpace = inside(spaces, ctr) || inside(apron, ctr);
+    if (!inLot && !inSpace && inside(underground, ctr) && p.p.y > -1.f) ++onRoof;
     // wheels: contact patches 0.8 m in from each end, 0.2 m in from each side
     float wa = hl - 0.8f, wl = hw - 0.2f, lo = 1e9f, hi = -1e9f, dmax = -1e9f, dmin = 1e9f; int cls0 = -1; bool mixed = false, foot = false;
     for (float sa : {-1.f, 1.f}) for (float sl : {-1.f, 1.f}) {
@@ -193,6 +197,8 @@ int main(int argc, char** argv) {
   int fail = 0;
   auto need = [&](bool ok, const char* what) { if (!ok) { std::printf("FAIL: %s\n", what); fail++; } };
 #ifndef PEARL_BAYS_BASELINE
+  std::printf("Basements %zu, basement cars at street level %d\n", underground.size(), onRoof);
+  need(underground.size() == 3 && !onRoof, "no basement spaces projected into the Qanat courtyards");
   need(A.cars >= 250, "parked population kept (>= 250)");
   need(west201 >= 8, "Street 201 west line populated (>= 8)");
   need(A.off5 == 0, "every wheel on its visible surface (+-5 cm)");

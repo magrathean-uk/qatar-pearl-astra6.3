@@ -1134,6 +1134,8 @@ struct Motion::Impl {
         if ((h & 1023) / 1024.0f > 0.6f) continue;
         addParked(c, yawOf(best) + ((h >> 20) % 10 < 3 ? PI : 0.f), (h >> 12) % kCarStyles, false, &poly, true);
       } else if (w.get("amenity") == "parking" && w.closed && w.pts.size() >= 3) {
+        // Qanat courtyards cover basement decks. Only explicit surface bays belong above them.
+        if (w.get("parking") == "underground" || w.get("location") == "underground") continue;
         std::vector<V2> poly; for (Vec3 p : w.pts) poly.push_back(xz(p));
         if (std::fabs(polyArea(poly)) > 60000) continue;
         V2 best{1, 0}; float bl = 0;
