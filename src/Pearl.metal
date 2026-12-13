@@ -19,6 +19,7 @@ enum Material : uint {
     Sign, Cloth, Facade, Count
 };
 #include "DayMaterials.metal.h"
+#include "RoadIron.metal.h"
 
 struct Vertex {
     packed_float3 p, n;
@@ -257,8 +258,10 @@ inline Pixel scenePixel(Vertex v, device const ObjectData& m, constant ViewData&
     // No motion vectors exist for dynamic instances or reflected content.
     // Keep them and sensitive cockpit/sign surfaces unjittered and unblended.
     bool protectedObject=m.tint.w<.5f || o.mat==Sign || o.mat==Interior || o.mat==Cloth;
+    // Cast iron road covers (RoadIron.metal.h) are matte: jittered and
+    // accumulated like the road they sit in, never a static reflector.
     bool reflective=o.mat==Water || o.mat==Glass || o.mat==Facade ||
-                    o.mat==Paint || o.mat==Chrome || o.mat==Metal;
+                    o.mat==Paint || o.mat==Chrome || (o.mat==Metal && !roadIron::tagged(o.uv));
     float z = dot(o.p,view.forward.xyz);
     // Distant night panes are jittered like other static surfaces: their
     // reflections barely move with the camera beyond 18 m. Dynamic instances,
@@ -539,6 +542,12 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             rough = .142f;
             break;
         case Metal: {
+            if (roadIron::tagged(i.uv)) {
+                // Dry cast iron covers: own relief and the reserved roughness band.
+                roadIron::Surface iron=roadIron::surface(i.uv,float3(i.colour),p,n,i.p,noise,tiled,coarse);
+                base=iron.base; n=iron.n; rough=iron.rough;
+                break;
+            }
             rough = .32f + pores*.08f;
             // Cast bronze. Keep the eye bright while ageing the recesses.
             if (all(abs(i.uv-float2(1784.f,-1784.f))<.012f)) {
@@ -1261,7 +1270,11 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 n = decodeNormal(s.xy);
     float3 base = paint.rgb;
     if (m==Count) return float4(base,1); // already-lit mirror image
+    // Tagged cast iron: Metal in the reserved roughness band. It shades as a
+    // rough dark dielectric, never as polished metal (docs/RoadIron.md).
+    bool iron=m==Metal && roadIron::band(s.z);
     if (v.pad0&night::flag) {
+        uint lm=iron ? uint(Asphalt) : m;
         night::Lights lights{grid,emitters,ranges,indices};
         float3 world=p+v.eyeTime.xyz;
         bool lit=(m==Glass || m==Facade) && (gCode(paint.a)&night::litPane);
@@ -1273,8 +1286,8 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         float2 slope=float2(dot(n,v.right.xyz)*v.right.w,-dot(n,v.up.xyz)*v.up.w);
         slope*=2.f*v.viewport.zw/min(-.02f,dot(n,unscaled));
         float3 visibility=visibilityAt(frag.xy,z,ambient,slope);
-        float3 light=night::shade(lights,v.pad0,m,base,lit,world,p,n,s.z,visibility,shelter);
-        return float4(light+drive::spill(cars,blockers,world,n,-ray,base,m,visibility.x),1);
+        float3 light=night::shade(lights,v.pad0,lm,base,lit,world,p,n,s.z,visibility,shelter);
+        return float4(light+drive::spill(cars,blockers,world,n,-ray,base,lm,visibility.x),1);
     }
     float3 f0 = reflectance(m,base);
     float nv = max(.001f,dot(n,-ray));
@@ -1342,7 +1355,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
                                               p+v.eyeTime.xyz, n, .79f);
     }
     if (m==Paint) albedo *= .656f*(1-coatReflection(nv))*(dust>0 ? mix(1.f,1.24f,dust) : 1.f);
-    if (m==Metal) albedo *= .29f;
+    if (m==Metal) albedo *= iron ? roadIron::dayAlbedo : float3(.29f);
     if (m==Chrome) albedo *= .063f;
     if (m==Water) albedo *= mix(.36f,.735f,smoothstep(.05f,.14f,s.z))*(1.f-water::fresnel(nv));
     if (m==Glass || m==Facade) albedo *= m==Glass ? .41f : .92f;
@@ -1377,6 +1390,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         // A hedge is an aggregate of small leaves. A single planar glint
         // across the entire top would read as a bright white stone coping.
         float guard = m==Leaves ? .145f : m==Water ? .286f : m==Asphalt ? .09f : (m==Pavers || m==Concrete || m==Stone ? .64f : .92f);
+        if (iron) guard=roadIron::sunGuard;
         if (m==Asphalt && s.z<.63f) guard+=marsaStone::glint(p+v.eyeTime.xyz,base,s.z);
         light += direct*min(spec,float3(90))*guard;
     }
@@ -1605,8 +1619,10 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
             float z = eyeDepth(raw,v);
             float2 offset = s.w<.5f ? v.jitter.xy*v.viewport.zw : float2(0);
             float3 p = rayAt(uv+offset,v)*z;
-            scene += reflectionAt(normalize(p),z,p,n,s.z,m,paint.rgb,v,depth,light,
-                                  surface,mirror,overhead,localColour,skySpec,probeAtlas,golden,probeView);
+            // Cast iron covers take no screen, probe or sky mirror at all.
+            if (!(m==Metal && roadIron::band(s.z)))
+                scene += reflectionAt(normalize(p),z,p,n,s.z,m,paint.rgb,v,depth,light,
+                                      surface,mirror,overhead,localColour,skySpec,probeAtlas,golden,probeView);
         }
     }
     if (v.pad0&lagoonSpray::flag)
@@ -1702,7 +1718,7 @@ fragment TemporalOutput temporalResolve(float4 frag [[position]],
     // Night panes keep 0.68 of history while moving and the full stationary
     // weight in a fixed view (no reprojection, so nothing lags). Every other
     // reflector, and all daytime glass, keeps the original 0.55 cap.
-    if (m==Paint || m==Chrome || m==Metal) weight=min(weight,.55f);
+    if (m==Paint || m==Chrome || (m==Metal && !(raw>0 && roadIron::band(surface.read(px).z)))) weight=min(weight,.55f);
     if (m==Glass || m==Facade) weight=min(weight,(PEARL_PANE_HISTORY && (v.pad0&night::flag)) ? (stationary ? .95f : .68f) : .55f);
     return {float4(mix(current,prior,weight),1),encoded};
 }
