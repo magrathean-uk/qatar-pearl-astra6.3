@@ -80,7 +80,11 @@ struct Out {
         if (bad || m.i.size()+3>maxIndices || a>=m.v.size() || b>=m.v.size() || c>=m.v.size()) { bad=true; return; }
         Vec3 x=cross(m.v[b].p-m.v[a].p,m.v[c].p-m.v[a].p);
         if (dot(x,x)<1e-14f) return;
-        if (dot(x,m.v[a].n+m.v[b].n+m.v[c].n)<0) std::swap(b,c);
+        Vec3 n=m.v[a].n+m.v[b].n+m.v[c].n;
+        if (dot(x,n)<0) std::swap(b,c);
+        // Normals that do not clearly agree with either winding are a source
+        // error (Geo::validate's .3 rule): fail closed rather than emit it.
+        if (std::abs(dot(x,n))<=.3f*std::sqrt(dot(x,x))) { bad=true; return; }
         m.i.insert(m.i.end(),{a,b,c});
     }
     void quad(uint32_t a,uint32_t b,uint32_t c,uint32_t d){tri(a,b,c);tri(a,c,d);}
@@ -108,9 +112,14 @@ inline void strand(Out& o,const Flight& f,Vec3 across,float w0,float w1,float up
     float tEnd=f.T*upto;
     for (int i=0;i<=rings;++i) {
         float t=tEnd*std::sqrt(float(i)/float(rings));
+        // The ribbon's lit side is the flight direction turned 90 degrees up in
+        // its vertical plane: up where the strand leaves level, towards the
+        // flight as it falls. One side along the whole strand, so the level
+        // first ring of a spill does not face down and wind against the rest.
         Vec3 p=f.at(t), d=f.dir(t), n=cross(across,d);
-        if (dot(n,face)<0) n=-n;
-        if (dot(n,n)<1e-8f) n=face;
+        Vec3 side=Vec3{0,1,0}*dot(d,face)-face*d.y;
+        if (dot(n,side)<0) n=-n;
+        if (dot(n,n)<1e-8f) n=length(side)>1e-4f?unit(side):face;
         float w=.5f*(w0+(w1-w0)*float(i)/float(rings));
         uint32_t a=o.mark(p-across*w,n,strandC,ms::Jet,clock0+t,seed,t/f.T);
         o.mark(p+across*w,n,strandC,ms::Jet,clock0+t,seed,t/f.T);
@@ -118,9 +127,17 @@ inline void strand(Out& o,const Flight& f,Vec3 across,float w0,float w1,float up
         prev=a;
     }
     if (!drops) return;
+    // A strand that runs to the water (upto 1) clamps every drop to .985 T.
+    // Drops sharing a break-up time are one drop, the largest of them, not a
+    // nest of shells a few microns apart on the same clock.
+    float ts[4], rs[4];
     for (int k=0;k<4;++k) {
-        float t=f.T*std::min(.985f,upto+(1-upto)*(.18f+.26f*float(k)+.1f*noise(seed*7+k)));
-        float r=.0075f+.0045f*noise(seed*11+k);
+        ts[k]=f.T*std::min(.985f,upto+(1-upto)*(.18f+.26f*float(k)+.1f*noise(seed*7+k)));
+        rs[k]=.0075f+.0045f*noise(seed*11+k);
+    }
+    for (int k=0;k<4;++k) {
+        if (k<3 && ts[k+1]==ts[k]) { rs[k+1]=std::max(rs[k+1],rs[k]); continue; }
+        float t=ts[k], r=rs[k];
         Vec3 c=f.at(t)+Vec3{0,r,0};
         if (c.y-r<surface+.004f) continue;
         Vec3 ax[6]={{r,0,0},{-r,0,0},{0,r*1.3f,0},{0,-r*1.3f,0},{0,0,r},{0,0,-r}};
