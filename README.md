@@ -11,7 +11,7 @@ The Land Cruiser waits with the parking brake on. Accelerate to move away, or pr
 | Action | Control |
 | --- | --- |
 | Accelerate, steer, brake | W, A or D, S or use the arrow keys |
-| Reverse | Stop, then hold R and accelerate |
+| Reverse | Hold S or ↓ at a stop. From speed it brakes, pauses a second, then backs up. R + W also works |
 | Handbrake | Space |
 | Look around or centre the view | Drag or right-click |
 | Cockpit, chase or bonnet view | C |

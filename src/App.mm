@@ -7,6 +7,7 @@
 #include "WorldObstacles.hpp"
 #include "Pearl.hpp"
 #include "RenderScene.hpp"
+#include "ReverseInput.hpp"
 #include "Renderer.hpp"
 #include "Tour.hpp"
 #include "Vehicles.hpp"
@@ -81,6 +82,8 @@ struct Engine {
   size_t meshCount = 0, instanceCount = 0, vertexCount = 0, indexCount = 0;
   Controls controls{};
   bool holdAtStart = false;
+  // S or Down backs up from rest (src/ReverseInput.hpp); cleared by every reset.
+  reverseinput::State reverser;
   // Interactive V or G drive in progress (src/DriveStarts.hpp id), 0 for none.
   // The command-line --venezia and --gateway are plain --pose --demo runs.
   int driveStart = 0;
@@ -232,6 +235,7 @@ struct Engine {
     opt.demo = enable;
   }
   void reset() {
+    reverser = {};
     regisLook = {opt.arrival};
     if (opt.arrival)
       regisDrive.start(motion);
@@ -270,6 +274,7 @@ struct Engine {
     if (n >= 0 && n < (int)locations.size()) {
       endTour();
       motion.reset(locations[n].p, locations[n].yaw);
+      reverser = {};
       holdAtStart = true;
       centreView();
     }
@@ -291,6 +296,7 @@ struct Engine {
   }
   void step(GCExtendedGamepad *g = nil) {
     Controls manual = keyboard();
+    const bool back = keys[1] || keys[125]; // S or Down; the left trigger stays a pure brake
     float lookX = 0, lookY = 0;
     if (g) {
       // Dead zones remove resting stick and trigger drift.
@@ -315,13 +321,19 @@ struct Engine {
     if (regisLook.enabled || regisLook.yaw || regisLook.pitch)
       regisLook.step(motion.player().p, opt.arrival && !camera && !lookYaw && !lookPitch &&
                      !lookX && !lookY, dt);
+    bool park = false;
+    if (opt.demo)
+      reverser = {};
     Controls pilot = opt.arrival ? regisDrive.step(motion, dt)
                      : opt.causeway ? isola.step(motion, dt)
-                     : opt.demo ? motion.autopilot() : manual;
+                     : opt.demo ? motion.autopilot()
+                                : reverseinput::drive(reverser, manual, back, motion.player().speed, dt, park);
     Controls c = director.step(motion.player(), pilot, dt);
     controls = c;
     // Wait for the driver without pausing traffic or changing film playback.
-    if (opt.demo || c.throttle > 0) holdAtStart = false;
+    // Letting go after reversing parks the same way, so no idle creep follows.
+    if (park) holdAtStart = true;
+    if (opt.demo || c.throttle > 0 || c.reverse) holdAtStart = false;
     if (holdAtStart) c.handbrake = true;
     motion.step(dt, c);
     time += dt;
@@ -537,6 +549,7 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
 }
 - (void)releaseKeys {
   std::fill(std::begin(engine->keys), std::end(engine->keys), false);
+  engine->reverser.release();
 }
 - (BOOL)resignFirstResponder {
   [self releaseKeys];
