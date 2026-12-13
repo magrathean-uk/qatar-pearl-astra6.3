@@ -305,7 +305,7 @@ struct Engine {
   void step(GCExtendedGamepad *g = nil) {
     Controls manual = keyboard();
     const bool back = keys[1] || keys[125]; // S or Down; the left trigger stays a pure brake
-    float lookX = 0, lookY = 0;
+    float pad = 0, lookX = 0, lookY = 0;    // pad: left trigger, kept apart so it vetoes S reverse
     if (g) {
       // Dead zones remove resting stick and trigger drift.
       manual.turn = std::clamp(
@@ -313,8 +313,8 @@ struct Engine {
           -1.f, 1.f);
       manual.throttle = std::max(manual.throttle,
                                  tour::deadZone(g.rightTrigger.value, .06f));
-      manual.brake =
-          std::max(manual.brake, tour::deadZone(g.leftTrigger.value, .06f));
+      pad = tour::deadZone(g.leftTrigger.value, .06f);
+      manual.brake = std::max(manual.brake, pad);
       manual.handbrake |= g.buttonA.pressed;
       manual.reverse |= g.buttonB.pressed;
       lookX = g.rightThumbstick.xAxis.value;
@@ -335,7 +335,8 @@ struct Engine {
     Controls pilot = opt.arrival ? regisDrive.step(motion, dt)
                      : opt.causeway ? isola.step(motion, dt)
                      : opt.demo ? motion.autopilot()
-                                : reverseinput::drive(reverser, manual, back, motion.player().speed, dt, park);
+                                : reverseinput::drive(reverser, manual, back, pad, motion.player().speed,
+                                                      motion.telemetry().gear, dt, park);
     Controls c = director.step(motion.player(), pilot, dt);
     // Plain P taking over a car still rolling backwards (S, Down or R + W) brakes
     // it with no thrust down to a true stop (signed speed exactly 0) first; the
