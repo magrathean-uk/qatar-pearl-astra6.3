@@ -65,7 +65,7 @@ inline const Way* fit(const MapData& map) {
 struct Plan {
     static constexpr float setback=2.55f, booth=1.95f, start=10.52f, end=15.46f;
     static constexpr float bin=4.f, binHalf=.32f, binGap=.20f, binDepth=binGap+.76f;
-    Vec3 along,out,north,south;
+    Vec3 along,out,north,south,returnJoint;
 
     explicit Plan(const Way& w) {
         const auto& p=w.pts;
@@ -74,14 +74,21 @@ struct Plan {
         auto inset=[&](Vec3 a,Vec3 b){return a+(b-a)*(setback/dot(out,a-b));};
         north=inset(p[0],p.back());
         south=inset(p[1],p[2]);
+        // Keep the metre-scale edge samples on the unchanged return, where a
+        // lane passes the far corner. Start on the first old cut past the new
+        // setback. Otherwise the road clearance fit shifts at the far end too.
+        const Vec3 side=p[2]-p[1];
+        const float count=std::ceil(length(side));
+        const float first=std::ceil(count*length(south-p[1])/length(side));
+        returnJoint=p[1]+side*(first/count);
     }
     Vec3 at(float station,float projection=0) const {return north+along*station+out*projection;}
 
     // Replace corners 0 and 1. The first wing already supplies the exposed
     // stretch of common wall. Include the bin's lid, clear of the door.
-    std::array<Vec3,10> outline() const {
+    std::array<Vec3,11> outline() const {
         return {north,at(bin-binHalf),at(bin-binHalf,binDepth),at(bin+binHalf,binDepth),at(bin+binHalf),
-                at(start),at(start,booth),at(end,booth),at(end),south};
+                at(start),at(start,booth),at(end,booth),at(end),south,returnJoint};
     }
 };
 } // namespace pearl::nobilicourt

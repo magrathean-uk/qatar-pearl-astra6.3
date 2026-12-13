@@ -42,3 +42,11 @@ Set `NOBILI_COURT_VIEW_DIR` to write six optional CPU previews. The through view
 Against the generic control, Districts added **337,632 mesh bytes**, 7 meshes, 68 placements and 40 level-of-detail joins. The sum of triangles in the closest variants fell by 7,086. The approach fell from 444,857 to 439,911 opaque triangles. The peak across 80 district views fell from 699,886 to 699,620. The gate and Corso drive peaked at 632,572. These are geometry counts at 3840 × 2160. They do not measure GPU time.
 
 The new solid leaves 3.509 m from the carriageway edge and 0.230 m from the mapped footway edge. The closest ground-floor stonework leaves 0.163 m from that footway. The nearest fixture edge is 3.811 m from the solid. The closest of 2,084 local pedestrian samples came within 1.579 m. All 14 contact runs stopped at the intended walls, booth or bin, and both 46 m lane runs were clear.
+
+## Road clearance on the south return
+
+Moving the front of the wall also changed where the collision code sampled its long side. That affected a service lane 18 m away. The before and after route dumps on Linux isolated the effect to lane 3855 and its connector 12510. The start of the lane moved by about 68 mm. This changed the traffic encountered during longer drives. Key 1 missed the opposing car in the bend test and key 6 stopped for 536.42 s in the 2022 traffic pattern.
+
+The new outline includes the first original sample boundary beyond the setback. The extra point lies on the straight south return. It preserves the sampling interval on the retained section without extending any wall into the forecourt. The earlier and corrected starts of the service lane agree within 0.1 mm. The original three encounters in `tests/check-meet.sh` ran unchanged, including the head-on pass with 0.651 m of separation.
+
+Thirteen full-world journeys with the corrected outline covered 83,709 m at 120 Hz in the Linux isolation run. The longest stop was 14.88 s. The six nose-clearance cases, Pearl Boulevard and Marsa Malaz on seed 3201, V on seeds 12345, 3201 and 2026, and G on 12345 and 3201 all finished with no impacts or sampled fleet overlaps. These are deterministic replays. Other traffic patterns can still produce queues.
