@@ -16,8 +16,17 @@ void require(bool ok,const std::string& why) {
     if (!ok) throw std::runtime_error(why);
 }
 
+// Three street panels use the Sign atlas on the Teatro wing. Verify their
+// exact seats separately while counting them in the district fitting budget.
+const std::map<std::string_view,Vec3> teatro{
+    {"teatro_resident",{-644.659f,2.714f,-630.892f}},
+    {"teatro_parking",{-644.467f,2.714f,-625.292f}},
+    {"teatro_arrow",{-644.087f,3.594f,-625.786f}}};
+
 const AtlasPanel& artwork(const Vertex& v) {
     float x=(v.u-2)*kAtlasSize,y=v.v*kAtlasSize;
+    for (const auto& p:kAtlas) if (teatro.contains(p.name) &&
+            (x==p.x+3 || x==p.x+p.w-3) && (y==p.y+3 || y==p.y+p.h-3)) return p;
     for (const auto& p:kAtlas)
         if (x>=p.x+7 && y>=p.y+7 && x<=p.x+p.w-7 && y<=p.y+p.h-7) return p;
     throw std::runtime_error("shop UV outside panel or in gutter");
@@ -44,7 +53,13 @@ const AtlasPanel& checkModel(const Mesh& m) {
         else require(false,"oblique panel normal");
     }
     require(tile,"missing artwork");
-    if (std::string_view(tile->kind)=="fascia")
+    if (teatro.contains(tile->name)) {
+        require(front==2 && !left && !right,"wrong Teatro winding");
+        for (auto& v:m.v) if (v.mat==Sign) {
+            float x=(v.u-2)*kAtlasSize-tile->x,y=v.v*kAtlasSize-tile->y;
+            require(x==(v.p.x<0?3:tile->w-3) && y==(v.p.y>0?3:tile->h-3),"wrong Teatro crop");
+        }
+    } else if (std::string_view(tile->kind)=="fascia")
         require(front==2 && !left && !right,"wrong fascia winding");
     else
         require(std::string_view(tile->kind)=="enamel" && left>=20 && left==right && !front,
@@ -133,6 +148,7 @@ int main() try {
         {{-915,1.65f,-202},-14,6,42,"dallah"}
     };
     std::set<const Address*> used;
+    std::set<std::string_view> garages;
     int blades=0,boards=0;
     for (size_t i=0;i<s.objects.size();++i) {
         const auto& o=s.objects[i];
@@ -141,6 +157,11 @@ int main() try {
         bool blade=std::string_view(tile.kind)=="enamel";
         if (blade) ++blades; else ++boards;
         require(i>=3 && o.nearD==0 && o.farD<120 && o.scale.x==o.scale.y,"wrong size or distance band");
+        if (auto seat=teatro.find(tile.name);seat!=teatro.end()) {
+            require(garages.insert(tile.name).second && length(o.p-seat->second)<.01f &&
+                    -forward(o.yaw).x>.999f,"misplaced or duplicate Teatro fitting");
+            continue;
+        }
         const auto& bay=s.objects[i-3];
         const auto& mid=s.objects[i-2];
         const auto& far=s.objects[i-1];
@@ -153,6 +174,7 @@ int main() try {
         require(a!=std::end(addresses) && used.insert(a).second,"duplicate or unidentified frontage");
         for (auto& shot:shots) if (shot.name==tile.name) shot.observe(o,s.meshes[o.mesh]);
     }
+    require(garages.size()==teatro.size(),"missing Teatro fitting");
     for (auto& a:addresses) require(used.count(&a),"missing "+std::string(a.art)+" on "+std::to_string(a.way));
     for (auto& shot:shots) require(shot.seen,"outside witness view "+std::string(shot.name));
     require(models.size()<=24 && bytes<350000 && boards+blades<=60 && blades>=8,"fitting budget or variety");
