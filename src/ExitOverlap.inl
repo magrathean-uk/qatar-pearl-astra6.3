@@ -25,6 +25,14 @@ static float exitGap(const Obb& a, const Obb& b) {
   return best;
 }
 
+// The partner's connector: the one it stands on, or, still on its approach
+// lane, the one it has chosen at the end of that lane (-1 for neither).
+int exitConnOf(const Car& q) const {
+  if (paths[q.path].conn) return q.path;
+  const int n = q.nextConn;
+  return n >= 0 && n < int(paths.size()) && paths[n].conn && paths[n].from == q.path ? n : -1;
+}
+
 // The scope: a settled mutual hold between two connectors of one node
 // entered from different lanes, headings within about 45 degrees.
 bool exitOverlapPair(int self, int k) const {
@@ -55,4 +63,31 @@ bool exitOverlapPass(int self, int k) const {
   for (const FS& f : fs)
     if (exitGap(mkObb(f.p, yawOf(f.t), c.hl, c.hw), other) < floor) return false;
   return true;
+}
+
+// The approach case (docs/ExitOverlap.md). A driver on its connector can be
+// planned a withdrawal that clears its partner, still on the neighbouring
+// approach lane, yet the per-step reverse check's 0.1 m box already meets
+// that partner where the two stand. Let a step through only when the partner
+// is the one body in the box, the pair hold each other, the partner stands
+// still, and the step leaves the bodies apart and no closer than now.
+bool exitBackStep(int self, V2 next, float yaw, float h) const {
+  const Car& c = cars[self];
+  if (!paths[c.path].conn || c.leaderDbg < 0 || c.leaderDbg >= int(cars.size()) || c.leaderDbg == self) return false;
+  const int k = c.leaderDbg;
+  const Car& q = cars[k];
+  const int oc = exitConnOf(q);
+  if (paths[q.path].conn || oc < 0 || paths[oc].node != paths[c.path].node || paths[oc].from == paths[c.path].from ||
+      q.leaderDbg != self || q.speed > 0.0f || q.backLeft > 0 || std::fabs(q.h - h) > 1.3f)
+    return false;
+  const Obb box = mkObb(next, yaw, c.hl + 0.1f, c.hw + 0.1f);
+  V2 n; float depth;
+  for (size_t j = 0; j < cars.size(); ++j)
+    if (int(j) != self && int(j) != k && std::fabs(cars[j].h - h) <= 1.3f &&
+        satObb(box, mkObb(cars[j].p, cars[j].yaw, cars[j].hl, cars[j].hw), n, depth))
+      return false;
+  if (satObb(box, mkObb(P.p, P.yaw, HL, HW), n, depth)) return false;
+  const Obb other = mkObb(q.p, q.yaw, q.hl, q.hw);
+  const float after = exitGap(mkObb(next, yaw, c.hl, c.hw), other);
+  return after > 0 && after >= exitGap(mkObb(c.p, c.yaw, c.hl, c.hw), other) - 1e-4f;  // float noise
 }
