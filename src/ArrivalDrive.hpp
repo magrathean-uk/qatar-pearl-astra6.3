@@ -26,7 +26,9 @@ struct Glance {
     // The peak is just before the driver draws alongside the plinth.
     float u = p.x + 620.5f, v = p.z - 63.2f;
     float r2 = u * u + v * v;
-    float lift = enabled && r2 < 29 * 29 ? .12f * std::exp(-r2 / 90.f) : 0.f;
+    // Fade to exactly level before reaching the final bay.
+    float near = std::clamp((19 * 19 - r2) / (19 * 19 - 15 * 15), 0.f, 1.f);
+    float lift = enabled && near > 0 ? .12f * std::exp(-r2 / 90.f) * near * near * (3 - 2 * near) : 0.f;
     pitch += (lift - pitch) * (1.f - std::exp(-3.4f * dt));
     if (std::abs(pitch) < .00001f) pitch = 0;
   }

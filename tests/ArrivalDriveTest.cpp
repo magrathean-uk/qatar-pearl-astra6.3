@@ -58,6 +58,9 @@ void inputs() {
   for (int i = 0; i < 120; ++i) look.step(q, true, dt);
   check(look.yaw < -.12f && look.yaw >= -.16f, "bounded look through the turn");
   check(look.pitch > .069f && look.pitch <= .12f, "falcon remains above the bonnet");
+  auto parkedLook = look;
+  for (int i = 0; i < 480; ++i) parkedLook.step({-599.375f, 12.45f, 65.014f}, true, dt);
+  check(parkedLook.enabled && !parkedLook.pitch && !parkedLook.yaw, "rest at the final bay");
   look.step(q, false, dt);
   for (int i = 0; i < 480; ++i) look.step(q, true, dt);
   check(!look.enabled && !look.yaw && !look.pitch, "manual look or driving cancels the cue until restart");
