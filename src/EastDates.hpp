@@ -4,8 +4,11 @@
 // dressed double standards about every 46 m and the two rows of full-trunk date palms between them.
 // See docs/EastDates.md. The data half is portable C++20 and public to tests. The placement half compiles
 // only inside src/Landscape.cpp (PEARL_EASTDATES_PLACE), after every other selection and emission, and uses
-// that file's private context. No new meshes: kit date stocks 4 and 1, the Abraj dressed lamp (Kit::ab[7])
-// and the kit single swan-neck (lamp kind 3) as the third head of the two triple standards.
+// that file's private context. Kit date stocks 4 and 1, the undressed kit double swan-neck (Kit::lamp[4], the base of
+// the Abraj dressed lamp) and the kit single swan-neck (lamp kind 3) as the third head of the two triple standards.
+// The only new meshes are the two LODs of the surveyed dressing shared by all 21 standards: hanging baskets of hot
+// pink bougainvillea, paired small flags and crown curls (EastBaskets.hpp), added only when the frame registers.
+#include "EastBaskets.hpp"
 #include "Pearl.hpp"
 #include <algorithm>
 #include <cmath>
@@ -92,7 +95,7 @@ inline constexpr Palm kPalms[] = {
   {2637.6f,-6.50f,10.9f,4},
   {2648.4f,-8.10f,9.0f,1},
 };
-// Dressed double standards: s, d on the middle of the physical gap (eastMedMid26.txt, re-measured on the map),
+// Dressed double standards (baskets and flags, EastBaskets.hpp): s, d on the middle of the physical gap (eastMedMid26.txt, re-measured on the map),
 // except 2188 and 2275 at the roundabout mouths, which follow the measured clusters onto the flared splitters, and
 // 1684..1776, where westbound slip 1028088160 runs inside the median: those three stand on the middle of the ~3 m
 // divider between the eastbound kerb and the slip (crown clusters -2.6..-3.8 plus the 1..3 m drift).
@@ -240,7 +243,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
   size_t w = o0;
   for (size_t i = o0; i < scene.objects.size(); ++i) {
     const Instance& in = scene.objects[i];
-    const uint8_t m = in.mesh < cls.size() ? cls[in.mesh] : None;
+    const uint8_t m = in.mesh < cls.size() ? cls[in.mesh] : uint8_t(None);
     if (m == None || !f.inMedian(in.p)) { scene.objects[w++] = in; continue; }
     ++g_ed.removedInstances;
     switch (m) {
@@ -270,20 +273,27 @@ void place(Ctx& c, Scene& scene, size_t o0) {
     for (const LandscapeSolid& o : c.solids) { const V2 d = p - xz(o.p); if (dot2(d, d) < (r + o.radius) * (r + o.radius)) return false; }
     return true;
   };
-  // Standards first: the palms keep clear of their poles.
-  const uint32_t* dressed = k.ab[7];
+  // Standards first: the palms keep clear of their poles. Undressed kit double swan-neck plus the shared dressing
+  // (baskets, flags, curls) at the same origin, yaw and scale; every other standard turns half round so the two
+  // flags swap sides along the row, as filmed.
+  const uint32_t* stock = k.lamp[4];
   const uint32_t* single = k.lamp[3];
+  const uint32_t dress[2] = {scene.add(eastbaskets::dressing(0)), scene.add(eastbaskets::dressing(1))};
   for (size_t i = 0; i < std::size(ed::kLamps); ++i) {
     const auto& L = ed::kLamps[i];
     const Vec3 q = f.at(L.s, L.d, ed::kSeat);
     const V2 p = xz(q);
     if (!c.w.onLand(p) || c.w.inWater(p) || c.w.roadClearAny(p) < 1.0f || c.w.buildings.clear(p, 3.f) < 2.f ||
         c.carNear(p) || !clearOfSolids(p, 1.2f)) { g_ed.vetoedLamps.push_back(int(i)); continue; }
-    const float yaw = yawOf(xz(f.dirAt(L.s)));
+    const float yaw = yawOf(xz(f.dirAt(L.s))), turn = yaw + (i % 2 ? PI : 0.f);
     const Vec3 sc{ed::kLampScale, ed::kLampScale, ed::kLampScale};
-    scene.objects.push_back({dressed[0], q, yaw, sc, {1, 1, 1}, 0, 95});
-    scene.objects.push_back({dressed[1], q, yaw, sc, {1, 1, 1}, 89, 560});
-    g_ed.addedInstances += 2;
+    const float hue = hf(uint64_t(L.s), 91);
+    const Color bloom{1.f, .94f + .1f * hue, .97f + .05f * hue};   // slight shift between pinks, iron stays black
+    scene.objects.push_back({stock[0], q, turn, sc, {1, 1, 1}, 0, 95});
+    scene.objects.push_back({stock[1], q, turn, sc, {1, 1, 1}, 89, 560});
+    scene.objects.push_back({dress[0], q, turn, sc, bloom, eastbaskets::kNear0, eastbaskets::kNear1});
+    scene.objects.push_back({dress[1], q, turn, sc, bloom, eastbaskets::kFar0, eastbaskets::kFar1});
+    g_ed.addedInstances += 4;
     if (L.triple) {   // third head along the road on the kit single swan-neck; its shaft hides inside the double's
       const Vec3 s3{ed::kLampScale * .985f, ed::kLampScale, ed::kLampScale * .985f};
       scene.objects.push_back({single[0], q, yaw + PI * .5f, s3, {1, 1, 1}, 0, 95});
