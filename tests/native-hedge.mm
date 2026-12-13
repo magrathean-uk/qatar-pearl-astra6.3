@@ -120,17 +120,26 @@ Frame pose(Vec3 eye={0,1.75f,2.9f},float pitch=-.42f) {
     return f;
 }
 struct Box { int l,t,r,b; };
-// The hedge in an untextured render: its green face and brighter sunlit top.
-Box region(const Image& im,bool topFace,float inset=.2f) {
-    int l=width,t=height,r=0,b=0;
-    for (int y=0;y<height;++y) for (int x=0;x<width;++x) {
-        Pixel p=im[y*width+x];
-        if (p.g<p.r+20 || p.g<p.b+40 || (p.g>=140)!=topFace) continue;
-        l=std::min(l,x);r=std::max(r,x);t=std::min(t,y);b=std::max(b,y);
-    }
-    check(r-l>20 && b-t>8,"hedge region not found");
-    int dx=int((r-l)*inset), dy=int((b-t)*inset);
-    return {l+dx,t+dy,r-dx,b-dy};
+// Select the visible planes from their corners. A colour cut split both
+// faces under calibrated midday light and let two overlapping samples pass.
+// At yaw zero the farthest pair of corners sets the inscribed width.
+Box region(const Frame& frame, bool topFace, float inset=.2f, float base=0) {
+    const Camera& c=frame.camera;
+    auto edge=[&](float y,float z) {
+        float up=y+base-c.p.y, ahead=c.p.z-z;
+        float d=ahead*std::cos(c.pitch)+up*std::sin(c.pitch);
+        float dy=up*std::cos(c.pitch)-ahead*std::sin(c.pitch);
+        return std::pair{height*.5f-focus*dy/d,focus*1.2f/d};
+    };
+    auto a=topFace?edge(1,-.45f):edge(1,.45f);
+    auto b=topFace?edge(1,.45f):edge(0,.45f);
+    float half=(1-2*inset)*std::min(a.second,b.second);
+    float pad=(b.first-a.first)*inset;
+    Box q{int(std::ceil(width*.5f-half)), int(std::ceil(a.first+pad)),
+          int(width*.5f+half), int(b.first-pad)};
+    check(q.l>=0 && q.t>=0 && q.r<=width && q.b<=height && q.r-q.l>20 && q.b-q.t>8,
+          "hedge plane projects outside the fixture");
+    return q;
 }
 float lum(Pixel p) { return .3f*p.r+.57f*p.g+.13f*p.b; }
 struct Stats { double r,g,b,mean,detail,dark,bright,peak; };
@@ -198,7 +207,8 @@ int main(int argc,char** argv) {
         };
         Image oldTagged=render(plain,true,f), oldPlain=render(plain,false,f);
         Image newTagged=render(leafy,true,f), newPlain=render(leafy,false,f);
-        Box face=region(oldTagged,false), top=region(oldTagged,true,.25f);
+        Box face=region(f,false), top=region(f,true,.25f);
+        check(top.b<=face.t,"top and flank samples overlap");
         std::printf("face %d,%d-%d,%d top %d,%d-%d,%d\n",face.l,face.t,face.r,face.b,top.l,top.t,top.r,top.b);
         save(oldTagged,out+"/before.png");save(newTagged,out+"/after.png");
         save(beside(oldTagged,newTagged),out+"/pair.png",2*width);
@@ -238,7 +248,7 @@ int main(int argc,char** argv) {
         Frame high=pose({0,6.25f,2.9f});
         Frame later=high;later.time+=2.35f;
         Image t0=render(leafy,true,high,{0,0,0},0,4.5f), t1=capture(leafy,target,later);
-        Box upper=region(render(plain,true,high,{0,0,0},0,4.5f),false,.1f);
+        Box upper=region(high,false,.1f,4.5f);
         Image p0=render(leafy,false,high,{0,0,0},0,4.5f), p1=capture(leafy,target,later);
         double still=diff(t0,t1,upper), sway=diff(p0,p1,upper);
         check(still==0,"tagged clipped hedge moved in the breeze");
@@ -253,7 +263,8 @@ int main(int argc,char** argv) {
         };
         Image coneOld=conical(plain), coneNew=conical(leafy);
         save(beside(coneOld,coneNew),out+"/cone.png",2*width);
-        Box coneFace=region(coneOld,false,.3f);
+        // Centre of the planted cone, below its narrow tip and above its foot.
+        Box coneFace{width/2-45,height/2-69,width/2+45,height/2+69};
         Stats co=stats(coneOld,coneFace), cn=stats(coneNew,coneFace);
         report("cone before",co);report("cone after",cn);
         check(cn.g>cn.r && cn.r>cn.b && cn.peak<250 && cn.detail>co.detail*2.5,"clipped cone material");
@@ -262,7 +273,7 @@ int main(int argc,char** argv) {
         Frame far=pose({0,2.2f,24.f},-.08f);
         Image farOld=render(plain,true,far), farNew=render(leafy,true,far);
         save(beside(farOld,farNew),out+"/far.png",2*width);
-        Box farFace=region(farOld,false,.1f);
+        Box farFace=region(far,false,.1f);
         Stats e=stats(farOld,farFace), g=stats(farNew,farFace);
         report("far before",e);report("far after",g);
         check(g.mean>e.mean*.6 && g.mean<e.mean*1.45,"far hedge tone drifted");

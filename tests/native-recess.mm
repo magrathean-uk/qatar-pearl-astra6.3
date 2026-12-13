@@ -181,6 +181,15 @@ std::vector<Class> interior(const Image& im) {
         bool same=true;
         for (int dy=-3;dy<=3 && same;++dy) for (int dx=-3;dx<=3;++dx)
             if (raw[(y+dy)*width+x+dx]!=c) {same=false;break;}
+        // The ground on both sides of a cast shadow is classified Other.
+        // Mark its one-pixel antialiased rim too, from the reference alone.
+        if (same && c==Other) {
+            Pixel p=im[y*width+x];
+            for (int dy=-1;dy<=1;++dy) for (int dx=-1;dx<=1;++dx) {
+                Pixel q=im[(y+dy)*width+x+dx];
+                if (std::abs(int(p.g)-q.g)>40) same=false;
+            }
+        }
         if (same) out[y*width+x]=c;
     }
     return out;
@@ -317,7 +326,10 @@ int main(int argc,char** argv) {
         check(L.after<L.before*.985 && L.after>L.before*.70,"shaded wall darkening outside 1.5..30%");
         check(L.minRatio>.55,"recess darker than the indirect-only bound");
         check(B.after<=B.before && B.after>B.before*.85,"sunlit wall darkening outside bounds");
-        check(L.before-L.after>B.before-B.after,"sunlit wall lost more than the shaded wall");
+        // Shelter is fractional. The two wall colours start at different
+        // luminances and equal 8-bit deltas are not equal attenuation.
+        check(L.before>0 && B.before>0 && L.after/L.before<B.after/B.before,
+              "sunlit wall lost a larger fraction of its light than the shaded wall");
         int up=maxBrighter(before,after,cls);
         std::printf("largest brightening %d\n",up);
         check(up<=2,"recess light brightened a pixel");

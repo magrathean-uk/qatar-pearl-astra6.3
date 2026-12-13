@@ -118,13 +118,18 @@ int main(int argc,char** argv) {
     fatal(g.target!=nil,"target");
     const std::string full=root+"/full", none=root+"/none", partial=root+"/partial", corrupt=root+"/corrupt";
 
-    // Day: the layer is loaded but contributes nothing; output is byte-identical.
+    // Above sun.y=.325 the warm radiance disappears. The clear-day shader
+    // reuses the same texture for wisps, while marine haze suppresses them.
     Shot day=shot(.413f);
     Image dayFull=g.draw(full,day.frame), dayNone=g.draw(none,day.frame);
     savePNG(dayFull,root+"/day-golden.png"); savePNG(dayNone,root+"/day-fallback.png");
-    check(dayFull==dayNone,"day sun y=.413 identical with and without the golden layer");
-    Shot morning=shot(.33f);
-    check(g.draw(full,morning.frame)==g.draw(none,morning.frame),"sun y=.33 (above blend end .325) identical");
+    check(dayFull!=dayNone,"clear-day wisps missing with a valid layer");
+    for (float y:{.33f,.413f}) {
+        Shot hazy=shot(y);
+        hazy.frame.haze=true;
+        check(g.draw(full,hazy.frame)==g.draw(none,hazy.frame),
+              "golden radiance leaked into hazy daylight above the blend end");
+    }
 
     // Golden hour.
     double msFull=0, msNone=0;
