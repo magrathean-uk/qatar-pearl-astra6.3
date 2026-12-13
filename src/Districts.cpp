@@ -8,6 +8,7 @@
 #include "MarsaPortal.hpp"
 #include "PearlGarages.hpp"
 #include "PortoArcades.hpp"
+#include "PortoDriveways.hpp"
 #include "Shopfronts.hpp"
 #include "StreetSetbacks.hpp"
 #include <map>
@@ -625,7 +626,8 @@ Ring northWing(Library& lib,const Site& s,const Ring& ring) {
 // door reveals go *into* it. Some service roads already touch the outline.
 float podiumTop(const Site& s) {return s.ground+3*s.towerPitch();}
 
-void marinaBase(Library& lib,const Site& s,Segment wall,float hiddenTo,bool split) {
+void marinaBase(Library& lib,const Site& s,Segment wall,float hiddenTo,bool split,
+                const driveways::Kit<Segment>& drives) {
     using marina::Stack;
     float top=podiumTop(s), low=std::max(hiddenTo,s.base>0?s.base:-.25f);
     if (low>=top) return;
@@ -641,6 +643,13 @@ void marinaBase(Library& lib,const Site& s,Segment wall,float hiddenTo,bool spli
     Color tint=s.residence->tint;
     float span=wall.length;
     auto& g=lib.block(wall.at(span*.5f));
+    // Only the ground course turns into the covered drives. The three
+    // upper galleries and their original end piers carry straight across.
+    auto entrance=[&](Vec3 p,float width) {
+        lib.stack(Stack::Entrance,1,p,wall.yaw,width,s.ground-s.base,tint);
+    };
+    bool covered=low<=s.base && drives.ground(g,s.id,wall,tint,s.ground,entrance);
+    if (covered) low=s.ground;
     if (span<3.8f) {
         plaster(g,wall.a,wall.at(span),low,top,tint,Stone);
         return;
@@ -657,8 +666,7 @@ void marinaBase(Library& lib,const Site& s,Segment wall,float hiddenTo,bool spli
         int n=std::max(1,int(std::round(run/6.2f)));
         for (int j=0;j<n;++j) {
             float inset=setbacks::entranceInset(s.id,wall.a,wall.at(span),j,n);
-            lib.stack(Stack::Entrance,1,wall.at(end+run*(j+.5f)/n,s.base,-inset),
-                      wall.yaw,run/n,s.ground-s.base,tint);
+            entrance(wall.at(end+run*(j+.5f)/n,s.base,-inset),run/n);
         }
         g.quad(a,b,b-d,a-d,limestone,Stone);
     }
@@ -668,7 +676,7 @@ void marinaBase(Library& lib,const Site& s,Segment wall,float hiddenTo,bool spli
         lib.stack(pier?Stack::Pair:Stack::Arcade,3,wall.at(end+run*(j+.5f)/n,s.ground,pier?-1.16f:-1.74f),
                   wall.yaw,run/n,top-s.ground,tint);
     }
-    for (float h:{s.ground,top}) if (h>low)
+    for (float h:{s.ground,top}) if (covered || h>low)
         g.box(wall.at(span*.5f,h-.25f,-.91f),{run,.47f,1.81f},tint,Stone,wall.yaw);
 }
 
@@ -1089,6 +1097,7 @@ void populate(Scene& scene,const MapData& map) {
         }
     }
     garages::Kit garages(scene,map,storeVariants<2>);
+    const driveways::Kit<Segment> drives(lib,map,storeVariants<2>);
     for (const Way& w:map.ways) if (owned(w)) {
         Ring ring=Geo::cleanRing(w.pts);
         passage.join(w.id,ring);
@@ -1176,7 +1185,7 @@ void populate(Scene& scene,const MapData& map) {
             uint32_t seed=mix(site.seed+uint32_t(j));
             if (site.top-site.base<2.53f)
                 plaster(lib.block((a+b)*.5f),a,b,site.base,site.top,ivory,Stone);
-            else if (site.residence) marinaBase(lib,site,e,hiddenTo,group.count>1);
+            else if (site.residence) marinaBase(lib,site,e,hiddenTo,group.count>1,drives);
             else if (site.tower()) towerWall(lib,site,e,Segment(upper[j],upper[(j+1)%ring.size()]),seed,hiddenTo);
             else streetWall(lib,site,e,seed,ring,plan);
         }
