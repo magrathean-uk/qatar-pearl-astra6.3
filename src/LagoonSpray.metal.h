@@ -1,7 +1,7 @@
 #pragma once
 // Three aerating plumes in Porto Arabia lagoon 151543355 (docs/LagoonSpray.md).
 // The shared block is plain preprocessor data for LagoonSpray.hpp and Metal.
-// The Metal part integrates analytic Gaussian mist along each develop ray,
+// The Metal part resolves ballistic strands and airborne mist in develop,
 // clipped by that pixel's own depth, and adds foam and expanding rings where
 // the visible surface is the lagoon water at the foot. No buffers or passes.
 #define LAGOON_SPRAY_FLAG (1u<<11)
@@ -27,99 +27,154 @@ constant float2 sites[3] = {float2(LAGOON_SPRAY_X0,LAGOON_SPRAY_Z0),
                             float2(LAGOON_SPRAY_X2,LAGOON_SPRAY_Z2)};
 constant float crests[3] = {LAGOON_SPRAY_H0,LAGOON_SPRAY_H1,LAGOON_SPRAY_H2};
 constant float gravity = 9.81f;
-constant int puffs = 14;       // mist parcels per plume alive at any time
-constant float life = 2.6f;    // seconds from nozzle to settling on the water
-constant float reach = 6.4f;   // bounding cylinder radius about each nozzle
+// Over 2 s, maximum drift plus the parcel's sqrt(8) radius is 5.65 m.
+constant float reach = 5.7f;
+constant float turn = 6.2831853f;
 
-// Abramowitz and Stegun 7.1.27, |error| < 5e-4, rational only.
-inline float erfA(float x) {
-    float a = abs(x);
-    float p = 1.f+a*(.278393f+a*(.230389f+a*(.000972f+a*.078108f)));
-    p *= p; p *= p;
-    return copysign(1.f-1.f/p,x);
-}
-// Integral of exp(-|t d - c|^2/s^2) dt over [t0,t1], |d| = 1, eye at origin.
-inline float gaussLine(float3 c, float3 d, float s, float t0, float t1) {
-    float tc = dot(c,d);
-    float m2 = max(dot(c,c)-tc*tc,0.f);
-    float k = 1.f/s;
-    float q = m2*k*k;
-    if (q>9.f || t1<=t0) return 0;
-    return .8862269f*s*exp(-q)*(erfA((t1-tc)*k)-erfA((t0-tc)*k));
-}
 inline uint mix32(uint x) {
     x ^= x>>16; x *= 0x7feb352du; x ^= x>>15; x *= 0x846ca68bu; x ^= x>>16;
     return x;
 }
 inline float unit01(uint h) { return float(h>>8)*(1.f/16777216.f); }
+inline float2 bearing(float angle) { return float2(cos(angle),sin(angle)); }
 
-struct Mist { float depth; float column; };
+// Smooth value noise, in the travelling parcel's frame. Independent lattice
+// corners keep the vertical streaks from forming a repeating interference grid.
+inline float fleck(float3 p) {
+    uint3 cell = as_type<uint3>(int3(floor(p)));
+    uint key = cell.x + 277u*cell.y + 11311u*cell.z;
+    float3 f = smoothstep(0.f,1.f,fract(p));
+    float4 row;
+    for (uint j=0; j<4; ++j) {
+        uint k = key + 277u*(j&1u) + 11311u*(j>>1u);
+        row[j] = mix(unit01(mix32(k)),unit01(mix32(k+1u)),f.x);
+    }
+    return mix(mix(row.x,row.y,f.y),mix(row.z,row.w,f.y),f.z);
+}
 
-// Optical depth of one plume along the ray [0,t1]. b is the nozzle relative
-// to the eye. The caller has already accepted the bounding cylinder.
-inline Mist plume(int i, float3 b, float3 d, float t1, float time) {
+struct Spray { float strands, glints, veil; };
+
+// Orthogonal projection onto the plane normal to the ray. Keep the small
+// residual vector instead of subtracting two nearly equal squared distances.
+inline float3 across(float3 p, float3 d) { return p-d*dot(p,d); }
+
+// a is flight time as a fraction of the time to the apex. Each stream starts
+// at b and follows b + a*r + a*(2-a)*up. Solve first along its projected
+// chord, then refine on the local tangent, including the nozzle flutter.
+inline Spray plume(int i, float3 b, float3 d, float t1, float time, float pixel) {
+    Spray out = {0,0,0};
     float H = crests[i];
-    float v0 = sqrt(2.f*gravity*H);
-    Mist out = {0.f,0.f};
-    // Tight jet column: Gaussian in horizontal distance from the vertical
-    // axis, integrated in closed form along the ray, tapered with height.
-    float2 dh = d.xz;
-    float hh = max(dot(dh,dh),.0025f);
-    float th = dot(b.xz,dh)/hh;
-    float2 miss = b.xz-dh*th;
-    float h = d.y*th-b.y;                  // height above the nozzle at closest approach
-    if (h>-.2f && h<H && th>0.f) {
-        float hc = max(h,0.f);
-        float s = .17f+.05f*hc;
-        float q = dot(miss,miss)/(s*s);
-        if (q<9.f) {
-            float rate = sqrt(hh);
-            float k = rate/s;
-            float span = .8862269f*s/rate*exp(-q)*(erfA((t1-th)*k)-erfA(-th*k));
-            float up = (v0-sqrt(max(v0*v0-2.f*gravity*hc,.0f)))/gravity;  // flight time to here
-            float pulse = .78f+.22f*cos(6.2831853f*(1.7f*(time-up))+1.9f*float(i));
-            float taper = (1.f-smoothstep(.45f*H,H,hc))*smoothstep(-.2f,.15f,h);
-            float c = 1.5f*span*taper*pulse;
-            out.depth += c;
-            out.column += c;
+    float3 base = across(b,d);
+    float3 vertical = across(float3(0,1,0),d);
+    float span = max(.0001f,length(d.xz));
+    float h = -dot(base,vertical)/span;
+    float side = abs(dot(b.xz,float2(-d.z,d.x)))/span;
+    float phase = 1.71f*float(i);
+    // Bound the widening fan separately from the much broader falling veil.
+    float fan = .55f+2.f*smoothstep(.12f,.9f,(h+2.55f*abs(d.y))/(H*span));
+    if (side<fan && h> -2.55f*abs(d.y)-.5f && h<H*span+2.55f*abs(d.y)+.9f) {
+        for (int j=0; j<18; ++j) {
+            uint seed = mix32(uint(19*i+j+1));
+            float u = unit01(seed), v = unit01(mix32(seed+230u));
+            float height = H*(.80f+.24f*v);
+            float2 dir = bearing(phase+2.399963f*float(j)+.27f*u);
+            float2 r = dir*(j<3 ? .10f+.23f*u : 1.08f+.63f*u);
+            float3 up = vertical*height;
+            float3 radial = across(float3(r.x,0,r.y),d);
+            float3 chord = radial+1.16f*up;
+            float c = dot(base,chord), k = dot(radial+2.f*up,chord);
+            float denom = k+sqrt(max(0.f,k*k+4.f*c*dot(up,chord)));
+            float a = saturate(-2.f*c/max(denom,.00001f));
+            float flight = sqrt(2.f*height/gravity);
+            float emit = time-flight*a;
+            float sway = .085f*sin(turn*((1.3f+.61f*u)*emit+v))
+                       + .041f*sin(turn*((3.7f+v)*emit+u));
+            r += a*float2(.13f,.04f)+sway*float2(-dir.y,dir.x);
+            radial = across(float3(r.x,0,r.y),d);
+            float3 tangent = radial+2.f*(1.f-a)*up;
+            float3 miss = base+a*(radial+(2.f-a)*up);
+            a = clamp(a-dot(miss,tangent)/max(dot(tangent,tangent),.001f),0.f,1.f);
+            miss = base+a*(radial+(2.f-a)*up);
+            float width = .016f+.006f*a;
+            float sigma = sqrt(width*width+pixel*pixel*.23f);
+            float spread = sigma+.19f*a*a;
+            float q = dot(miss,miss);
+            if (q>7.f*spread*spread || a>=.97f) continue;
+            float t = dot(b,d)+a*(dot(r,d.xz)+(2.f-a)*height*d.y);
+            float clearance = min(t,t1-t);
+            if (clearance<=-spread) continue;
+            float clip = smoothstep(-sigma,sigma,clearance);
+            // Carry the crests of the small waves and their glints upwards
+            // with the strand, using the time this water left the nozzle.
+            emit = time-flight*a;
+            float surge = .5f+.5f*sin(turn*((3.4f+u)*emit+v));
+            float bead = .5f+.5f*sin(turn*((10.f+3.2f*v)*emit+u)+surge);
+            float breakup = smoothstep(.06f,.45f,a);
+            float weight = exp(-q/(sigma*sigma))*(width/sigma)*clip*(1.f-smoothstep(.46f,.88f,a));
+            out.strands += weight*(.15f-.15f*breakup+.12f*surge+.085f*bead);
+            out.glints += weight*surge*bead*bead*smoothstep(0.f,.17f,a);
+            // The fine spray broadens along the flight path. The transverse
+            // coordinates follow each jet, the long axis follows emission.
+            float grain = fleck(float3(miss.xz*32.f+float2(u,v)*37.f,emit*27.f));
+            float drops = mix(.47f,grain*grain*1.7f,1.f-smoothstep(.023f,.090f,pixel));
+            out.veil += .215f*exp(-q/(spread*spread))*smoothstep(-spread,spread,clearance)*breakup*drops*
+                        (1.f-smoothstep(.83f,.97f,a));
         }
     }
-    // Mist parcels: ballistic rise, drag-limited fall, widening as they go.
-    for (int k=0; k<puffs; ++k) {
-        float phase = time/life+float(k)/float(puffs)+.37f*float(i);
-        float cycle = floor(phase);
-        float a = (phase-cycle)*life;
-        uint seed = mix32(uint(k)*747796405u ^ uint(int(cycle)+4096)*2891336453u ^ uint(i+1)*1181783497u);
-        float q1 = unit01(seed), q2 = unit01(mix32(seed+1u)), q3 = unit01(mix32(seed+2u)), q4 = unit01(mix32(seed+3u));
-        float vz = v0*(.80f+.20f*q1);
-        float apex = vz/gravity;
-        float y;
-        if (a<apex) y = a*(vz-.5f*gravity*a);
-        else {
-            float fall = a-apex, vt = 3.1f;
-            y = vz*vz/(2.f*gravity)-vt*fall+vt*vt/gravity*(1.f-exp(-gravity*fall/vt));
+
+    // Droplets spread and slow as they leave the jets. Staggered births,
+    // independent heights and a shared breeze keep the crest irregular.
+    constexpr int parcels = 22;
+    for (int j=0; j<parcels; ++j) {
+        float cycle = .5f*time+float(j)/float(parcels)+.37f*float(i);
+        float age = 2.f*fract(cycle);
+        uint seed = mix32(uint(int(floor(cycle)))*2891336453u ^ uint(j+1)*747796405u ^ uint(i+1)*1181783497u);
+        float u = unit01(seed), v = unit01(mix32(seed+1u));
+        float top = H*(.69f+.32f*u);
+        float apex = sqrt(2.f*top/gravity);
+        float a = .34f+age, fall = a-apex;
+        float y = top-.5f*gravity*fall*fall;
+        if (fall>0.f) {
+            constexpr float vt = 3.1f;
+            y = top-vt*fall+vt*vt/gravity*(1.f-exp(-gravity*fall/vt));
         }
-        float2 dir = float2(q3-.5f,q4-.5f);
-        dir *= rsqrt(max(dot(dir,dir),1.e-4f));
-        float u = .25f+1.0f*q2;
-        float2 x = dir*u*a*(1.f+.25f*a)+float2(.18f,.07f)*a*a;   // gentle shared drift
-        float s = .24f+.52f*a;
-        float w = smoothstep(0.f,.14f,a)*(1.f-smoothstep(.62f*life,life,a))*smoothstep(-.1f,.7f,y);
-        w *= pow(.30f/s,1.15f);
-        if (w<.004f) continue;
-        float3 c = b+float3(x.x,max(y,0.f),x.y);
-        out.depth += .72f*w*gaussLine(c,d,s,0.f,t1);
-    }
-    // Low foam skirt at the foot, flattened 3:1 and breathing slowly.
-    {
-        float3 c = b+float3(0,.32f,0);
-        float3 squash = float3(1,3,1);
-        float3 dd = d*squash;
-        float l = length(dd);
-        float breathe = .75f+.25f*cos(6.2831853f*.9f*time+2.3f*float(i));
-        out.depth += .55f*breathe*gaussLine(c*squash,dd/l,1.55f,0.f,t1*l)/l;
+        float2 dir = bearing(phase+2.399963f*float(j)+.8f*v);
+        float2 x = dir*(.38f+.64f*v)*a + float2(.105f,.04f)*a*a;
+        float3 centre = b+float3(x.x,y,x.y);
+        float t = dot(centre,d);
+        float3 local = d*t-centre;
+        float s = .245f+.345f*age;
+        float q = dot(local,local)/(s*s);
+        if (q>8.f || t>t1+1.6f*s || t< -1.6f*s) continue;
+        float clip = smoothstep(-1.6f*s,1.6f*s,min(t,t1-t));
+        float w = smoothstep(0.f,.38f,age)*(1.f-smoothstep(1.05f,2.f,age));
+        float3 p = local + float3(u,v,v+u)*9.f;
+        float coarse = fleck(p*3.3f);
+        // Tip streaks outwards on the rise and reverse their slope as the
+        // drops fall. Coordinates stay attached to this packet of water.
+        p.xz += local.y*dir*mix(-.17f,.29f,smoothstep(-.22f,.29f,fall));
+        float fine = fleck(p*float3(36,10,36));
+        float texture = .25f+1.25f*coarse+(fine-.5f)*1.33f*(1.f-smoothstep(.02f,.08f,pixel));
+        out.veil += .45f*w*clip*exp(-q)*max(.02f,texture);
     }
     return out;
+}
+
+// The disturbance lives entirely on the water. View foreshortening supplies
+// the ellipse. Filter the small waves over the grazing ray's water footprint.
+inline float disturbance(float2 p, float time, int i, float footprint) {
+    float rho = length(p);
+    float phase = 1.83f*float(i);
+    float drift = rho-.92f*time;
+    float r = rho+.068f*sin(dot(p,float2(2.1f,3.7f))+1.4f*time+phase);
+    float patch = mix(fleck(float3(p*4.5f,.93f*time+phase)),.5f,smoothstep(.25f,1.f,footprint));
+    float foam = (.042f+.16f*patch)*(1.f-smoothstep(1.1f,2.13f,r));
+    float width = sqrt(.31f*.31f+.10f*footprint*footprint);
+    float rim = (r-1.64f-.13f*sin(4.f*time+phase))/width;
+    foam += (.13f+.14f*patch)*exp(-rim*rim)*(.31f/width);
+    float wave = .5f+.5f*cos(5.4f*drift+phase);
+    float ripples = wave*wave + .35f*(.5f+.5f*cos(11.7f*(r-1.24f*time)+phase));
+    return (foam+.044f*ripples/(1.f+footprint*footprint*2.f))*(1.f-smoothstep(2.f,7.8f,rho));
 }
 
 // scene: developed linear radiance at this pixel; raw: reversed depth (0 sky);
@@ -136,65 +191,58 @@ inline float3 apply(float3 scene, float2 uv, float raw, uint material, constant 
     float3 d = ray/scale;
     float t1 = raw>0 ? eyeDepth(raw,v)*scale : 1.e5f;
     float time = v.eyeTime.w;
-    float tau = 0.f, faded = 0.f, column = 0.f, foam = 0.f;
-    float3 hit = d*t1;                     // visible surface relative to the eye
+    float angle = 2.f*v.up.w*v.viewport.w/scale;
+    float jets = 0.f, glints = 0.f, veil = 0.f, foam = 0.f;
+    float3 hit = d*t1;
     for (int i=0; i<3; ++i) {
         float3 b = float3(sites[i].x-eye.x,level-eye.y,sites[i].y-eye.z);
         float fade = 1.f-smoothstep(LAGOON_SPRAY_FADE_START,LAGOON_SPRAY_FADE_END,length(b.xz));
         if (fade<=0.f) continue;
-        // Surface foam and expanding rings, only on the lagoon water itself.
         if (raw>0 && material==Water && abs(hit.y-b.y)<.2f) {
-            float rho = length(hit.xz-b.xz);
-            if (rho<9.f) {
-                float rings = 0;
-                for (int j=0; j<3; ++j) {
-                    float r = fract(time/1.7f+float(j)/3.f+.29f*float(i))*9.f;
-                    float e = (rho-r)/(.16f+.05f*r);
-                    rings += exp(-e*e)*(1.f-r/9.f)*(1.f-r/9.f)*smoothstep(.3f,1.4f,r);
-                }
-                float churn = .62f+.38f*cos(7.f*rho-4.3f*time+1.3f*float(i));
-                foam += fade*(.30f*rings+.55f*(1.f-smoothstep(.7f,3.1f,rho))*churn);
-            }
+            float2 p = hit.xz-b.xz;
+            if (dot(p,p)<64.f)
+                foam += fade*disturbance(p,time,i,angle*t1/max(.025f,abs(d.y)));
         }
-        // Bounding cylinder: reject before any per-parcel work.
-        float2 dh = d.xz;
-        float a2 = dot(dh,dh);
-        float bh = dot(b.xz,dh);
-        float disc = bh*bh-a2*(dot(b.xz,b.xz)-reach*reach);
-        if (disc<=0.f || a2<1.e-6f) continue;
-        float root = sqrt(disc);
-        float ta = (bh-root)/a2, tb = (bh+root)/a2;
+        // Clip to the cylinder before any stream or parcel work. A vertical
+        // top-down ray may already be inside its side wall.
+        float lo = 0.f, hi = t1;
+        float a2 = dot(d.xz,d.xz), bh = dot(b.xz,d.xz);
+        float edge = dot(b.xz,b.xz)-reach*reach;
+        if (a2>1.e-8f) {
+            float disc = bh*bh-a2*edge;
+            if (disc<=0.f) continue;
+            float root = sqrt(disc);
+            lo = max(lo,(bh-root)/a2); hi = min(hi,(bh+root)/a2);
+        } else if (edge>0.f) continue;
         float ylo = b.y-.3f, yhi = b.y+crests[i]+1.6f;
         if (abs(d.y)>1.e-5f) {
             float ya = ylo/d.y, yb = yhi/d.y;
-            ta = max(ta,min(ya,yb)); tb = min(tb,max(ya,yb));
+            lo = max(lo,min(ya,yb)); hi = min(hi,max(ya,yb));
         } else if (ylo>0.f || yhi<0.f) continue;
-        if (tb<=max(ta,0.f) || ta>=t1) continue;
-        Mist m = plume(i,b,d,t1,time);
-        tau += m.depth;
-        faded += fade*m.depth;
-        column += fade*m.column;
+        if (hi<=lo) continue;
+        Spray m = plume(i,b,d,t1,time,angle*length(b));
+        if (m.strands+m.veil<=1.e-5f) continue;
+        // Fade each site's coverage, including optically dense overlapping
+        // jets. The remaining background transmittance multiplies along d.
+        jets += (1.f-jets)*fade*(1.f-exp(-2.6f*m.strands));
+        glints += (1.f-glints)*fade*(1.f-exp(-m.glints));
+        veil += (1.f-veil)*fade*(1.f-exp(-1.75f*m.veil));
     }
-    if (tau<=1.e-5f && foam<=0.f) return scene;
+    if (jets+veil+foam<=1.e-5f) return scene;
     bool dark = (v.pad0&(1u<<10))!=0;
     float3 sun = v.sun.xyz;
     float mu = dot(d,sun);
-    // Henyey-Greenstein forward lobe plus a broad term: the mist glows
-    // against the light, stays pearly side-on and greyer with the sun behind.
     float g = .62f;
     float hg = (1.f-g*g)/pow(max(1.f+g*g-2.f*g*mu,1.e-3f),1.5f)*.0796f;
-    float3 light;
-    if (dark) light = float3(.085f,.094f,.11f)+float3(.05f,.045f,.04f)*saturate(column);
-    else {
-        float day = smoothstep(-.04f,.18f,sun.y);
-        float3 sky = mix(float3(.30f,.31f,.34f),float3(.78f,.84f,.92f),day);
-        light = sky+float3(1.08f,1.0f,.90f)*(.55f+2.6f*hg)*day*sqrt(saturate(sun.y+.05f));
-    }
-    // Distance fades coverage, not optical depth, so a dense core still thins out.
-    float alpha = min(1.f-exp(-tau),.74f)*(tau>0.f ? faded/tau : 0.f);
-    float3 out = mix(scene,light*1.04f,alpha);
-    out += light*min(foam,.9f)*.42f*(1.f-alpha);
-    return out;
+    float day = dark ? 0.f : smoothstep(-.04f,.18f,sun.y);
+    float3 sky = mix(float3(.092f,.107f,.13f),float3(.32f,.408f,.51f),day);
+    float3 beam = float3(1.04f,.98f,.87f)*day*sqrt(saturate(sun.y+.05f));
+    float3 mist = sky+beam*(.16f+.58f*hg);
+    float3 water = sky+beam*(.28f+.72f*hg);
+    float3 out = mix(scene,water,min(foam,.22f));
+    out = mix(out,mist,.58f*veil);
+    out = mix(out,water,.42f*jets);
+    return out+beam*(.115f+.10f*hg)*glints;
 }
 } // namespace lagoonSpray
 #endif
