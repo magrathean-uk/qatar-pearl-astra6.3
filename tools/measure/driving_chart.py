@@ -172,10 +172,11 @@ for n, (k, v) in enumerate(
         ("L", "Morning / dawn / afternoon"),
         ("N", "Switch night on or off"),
         ("H", "Toggle marine haze"),
+        ("B", "Blue sky in daylight"),
         ("M", "Mute sound"),
     ]
 ):
-    y = 827 + n * 25.5
+    y = 826 + n * 23.7
     txt(a, y, k, 20, aqua, w=650)
     txt(a + 154, y, v, 20, white, w=450)
 out.append("</svg>")

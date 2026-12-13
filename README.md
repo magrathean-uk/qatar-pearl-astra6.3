@@ -18,6 +18,7 @@ The Land Cruiser waits with the parking brake on. Accelerate to move away, or pr
 | Morning, dawn or late afternoon | L |
 | Night or return to the previous daylight | N |
 | Switch marine haze on or off | H |
+| Toggle clear blue sky in bright daylight | B |
 | Canal tour or Isola Dana drive | T or I |
 | St Regis arrival on Marsa Arabia | J |
 | Toggle hands-free driving | P |

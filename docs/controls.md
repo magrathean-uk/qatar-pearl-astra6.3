@@ -20,6 +20,7 @@
 | N | Switch to [night](NightLights.md) or restore the previous daylight |
 | L | Cycle morning, dawn and late afternoon |
 | H | Toggle [marine haze](Haze.md) in any light |
+| B | Toggle [blue sky](BlueSky.md) in bright daylight |
 | M | Mute or restore sound |
 | Command-Q | Quit |
 
@@ -35,7 +36,7 @@ The standard 1280 × 720 point window renders at the display's native backing re
 
 The resource file `spawns.txt` contains one `x z yaw_degrees label` per line. A hash starts a comment. The first line is the default. Coordinates are metres and yaw is degrees clockwise from north. If absent, the simulator selects a nearby road spawn.
 
-The executable accepts `--pose x z yaw_degrees` for an exact initial position, `--camera cockpit|chase|bonnet`, `--look yaw_degrees pitch_degrees`, `--eye x y z yaw_degrees pitch_degrees` for a free camera without the player vehicle (add `--show-car` to frame the player at its `--pose`), and `--time seconds` to advance the simulation before capture (maximum 600 seconds). Add `--haze` for marine haze. Start at night with `--night`. Use `--arrival` for the hotel drive. For example, `--arrival --night --time 100 --shot entrance.png` captures the approach to the hotel after dark. Use `--demo` with `--time` to advance hands-free driving. `--size W H` sets the window size in points or the capture size in pixels. `--shot file.png` saves a still. `--benchmark frames` measures offscreen rendering. Headless runs print scene counts, mesh memory and initial player and camera poses.
+The executable accepts `--pose x z yaw_degrees` for an exact initial position, `--camera cockpit|chase|bonnet`, `--look yaw_degrees pitch_degrees`, `--eye x y z yaw_degrees pitch_degrees` for a free camera without the player vehicle (add `--show-car` to frame the player at its `--pose`), and `--time seconds` to advance the simulation before capture (maximum 600 seconds). Add `--haze` for marine haze. For a clear Gulf sky use `--blue-sky`. Haze, night and low sun hide this setting until bright daylight returns. Start at night with `--night`. Use `--arrival` for the hotel drive. For example, `--arrival --night --time 100 --shot entrance.png` captures the approach to the hotel after dark. Use `--demo` with `--time` to advance hands-free driving. `--size W H` sets the window size in points or the capture size in pixels. `--shot file.png` saves a still. `--benchmark frames` measures offscreen rendering. Headless runs print scene counts, mesh memory and initial player and camera poses.
 
 For deterministic offline video use `--demo --video file.mp4 --seconds N --fps N --size 3840 2160`. Add `--audio file.wav` for a synchronised 48 kHz stereo PCM track. Duration is limited to 600 seconds. Existing video and audio files are preserved.
 
