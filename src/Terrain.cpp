@@ -5,6 +5,7 @@
 #include "FarCoast.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
+#include "MedinaFountains.hpp"
 #include "MotionRoad.hpp"
 #include "QanatGardens.hpp"
 #include "ParkGrade.hpp"
@@ -292,6 +293,7 @@ struct World {
   RoadFootprint roads;
   verge201::Grade park{map};
   PolySet land, beach, grass, paved, beds, bare, buildings, waterA, waterB, waterC;
+  medina_fountains::Sites fountains;
   std::vector<const Way*> landWays;
   Cutter cut;                 // tunnel corridors and sea-level / lagoon water cut out of the ground
   Cutter trench;              // tunnel corridors only (also cuts the sea)
@@ -312,7 +314,12 @@ struct World {
       else if (k == "building") buildings.add(w.pts);
       else if (k == "water") {
         int t = waterKind(w);
-        if (t == WSeaLevel) waterA.add(w.pts, canal::waterway(w.id)); else if (t == WLagoon) waterB.add(w.pts); else waterC.add(w.pts, t);
+        if (t == WSeaLevel) waterA.add(w.pts, canal::waterway(w.id));
+        else if (t == WLagoon) waterB.add(w.pts);
+        else {
+          if (t == WFountain) fountains.record(w, waterC.rings.size());
+          waterC.add(w.pts, t);
+        }
       } else if (k == "area" || k == "plaza") {
         int a = areaKind(w);
         if (a == 1) grass.add(w.pts); else if (a == 2 || a == 3) paved.add(w.pts);
@@ -835,6 +842,7 @@ struct Builder {
     for (size_t ri = 0; ri < W.waterC.rings.size(); ri++) {
       const auto& r = W.waterC.rings[ri]; bool fountain = W.waterC.tag[ri] == WFountain;
       if (fountain) st.inlandWater++; else st.pools++;
+      if (fountain && W.fountains.build(scene, ri)) continue;
       float wy = fountain ? 0.34f : kPool, top = fountain ? 0.44f : 0.035f;
       std::vector<uint32_t> t = Geo::triangulate(r);
       for (size_t i = 0; i + 2 < t.size(); i += 3) emitChunked(water, {r[t[i]], r[t[i + 1]], r[t[i + 2]]}, wy, fountain ? lagoon : pool);
