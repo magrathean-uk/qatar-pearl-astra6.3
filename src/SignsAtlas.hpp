@@ -64,6 +64,8 @@ constexpr AtlasPanel kAtlas[] = {
   {"teatro_resident", "teatro", 833, 1929, 440, 108},
   {"teatro_parking", "teatro", 1287, 1929, 440, 108},
   {"teatro_arrow", "plaque", 1741, 1929, 104, 108},
+  {"tow_no_parking", "noparking", 1862, 10, 176, 74},
+  {"tow_plaque", "towplaque", 1862, 104, 176, 124},
 };
 constexpr size_t kAtlasCount = sizeof(kAtlas) / sizeof(kAtlas[0]);
 }
