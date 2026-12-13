@@ -25,6 +25,10 @@ inline constexpr Vec3 node0{128.52f,0,-130.57f}, joint{157.03f,0,-123.52f}, node
 // about 2.6 m sideways here. Heights are the probed median paver tops.
 inline constexpr Vec3 discSeat{158.83f,.14116f,-127.96f};      // s 1645.0, d -4.75
 inline constexpr Vec3 columnSeat{155.37f,.14053f,-128.77f};    // s 1641.5, d -4.70
+// The second, identical disc on the right verge (Q_8658 to Q_8663, pairPos29).
+// The optical centre solves to s 1645.236 d +10.677, about 2.6 m too far out;
+// the seat is the measured verge top under the drift-corrected line.
+inline constexpr Vec3 pairSeat{155.903f,-.105f,-115.601f};      // s 1645.25, d +7.95
 inline constexpr float pinSpacing=1.45f;                     // Q_8664 parallax: one pin either side, along the median
 inline constexpr float pinY=.1405f;
 
@@ -73,16 +77,17 @@ inline bool registered(const MapData& map) {
   return true;
 }
 
-// The four seats in plan order: disc, column, near pin, far pin.
+// The five seats in plan order: disc, column, near pin, far pin, right disc.
 struct Seat { const char* key; Vec3 p; float yaw; int64_t way; const char* why; };
-inline std::array<Seat,4> seats() {
+inline std::array<Seat,5> seats() {
   Vec3 t=approachDir(), tb=boulevardDir();
   Vec3 near=columnSeat-t*pinSpacing, far=columnSeat+t*pinSpacing;
   near.y=far.y=pinY;
   return {{{disc,discSeat,yawOf(tb),boulevard,"Q_8664 car 80, lorry 60 disc"},
            {column,columnSeat,yawOf(t),approach,"Q_8664 white and dark column"},
            {pin,near,yawOf(t),approach,"Q_8664 striped pin before the column"},
-           {pin,far,yawOf(t),approach,"Q_8664 striped pin beyond the column"}}};
+           {pin,far,yawOf(t),approach,"Q_8664 striped pin beyond the column"},
+           {disc,pairSeat,yawOf(tb),boulevard,"Q_8658 to Q_8663 right verge car 80, lorry 60 disc"}}};
 }
 
 // Generic maxspeed boards on these two ways that face the same traffic
