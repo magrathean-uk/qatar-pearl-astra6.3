@@ -1474,6 +1474,7 @@ float3 localEnvironment(float3 fallback, float3 p, float3 n, float3 r, constant 
     return fallback;
 }
 
+#include "LagoonSpray.metal.h"
 #include "Windscreen.metal.h"
 float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m, float3 base,
                     constant ViewData& v, depth2d<float> depth, texture2d<float> light,
@@ -1574,6 +1575,8 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
                                   surface,mirror,overhead,localColour,skySpec,probeAtlas,golden,probeView);
         }
     }
+    if (v.pad0&lagoonSpray::flag)
+        scene=lagoonSpray::apply(scene,uv,raw,raw>0 ? gMaterial(colour.read(px).a) : uint(Count),v);
     // Keep a scalar from actual scene radiance (including traced highlights)
     // in the otherwise unused film alpha. It never enters temporal history.
     float energy=1;

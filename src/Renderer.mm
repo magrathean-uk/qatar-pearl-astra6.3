@@ -11,6 +11,7 @@
 #include "ShoreMetal.hpp"
 #include "SignTexture.hpp"
 #include "Recess.hpp"
+#include "LagoonSpray.hpp"
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
 #include <algorithm>
@@ -485,6 +486,7 @@ struct Renderer::Impl {
     id<MTLTexture> shore; // coastal water guide (docs/Shore.md), or the 1x1 placeholder that keeps the old sea
     id<MTLTexture> golden; // golden-hour sky layer, or the 1x1 fallback
     bool hasGolden = false;
+    bool lagoonSprayReady = false; // registered lagoon 151543355 plumes (docs/LagoonSpray.md)
     bool hasSky = false, hasStreets = false, hasProbes = false, hasGround = false;
     Targets targets;
     id<MTLBuffer> vertices, attributes, indices;
@@ -701,6 +703,8 @@ struct Renderer::Impl {
 
     void upload(const Scene& scene) {
         resetTemporal();
+        const char* spraySwitch=std::getenv("PEARL_LAGOONSPRAY");
+        lagoonSprayReady=!(spraySwitch && std::strcmp(spraySwitch,"0")==0) && lagoonSpray::registered(scene);
         if (nightReady()) night.upload(device,scene);
         ranges.clear();
         shopTints.clear();
@@ -1103,6 +1107,10 @@ struct Renderer::Impl {
             }
         }
         view.data.pad0 |= rearMask<<4;
+        // Main view only, set after the rear copies so mirrors never trace it.
+        if (lagoonSprayReady && lagoonSpray::inView(view.eye,view.rightAxis,view.upAxis,view.front,
+                                                    view.data.right.w,view.data.up.w))
+            view.data.pad0 |= lagoonSpray::flag;
         resolveShopTints(visible.opaque);
         resolveShopTints(visible.reflection);
         for (auto& list:visible.shadows) resolveShopTints(list);
