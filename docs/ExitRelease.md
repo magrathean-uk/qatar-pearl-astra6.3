@@ -226,3 +226,89 @@ passes the bend but misses the required encounter within 10 m in
 the test area. Its 300 s replay covered 2,156.9 m without hits. The
 other two encounters passed. The test and its clearance criteria are
 unchanged.
+
+## Direct control from the incident state (7121933)
+
+From 3c998bb the world drive no longer forms the original queue on its own.
+Traffic upstream reaches the fork on other timings, and with the
+`tightExitConflict` call disabled start 9 on 3201 covers 864.6 m at 75 s and
+1,185.8 m at 120 s, the same as with it. The world negative control in
+`check-exitproof.sh` therefore lost its witness (exit 4) although the rule
+was unchanged.
+
+`tests/ExitPairTest.cpp` replays the incident directly. On 548cdb2, where the
+world still forms the queue, an instrumented copy of the start 9 / 3201 world
+drive on the incident geometry dumped the whole state at tick 3300
+(27.500 s) with `%a`: all 53 cars with every `Car` field, the Cruiser's
+physics, its autopilot memory, the traffic random stream, the spawn timer,
+the medina phase and the odometer (394.9 m). The stock sources and the copy
+without the call gave byte-identical dumps, so the state is from before any
+decision the rule can change. At 27.667 s car 14 was doing 13.99 m/s on
+lane 3215 and car 69 was 0.284 m short of the tight connector 12033 at
+5.27 m/s, as in the original trace.
+
+The fixture loads that state into a Motion built from the incident geometry
+with the shipped barriers and fixtures, verifies every lane index, position,
+next connector and body size against the current lane graph (exit 3,
+`Stale fixture`, on any drift), and drives on to 120 s with the autopilot at
+120 Hz. Nothing else is changed; every other rule runs in both builds.
+`tests/check-exitpair.sh` builds it from the sources and from a copy that
+differs only in the disabled call, checked with `cmp`.
+
+Linux on Hostman, -O3, 7121933:
+
+| Build | Car 14 waits on 69 | Closest bodies (m) | Mutual standing lock (s) | Cruiser 75 s / 120 s (m) | Longest Cruiser stop (s) |
+|---|---:|---:|---:|---:|---:|
+| Call disabled | 27.758 s | 0.1355 | 90.77 | 571.3 / 571.3 | 77.20 |
+| Sources | 27.675 s | 0.5164 | 0 | 796.1 / 1,153.4 | 2.12 |
+
+The disabled build reproduces the original incident exactly: the first pair
+brake at 27.758 s, both cars standing 0.1355 m apart from 29.34 s, each
+waiting on the other, and the Cruiser held at 571.3 m for 77.20 s. It must
+show a mutual lock of at least 20 s inside the 0.30 m withdrawal margin
+without contact, no wait by 27.70 s, a Cruiser stop of 30 s or more and less
+than 1,100 m at 120 s, or the script stops with exit 4, `Witness lost`.
+With the sources car 14 brakes at 27.675 s, the pair never closes inside
+0.30 m, car 14 takes its exit at 45.92 s and car 69 clears its connector at
+52.30 s. The guarded run also requires no overlapping traffic bodies (closest
+0.2523 m), no Cruiser contact or hits (closest 0.535 m), no Cruiser stop of
+30 s and the original 750 m at 75 s and 1,100 m at 120 s.
+
+`check-exitproof.sh` now runs the direct control first, then the world
+drives from the sources (`--witness` and `--spillback`), unchanged and
+required. The world drive without the call is still run and reported.
+The thresholds, phases, splits, hold cap and diagnostics of
+`check-exitrelease.sh` are unchanged on both geometries.
+
+## Start 7 control on 7121933
+
+The short check fails only on the incident start 7 on 3201: 473.9 m at 75 s,
+832.2 m at 120 s against 900 m, longest stop 1.15 s, no hits or overlaps. The
+shipped start 7 covers 831.4 m and only has the 450 m split. `--spillback`
+reaches 1,467.3 m at 170 s with no stop over 1.15 s, so the 37.83 s hold seen
+on 548cdb2 is gone. With the BrakeWatch call disabled in a diagnostic copy the
+drive falls back to 547.4 m, so BrakeWatch (c091a31, 0c704d1, eb6232a) is
+what cleared that hold.
+
+Against d7e7a62 (936.4 m) the route is identical. The shortfall is a fixed
+6.0 s delay picked up between 120 m and 200 m (12.5 s to 39 s); from 84 s on
+d7e7a62 the two drives cover the same track at the same speeds 6.0 s apart,
+and 6.0 s at 17.4 m/s on lane 493 is the 104 m difference.
+
+* 12.2 s: the Cruiser is already faster on lane 1750 (7.20 against
+  6.16 m/s), 18 m behind car 20.
+* 12.75 to 12.95 s: car 20 on connector 9508 (s = 4.63 m) brakes at
+  9.50 m/s², from 3.59 to 1.90 m/s, with `waitingFor` the Cruiser,
+  leader -1, gap 0, `why` 0. The Cruiser is 12.7 m behind it. It still
+  fires, at 12.85 s, with BrakeWatch disabled, so the source is another
+  check that takes the player bodies (Motion.cpp, the `B` list with the
+  Cruiser and its 0.7 s and 1.4 s straight ghosts, owner -1).
+* 19 to 24 s: the Cruiser stands on lane 2523 behind car 23, which stands
+  on lane 2524 waiting for connector 11067 (`why` 111067) while car 33 is in
+  it; on d7e7a62 car 23 had taken 11066 at 21 s.
+* 33 to 38 s: the Cruiser crawls on lane 2525 at 2 to 3.5 m/s behind car 6
+  on connector 11070 (`why` 111070), which waits for 33 and 55.
+
+The next fix belongs in the player-body brake on car 20 (a car braking hard
+for the Cruiser behind it). Acceptance: `check-exitrelease.sh` and
+`check-exitproof.sh` exit 0 with the thresholds unchanged.
