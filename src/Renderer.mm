@@ -13,6 +13,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <cstdlib>
 #include <utility>
@@ -96,8 +97,26 @@ ProbeSelection selectStableProbes(const std::vector<ProbePoint>& points, Vec3 p)
     }
     return selection;
 }
-struct ProbeView { ProbeSelection selection{}; RenderRow bakeSun{}; };
-static_assert(sizeof(ProbeView)==48);
+struct ProbeView { ProbeSelection selection{}; RenderRow bakeSun{}; WindscreenData pane{}; };
+static_assert(offsetof(ProbeView,pane)==48 && sizeof(ProbeView)==112);
+
+WindscreenData driverGlass(const View& view, const Instance& car, const Bounds& model,
+                           const std::array<MirrorLocal,3>& faces) {
+    // findCabinMirrors has already established the seat and rigid transform.
+    // A single tagged reflector is enough for a mirror, not for an LC300.
+    if (!faces[0].present || !faces[1].present || !faces[2].present) return {};
+    const auto p=place(car,model);
+    const Vec3 d=p.world.centre-view.eye;
+    const float distance2=dot(d,d);
+    if (!(distance2>=p.start2 && distance2<p.end2 && view.inCamera(d,p.world.radius))) return {};
+    const auto basis=rotation(car.yaw,car.pitch,car.roll);
+    const Vec3 eye=view.eye-car.p, sun=xyz(view.data.sun);
+    const float facing=-dot(basis.z,view.front);
+    if (!(facing>0 && sun.y>0)) return {};
+    const float weight=std::min(1.f,facing*5.f);
+    return {row(basis.x,dot(sun,basis.x)),row(basis.y,dot(sun,basis.y)),row(basis.z,dot(sun,basis.z)),
+            {dot(eye,basis.x),dot(eye,basis.y),dot(eye,basis.z),weight}};
+}
 
 struct Targets {
     id<MTLTexture> depth, colour, surface, ambient, light, film;
@@ -1056,8 +1075,13 @@ struct Renderer::Impl {
         CabinMirrors cabin;
         const char* mirrorSwitch=std::getenv("PEARL_MIRRORS");
         const bool mirrorsEnabled=rearRequested && !(mirrorSwitch && std::strcmp(mirrorSwitch,"0")==0);
-        if(mirrorsEnabled && vertices && indices)cabin=findCabinMirrors(frame,view,mirrorModels,mirrorOccluders);
-        uint32_t rearMask=cabin.visible;
+        if ((mirrorsEnabled || !useNight) && vertices && indices)
+            cabin=findCabinMirrors(frame,view,mirrorModels,mirrorOccluders);
+        if (!useNight && cabin.instance>=0) {
+            const Instance& car=frame.dynamic[cabin.instance];
+            probeView.pane=driverGlass(view,car,models[car.mesh],mirrorModels[car.mesh]);
+        }
+        uint32_t rearMask=mirrorsEnabled ? cabin.visible : 0;
         if(rearMask && !prepareRearTargets())rearMask=0;
         if(rearMask) {
             const Instance& car=frame.dynamic[cabin.instance];

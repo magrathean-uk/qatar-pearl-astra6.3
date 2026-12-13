@@ -1402,7 +1402,7 @@ float3 localEnvironment(float3 fallback, float3 p, float3 n, float3 r, constant 
     return fallback;
 }
 
-struct ProbeView { PearlProbeSelection selection; float4 bakeSun; };
+#include "Windscreen.metal.h"
 float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m, float3 base,
                     constant ViewData& v, depth2d<float> depth, texture2d<float> light,
                     texture2d<float> surface, texture2d<float> mirror,
@@ -1518,6 +1518,7 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
             if (source<.1f) energy=0;
         } else energy=0;
     }
+    scene = windscreen::apply(scene,uv,raw,v,probeView.pane,depth,colour,light,overhead);
     float2 sensor = uv-.5f;
     scene *= 1-.26f*dot(sensor,sensor);
     if (v.pad0&night::flag) return float4(sqrt(night::develop(scene)),energy);

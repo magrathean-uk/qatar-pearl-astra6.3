@@ -33,7 +33,14 @@ struct ViewData {
     RenderUInt albedos, normals, pad0, pad1; // bit masks indexed by Material
 };
 
+// Develop only. Car basis columns in world space, local sun in their w's.
+// Eye is in car metres. A zero weight bypasses the pane completely.
+struct WindscreenData {
+    RenderRow x, y, z, eye;
+};
+
 #ifndef __METAL_VERSION__
 static_assert(sizeof(ObjectData) == 64 && sizeof(SunMap) == 64 && sizeof(ViewData) == 384);
+static_assert(sizeof(WindscreenData) == 64);
 } // namespace pearl::render
 #endif
