@@ -20,6 +20,7 @@
 #include "RegisDrive.hpp"
 #include "VergeClear.hpp"
 #include "MedinaBowls.hpp"
+#include "DriveLamp.hpp"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -1086,8 +1087,14 @@ void placeRoadside(Ctx& c) {
             ly=at>-90 ? .20f : .12f;
           }
         }
-        if (!atLeaf && !median && !inKey1Window(c, p))
-          c.tryLamp(base, ly, k, yawOf(d) + (k == 3 && side < 0 ? PI : 0.f), id, wi);
+        if (!atLeaf && !median && !inKey1Window(c, p)) {
+          // The Diplomatic Club drive bend lamp stands at the back of its paving, off the apex (DriveLamp.hpp).
+          // Any other seat, or a moved seat the usual checks refuse, keeps the generic base.
+          const float yaw = yawOf(d) + (k == 3 && side < 0 ? PI : 0.f);
+          drivelamp::Seat moved;
+          if (!(drivelamp::seat(way, roadHalfWidth(way), {base.x, base.z}, moved) && c.tryLamp({moved.x, moved.z}, ly, k, yaw, id, wi)))
+            c.tryLamp(base, ly, k, yaw, id, wi);
+        }
         s += lampStep * (0.92f + 0.16f * hf(id, 1));
       }
       if (graded) continue;
