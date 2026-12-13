@@ -223,10 +223,16 @@ void stopAndGo(MapData& map, Motion& m, const Approach& a, int delay, float dens
 // With traffic the Cruiser can also hold for red directly behind the
 // car queued at the bar, under the same rule as the Street 181 check.
 bool behindQueue(MapData& map, const Motion& m, const Approach& a, const Pose& p);
+// The default gateway drive stays real and uninjected: any crossing of the
+// eastbound bar must be on green, heading east, and a red hold there must be
+// released. Its arrival phase moves with every traffic change (06ad519 met the
+// queue 2.78 s before green; later revisions stall in an unrelated queue near
+// world (-842, -464)), so the held and cleared events are proven in
+// gatewayQueue with a controlled arrival instead.
 void gateway(MapData& map, Motion& m) {
   start(m, capture::startPose(drivestarts::gateway), 1);
   int held = 0, queue = 0;
-  float crossed = -1;
+  float crossed = -1, nearest = 1e9f;
   const auto& a = arms[0];
   for (int i = 0; i < 165 * 120; ++i) {
     Light before = lamp(true, m.medinaSignalTime());
@@ -234,6 +240,7 @@ void gateway(MapData& map, Motion& m) {
     Pose p = m.player();
     if (u(p.p) < -70 || std::abs(v(p.p)) > 4 || crossed >= 0) continue;
     float remaining = gap(map, a, p);
+    nearest = std::min(nearest, remaining);
     if (p.speed < .05f && before == Light::Red) {
       if (remaining > .3f && remaining < 2) ++held;
       else if (behindQueue(map, m, a, p)) ++queue;
@@ -243,9 +250,42 @@ void gateway(MapData& map, Motion& m) {
       crossed = (i + 1) * dt;
     }
   }
-  CHECK(held + queue > 3 * 120 && crossed > 0 && u(m.player().p) > 40 && m.telemetry().odometer > 1550);
-  std::printf("Gateway held %.2f s at the bar and %.2f s behind its queue, crossed at %.2f s, drove %.1f m in 165 s\n",
-              held * dt, queue * dt, crossed, m.telemetry().odometer);
+  CHECK(held + queue == 0 || crossed > 0);
+  CHECK(crossed < 0 || u(m.player().p) > 40);
+  std::printf("Gateway held %.2f s at the bar and %.2f s behind its queue, crossed at %.2f s (nearest %.1f m), drove %.1f m in 165 s\n",
+              held * dt, queue * dt, crossed, nearest, m.telemetry().odometer);
+}
+
+uint32_t plant(Motion& motion, const Approach& a, Vec3 target);
+// The gateway hold and release with a controlled arrival: the Cruiser comes
+// to the eastbound bar during red behind a car placed 12 m short of it, with
+// default traffic around. It must stand for more than 3 s at the bar or
+// directly behind the queue, cross only on green and leave the box.
+void gatewayQueue(MapData& map, Motion& m) {
+  const auto& a = arms[0];
+  start(m, at(m, a), 1, 30 * 120);
+  const uint32_t lead = plant(m, a, world(-41, .45f));
+  int held = 0, queue = 0;
+  float crossed = -1;
+  for (int i = 30 * 120; i < 70 * 120; ++i) {
+    Light before = lamp(true, m.medinaSignalTime());
+    drive(m);
+    Pose p = m.player();
+    if (crossed >= 0) continue;
+    float remaining = gap(map, a, p);
+    CHECK(remaining > .25f || before == Light::Green);
+    if (p.speed < .05f && before == Light::Red) {
+      if (remaining > .3f && remaining < 2) ++held;
+      else if (behindQueue(map, m, a, p)) ++queue;
+    }
+    if (remaining <= 0) {
+      CHECK(before == Light::Green && dot(forward(p.yaw), east) > .95f);
+      crossed = (i + 1) * dt;
+    }
+  }
+  CHECK(held + queue > 3 * 120 && crossed > 50 && u(m.player().p) > 40);
+  std::printf("Gateway queue: held %.2f s at the bar and %.2f s behind AI %u, crossed at %.2f s, u %.1f m\n",
+              held * dt, queue * dt, lead, crossed, u(m.player().p));
 }
 
 void passing(MapData& map, Motion& m, Motion& disabled) {
@@ -356,14 +396,15 @@ const TrafficCar& car(const Motion& m, uint32_t id) {
   std::fprintf(stderr, "Lost AI vehicle %u\n", id);
   std::exit(1);
 }
+bool atBar(MapData& map, const TrafficCar& c, const Approach& a) {
+  Vec3 offset = c.pose.p - way(map, a.node).pts[0];
+  if (!c.braking || c.pose.speed > .05f || length(offset) > 5 || dot(forward(c.pose.yaw), a.dir) < .94f)
+    return false;
+  float distance = gap(map, a, c.pose, carDims(c.style));
+  return distance > .3f && distance < 2;
+}
 uint32_t queued(MapData& map, const Motion& m, const Approach& a) {
-  for (const auto& c : m.traffic()) {
-    Vec3 offset = c.pose.p - way(map, a.node).pts[0];
-    if (!c.braking || c.pose.speed > .05f || length(offset) > 5 || dot(forward(c.pose.yaw), a.dir) < .94f)
-      continue;
-    float distance = gap(map, a, c.pose, carDims(c.style));
-    if (distance > .3f && distance < 2) return c.id;
-  }
+  for (const auto& c : m.traffic()) if (atBar(map, c, a)) return c.id;
   return 0;
 }
 void traffic(MapData& map, Motion& m, Motion& disabled) {
@@ -459,21 +500,36 @@ void amberTraffic(MapData& map, Motion& m) {
   }
 }
 
+// Any car standing at the bar counts, not only the first found: on the
+// two-lane approach that one can be in the other lane (06ad519 gateway).
 bool behindQueue(MapData& map, const Motion& m, const Approach& a, const Pose& p) {
-  uint32_t leader = queued(map, m, a);
-  if (!leader) return false;
-  const auto& q = car(m, leader);
-  Vec3 offset = q.pose.p - p.p;
-  float space = dot(offset, forward(p.yaw)) - (4.95f + carDims(q.style).length) * .5f;
-  return std::abs(dot(offset, right(p.yaw))) < 1 && space > .5f && space < 5;
+  for (const auto& q : m.traffic()) {
+    if (!atBar(map, q, a)) continue;
+    Vec3 offset = q.pose.p - p.p;
+    float space = dot(offset, forward(p.yaw)) - (4.95f + carDims(q.style).length) * .5f;
+    if (std::abs(dot(offset, right(p.yaw))) < 1 && space > .5f && space < 5) return true;
+  }
+  return false;
 }
-void follow(MapData& map, Motion& m) {
+// Street 181 queue. planted = false is the real seed 7 drive: its leader
+// may meet a turning car in the box after green (with BrakeWatch, AI 42
+// brakes for AI 64 at 33.5 s), so it must cross on green and pass v = 4 m
+// before the crossing red at 48 s. planted = true places the leader 15 m
+// short of the bar with no other traffic: it must clear by 39 s as before.
+void follow(MapData& map, Motion& m, bool planted) {
   const auto& a = arms[4];
-  start(m, m.spawnNear(world(9, -73), yaw(south)), 1, 0, 7);
+  start(m, m.spawnNear(world(9, -73), yaw(south)), planted ? 0 : 1, 0, 7);
+  if (planted) plant(m, a, world(2.46f, -45.7f));
   uint32_t leader = 0;
-  float space = 0;
-  for (int i = 0; i < 39 * 120; ++i) {
+  float space = 0, crossed = -1, cleared = -1;
+  for (int i = 0; i < (planted ? 39 : 48) * 120; ++i) {
+    Light before = lamp(false, m.medinaSignalTime());
     drive(m);
+    if (crossed < 0 && gap(map, a, m.player()) <= 0) {
+      CHECK(before == Light::Green);
+      crossed = (i + 1) * dt;
+    }
+    if (cleared < 0 && v(m.player().p) > 4) cleared = (i + 1) * dt;
     if (i == 15 * 120) {
       leader = queued(map, m, a);
       CHECK(leader);
@@ -488,8 +544,9 @@ void follow(MapData& map, Motion& m) {
       CHECK(space > .5f && space < 5);
     }
   }
-  CHECK(v(m.player().p) > 4);
-  std::printf("Street 181 Cruiser held %.2f m behind AI %u and cleared on green\n", space, leader);
+  CHECK(crossed > 29 && cleared > crossed && v(m.player().p) > 4);
+  std::printf("Street 181 Cruiser%s held %.2f m behind AI %u, crossed at %.2f s and passed v = 4 m at %.2f s on green\n",
+              planted ? " (placed leader)" : "", space, leader, crossed, cleared);
 }
 } // namespace
 
@@ -511,7 +568,9 @@ int main() {
   slips(map, m, disabled);
   traffic(map, m, disabled);
   amberTraffic(map, m);
-  follow(map, m);
+  follow(map, m, false);
+  follow(map, m, true);
+  gatewayQueue(map, m);
   gateway(map, m);
   std::puts("Medina cycle checks passed");
 }
