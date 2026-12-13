@@ -3,6 +3,7 @@
 #include "StreetLifeKit.hpp"
 #include "MarinaFleet.hpp"
 #include "PersonHead.hpp"
+#include "WalkingClothes.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -20,12 +21,6 @@ Outfit outfit(int o) {
     default: return {C(.13f, .3f, .62f), C(.13f, .3f, .62f), C(.13f, .3f, .62f), C(.45f, .3f, .2f), C(.15f, .13f, .12f), C(.93f, .93f, .9f), false, false, true};
   }
 }
-// elliptical lathe: build round, squash depth
-void ell(Geo& g, Vec3 base, const std::vector<GeoPt>& prof, Color c, Material m, float depth, int sides = 12) {
-  auto mk = g.mark();
-  g.lathe({0, 0, 0}, {0, 1, 0}, prof, c, m, sides, false, 50);
-  g.transform(mk, base, 0, 0, 0, {1, 1, depth});
-}
 }  // namespace
 // Walker heads (src/PersonHead.hpp, docs/Faces.md): centre 0.115 above the head base, radii 0.088 x 0.115 x 0.1.
 personhead::Spec walkerHead(int oi, int q) {
@@ -40,42 +35,19 @@ personhead::Spec walkerHead(int oi, int q) {
 Vec3 walkerHeadCentre() { return {0, kShoulderY + 0.05f + 0.02f + 0.115f, 0.005f}; }
 namespace {
 void head(Geo& g, const Outfit& o, float y, int oi, int q) { (void)o; personhead::build(g, walkerHead(oi, q), {0, y + 0.115f, 0.005f}); }
+wc::Look look(const Outfit& o, int oi) { return {o.top, o.bottom, o.sleeve, o.skin, o.shoe, o.head, o.robe, o.headcloth, o.coverall, oi}; }
+// Cloth, limbs, hands and shoes: src/WalkingClothes.hpp (docs/WalkingClothes.md). q 0 articulated, 1 far figure.
 void torso(Geo& g, const Outfit& o, int oi, int q = 0) {
   float neck = kShoulderY + 0.05f;
-  if (o.robe) {
-    float hem = -(kThigh + kShin + kAnkle) + 0.10f;
-    ell(g, {0, hem, 0}, {{0.29f, 0}, {0.245f, 0.25f}, {0.195f, 0.62f}, {0.17f, 0.8f}, {0.19f, 1.05f}, {0.215f, 1.25f},
-                         {0.2f, 1.33f}, {0.12f, 1.38f}, {0.06f, neck - hem + 0.02f}}, o.top, Cloth, 0.86f, 14);
-    if (!o.headcloth) g.box({0, 0.1f, -0.02f}, {0.005f, 0.6f, 0.005f}, o.top * 0.8f, Cloth);
-  } else {
-    ell(g, {0, -0.10f, 0}, {{0.165f, 0}, {0.175f, 0.12f}, {0.16f, 0.2f}}, o.bottom, Cloth, 0.72f, 12);
-    ell(g, {0, 0.08f, 0}, {{0.165f, 0}, {0.155f, 0.18f}, {0.18f, 0.34f}, {0.205f, 0.43f}, {0.17f, 0.48f}, {0.07f, 0.5f}},
-        o.top, Cloth, 0.62f, 14);
-    g.box({0, 0.095f, 0}, {0.30f, 0.025f, 0.2f}, o.coverall ? o.top * 0.7f : C(.1f, .08f, .06f), Cloth);   // belt
-  }
-  g.tube({0, neck - 0.07f, 0.005f}, {0, neck + 0.04f, 0.005f}, 0.048f, o.robe && !o.headcloth ? o.top : o.skin, Cloth, 10);
+  wc::torso(g, look(o, oi), q, neck, -(kThigh + kShin + kAnkle) + 0.10f);
+  g.tube({0, neck - 0.07f, 0.005f}, {0, neck + 0.04f, 0.005f}, 0.048f, o.robe && !o.headcloth ? o.top : o.skin, Cloth, q ? 8 : 10);
   head(g, o, neck + 0.02f, oi, q);
 }
-void thigh(Geo& g, const Outfit& o) { g.cone({0, 0.02f, 0}, {0, -kThigh - 0.01f, 0}, 0.085f, 0.06f, o.bottom, Cloth, 10); }
-void shin(Geo& g, const Outfit& o) {
-  if (o.robe) { g.cone({0, -kShin + 0.16f, 0}, {0, -kShin + 0.01f, 0}, 0.047f, 0.042f, o.headcloth ? o.top : o.skin, Cloth, 8); return; }  // only the ankle shows under the hem
-  g.cone({0, 0.01f, 0}, {0, -kShin + 0.01f, 0}, 0.058f, 0.042f, o.bottom, Cloth, 10);
-}
-void foot(Geo& g, const Outfit& o) {
-  g.roundedBox({0, -kAnkle * 0.55f, -0.045f}, {0.095f, kAnkle * 1.05f, 0.255f}, 0.03f, o.shoe, Cloth, 0, 1);
-  g.sphere({0, -0.01f, 0}, {0.04f, 0.045f, 0.045f}, o.robe ? o.skin : o.bottom, Cloth, 8, 5);
-}
-void upper(Geo& g, const Outfit& o) {
-  g.sphere({0, -0.01f, 0}, {0.06f, 0.06f, 0.06f}, o.sleeve, Cloth, 8, 5);
-  bool shortSleeve = !o.robe && !o.coverall;
-  if (shortSleeve) { g.cone({0, 0, 0}, {0, -0.15f, 0}, 0.058f, 0.05f, o.sleeve, Cloth, 10); g.cone({0, -0.15f, 0}, {0, -kUpper, 0}, 0.04f, 0.036f, o.skin, Cloth, 8); }
-  else g.cone({0, 0, 0}, {0, -kUpper, 0}, o.robe ? 0.062f : 0.05f, o.robe ? 0.052f : 0.042f, o.sleeve, Cloth, 10);
-}
-void fore(Geo& g, const Outfit& o) {
-  bool longSleeve = o.robe || o.coverall;
-  g.cone({0, 0.01f, 0}, {0, -kFore + 0.02f, 0}, longSleeve ? (o.robe ? 0.05f : 0.04f) : 0.036f, longSleeve ? 0.042f : 0.03f, longSleeve ? o.sleeve : o.skin, Cloth, 8);
-  g.roundedBox({0, -kFore - 0.035f, -0.005f}, {0.035f, 0.1f, 0.075f}, 0.016f, o.skin, Cloth, 0, 1);
-}
+void thigh(Geo& g, const Outfit& o, int oi, int q) { wc::thigh(g, look(o, oi), q); }
+void shin(Geo& g, const Outfit& o, int oi, int q) { wc::shin(g, look(o, oi), q); }
+void foot(Geo& g, const Outfit& o, int oi, int q) { wc::foot(g, look(o, oi), q, kAnkle); }
+void upper(Geo& g, const Outfit& o, int oi, int q) { wc::upperArm(g, look(o, oi), q); }
+void fore(Geo& g, const Outfit& o, int oi, int q) { wc::forearm(g, look(o, oi), q); }
 }  // namespace
 
 bool robed(int o) { return outfit(o).robe; }
@@ -85,14 +57,14 @@ Mesh personPart(int oi, Part p) {
   Geo g;
   switch (p) {
     case Torso: torso(g, o, oi); break;
-    case Thigh: thigh(g, o); break;
-    case Shin: shin(g, o); break;
-    case Foot: foot(g, o); break;
-    case UpperArm: upper(g, o); break;
-    case Forearm: fore(g, o); break;
+    case Thigh: thigh(g, o, oi, 0); break;
+    case Shin: shin(g, o, oi, 0); break;
+    case Foot: foot(g, o, oi, 0); break;
+    case UpperArm: upper(g, o, oi, 0); break;
+    case Forearm: fore(g, o, oi, 0); break;
     default: {  // far LOD: mid-stride figure from the same parts, coarse
       float drop = kThigh + kShin + kAnkle;
-      auto put = [&](auto fn, Vec3 at, float pitch) { Geo q; fn(q, o); g.append(q.m, at, 0, {1, 1, 1}, {1, 1, 1}, pitch, 0); };
+      auto put = [&](auto fn, Vec3 at, float pitch) { Geo q; fn(q, o, oi, 1); g.append(q.m, at, 0, {1, 1, 1}, {1, 1, 1}, pitch, 0); };
       Geo t; torso(t, o, oi, 1); g.append(t.m, {0, drop, 0});
       for (int s = -1; s <= 1; s += 2) {
         float a = 0.22f * s;
