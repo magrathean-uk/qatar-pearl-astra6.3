@@ -8,6 +8,7 @@
 #include "Geo.hpp"
 #include "PoolSite.hpp"
 #include "Terrain.hpp"
+#include "PoolLight.metal.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -281,7 +282,9 @@ inline size_t build(Scene& scene,const Surface& s) {
             Geo& g=layer?site:water;
             std::vector<uint32_t> id;
             for (Vec3 p:piece) {
-                if (layer==0) id.push_back(g.vtx(W(p,ps::water),up,p.x*.25f,p.z*.25f,waterColour(s,p.x,p.z),Water));
+                // PoolLight tag: depth and wall distance in the private window (docs/PoolLight.md).
+                if (layer==0) id.push_back(g.vtx(W(p,ps::water),up,PEARL_POOLLIGHT_U+s.depthAt(p.x,p.z),
+                    PEARL_POOLLIGHT_V+std::min(distance(s.water,p.x,p.z),PEARL_POOLLIGHT_WALL),waterColour(s,p.x,p.z),Water));
                 else {
                     float k=.93f+.05f*hashf(int(std::floor(p.x*2)),int(std::floor(p.z*2)));
                     id.push_back(g.vtx(W(p,ps::water-s.depthAt(p.x,p.z)),up,p.x*2,p.z*2,Color{.70f,.87f,.89f}*k,Tile));
