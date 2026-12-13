@@ -8,6 +8,7 @@
 namespace pearl::districts::marsa {
 constexpr Vec3 bridge=marsa_span::origin;
 constexpr int64_t building=489870262, south=489870261, north=489870263;
+constexpr int64_t jeweller=1245834920; // Zabarjad, also mapped inside the south retail block
 constexpr Color cream{.965f,.868f,.702f}, light{.995f,.917f,.763f}, buff{.895f,.735f,.542f},
                 earth{.765f,.389f,.258f}, garnet{.568f,.248f,.176f}, recess{.195f,.151f,.128f},
                 cedar{.421f,.262f,.197f}, brass{.849f,.573f,.273f}, patina{.116f,.136f,.129f};
@@ -19,12 +20,57 @@ constexpr float setback=3.44f, centreZ=-setback*.5f;
 // Bias only the ground passage. The ornament is on the survey axis.
 constexpr float driveX=.66f;
 
+// Match one consecutive chain on each footprint. Keep both end corners
+// and every original edge index. Recess the intermediate roof vertices
+// under the finished balcony, including on the narrow nested shop.
+struct Frontage {
+    Ring original, inset;
+
+    void fit(const MapData& map,int64_t id,std::initializer_list<GeoPt> ties) {
+        const Way* plot=nullptr;
+        for (auto& w:map.ways) if (w.id==id) {
+            if (plot || !w.closed || w.get("pearl")!="building" || w.get("building")!="retail" ||
+                buildingMinHeight(w)!=0 || std::abs(buildingHeight(w)-8)>.01f) return;
+            plot=&w;
+        }
+        if (!plot) return;
+        auto r=Geo::cleanRing(plot->pts);
+        if (id==jeweller?r.size()!=ties.size():r.size()<=ties.size()) return;
+        for (size_t i=0;i<r.size();++i) {
+            Ring chain;
+            for (auto tie:ties) {
+                Vec3 p=r[(i+chain.size())%r.size()];
+                if (length(p-marsa_span::point(tie.x,tie.y))>.16f) break;
+                chain.push_back(p);
+            }
+            if (chain.size()!=ties.size()) continue;
+            original=inset=chain;
+            float depth=id==jeweller?2.08f:3.62f;
+            for (size_t j=1;j+1<chain.size();++j)
+                inset[j]+=unit(chain[j]-marsa_span::point(-65.8f,0))*depth;
+            return;
+        }
+    }
+    void tuck(Vec3& p) const {
+        for (size_t i=1;i+1<original.size();++i) if (length(p-original[i])<.001f) {
+            p=inset[i];
+            return;
+        }
+    }
+    bool replaces(Vec3 a,Vec3 b) const {
+        for (size_t i=1;i<inset.size();++i)
+            if (length(a-inset[i-1])<.001f && length(b-inset[i])<.001f) return true;
+        return false;
+    }
+};
+
 struct Plan {
     const Way* gate=nullptr;
     const Vec3 along=marsa_span::axis, across=marsa_span::across;
     const float yaw=std::atan2(across.z,across.x);
     Vec3 centre{}, quayA{}, quayB{}, quayC{};
     float half=0;
+    Frontage left,right,overlap;
 
     // Register in the measured bridge frame. The shallow notch on the south
     // belongs to the adjoining shop. Use the full depth, not the centroid.
@@ -56,14 +102,40 @@ struct Plan {
                 break;
             }
         }
+        if (!gate) return;
+        left.fit(map,north,{{-77.45f,-28.62f},{-64.84f,-30.36f},{-54.08f,-27.39f},
+                            {-49.16f,-24.90f},{-40.07f,-13.78f}});
+        right.fit(map,south,{{-42.01f,16.54f},{-52.23f,26.f},{-66.70f,30.76f},{-75.84f,29.17f},
+                             {-81.19f,26.60f},{-84.43f,25.51f},{-88.26f,23.24f}});
+        // The two junctions follow the existing splay correction in join().
+        if (!left.inset.empty()) left.inset.back()=wingCorner(north);
+        if (!right.inset.empty()) {
+            right.inset.front()=wingCorner(south);
+            // The Zabarjad polygon is a second ground-to-8 m shell across
+            // the fourth bay. Its back edge stays in the district builder.
+            overlap.fit(map,jeweller,{{-70.31f,35.88f},{-69.56f,30.25f},{-75.84f,29.17f},
+                                      {-75.82f,30.40f},{-77.63f,33.38f}});
+            // A map without the nested plot needs no cuts. A changed or
+            // split shop still occupying this bay must keep its own facade.
+            if (overlap.inset.empty()) {
+                auto inBay=[](Vec3 p){return length(p-marsa_span::point(-73,31))<6;};
+                for (auto& w:map.ways) if (w.id==jeweller && w.closed &&
+                    std::any_of(w.pts.begin(),w.pts.end(),inBay)) right={};
+            }
+        }
     }
     Vec3 at(float x,float z) const {return centre+across*x-along*z;}
+    Vec3 wingCorner(int64_t id) const {return id==north?at(-20.43f,24.32f):at(20.90f,22.37f);}
     Vec3 local(Vec3 p) const {return {dot(p-centre,across),p.y,dot(centre-p,along)};}
 
     // The old south return carried a projecting arcade *inside* the road.
     // Tuck the party walls and their roof under the two splayed loggias.
     // Retain the original edge numbering, so the next shops keep their seeds.
     void join(int64_t id,Ring& r) const {
+        if (id==jeweller) {
+            for (Vec3& p:r) overlap.tuck(p);
+            return;
+        }
         if (!gate || (id!=south && id!=north)) return;
         for (Vec3& p:r) {
             auto [x,y,z]=local(p);
@@ -71,17 +143,19 @@ struct Plan {
                 p=at(11.48f,std::min(z,14.6f));
             // Keep the covered corner inside the outer jamb. At the old
             // splay the 8 m party roof cut through the right-hand grille.
-            if (id==south && std::abs(x-16.54f)<.6f && std::abs(z-21.28f)<1.6f) p=at(20.90f,22.37f);
-            if (id==north && std::abs(x+13.78f)<.6f && std::abs(z-19.34f)<1.6f) p=at(-20.43f,24.32f);
+            if (id==south && std::abs(x-16.54f)<.6f && std::abs(z-21.28f)<1.6f) p=wingCorner(id);
+            if (id==north && std::abs(x+13.78f)<.6f && std::abs(z-19.34f)<1.6f) p=wingCorner(id);
+            (id==north?left:right).tuck(p);
         }
     }
     bool behind(int64_t id,Vec3 a,Vec3 b) const {
+        if (id==jeweller) return overlap.replaces(a,b);
         if (!gate || (id!=south && id!=north)) return false;
         auto inside=[&](Vec3 p) {
             Vec3 q=local(p);
             return std::abs(q.x)<21 && q.z> -2 && q.z<25;
         };
-        return inside(a) && inside(b);
+        return (inside(a) && inside(b)) || (id==north?left:right).replaces(a,b);
     }
 };
 
@@ -865,6 +939,11 @@ inline Geo shell(const Plan& plan,float z) {
     return g;
 }
 
+} // namespace pearl::districts::marsa
+
+#include "MarsaArcades.hpp"
+
+namespace pearl::districts::marsa {
 template<class Library,class Site,class Store>
 void build(Library& lib,const Site& site,const Plan& plan,Store store) {
     Scene& scene=lib.scene;
@@ -887,10 +966,10 @@ void build(Library& lib,const Site& site,const Plan& plan,Store store) {
 
     auto variants=[&](auto generate) {return store(scene,{generate(Lod::Near),generate(Lod::Middle),
                                                          generate(Lod::Far)});};
-    auto place=[&](auto ids,Vec3 p,float yaw) {
+    auto place=[&](auto ids,Vec3 p,float yaw,Vec3 scale=Vec3{1,1,1}) {
         constexpr float cut[]{0,112,319,16000};
         for (int j=0;j<3;++j)
-            scene.objects.push_back({ids[j],p,yaw,{1,1,1},{1,1,1},cut[j],cut[j+1]});
+            scene.objects.push_back({ids[j],p,yaw,scale,{1,1,1},cut[j],cut[j+1]});
     };
     auto arches=variants(archivolt),balconies=variants(gallery),wings=variants(loggia);
     auto door=quayDoor().finish(scene);
@@ -937,5 +1016,6 @@ void build(Library& lib,const Site& site,const Plan& plan,Store store) {
     run(-34.86f,-19.61f,4);
     run(-13.21f,-6.65f,2);
     furniture::place(scene,plan.yaw);
+    arcades::install(scene,plan,variants,place);
 }
 } // namespace pearl::districts::marsa
