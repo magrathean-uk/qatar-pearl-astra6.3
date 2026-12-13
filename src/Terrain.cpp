@@ -14,6 +14,7 @@
 #include "ParkGrade.hpp"
 #include "Roads.hpp"
 #include "TerrainPack.hpp"
+#include "VivaWall.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -1218,6 +1219,7 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   medina_splash::build(scene, map);
   marinacourt::build(scene, map);
   eastlawn::build(scene, eastlawn::Surface(w));
+  vivawall::build(scene, w);
   b.finish(m0);
   b.st.instances = scene.objects.size() - o0;
   return b.st;
