@@ -1,6 +1,6 @@
 #!/bin/bash
 # Oncoming traffic on a tight turn, real map and 120 Hz player dynamics. See docs/TrafficClearance.md.
-# The Al Safliya replay places a recorded pair through Motion's private state, hence -fno-access-control.
+# The bend, merge and Al Safliya replays place recorded cars through Motion's private state, hence -fno-access-control.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-meet.XXXXXX")
