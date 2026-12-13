@@ -1,5 +1,6 @@
 // Landscape placement: turns the map into plant, lamp and bench instances. See docs/Landscape.md.
 #include "Landscape.hpp"
+#include "LandscapeKit.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
 #include "MotionRoad.hpp"
@@ -1294,6 +1295,7 @@ void seatGarden(Ctx& c, const Scene& sc, const verge201::Grade& g) {
 }
 
 #include "MarsaPalms.hpp"
+#include "Garden201.hpp"
 
 void emit(Ctx& c, Scene& sc, bool westGarden) {
   // Keep reservations and thinning identical elsewhere on the island.
@@ -1385,6 +1387,7 @@ void buildLandscape(Scene& scene, const MapData& map) {
   bool westGarden = westgarden::present(map);
   thin(c);
   auto uprights = marsa_palms::place(c, scene);
+  bool gardenFork = garden201::place(c, scene);
   // Resolve only the intersecting Corso trees, after all site selections.
   if (c.lions) {
     const Vec3 from = venezia::houses::frontPit(), to = venezia::houses::rearPit();
@@ -1410,6 +1413,7 @@ void buildLandscape(Scene& scene, const MapData& map) {
   marsa_palms::finish(scene, uprights);
   marsa_forecourt::build(scene, map);
   venezia::houses::build(scene, map, c.lions);
+  if (gardenFork) garden201::limb(scene);
   // The garden appends its private meshes after the shared kit and all other sites.
   if (westGarden)
     westgarden::build(scene, c.kit, c.solids, c.st, [&](Vec3 p) { return c.carNear(xz(p)); });
