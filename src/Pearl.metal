@@ -256,7 +256,8 @@ float3 waterNormal(float2 p, float t, texture2d<float> noise, float shelter) {
     return normalize(float3(tilt.x,1,tilt.y));
 }
 
-struct TileData { float4 means[Count+1], modulation[Count+1]; };
+struct TileData { float4 means[Count+2], modulation[Count+2]; }; // + Merchants, Hedge slots
+#include "Hedge.metal.h"
 // Carriageway UVs repeat every four metres. The survey tile spans 2.35 m.
 inline float2 surfaceUV(uint m,float2 uv) {
     return m==Asphalt ? uv*1.702128f : uv;
@@ -420,6 +421,13 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             rough = m==Cloth ? .94f : .64f;
             break;
         default: break;
+    }
+    if (pearlClippedLeaf(m,i.uv) && pearlHedgeTile(view.albedos)) {
+        // Clipped hedge and topiary (docs/Hedge.md): world-locked leaf tile, its
+        // own micro relief and roughness in place of the generic foliage noise.
+        PearlHedgeSurface clipped=pearlHedge(albedos,noise,view.albedos,stats.means[pearlHedgeSlot].rgb,
+                                             float3(i.colour),p,n,length(i.p));
+        base=clipped.albedo;n=clipped.n;rough=clipped.rough;bump=0;
     }
     if (view.normals & (1u<<m)) bump *= .25f;
     n = tangentBump(n,bump);
@@ -817,6 +825,8 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
     if (branchAtlas(m,i.uv,view.albedos)) {
         float4 leaf=atlasSample(albedos,view.albedos,m,i.uv-float2(2,0));
         base*=leaf.rgb/max(leaf.a,.001f);
+    } else if (pearlClippedLeaf(m,i.uv) && pearlHedgeTile(view.albedos)) {
+        base*=pearlHedgeAlbedo(albedos,view.albedos,stats.means[pearlHedgeSlot].rgb,i.p+view.eyeTime.xyz,n);
     } else if (i.room) {
         base*=shopAlbedo(albedos,view.albedos,i.room,i.uv,i.p,n);
     } else if ((m==Sign && i.uv.x>=2 && i.uv.x<=3 && (view.albedos&bit)) ||

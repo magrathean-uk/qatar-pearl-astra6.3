@@ -4,6 +4,13 @@
 namespace pearl::landscape {
 using namespace kit;
 namespace {
+// Clipped evergreen bodies (docs/Hedge.md): solid Leaves keep u in [0,1] and take v = kClippedV on every vertex,
+// so the renderer gives them the world-space clipped leaf tile and the breeze leaves them still. Never on cutout
+// sprigs, flowers, blades, palms or trees.
+constexpr float kClippedV = -65536.f;
+void clipLeaves(Mesh& m, size_t from) {
+  for (size_t k = from; k < m.v.size(); k++) if (m.v[k].mat == Leaves && m.v[k].u >= 0.f && m.v[k].u <= 1.f) m.v[k].v = kClippedV;
+}
 // Small solid bract: 5-sided pyramid, u,v in [0,1] (never a cutout).
 void bract(Geo& g, Vec3 c, Vec3 up, float s, Color col, Rng& r) {
   Vec3 side = unit(cross(up, randDir(r))), fwd = cross(side, up);
@@ -108,6 +115,7 @@ Mesh makeHedge(float L, float H, float W, uint64_t seed, int lod) {
     for (size_t i = 0; i < np; i++) g.vtx({x, prof[i].second, prof[i].first}, n, 0.1f + 0.8f * float(i) / np, 0.2f, body, Leaves);
     for (size_t i = 0; i + 1 < np; i++) { if (e) g.tri3(ctr, f0 + uint32_t(i), f0 + uint32_t(i + 1)); else g.tri3(ctr, f0 + uint32_t(i + 1), f0 + uint32_t(i)); }
   }
+  clipLeaves(g.m, b0);
   if (lod == 2) return std::move(g.m);
   float csz = lod == 0 ? 0.55f : 1.0f;
   float stepX = csz * 0.72f, stepY = csz * 0.65f;
@@ -171,7 +179,9 @@ Mesh makeShrub(int kind, uint64_t seed, int lod) {
     float rad = kind == 1 ? 0.52f : 0.55f, hgt = kind == 1 ? 0.52f : 1.05f, y0 = kind == 1 ? 0.55f : 0.35f;
     std::vector<Vec3> P{{0, -0.1f, 0}, {0.01f, y0 * 0.5f, 0}, {0, y0 + 0.1f, 0}}; std::vector<float> R{0.045f, 0.035f, 0.03f};
     taper(g, P, R, 6, {0.30f, 0.23f, 0.17f}, Bark, 1, 1, [](int, int) { return 1.f; });
+    const size_t body = g.m.v.size();
     lump(g, {0, y0 + hgt * 0.9f, 0}, {rad, hgt, rad}, {0.12f, 0.22f, 0.07f}, r, lod ? 8 : 12, lod ? 5 : 8, 0.03f);
+    clipLeaves(g.m, body);
     int n = lod == 0 ? 64 : 18;
     for (int i = 0; i < n; i++) {
       Vec3 d = randDir(r); d.y = d.y * 0.85f + 0.1f; d = unit(d);
@@ -275,6 +285,7 @@ Mesh makeBoxHedge(float L, float H, float W, uint64_t seed, int lod) {
     for (size_t i = 0; i < np; i++) g.vtx(ring[i], n, 0.5f, 0.05f + 0.9f * float(i) / float(np - 1), kBoxBody, Leaves);
     for (size_t i = 1; i + 1 < np; i++) { if (e) g.tri3(c0, c0 + uint32_t(i), c0 + uint32_t(i + 1)); else g.tri3(c0, c0 + uint32_t(i + 1), c0 + uint32_t(i)); }
   }
+  clipLeaves(g.m, b0);
   // flush cutout sprigs: small, many, toned to the body; leaf texture on the clipped faces without breaking the silhouette
   int n = lod == 0 ? 84 : 16;
   for (int i = 0; i < n; i++) {
@@ -318,6 +329,7 @@ Mesh makeConeTopiary(float H, float R, uint64_t seed, int lod) {
     uint32_t a = base + j * (S + 1) + k, b = a + 1, c = a + (S + 1), d = c + 1;
     g.quad4(a, c, d, b);
   }
+  clipLeaves(g.m, base);
   // clipped box-leaf texture lying along the surface (up the slope), toned to the body: no light speckle
   int n = lod == 0 ? 70 : 18;
   for (int i = 0; i < n; i++) {

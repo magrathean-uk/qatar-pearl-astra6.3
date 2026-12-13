@@ -9,6 +9,7 @@
 #include "SignTexture.hpp"
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
+#include <algorithm>
 #include <cstring>
 #include <cstdlib>
 #include <utility>
@@ -34,10 +35,11 @@ NSString* const names[] = {
     @"Stucco", @"Asphalt", @"Pavers", @"Concrete", @"Stone", @"Sand", @"Grass",
     @"Wood", @"Tile", @"Metal", @"Glass", @"Water", @"Leaves", @"Bark", @"Paint",
     @"RoadMark", @"Tyre", @"Chrome", @"Lamp", @"Interior", @"Sign", @"Cloth", @"Facade",
-    @"Merchants"
+    @"Merchants", @"Hedge"
 };
-// Albedo slot only. Count remains the private G-buffer code for a lit mirror.
-constexpr uint32_t merchants = Count, tileSlots = Count+1;
+// Albedo slots only. Count remains the private G-buffer code for a lit mirror.
+// The clipped leaf tile follows the shop sheet (docs/Hedge.md, Hedge.metal.h).
+constexpr uint32_t merchants = Count, clippedHedge = Count+1, tileSlots = Count+2;
 static_assert(std::size(names)==tileSlots && tileSlots<=32);
 
 id<MTLTexture> texture(id<MTLDevice> device, NSString* name, MTLPixelFormat format,
@@ -190,6 +192,30 @@ void padMerchants(std::vector<uint8_t>& pixels, size_t side) {
     }
 }
 
+// Clipped leaf relief: a softened, stretched luminance height in the alpha of
+// the opaque hedge tile, so one sample returns colour and relief and the mip
+// chain flattens both together. Wraps at the edges like the seamless tile.
+void hedgeRelief(std::vector<uint8_t>& pixels, size_t side) {
+    std::vector<float> lum(side*side), soft(side*side);
+    for (size_t j=0;j<side*side;++j)
+        lum[j]=.3f*srgbToLinear(pixels[j*4]/255.f)+.57f*srgbToLinear(pixels[j*4+1]/255.f)+
+               .13f*srgbToLinear(pixels[j*4+2]/255.f);
+    const float weight[3]={.25f,.5f,.25f};
+    for (size_t y=0;y<side;++y) for (size_t x=0;x<side;++x) {
+        float sum=0;
+        for (int dy=-1;dy<=1;++dy) for (int dx=-1;dx<=1;++dx)
+            sum+=weight[dy+1]*weight[dx+1]*lum[((y+side+dy)%side)*side+(x+side+dx)%side];
+        soft[y*side+x]=std::sqrt(sum);
+    }
+    std::vector<float> sorted(soft);
+    std::nth_element(sorted.begin(),sorted.begin()+sorted.size()/50,sorted.end());
+    const float low=sorted[sorted.size()/50];
+    std::nth_element(sorted.begin(),sorted.end()-1-sorted.size()/50,sorted.end());
+    const float high=std::max(sorted[sorted.size()-1-sorted.size()/50],low+1e-4f);
+    for (size_t j=0;j<side*side;++j)
+        pixels[j*4+3]=uint8_t(std::lround(std::clamp((soft[j]-low)/(high-low),0.f,1.f)*255));
+}
+
 struct TileData { RenderRow means[tileSlots]{}, modulation[tileSlots]{}; };
 id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t& mask,
                      TileData& stats) {
@@ -255,6 +281,7 @@ id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t&
                 stats.modulation[m] = {float(modulation[0]/(side*side)),float(modulation[1]/(side*side)),
                                        float(modulation[2]/(side*side)),0};
             }
+            if (m==clippedHedge) hedgeRelief(pixels,side);
         }
         [result replaceRegion:MTLRegionMake2D(0,0,side,side) mipmapLevel:0 slice:index++
                     withBytes:pixels.data() bytesPerRow:side*4 bytesPerImage:side*side*4];
