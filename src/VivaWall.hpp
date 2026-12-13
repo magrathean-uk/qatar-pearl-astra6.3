@@ -56,7 +56,7 @@ struct Stats {
     float shift=0, base=0, bedMin=0, bedMax=0, yaw=0;
     Vec3 origin{};                       // world position of local (0,0,0): front left cap corner at turf
     size_t firstMesh=0, meshes=0, firstObject=0, objects=0, bytes=0, triangles=0;
-    size_t clumps=0, glyphs=0;
+    size_t clumps=0, glyphs=0, plants=0;   // clumps: flower heads in all three beds
     uint32_t nearMesh=0, farMesh=0;
     std::string text;
     std::vector<float> glyphX;           // local centre of each raised letter, left to right
@@ -149,10 +149,22 @@ inline float frontAt(const Front& f,float x) {
     return f[i]*(1-t)+f[i+1]*t;
 }
 
-// Mounded bed of flower clumps between lo and hi in x, from z0 to front(x).
+// Planting for one bed: leafy hummocks with flower heads clustered on top.
+// tallBack/tallFront are leaf heights above the mound at the back and the
+// front, leafR the hummock radius, headR the largest flower head radius.
+struct Planting { float spacing, tallBack, tallFront, leafR, headR; int headsMin, headsMax; Color leaf; };
+// Every plant vertex is solid Leaves at u 6.x (still under the breeze, out of
+// the atlas and petal-light ranges); tests find the planting by that band.
+constexpr float kPlantU=6.5f;
+
+// Mounded bed between x0 and x1, from z0 to front(x): a low foliage mound with
+// a skirt to the edging, then staggered plants. Each plant is a dark leaf
+// hummock (top, irregular 7-vertex shoulder, skirt sunk 2 cm into the mound)
+// carrying a cluster of 7-vertex flower heads, each tilted on its own normal
+// with a deeper centre and darker underside petals. Returns the flower heads.
 template<class Depth,class Pick>
-inline size_t bed(Geo& g,float x0,float x1,float z0,Depth depth,float rise,float spacing,Pick pick) {
-    size_t clumps=0;
+inline size_t bed(Geo& g,float x0,float x1,float z0,Depth depth,float rise,const Planting& pl,Pick pick,size_t* plants=nullptr) {
+    size_t heads=0;
     int nx=std::max(2,int(std::ceil((x1-x0)/.25f)));
     constexpr int nz=5;
     auto surface=[&](float x,float t){
@@ -162,7 +174,7 @@ inline size_t bed(Geo& g,float x0,float x1,float z0,Depth depth,float rise,float
     for (int i=0;i<nx;++i) for (int j=0;j<nz;++j) {
         float xa=x0+(x1-x0)*i/nx, xb=x0+(x1-x0)*(i+1)/nx, ta=float(j)/nz, tb=float(j+1)/nz;
         Vec3 a=surface(xa,ta), b=surface(xb,ta), c=surface(xb,tb), d=surface(xa,tb);
-        g.quad(d,c,b,a,foliage,Leaves,1,1);
+        g.quad(d,c,b,a,pl.leaf*.8f,Leaves,1,1);
         // quad() derives UV from the plane; keep solid leaves out of the atlas range.
         for (size_t k=g.m.v.size()-4;k<g.m.v.size();++k) g.m.v[k].u+=8;
     }
@@ -170,35 +182,81 @@ inline size_t bed(Geo& g,float x0,float x1,float z0,Depth depth,float rise,float
     for (int i=0;i<nx;++i) {
         float xa=x0+(x1-x0)*i/nx, xb=x0+(x1-x0)*(i+1)/nx;
         Vec3 a=surface(xa,1), b=surface(xb,1);
-        g.quad({xa,-.10f,a.z},{xb,-.10f,b.z},b,a,foliage*.7f,Leaves,1,1);
+        g.quad({xa,-.10f,a.z},{xb,-.10f,b.z},b,a,pl.leaf*.55f,Leaves,1,1);
         for (size_t k=g.m.v.size()-4;k<g.m.v.size();++k) g.m.v[k].u+=8;
     }
-    // Staggered clumps; each is a low umbrella of seven vertices.
+    // Mound height under any point, and the z band a plant may occupy: off the
+    // plinth at the back, over the inner lip of the edging at the front.
+    auto ground=[&](float x,float z){ float d=depth(x); return surface(x,std::clamp((z-z0)/d,0.f,1.f)).y; };
+    auto inside=[&](Vec3 p){ p.x=std::clamp(p.x,x0+.01f,x1-.01f); p.z=std::clamp(p.z,z0+.015f,z0+depth(p.x)+.07f); return p; };
+    auto vtx=[&](Vec3 p,Vec3 n,Color c){ return g.vtx(p,unit(n),kPlantU,.5f,c,Leaves); };
+    const float step=pl.spacing*.86f/std::max(.5f,depth((x0+x1)*.5f));
     int row=0;
-    for (float t=.06f;t<.97f;t+=spacing/std::max(.5f,depth((x0+x1)*.5f)),++row) {
-        for (float x=x0+spacing*(row%2?.5f:.25f);x<x1-.05f;x+=spacing) {
-            float jx=(hash(x,t)-.5f)*spacing*.45f, jt=(hash(t,x)-.5f)*.05f;
-            float tx=std::clamp(t+jt,.03f,.97f);
-            Vec3 c=surface(x+jx,tx);
-            float r=spacing*(.50f+.22f*hash(x*3,t*7)), h=r*(.55f+.25f*hash(x*5,t));
-            Color col=pick(x,tx)*(.92f+.10f*hash(x*9,t*2));
-            uint32_t top=g.vtx(c+up*h,up,8.5f,.5f,col,Leaves);
-            uint32_t ring[6];
-            for (int k=0;k<6;++k) {
-                float a=k*1.04719755f+hash(x,t+k)*.4f;
+    for (float t=.05f;t<.985f;t+=step,++row) {
+        for (float x=x0+pl.spacing*(row%2?.55f:.15f);x<x1-.03f;x+=pl.spacing) {
+            const float h1=hash(x*1.7f,t*5.3f), h2=hash(t*3.1f,x*2.9f), h3=hash(x*7.3f,t*1.9f), h4=hash(x+t*9.f,t-x);
+            float px=std::clamp(x+(h1-.5f)*pl.spacing*.7f,x0+.02f,x1-.02f);
+            float tt=std::clamp(t+(h2-.5f)*step*.8f,.02f,.985f);
+            Vec3 c=surface(px,tt);
+            // Highly varied sizes: most plants middling, a few big, some small.
+            float s=.62f+.62f*h3*h3+.18f*h4;
+            float R=pl.leafR*s, H=(pl.tallBack+(pl.tallFront-pl.tallBack)*tt)*(.74f+.42f*h1*h4+.12f*h2);
+            Color leaf=pl.leaf*(.78f+.30f*h2);
+            Vec3 top=inside(c+Vec3{(h4-.5f)*R*.3f,H,(h1-.5f)*R*.3f});
+            uint32_t t0=vtx(top,up,leaf*1.12f), ring[7], skirt[7];
+            float ringH[7], ringR[7];
+            for (int k=0;k<7;++k) {
+                float a=k*.8975979f+hash(px+k,tt)*.5f;
                 Vec3 d{std::cos(a),0,std::sin(a)};
-                ring[k]=g.vtx(c+d*r+up*(h*.18f),unit(d*.8f+up),8.5f+.3f*std::cos(a),.5f,col*.86f,Leaves);
+                ringR[k]=R*(.70f+.55f*hash(px*3+k,tt*5));
+                ringH[k]=H*(.42f+.24f*hash(tt*7+k,px));
+                Vec3 q=inside(c+d*ringR[k]); q.y=c.y+ringH[k];
+                ring[k]=vtx(q,d*.8f+up*.6f,leaf*(.86f+.12f*hash(px,k)));
+                Vec3 sk=inside(c+d*(ringR[k]*1.10f)); sk.y=ground(sk.x,sk.z)-.02f;
+                skirt[k]=vtx(sk,d+up*.2f,leaf*.46f);
             }
-            for (int k=0;k<6;++k) g.tri3(top,ring[(k+1)%6],ring[k]);
-            ++clumps;
+            for (int k=0;k<7;++k) {
+                int k1=(k+1)%7;
+                g.tri3(t0,ring[k1],ring[k]);
+                g.tri3(ring[k],ring[k1],skirt[k1]);
+                g.tri3(ring[k],skirt[k1],skirt[k]);
+            }
+            // Clustered flower heads on the hummock, sunk a little into the leaves.
+            Color base=pick(px,tt);
+            int n=pl.headsMin+int(hash(px*5.1f,tt*2.3f)*float(pl.headsMax-pl.headsMin+1)*.999f);
+            for (int j=0;j<n;++j) {
+                float a=hash(px+j*1.3f,tt*7.7f)*6.2831853f, r=R*.78f*std::sqrt(hash(tt+j*2.1f,px*4.f));
+                Vec3 off{std::cos(a)*r,0,std::sin(a)*r};
+                float dome=H*(1-.55f*(r/R)*(r/R));
+                float hj=hash(px*11+j,tt*13);
+                float hr=pl.headR*(.45f+.55f*hj*hj+.15f*hash(j+px,tt*3));
+                Vec3 p=inside(c+off); p.y=c.y+dome+hr*(.1f+.6f*hash(j*3+px,tt));
+                // Faces up and slightly outwards and towards the road, each its own way.
+                Vec3 T=unit(up+off*(1.2f/std::max(R,.01f))*.35f+Vec3{(hj-.5f)*.5f,0,.18f+(hash(j+tt,px)-.5f)*.4f});
+                Vec3 U=unit(cross(T,Vec3{0,0,1})), V=cross(U,T);
+                Color col=base*(.88f+.20f*hash(px*j+1,tt*j+2));
+                uint32_t cc=vtx(inside(p+T*hr*.30f),T,Color{col.x*.80f,col.y*.68f,col.z*.55f});
+                uint32_t pe[6];
+                for (int k=0;k<6;++k) {
+                    float b=k*1.0471976f+a, rr=hr*(.82f+.36f*hash(px+k*.7f,tt+j));
+                    Vec3 d=U*std::cos(b)+V*std::sin(b);
+                    // Petals on the underside of the tilt sit in their own shade.
+                    float lit=dot(d,up)<0?.80f:1.04f;
+                    pe[k]=vtx(inside(p+d*rr-T*hr*.12f),T+d*.55f,col*lit);
+                }
+                for (int k=0;k<6;++k) g.tri3(cc,pe[(k+1)%6],pe[k]);
+                ++heads;
+            }
+            if (plants) ++*plants;
         }
     }
-    return clumps;
+    return heads;
 }
 
 inline Color marigold(float x,float t) {
-    float h=hash(std::floor(x*3.3f),std::floor(t*4.f))*.6f+hash(x*13,t*17)*.4f;
-    return h<.42f?orange:h<.78f?gold:yellow;
+    // Drifts of rich orange and deep yellow, a little paler yellow between.
+    float h=hash(std::floor(x*1.4f+.3f),std::floor(t*2.5f))*.55f+hash(x*7.f,t*9.f)*.45f;
+    return h<.44f?orange:h<.56f?Color{.90f,.30f,.02f}:h<.92f?gold:yellow;
 }
 inline Color strip(float x,float t) {
     // Cream along the back, red and pink nearer the kerb, as at both extensions.
@@ -276,13 +334,18 @@ inline Mesh nearModel(const Front& front,Stats& st) {
         q.quad(lo+Vec3{0,-.12f,0},hi+Vec3{0,-.12f,0},hi+Vec3{0,.14f,0},lo+Vec3{0,.14f,0},footing,Stone);
         q.quad(lo+Vec3{0,.14f,0},hi+Vec3{0,.14f,0},hi+o+Vec3{0,.14f,0},lo+o+Vec3{0,.14f,0},footing*1.08f,Stone);
     }
-    st.clumps=bed(g,-.10f,kLength+.10f,kPlinth,[&](float x){return depth(x)-.09f;},.30f,.15f,marigold);
+    // Marigold hummocks rising towards the wall: flower tops reach the lower third of the capitals.
+    st.plants=0;
+    const Planting marigolds{.26f,.70f,.36f,.19f,.055f,2,4,Color{.075f,.165f,.05f}};
+    st.clumps=bed(g,-.10f,kLength+.10f,kPlinth,[&](float x){return depth(x)-.09f;},.30f,marigolds,marigold,&st.plants);
     // Left extension: low raised strip, cream and red, the hedge running back behind it.
     slab(g,{-3.40f,-.20f,-.40f},{-.12f,.34f,-.26f},stone);
     slab(g,{-3.46f,.34f,-.44f},{-.12f,.40f,-.22f},capStone);
     slab(g,{-3.40f,-.20f,-.26f},{-3.28f,.22f,.95f},stone);
     slab(g,{-3.40f,-.20f,.95f},{-.12f,.16f,1.05f},footing);
-    st.clumps+=bed(g,-3.28f,-.14f,-.26f,[](float){return 1.21f;},.14f,.13f,strip);
+    // Low cream, rose and red strips on both returns.
+    const Planting low{.24f,.15f,.11f,.11f,.034f,2,3,foliage*.75f};
+    st.clumps+=bed(g,-3.28f,-.14f,-.26f,[](float){return 1.21f;},.14f,low,strip,&st.plants);
     hedgeBox(g,{-3.30f,-.15f,-3.00f},{-.16f,1.50f,-.46f});
     // Right return planter: the coping steps down to 0.62 m and runs on
     // 4.8 m with its own cream and red strip in front.
@@ -290,7 +353,7 @@ inline Mesh nearModel(const Front& front,Stats& st) {
     slab(g,{kLength+.12f,.56f,-.50f},{kLength+4.96f,.62f,-.12f},capStone);
     slab(g,{kLength+4.78f,-.20f,-.16f},{kLength+4.90f,.20f,.92f},stone);
     slab(g,{kLength+.12f,-.20f,.92f},{kLength+4.90f,.15f,1.02f},footing);
-    st.clumps+=bed(g,kLength+.12f,kLength+4.78f,-.16f,[](float){return 1.08f;},.15f,.13f,strip);
+    st.clumps+=bed(g,kLength+.12f,kLength+4.78f,-.16f,[](float){return 1.08f;},.15f,low,strip,&st.plants);
     return std::move(g.m);
 }
 

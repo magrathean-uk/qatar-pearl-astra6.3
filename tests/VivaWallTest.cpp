@@ -106,6 +106,62 @@ int main(int argc, char** argv) {
   check(st.clumps > 1000, "dense flower clumps", double(st.clumps));
   check(st.bedMin >= vw::kBedMin && st.bedMax <= vw::kBedTarget + 1e-3f, "bed depth", st.bedMin, st.bedMax);
 
+  // ---- planting: leaf hummocks with clustered flower heads (all plant vertices are solid Leaves at u 6.5)
+  {
+    size_t wrongSide = 0, plantTris = 0;
+    for (size_t k = 0; k < nearM.i.size(); k += 3) {
+      const Vertex &a = nearM.v[nearM.i[k]], &b = nearM.v[nearM.i[k + 1]], &c = nearM.v[nearM.i[k + 2]];
+      if (a.u != vw::kPlantU || b.u != vw::kPlantU || c.u != vw::kPlantU) continue;
+      ++plantTris;
+      if (dot(cross(b.p - a.p, c.p - a.p), a.n + b.n + c.n) <= 0) ++wrongSide;
+    }
+    check(plantTris > 10000 && wrongSide == 0, "planting faces turn to their normals", double(plantTris), double(wrongSide));
+    // Main bed (x -0.1..10.1 in front of the plinth): heads are warm (r > .5), leaves deep green.
+    const float textBase = 1.03f, lowerThird = textBase + .34f / 3;
+    std::vector<float> headY;
+    size_t orangeH = 0, yellowH = 0;
+    float nearY = 0, farY = 0, stripTop = 0; int nearN = 0, farN = 0;
+    float binLow[41], binFront[41]; bool binHead[41] = {};
+    for (int i = 0; i < 41; ++i) { binLow[i] = 9; binFront[i] = -9; }
+    for (const Vertex& v : nearM.v) {
+      if (v.u != vw::kPlantU) continue;
+      bool head = v.c.x > .5f;
+      if (v.p.x < -.1f || v.p.x > vw::kLength + .1f) { if (head) stripTop = std::max(stripTop, v.p.y); continue; }
+      int bin = std::clamp(int((v.p.x + .1f) / .25f), 0, 40);
+      binLow[bin] = std::min(binLow[bin], v.p.y);
+      binFront[bin] = std::max(binFront[bin], v.p.z);
+      if (!head) continue;
+      binHead[bin] = true;
+      headY.push_back(v.p.y);
+      if (v.c.y < .5f * v.c.x) ++orangeH; else ++yellowH;
+      if (v.p.z < vw::kPlinth + .5f) { nearY += v.p.y; ++nearN; }
+      if (v.p.z > vw::kPlinth + 1.0f) { farY += v.p.y; ++farN; }
+    }
+    std::sort(headY.begin(), headY.end());
+    float top = headY.empty() ? 0 : headY.back(), p90 = headY.empty() ? 0 : headY[headY.size() * 9 / 10];
+    double mean = 0, var = 0;
+    for (float y : headY) mean += y;
+    mean /= std::max<size_t>(1, headY.size());
+    for (float y : headY) var += (y - mean) * (y - mean);
+    float sd = float(std::sqrt(var / std::max<size_t>(1, headY.size())));
+    check(top > textBase - .05f && top < lowerThird + .03f, "bloom tops reach the lower third of the capitals, no higher", top, lowerThird);
+    check(p90 > .80f, "tall marigold mass", p90);
+    check(nearN && farN && nearY / nearN - farY / farN > .15f, "bed rises towards the wall", nearY / std::max(1, nearN), farY / std::max(1, farN));
+    check(sd > .08f, "varied bloom heights", sd);
+    check(orangeH > headY.size() / 4 && yellowH > headY.size() / 4, "rich orange and deep yellow both", double(orangeH), double(yellowH));
+    check(stripTop > .25f && stripTop < top - .4f, "return strips stay low", stripTop, top);
+    // Leaf mass meets the mound and carries flowers in every 25 cm of the main bed; the front line wanders.
+    bool covered = true; double fm = 0, fv = 0;
+    for (int i = 0; i < 41; ++i) { covered = covered && binLow[i] < .40f && binHead[i]; fm += binFront[i]; }
+    fm /= 41;
+    for (int i = 0; i < 41; ++i) fv += (binFront[i] - fm) * (binFront[i] - fm);
+    check(covered, "planting covers the main bed");
+    check(std::sqrt(fv / 41) > .012f, "uneven front silhouette", std::sqrt(fv / 41));
+    check(st.plants > 300, "plants", double(st.plants));
+    std::printf("planting plants %zu heads %zu bloom top %.3f p90 %.3f sd %.3f orange %zu yellow %zu strip top %.3f front sd %.3f\n",
+                st.plants, st.clumps, top, p90, sd, orangeH, yellowH, stripTop, std::sqrt(fv / 41));
+  }
+
   // ---- inscription reads exactly, left to right, on the measured stations
   check(st.text == "VIVA BAHRIYA" && st.glyphs == 11 && st.glyphX.size() == 11, "inscription", double(st.glyphs));
   check(std::is_sorted(st.glyphX.begin(), st.glyphX.end()), "letters left to right");
