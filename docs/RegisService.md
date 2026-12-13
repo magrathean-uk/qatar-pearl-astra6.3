@@ -60,5 +60,5 @@ the fascia, Q_5296, the seated approach, the whole canopy and the left pier
 foot. These CPU views include the court and podium. They show opaque leaf
 cards and omit traffic, the foreground island and the vehicle interior.
 The seated view approximates the head turn at the default 50 degree vertical
-field of view. On the default J run, Q_5296 comes at about 112 seconds,
-the canopy at 118 seconds and the stop at 128 seconds.
+field of view. On the default J run, Q_5296 comes at about 102 seconds,
+the canopy at 108 seconds and the stop at 118 seconds.

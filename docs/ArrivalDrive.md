@@ -91,9 +91,9 @@ The five runs use the default seed and seeds 3, 6, 7 and 17. They check
 the whole route, the four body corners, passing traffic, bridge sound,
 takeover, reverse, restart, capture options and a 30-second brake hold.
 
-Hostman also ran 96 traffic patterns on the widened approach. All reached
-the stop in 116.94 to 126.46 seconds without an impact or fixture contact.
-The narrowest measured gap to moving traffic was 0.359 m. A moving car passed the stationary Cruiser on the right. The
+Hostman also ran 512 traffic patterns on the widened approach. All reached
+the stop in 116.93 to 126.50 seconds without an impact or fixture contact.
+The narrowest measured gap to moving traffic was 0.202 m. A moving car passed the stationary Cruiser on the right. The
 default run travelled 597.69 m, peaked at 28.52 km/h and slowed to rest
 with at most 0.138 g of braking on the final arc. These checks measure
 the simulation. Window events, rendering and file encoding use the native app.
