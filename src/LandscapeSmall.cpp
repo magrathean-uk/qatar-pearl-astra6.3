@@ -1,6 +1,7 @@
 // Landscape templates: clipped hedges, shrubs, topiary, bougainvillea, flower beds, grass clumps. See docs/Landscape.md.
 #include "LandscapeKit.hpp"
 #include "AbrajLandscape.hpp"
+#include "PetalLight.metal.h"
 namespace pearl::landscape {
 using namespace kit;
 namespace {
@@ -235,10 +236,15 @@ Mesh makeBed(int colour, uint64_t seed, int lod) {
     card(g, {x, 0.04f, z}, up, perpTo(up, r.r(0, 6.28f)), h, h, Leaf::Hedge, mulc({0.36f, 0.48f, 0.36f}, r.r(0.85f, 1.1f)), {0, 1, 0}, 0.6f, 0.1f, r.f() < 0.5f, 1);
   }
   int nf = lod == 0 ? 80 : 24;
+  const size_t petals = g.m.v.size();
   for (int i = 0; i < nf; i++) {
     Vec3 p{r.s() * 0.9f, 0.24f + r.f() * 0.2f, r.s() * 0.4f};
     bract(g, p, unit(Vec3{r.s() * 0.4f, 1, r.s() * 0.4f}), lod ? 0.1f : 0.06f, mulc(fl[colour & 3], r.r(0.85f, 1.1f)), r);
   }
+  // Only the solid bracts of these two bed variants, in both distance bands.
+  // Their instance tint distinguishes the divider from other uses of the kit.
+  if (colour == 2 || colour == 3)
+    for (size_t i = petals; i < g.m.v.size(); ++i) g.m.v[i].v = colour == 2 ? petalLight::yellowV : petalLight::redV;
   return std::move(g.m);
 }
 // ---------------------------------------------------------------- Abraj entrance (AbrajLandscape.hpp, docs/AbrajLandscape.md)

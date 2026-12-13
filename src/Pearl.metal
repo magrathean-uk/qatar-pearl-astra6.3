@@ -19,6 +19,7 @@ enum Material : uint {
     Sign, Cloth, Facade, Count
 };
 #include "DayMaterials.metal.h"
+#include "PetalLight.metal.h"
 #include "RoadIron.metal.h"
 #include "DateTrunk.metal.h"
 
@@ -125,6 +126,7 @@ float3 positionOf(float3 local, device const ObjectData& m) {
 }
 // Living foliage moves in every vertex path alike (docs/Breeze.md).
 float3 breezed(float3 p, float2 uv, uint mat, device const ObjectData& m, constant ViewData& v) {
+    if (mat==Leaves && petalLight::tagged(uv.x,uv.y)) uv.y=petalLight::plainV(uv.x);
     return p+pearlBreeze(p,v.eyeTime.xyz,float3(m.x.w,m.y.w,m.z.w),uv,mat,v.eyeTime.w);
 }
 float3 inLight(float3 p, constant SunMap& map) {
@@ -287,6 +289,10 @@ inline Pixel scenePixel(Vertex v, device const ObjectData& m, constant ViewData&
     }
     passenger::encode(o,v,m,s);
     traffic::encode(o,v,m,s);
+    if (v.mat==Leaves && petalLight::tagged(v.u,v.v)) {
+        o.uv.y=petalLight::plainV(v.u);
+        o.mat=petalLight::code(v.v,m.tint.rgb,view.sun.y,view.pad0&night::flag);
+    }
     return o;
 }
 // Also called directly by the Medina spray compute probe.
@@ -343,7 +349,8 @@ vertex Pixel packedRecessVertex(uint index [[vertex_id]], uint instance [[instan
 // G-buffer colour.a holds an 8-bit code. The low five bits are the material,
 // including the private Count code of an already-lit mirror image. The high
 // three bits are a dithered recess level on eligible receivers. Glass and
-// Facade instead reserve bit 5 for light behind the pane at night.
+// Facade instead reserve bit 5 for light behind the pane at night. Leaves
+// reserve bits 6 and 7 for the divider petals in daylight (PetalLight.metal.h).
 constant uint gMaterialMask = 31u, gRecessShift = 5u;
 constant float gRecessLevels = 7.f;
 static_assert(uint(Count) <= gMaterialMask && uint(Count)+1u <= gMaterialMask, "material code bits");
@@ -407,7 +414,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                           constant TileData& stats [[buffer(1)]]) {
     if (i.mat==passenger::marked) passenger::decode(i,view);
     if (i.mat==traffic::marked) traffic::decode(i,view);
-    uint m = i.mat;
+    uint m = i.mat & gMaterialMask;
     clipBranch(m,i.uv,view.albedos,albedos);
     float3 p = i.p+view.eyeTime.xyz;
     float3 n = safeUnit(i.n);
@@ -696,7 +703,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
     // jittered: under a fifth of the jitter at 18 m on a wall from 8 to 60 m.
     if (historyPane(view,i.mat,i.room,i.uv.x,i.dynamicObject==1u))
         motionClass=dot(i.p,view.forward.xyz)>18.f ? 1.f : ((view.pad0&collectHighlights) ? 1.f/3.f : 0.f);
-    float code=i.recess>0.f ? gEncode(m,i.recess,recessDither(i.position.xy,view)) : float(m)/255.f;
+    float code=i.recess>0.f ? gEncode(m,i.recess,recessDither(i.position.xy,view)) : float(i.mat)/255.f;
     if (i.pane && night::window(i.pane,m,i.uv,i.room,base))
         code=float(m|night::litPane)/255.f;
     float3 surface=float3(encodeNormal(n),rough);
@@ -1050,7 +1057,7 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
                              texture2d<float> signs [[texture(2)]]) {
     if (i.mat==passenger::marked) passenger::decode(i,view);
     if (i.mat==traffic::marked) traffic::decode(i,view);
-    uint m=i.mat;clipBranch(m,i.uv,view.albedos,albedos);
+    uint m=i.mat & gMaterialMask;clipBranch(m,i.uv,view.albedos,albedos);
     float3 n=safeUnit(i.n);if(dot(n,i.p)>0)n=-n;
     float3 base=float3(i.colour);uint bit=1u<<m;
     if (branchAtlas(m,i.uv,view.albedos)) {
@@ -1277,6 +1284,19 @@ inline void streetIndirect(thread float3& indirect, StreetExposure e, uint m, fl
     if (m==Leaves || m==Grass || m==Bark) indirect*=1.f-.32f*e.noon;
     if (m==Asphalt) indirect*=1.f+.17f*e.noon;
 }
+// The high bits on a petal carry its pigment, never recess coverage.
+inline void dayResponse(thread float3& albedo, thread float3& direct, thread float3& indirect,
+                        float4 paint, uint m, float3 n, float shadow, float signedNL,
+                        float3 sun, float dust, float lowSun) {
+    uint code=gCode(paint.a);
+    if (code==petalLight::red || code==petalLight::yellow) {
+        petalLight::day(albedo,direct,indirect,code,n.y,shadow,signedNL,sun.y,dust,lowSun);
+        return;
+    }
+    // Baked recess shelter affects indirect diffuse only, before tone17e.
+    indirect *= 1.f-recessStrength*gRecess(paint.a);
+    pearlDayMaterials(albedo,direct,indirect,m,n.y,shadow,signedNL,sun.y,dust,lowSun);
+}
 fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer(0)]],
                          constant NightGrid& grid [[buffer(3)]],
                          device const NightEmitter* emitters [[buffer(4)]],
@@ -1414,11 +1434,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         direct*=0.476f;
         indirect=indirect*.892f+float3(.042f,.04f,.037f)*visibility.x;
     }
-    // Baked recess shelter: indirect diffuse only, never sun, shadow or specular.
-    indirect *= 1.f-recessStrength*gRecess(paint.a);
-    // Clear-day material response, tone17e (docs/DayMaterials.md). Exact no-op
-    // in full dust or a low sun.
-    pearlDayMaterials(albedo,direct,indirect,m,n.y,shadow,signedNL,sun.y,dust,lowSun);
+    dayResponse(albedo,direct,indirect,paint,m,n,shadow,signedNL,sun,dust,lowSun);
     streetIndirect(indirect,exposure,m,n.y,ownColour || iron);
     float3 light = albedo*(indirect+direct*(1-f0));
     if(m==Water) light *= 1.06f;
