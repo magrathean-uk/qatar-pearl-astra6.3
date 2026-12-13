@@ -20,11 +20,13 @@
 | G | Set off from the [Porto gateway](DriveStarts.md) along Pearl Boulevard |
 | J | Take the [St Regis drive](ArrivalDrive.md) from Street 110 to the hotel on Marsa Arabia |
 | N | Switch to [night](NightLights.md) or restore the previous daylight |
-| L | Cycle morning, dawn and late afternoon |
+| L | Cycle four daylight settings: morning, dawn, evening and the [Boulevard afternoon](BoulevardDrive.md#afternoon-light-on-l), then morning again |
 | H | Toggle [marine haze](Haze.md) in any light |
 | B | Toggle [blue sky](BlueSky.md) in bright daylight |
 | M | Mute or restore sound |
 | Command-Q | Quit |
+
+L, N, H and B change the light only. Every launch starts on the first L setting: the clear morning, or the `--sun` direction when given. L steps through dawn, a low evening sun and the measured Boulevard afternoon, then returns to that first setting. N keeps the selected setting for the second N. L at night returns to daylight on the next setting. B and H stay as they are through L and N, and G, V, jumps and Delete keep the selected setting.
 
 Any driving input takes over from P, T, I, J, V or G immediately. You can still look around during a guided drive. P during a tour returns to manual driving. Resets and jumps centre the view and end a tour. If you selected plain hands-free driving with P, it stays selected across a reset or jump.
 

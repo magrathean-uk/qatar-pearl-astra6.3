@@ -170,7 +170,7 @@ for n, (k, v) in enumerate(
         ("J", "St Regis arrival"),
         ("V / G", "Venezia / Porto gateway"),
         ("Delete", "Reset car"),
-        ("L", "Morning / dawn / afternoon"),
+        ("L", "Cycle four daylight settings"),
         ("N", "Switch night on or off"),
         ("H / B", "Marine haze / blue sky"),
         ("M", "Mute sound"),
