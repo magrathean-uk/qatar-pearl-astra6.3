@@ -1331,6 +1331,8 @@ void placeMedinaBowls(Ctx& c, Scene& sc) {
 }  // namespace
 }  // namespace pearl
 #include "NobiliGarden.hpp"
+#define PEARL_BOULEVARDGARDEN_PLACE
+#include "BoulevardGarden.hpp"   // Pearl Boulevard west slip: divider bed and lawn (docs/BoulevardGarden.md)
 namespace pearl {
 namespace {
 // Corso Venezia from the canal bridge to the split island (NobiliGarden.hpp). Runs after every other
@@ -1508,6 +1510,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   clockgarden::place(c, scene);
   placeMedinaBowls(c, scene);
   placeNobili(c, scene);
+  auto boulevardBeds = boulevard_site::place(c, scene);
   emit(c, scene, westGarden);
   alhambra::build(c, scene, o0);
   isolagarden::build(scene, map, c.kit, c.solids);   // Isola Dana islets (x > 2300), appended after the older placement
@@ -1518,6 +1521,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   // The garden appends its private meshes after the shared kit and all other sites.
   if (westGarden)
     westgarden::build(scene, c.kit, c.solids, c.st, [&](Vec3 p) { return c.carNear(xz(p)); });
+  boulevard_site::finish(scene, boulevardBeds);   // after every other mesh
   for (LandscapeSolid& s : c.solids) s.p.y += c.crestLift(xz(s.p));   // solids report the same graded base as their instances
   g_solids = std::move(c.solids); g_avoid.clear();
   Layer layer{m0, c.st, {}};

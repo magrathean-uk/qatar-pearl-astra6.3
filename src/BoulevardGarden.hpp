@@ -1,0 +1,374 @@
+#pragma once
+// Pearl Boulevard west slip 162348033, from the Porto Arabia welcome garden to the bridge at x = -884.
+// Drive 23 / boulevardRoll22 Q_7944..Q_8094. Raised, kerbed divider bed beside Pearl Boulevard 151542337 west of the
+// painted taper, and grouped date palms, low box hedge and flower beds on the right-hand lawn (garden 1036003536).
+// The first section is portable and private to Landscape.cpp and tests/BoulevardGardenTest.cpp. The second section
+// is compiled only inside Landscape.cpp, which defines PEARL_BOULEVARDGARDEN_PLACE. See docs/BoulevardGarden.md.
+#include "Pearl.hpp"
+#include "Map.hpp"
+#include "Geo.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <iterator>
+#include <vector>
+namespace pearl::boulevardgarden {
+
+inline constexpr int64_t kSlip = 162348033, kBoulevard = 151542337, kLawn = 1036003536;
+struct P2 { float x, z; };
+inline constexpr P2 kSlipPts[] = {
+  {-1266.65f,-175.20f}, {-1255.94f,-189.40f}, {-1246.20f,-198.12f}, {-1234.00f,-205.90f}, {-1223.35f,-211.21f},
+  {-1202.22f,-220.74f}, {-1188.26f,-227.67f}, {-1167.95f,-239.28f}, {-1142.51f,-255.12f}, {-1118.01f,-272.44f},
+  {-1016.37f,-346.60f}, {-969.06f,-382.64f}, {-931.88f,-411.58f}, {-904.28f,-430.88f}, {-876.44f,-446.45f}};
+inline constexpr P2 kBoulevardPts[] = {
+  {-1739.27f,-227.69f}, {-1666.97f,-213.81f}, {-1592.47f,-200.66f}, {-1518.95f,-189.46f}, {-1495.11f,-186.44f},
+  {-1482.70f,-185.03f}, {-1468.42f,-183.76f}, {-1448.37f,-182.61f}, {-1429.42f,-182.19f}, {-1397.89f,-182.47f},
+  {-1362.67f,-185.97f}, {-1336.19f,-190.04f}, {-1309.40f,-195.88f}, {-1289.17f,-201.28f}, {-1265.11f,-209.15f},
+  {-1246.57f,-215.83f}, {-1214.68f,-228.95f}, {-1190.79f,-242.05f}, {-1154.05f,-264.12f}, {-1118.00f,-289.32f},
+  {-1072.43f,-322.39f}, {-1030.59f,-352.23f}, {-985.02f,-385.55f}, {-950.58f,-410.41f}, {-928.01f,-425.83f},
+  {-905.26f,-439.76f}, {-879.92f,-453.18f}};
+inline constexpr P2 kLawnPts[] = {
+  {-1261.72f,-156.60f}, {-1257.55f,-150.32f}, {-1251.44f,-144.46f}, {-1245.17f,-141.03f}, {-1226.67f,-138.35f},
+  {-1187.17f,-125.28f}, {-1180.20f,-124.75f}, {-1173.13f,-127.52f}, {-1169.70f,-132.73f}, {-1149.74f,-186.27f},
+  {-1132.53f,-210.51f}, {-1111.85f,-244.08f}, {-1098.78f,-258.14f}, {-1088.07f,-274.44f}, {-1081.43f,-280.61f},
+  {-1074.03f,-282.96f}, {-1067.71f,-282.96f}, {-1060.32f,-283.81f}, {-1052.07f,-287.97f}, {-1047.36f,-291.48f},
+  {-1010.18f,-325.90f}, {-961.71f,-367.49f}, {-911.17f,-405.70f}, {-896.16f,-414.39f}, {-869.38f,-428.42f},
+  {-876.86f,-442.88f}, {-914.36f,-419.30f}, {-948.80f,-394.01f}, {-1013.75f,-343.61f}, {-1103.04f,-279.97f},
+  {-1147.30f,-247.35f}, {-1197.38f,-219.83f}, {-1237.20f,-201.83f}, {-1249.30f,-192.40f}, {-1256.16f,-183.45f},
+  {-1260.87f,-173.22f}, {-1261.94f,-165.87f}};
+
+inline constexpr float kSlipHalf = 1.7f, kBoulevardHalf = 3.4f;  // pearl:width 3.4 and 6.8
+inline constexpr float kVerge = 1.6f;          // Roads' paved strip outside each boulevard kerb
+inline constexpr float kInset = .2f;           // dressed bed edge back from that strip
+inline constexpr float kBridgeX = -884.f;      // nothing at or east of the bridge
+inline constexpr float kTaperX = -1015.f;      // painted taper from here east: the divider stays clear
+inline constexpr float kBedFrom = 165.f;       // slip station clear of the trench parapet (its last face ends at 138.5)
+inline constexpr float kLawnFrom = 55.f;       // west of this the welcome garden keeps its own planting
+inline constexpr float kBase = -.10f;          // Terrain's divider surface
+inline constexpr float kLawnY = -.055f;        // Terrain's lawn
+inline constexpr float kKerbH = .30f, kKerbW = .16f, kSoil = .24f, kNominal = 4.6f;
+inline constexpr float kHedgeW = 1.2f, kHedgeTop = .55f, kRow = .63f;   // divider hedge and two flower rows
+inline constexpr int kRows = 2;
+inline constexpr float kPiece = 6.f, kPlant = 4.f;   // bed body pieces and the kit hedge and ribbon pieces along the curve
+inline constexpr float kLowCanopy = 4.5f;      // no foliage of the site's trees below this over a carriageway
+
+template <size_t N> inline float polyLength(const P2 (&p)[N]) {
+  float L = 0; for (size_t i = 1; i < N; ++i) L += std::hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z); return L;
+}
+inline float slipLength() { return polyLength(kSlipPts); }
+// Station along the slip and signed offset from its centreline, positive to the right of travel (the lawn).
+struct Frame { float s = 0, d = 0; };
+inline Frame frame(float x, float z) {
+  Frame f; float acc = 0, best = 1e30f;
+  for (size_t i = 1; i < std::size(kSlipPts); ++i) {
+    const P2 a = kSlipPts[i - 1], b = kSlipPts[i];
+    const float dx = b.x - a.x, dz = b.z - a.z, L = std::hypot(dx, dz);
+    const float t = std::clamp(((x - a.x) * dx + (z - a.z) * dz) / (L * L), 0.f, 1.f);
+    const float gap = std::hypot(x - a.x - dx * t, z - a.z - dz * t);
+    if (gap < best) { best = gap; f.s = acc + t * L; f.d = ((x - a.x) * -dz + (z - a.z) * dx) / L; }
+    acc += L;
+  }
+  return f;
+}
+inline Frame frame(Vec3 p) { return frame(p.x, p.z); }
+// Point at station s, offset d, height y; dir receives the unit direction of travel.
+inline Vec3 point(float s, float d, float y = 0, P2* dir = nullptr) {
+  float acc = 0;
+  for (size_t i = 1; i < std::size(kSlipPts); ++i) {
+    const P2 a = kSlipPts[i - 1], b = kSlipPts[i];
+    const float dx = b.x - a.x, dz = b.z - a.z, L = std::hypot(dx, dz);
+    if (s <= acc + L || i + 1 == std::size(kSlipPts)) {
+      const float t = (s - acc) / L, ux = dx / L, uz = dz / L;
+      if (dir) *dir = {ux, uz};
+      return {a.x + dx * t - uz * d, y, a.z + dz * t + ux * d};
+    }
+    acc += L;
+  }
+  return {};
+}
+// Contract yaw that lays a template's local +x along the direction of travel at station s.
+inline float alongYaw(float s) { P2 u; point(s, 0, 0, &u); return std::atan2(u.z, u.x); }
+inline float boulevardGap(float s) {
+  const Vec3 p = point(s, 0); float best = 1e30f;
+  for (size_t i = 1; i < std::size(kBoulevardPts); ++i) {
+    const P2 a = kBoulevardPts[i - 1], b = kBoulevardPts[i];
+    const float dx = b.x - a.x, dz = b.z - a.z;
+    const float t = std::clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz), 0.f, 1.f);
+    best = std::min(best, std::hypot(p.x - a.x - dx * t, p.z - a.z - dz * t));
+  }
+  return best;
+}
+// The station where the slip centreline crosses world x.
+inline float stationAtX(float x) {
+  float acc = 0;
+  for (size_t i = 1; i < std::size(kSlipPts); ++i) {
+    const P2 a = kSlipPts[i - 1], b = kSlipPts[i];
+    const float L = std::hypot(b.x - a.x, b.z - a.z);
+    if ((a.x - x) * (b.x - x) <= 0) return acc + L * (x - a.x) / (b.x - a.x);
+    acc += L;
+  }
+  return acc;
+}
+inline float bedTo() { return stationAtX(kTaperX); }
+// Outer faces of the bed kerbs: inner beside the slip, outer beside the boulevard (both negative, left of travel).
+inline float bedInner() { return -(kSlipHalf + kVerge + kInset); }
+inline float bedOuter(float s) { return -(boulevardGap(s) - kBoulevardHalf - kVerge - kInset); }
+
+// Bed body runs in near-equal pieces of about 6 m along the curve, each a scaled copy of one template.
+struct Piece { float s0, s1; };
+inline std::vector<Piece> bedPieces() {
+  const float a = kBedFrom, b = bedTo(); const int n = int(std::ceil((b - a) / kPiece));
+  std::vector<Piece> v; for (int k = 0; k < n; ++k) v.push_back({a + (b - a) * k / n, a + (b - a) * (k + 1) / n});
+  return v;
+}
+
+// Divider tree, shaped shrubs and the right-hand lawn, in slip stations and offsets from drive 23 and the two
+// north-up survey shots. Plantings change across dates; the stills fix grouping and spacing, not individual stems.
+struct Palm { float s, d, peak, yaw, width; uint8_t stock; };   // stock 1 and 4: feather dates that keep leaf boots
+inline constexpr Palm kPalms[] = {
+  {66.0f, 8.2f, 10.8f, 1.2f, .95f, 4}, {70.5f, 10.6f, 9.4f, 4.1f, .90f, 1}, {75.0f, 8.0f, 11.6f, 2.6f, 1.0f, 4},          // Q_7944
+  {108.f, 8.4f, 9.9f, .4f, .92f, 1}, {112.5f, 11.2f, 11.2f, 3.3f, .98f, 4}, {117.f, 8.1f, 10.4f, 5.1f, .94f, 4},
+  {121.5f, 10.4f, 8.9f, 1.9f, .90f, 1},                                                                                  // Q_7956
+  {212.f, 8.6f, 10.6f, .9f, .96f, 4}, {216.5f, 11.4f, 11.4f, 3.7f, 1.0f, 4}, {221.f, 8.2f, 9.6f, 5.6f, .92f, 1},
+  {226.f, 10.6f, 10.9f, 2.2f, .97f, 4},                                                                                  // Q_8004
+  {258.f, 8.2f, 11.8f, 4.4f, 1.0f, 4}, {263.f, 11.0f, 10.2f, 1.3f, .94f, 1}, {268.f, 8.4f, 9.2f, 3.0f, .90f, 1},          // Q_8022
+  {352.f, 9.5f, 10.4f, .7f, .95f, 4}, {357.f, 12.0f, 9.8f, 4.9f, .92f, 1},                                              // between the towers
+  {422.f, 7.6f, 11.2f, 1.1f, .96f, 4}, {429.f, 7.8f, 11.8f, 3.9f, 1.0f, 4}, {436.f, 7.5f, 10.6f, 5.5f, .94f, 4},
+  {443.f, 7.9f, 11.5f, 2.4f, .98f, 4}, {450.f, 7.6f, 10.9f, .3f, .95f, 4}};                                             // Q_8094
+struct Tree { float s, d, scale, yaw; uint8_t family; };   // Landscape.cpp tree families: 11 pruned small, 12 irregular
+inline constexpr Tree kTrees[] = {
+  {197.f, -5.9f, .70f, 2.2f, 11}, {252.f, -5.8f, .66f, 4.0f, 11},           // frangipani-like crowns in the bed
+  {160.f, 7.8f, .78f, 1.1f, 11}, {292.f, 8.8f, .84f, 2.0f, 12}, {301.f, 11.4f, .80f, 4.4f, 12}};   // Q_7980, Q_8040
+// Low clipped box hedge on the lawn (Abraj island hedge template, 2 m pieces): from, to, offset.
+struct Run { float s0, s1, d; };
+inline constexpr Run kLawnHedges[] = {{58.f, 100.f, 6.2f}, {104.f, 146.f, 6.4f}, {190.f, 250.f, 6.0f}, {254.f, 284.f, 6.2f}};
+// Flower beds in front of the hedge (makeBed colours 0 pink, 1 white, 3 orange-red), 2 by 1 m.
+struct Bed { float s, d; uint8_t colour; };
+inline constexpr Bed kLawnBeds[] = {
+  {66.f, 4.9f, 0}, {68.f, 4.9f, 1}, {114.f, 4.95f, 3}, {205.f, 4.85f, 0}, {207.f, 4.85f, 1}, {261.f, 4.9f, 3}};
+// Topiary on the bed's middle strip: station and template (0 ball, 1 cone).
+struct Shaped { float s; uint8_t form; float size; };
+inline constexpr Shaped kShaped[] = {{174.f, 0, .62f}, {186.f, 0, .58f}, {211.f, 1, 1.f}, {225.f, 0, .66f},
+                                     {238.f, 0, .60f}, {266.f, 0, .62f}, {279.f, 1, 1.f}, {292.f, 0, .58f}};
+// Middle of the bed between the flower rows and the hedge.
+inline float middle(float s) {
+  const float flowers = bedInner() - kKerbW - kRows * kRow, hedge = bedOuter(s) + kKerbW + kHedgeW;
+  return .5f * (flowers + hedge);
+}
+
+// Generic placements that give way. Divider: everything except lamps and benches between the two kerbs from the
+// bed start to the taper. Lawn: the area planting datum (y -0.04) and any generic stem within 12 m of the slip.
+inline bool inLawn(float x, float z) {
+  bool in = false; constexpr size_t n = std::size(kLawnPts);
+  for (size_t i = 0, j = n - 1; i < n; j = i++)
+    if (((kLawnPts[i].z > z) != (kLawnPts[j].z > z)) &&
+        (x < (kLawnPts[j].x - kLawnPts[i].x) * (z - kLawnPts[i].z) / (kLawnPts[j].z - kLawnPts[i].z) + kLawnPts[i].x)) in = !in;
+  return in;
+}
+inline bool divider(Vec3 p) {
+  const Frame f = frame(p);
+  return f.s > kBedFrom - 2 && f.s < bedTo() + 2 && f.d < -kSlipHalf && f.d > -(boulevardGap(f.s) - kBoulevardHalf);
+}
+inline bool lawn(Vec3 p) {
+  const Frame f = frame(p);
+  if (f.s < kLawnFrom || p.x > kBridgeX || f.d < kSlipHalf || f.d > 17.f || !inLawn(p.x, p.z)) return false;
+  return f.d < 12.f || std::fabs(p.y + .04f) < 1e-4f;
+}
+inline bool replaced(Vec3 p) { return divider(p) || lawn(p); }
+
+// Every way the site depends on, with its exact mapped geometry and the tags it reads. A missing, duplicated,
+// moved or retagged way disables the whole site and leaves the generic placement untouched.
+inline bool present(const MapData& map) {
+  auto same = [](const Way& w, const auto& pts) {
+    if (w.pts.size() != std::size(pts)) return false;
+    for (size_t i = 0; i < w.pts.size(); ++i)
+      if (!(std::fabs(w.pts[i].x - pts[i].x) < .02f && std::fabs(w.pts[i].z - pts[i].z) < .02f)) return false;
+    return true;
+  };
+  int slip = 0, blvd = 0, lawn = 0;
+  for (const Way& w : map.ways) {
+    const bool road = !w.closed && w.get("pearl") == "road" && w.get("oneway") == "yes" && w.get("bridge").empty();
+    switch (w.id) {
+      case kSlip: slip += road && w.get("highway") == "secondary_link" && w.get("pearl:width") == "3.4" &&
+                          w.get("maxspeed") == "80" && same(w, kSlipPts) ? 1 : 2; break;
+      case kBoulevard: blvd += road && w.get("highway") == "secondary" && w.get("pearl:width") == "6.8" &&
+                               same(w, kBoulevardPts) ? 1 : 2; break;
+      case kLawn: lawn += w.closed && w.get("pearl") == "area" && w.get("leisure") == "garden" && same(w, kLawnPts) ? 1 : 2; break;
+      default: break;
+    }
+  }
+  return slip == 1 && blvd == 1 && lawn == 1;
+}
+
+// One bed piece, 1 m long on local x (scaled to the piece), kNominal wide on local z (scaled to the bed), origin on the
+// divider surface: two pale kerbs with a pencil-round top, and dark mulch 6 cm below their arris.
+inline Mesh bedBody() {
+  Geo g;
+  const Color kerb{.84f, .80f, .72f}, mulch{.30f, .23f, .17f};
+  const float half = kNominal * .5f, lo = -.05f;
+  for (float side : {-1.f, 1.f}) {
+    const float zc = side * (half - kKerbW * .5f);
+    g.box({0, (lo + kKerbH - .02f) * .5f, zc}, {1.f, kKerbH - .02f - lo, kKerbW}, kerb, Stone);
+    g.box({0, kKerbH - .01f, zc}, {1.f, .02f, kKerbW - .03f}, kerb, Stone);   // pencil-round arris
+  }
+  g.box({0, (lo + kSoil) * .5f, 0}, {1.f, kSoil - lo, kNominal - 2 * kKerbW + .01f}, mulch, Sand);
+  return std::move(g.m);
+}
+// End kerb closing a run, across local z.
+inline Mesh bedCap() {
+  Geo g;
+  g.box({0, (kKerbH - .07f) * .5f, 0}, {kKerbW, kKerbH + .03f, kNominal}, {.84f, .80f, .72f}, Stone);
+  g.box({0, kKerbH - .01f, 0}, {kKerbW - .03f, .02f, kNominal}, {.84f, .80f, .72f}, Stone);
+  return std::move(g.m);
+}
+inline constexpr float kBedFar = 340.f, kCapFar = 220.f;
+}  // namespace pearl::boulevardgarden
+
+#ifdef PEARL_BOULEVARDGARDEN_PLACE
+// Landscape.cpp's private stage: Ctx, Plc, the kit and its kinds are in scope here.
+namespace pearl {
+namespace {
+namespace boulevard_site {
+namespace bg = boulevardgarden;
+
+void drop(Ctx& c, const Plc& p) {
+  switch (p.kind) {
+    case KTree: --c.st.trees; break; case KPalm: --c.st.palms; break; case KShrub: --c.st.shrubs; break;
+    case KBed: --c.st.beds; break; case KTuft: --c.st.tufts; break; case KHedge: --c.st.hedgeRuns; break;
+    default: break;
+  }
+  if (p.kind == KTree || p.kind == KPalm) {
+    const auto k = p.kind == KTree ? LandscapeSolidKind::Trunk : LandscapeSolidKind::PalmTrunk;
+    std::erase_if(c.solids, [&](const LandscapeSolid& s) { return s.kind == k && s.p.x == p.p.x && s.p.z == p.p.z; });
+  }
+}
+
+inline constexpr uint32_t kBody = ~0u, kCap = ~0u - 1;   // placeholders until finish() appends the templates
+
+// Runs after every other selection, so placements elsewhere keep their order, spacing and thinning.
+// Returns the bed pieces and the palm bands; finish() appends them after every other mesh and instance.
+std::vector<Instance> place(Ctx& c, const Scene& sc) {
+  std::vector<Instance> beds;
+  if (!bg::present(c.w.map)) return beds;
+  std::erase_if(c.out, [&](const Plc& p) {
+    if (p.kind == KLamp || p.kind == KBench || p.kind == KAbraj || !bg::replaced(p.p)) return false;
+    drop(c, p); return true;
+  });
+  // Ground clear of carriageways, paths, buildings, parked cars and kept trunks or poles.
+  auto clear = [&](Vec3 q, float road, float stem) {
+    const V2 p = xz(q);
+    if (q.x >= bg::kBridgeX - 1 || c.carNear(p) || c.w.roadClearAny(p) < road || c.w.pathClear(p) < .4f ||
+        c.w.buildings.clear(p, 3.f) < 2.f || c.w.parking.containing(p) >= 0) return false;
+    for (const LandscapeSolid& s : c.solids) if (len2(p - xz(s.p)) < stem + s.radius) return false;
+    return true;
+  };
+  auto clipped = [&](uint8_t v, Vec3 p, float yaw, Vec3 scale, Color tint) {
+    c.out.push_back({KAbraj, v, p, yaw, scale, tint});
+  };
+  const float seat = bg::kBase + bg::kSoil;
+
+  // Divider bed body, end kerbs, low hedge on the boulevard side and three rows of bedding on the slip side.
+  const auto pieces = bg::bedPieces();
+  for (const auto& k : pieces) {
+    const float s = .5f * (k.s0 + k.s1), in = bg::bedInner(), out = bg::bedOuter(s), w = in - out;
+    beds.push_back({kBody, bg::point(s, .5f * (in + out), bg::kBase), bg::alongYaw(s),
+                    {k.s1 - k.s0 + .06f, 1, w / bg::kNominal}, {1, 1, 1}, 0, bg::kBedFar});
+  }
+  for (float s : {pieces.front().s0 + bg::kKerbW * .5f, pieces.back().s1 - bg::kKerbW * .5f}) {
+    const float in = bg::bedInner(), out = bg::bedOuter(s);
+    beds.push_back({kCap, bg::point(s, .5f * (in + out), bg::kBase), bg::alongYaw(s),
+                    {1, 1, (in - out) / bg::kNominal}, {1, 1, 1}, 0, bg::kCapFar});
+  }
+  const float from = pieces.front().s0 + bg::kKerbW, to = pieces.back().s1 - bg::kKerbW;
+  const int n = int(std::ceil((to - from) / bg::kPlant));
+  const float step = (to - from) / n;
+  constexpr uint8_t palette[] = {4, 6, 5};   // red and white, pink and magenta, white and pink
+  for (int k = 0; k < n; ++k) {
+    const float s = from + (k + .5f) * step, yaw = bg::alongYaw(s);
+    const float hedge = bg::bedOuter(s) + bg::kKerbW + bg::kHedgeW * .5f + .02f;
+    clipped(k % 2, bg::point(s, hedge, seat - .03f), yaw,
+            {step * .5f + .02f, bg::kHedgeTop / abrajscape::hedgeH, bg::kHedgeW / abrajscape::hedgeW}, {.90f, .94f, .84f});
+    ++c.st.hedgeRuns;
+    const uint8_t v = palette[size_t((s - bg::kBedFrom) / 12.f) % 3];
+    for (int r = 0; r < bg::kRows; ++r) {
+      const float d = bg::bedInner() - bg::kKerbW - bg::kRow * (r + .5f);
+      clipped(v, bg::point(s, d, seat - .02f), yaw, {step * .5f + .01f, 1, (bg::kRow - .02f) / .42f}, {1, 1, 1});
+      ++c.st.beds;
+    }
+  }
+  for (const auto& t : bg::kShaped) {
+    const Vec3 q = bg::point(t.s, bg::middle(t.s), seat);
+    if (!clear(q, 1.f, .8f)) continue;
+    if (t.form) clipped(2, q, bg::alongYaw(t.s), {1, 1, 1}, {.92f, .96f, .86f});
+    else {
+      c.out.push_back({KShrub, uint8_t(2 + int(t.s) % 2), {q.x, q.y - .02f, q.z}, t.s * .37f, {t.size, t.size * .9f, t.size}, {.86f, .96f, .80f}});
+      ++c.st.shrubs;
+    }
+  }
+
+  // Trees: the bed's two small crowns and the lawn's few broadleaf trees, turned until no low foliage overhangs a lane.
+  for (const auto& t : bg::kTrees) {
+    const bool bed = t.d < 0;
+    const Vec3 q = bed ? bg::point(t.s, bg::middle(t.s), seat) : bg::point(t.s, t.d, bg::kLawnY);
+    if (!clear(q, bed ? 1.4f : 3.f, 1.5f)) continue;
+    float yaw = t.yaw; bool ok = c.treeReach.empty();
+    for (int k = 0; k < 8 && !ok; ++k, yaw += PI / 4) ok = c.canopyClear(c.treeReach[t.family], xz(q), yaw, t.scale, t.scale);
+    if (!ok) continue;
+    const TreeSpec& spec = c.kit.treeSpec[t.family];
+    c.out.push_back({KTree, t.family, q, yaw, {t.scale, t.scale, t.scale}, {.96f, 1.f, .93f}, 0, .5f});
+    c.solids.push_back({q, spec.trunkR * 1.1f * t.scale, LandscapeSolidKind::Trunk});
+    c.take(xz(q), std::min(spec.crownR * t.scale, 3.f), 0);
+    ++c.st.trees;
+  }
+
+  // Grouped tall date palms on the lawn; textured, booted trunks come with stocks 1 and 4. Like the Porto
+  // fans they use the three shared bands only, with no additional skyline chunk geometry.
+  for (const auto& t : bg::kPalms) {
+    const Vec3 q = bg::point(t.s, t.d, bg::kLawnY);
+    if (!bg::inLawn(q.x, q.z) || !clear(q, 3.f, 1.6f)) continue;
+    Vec3 lo, hi;
+    Geo::bounds(sc.meshes[c.kit.palm[t.stock][0]], lo, hi);
+    const float sy = (t.peak - q.y) / hi.y;
+    if (!c.palmReach.empty() && !c.canopyClear(c.palmReach[t.stock], xz(q), t.yaw, t.width, sy)) continue;
+    const auto& ids = c.kit.palm[t.stock];
+    const Vec3 scale{t.width, sy, t.width}; const Color tint{1.02f, 1.f, .93f};
+    beds.push_back({ids[0], q, t.yaw, scale, tint, 0, 26});
+    beds.push_back({ids[1], q, t.yaw, scale, tint, 23, 88});
+    beds.push_back({ids[2], q, t.yaw, scale, tint, 82, 680});
+    c.solids.push_back({q, .33f * t.width, LandscapeSolidKind::PalmTrunk});
+    c.take(xz(q), 2.2f, 1);
+    ++c.st.palms;
+  }
+
+  // Low box hedge with gaps around every trunk, and the bedding in front of it.
+  for (const auto& r : bg::kLawnHedges) {
+    const int m = int(std::ceil((r.s1 - r.s0) / bg::kPlant));
+    const float len = (r.s1 - r.s0) / m;
+    for (int k = 0; k < m; ++k) {
+      const float s = r.s0 + (k + .5f) * len;
+      const Vec3 q = bg::point(s, r.d, bg::kLawnY - .03f);
+      if (!bg::inLawn(q.x, q.z) || !clear(q, 2.f, 1.2f)) continue;
+      clipped(8, q, bg::alongYaw(s), {len * .5f + .02f, .70f / .75f, .78f / .9f}, {.86f, .94f, .80f});
+      ++c.st.hedgeRuns;
+    }
+  }
+  for (const auto& b : bg::kLawnBeds) {
+    const Vec3 q = bg::point(b.s, b.d, bg::kLawnY - .02f);
+    if (!bg::inLawn(q.x, q.z) || !clear(q, 1.8f, 1.f)) continue;
+    c.out.push_back({KBed, b.colour, q, bg::alongYaw(b.s), {1, 1, 1}, {1, 1, 1}});
+    ++c.st.beds;
+  }
+  return beds;
+}
+
+// Append both bed templates after every other mesh so the shared kit and all other sites keep their ids.
+void finish(Scene& sc, std::vector<Instance>& beds) {
+  if (beds.empty()) return;
+  const uint32_t body = sc.add(bg::bedBody()), cap = sc.add(bg::bedCap());
+  for (auto& i : beds) if (i.mesh == kBody) i.mesh = body; else if (i.mesh == kCap) i.mesh = cap;
+  sc.objects.insert(sc.objects.end(), beds.begin(), beds.end());
+}
+}  // namespace boulevard_site
+}  // namespace
+}  // namespace pearl
+#endif
