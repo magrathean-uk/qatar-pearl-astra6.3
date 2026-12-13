@@ -103,12 +103,12 @@ void site(MapData &map) {
 }
 
 // Conservative clearance, measured on the separating axes of both bodies.
-float separation(const Pose &p, const TrafficCar &car) {
+float separation(const Pose &p, const TrafficCar &car, CarDims body = {2 * hl, 2 * hw}) {
   Vec3 f = forward(p.yaw), r = right(p.yaw), a = forward(car.pose.yaw), b = right(car.pose.yaw);
   CarDims dims = carDims(car.style);
   float result = -1e6f;
   for (auto n : {f, r, a, b}) {
-    float width = hl * std::abs(dot(f, n)) + hw * std::abs(dot(r, n)) +
+    float width = .5f * (body.length * std::abs(dot(f, n)) + body.width * std::abs(dot(r, n))) +
         .5f * (dims.length * std::abs(dot(a, n)) + dims.width * std::abs(dot(b, n)));
     result = std::max(result, std::abs(dot(car.pose.p - p.p, n)) - width);
   }
@@ -247,8 +247,40 @@ struct Crossing {
   }
 };
 
+// Identify the waiting car and the circulating car before the exit choice.
+// Both must drive clear on their own arms, even though J is still downhill.
+struct CourtExit {
+  uint32_t inbound = 0, outbound = 0;
+  float gap = 100;
+  bool cleared = false;
+
+  void observe(const Motion &m) {
+    if (cleared) return;
+    const TrafficCar *in = nullptr, *out = nullptr;
+    for (const auto &car : m.traffic()) {
+      const auto &p = car.pose;
+      if (inbound) {
+        if (car.id == inbound) in = &car;
+        if (car.id == outbound) out = &car;
+      } else {
+        if (p.speed < .3f && distance(p.p, {-624.15f, 0, 58.83f}) < 1) in = &car;
+        if (p.speed > 1 && distance(p.p, {-614.45f, 0, 59.05f}) < 1) out = &car;
+      }
+    }
+    if (!inbound && in && out) {
+      inbound = in->id;
+      outbound = out->id;
+    }
+    if (!inbound) return;
+    check(in && out, "court traffic disappeared during exit");
+    gap = std::min(gap, separation(in->pose, *out, carDims(in->style)));
+    cleared = out->pose.p.x < -628 && out->pose.speed > .5f &&
+              in->pose.p.z > 67 && in->pose.speed > .5f;
+  }
+};
+
 Margins run(Motion &m, arrival::Drive &driver, const Survey &survey, const RoadFootprint &roads,
-            SoundScene &sound, int seed, Crossing *crossing = nullptr) {
+            SoundScene &sound, int seed, Crossing *crossing = nullptr, CourtExit *exit = nullptr) {
   Mark marks[] = {
     {"Street 110", {-1060, 0, -68.3f}, 1}, {"plaza west", {-1013.83f, 0, -51.56f}, .5f},
     {"plaza east", {-972.67f, 0, -38.27f}, .5f}, {"arch", {-952, 0, -32.3f}, .6f},
@@ -298,6 +330,7 @@ Margins run(Motion &m, arrival::Drive &driver, const Survey &survey, const RoadF
     }
     survey.obstacles(m, g, driver.holding());
     if (crossing) crossing->observe(m);
+    if (exit) exit->observe(m);
     for (auto &mark : marks) {
       float miss = length(p.p - mark.ref);
       if (miss < mark.miss) {
@@ -388,6 +421,10 @@ int main() {
     std::printf("  crossing car %u, minimum gap %.3f m\n", crossing.id, crossing.gap);
     check(crossing.cleared && crossing.gap > .35f && crossing.gap < 6, "crossing did not clear safely");
   }
+  CourtExit court;
+  run(m, driver, survey, roads, sound, 144171462, nullptr, &court);
+  std::printf("  court entry %u, exit %u, minimum gap %.3f m\n", court.inbound, court.outbound, court.gap);
+  check(court.cleared && court.gap > .15f && court.gap < 2, "opposing court movements did not clear safely");
 #else
   float meeting = 100, passing = 100;
   for (int seed : {0, 3, 6, 7, 17}) {

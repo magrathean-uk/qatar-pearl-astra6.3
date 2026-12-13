@@ -2221,6 +2221,30 @@ struct Motion::Impl {
         }
       }
     }
+    // A circulating car chooses its exit only when it reaches the next
+    // link. With less than a car length there, a slow entrant can pull
+    // into the sweep of a tight exit down the opposite lane. Keep the
+    // two-second gap below until the choice is visible, then let the
+    // normal turn checks take over.
+    if (const int opposite = edges[paths[C.from].edge].rev; opposite >= 0 && !paths[C.from].ring &&
+        paths[C.to].ring && dStopLane <= d.hl && d.speed >= 0 && d.speed < 1.5f) {
+      for (int i = 0; i < int(cars.size()); ++i) {
+        const Car& q = cars[i];
+        const Path& approach = paths[q.path];
+        if (!approach.conn || !approach.ring || q.speed < 0.3f || q.backLeft > 0) continue;
+        const Path& link = paths[approach.to];
+        if (link.node != C.node) continue;
+        for (int n : link.nexts) {
+          const Path& exit = paths[n];
+          if (!exit.tight || paths[exit.to].edge != opposite) continue;
+          const float space = link.len - approach.outTrim - exit.inTrim;
+          if (space < 2 * q.hl && approach.len - q.s + space < q.hl + 2 * q.speed) {
+            whyDbg = 300000 + i;
+            return true;
+          }
+        }
+      }
+    }
     // At a tight roundabout the entering and departing centrelines
     // can miss one another while their front corners need the same
     // space. Let the exit clear before committing to the entry.
