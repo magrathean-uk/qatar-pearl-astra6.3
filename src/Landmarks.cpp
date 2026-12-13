@@ -8,6 +8,7 @@
 #include "LandmarksMarsaSpan.hpp"
 #include "RegisPodium.hpp"
 #include "RegisMonuments.hpp"
+#include "RegisService.hpp"
 #include <optional>
 
 namespace pearl {
@@ -37,5 +38,6 @@ void buildLandmarks(Scene& scene,const MapData& map) {
     marsaspan::build(scene,map);
     regispodium::build(scene,map);
     regismonuments::build(scene,map);
+    service::build(scene,map);
 }
 } // namespace pearl
