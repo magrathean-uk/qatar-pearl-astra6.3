@@ -19,6 +19,7 @@
 #include "PortoDriveways.hpp"
 #include "Shopfronts.hpp"
 #include "StreetSetbacks.hpp"
+#include "VeneziaFront.hpp"
 #include "VivaArrivals.hpp"
 #include <map>
 #include <optional>
@@ -637,11 +638,12 @@ void fittedWall(Library& lib,const Site& s,const Segment& wall,const Ring& ring,
 }
 
 void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,const Ring& ring,
-                const setbacks::Plan& plan={},canal::Front front=canal::Front::None) {
+                const setbacks::Plan& plan={},canal::Front front=canal::Front::None,
+                bool teatroBase=false) {
     float length=wall.length;
     auto modules=s.street201() || s.corso()?reference(s,wall):Pattern{};
     if (modules.empty()) {
-        int count=setbacks::bayCount(length);
+        int count=teatroBase?venezia::teatroBays:setbacks::bayCount(length);
         for (int j=0;j<count;++j) modules.push_back(choose(s,wall,edge,j));
     }
     float sum=0;
@@ -656,12 +658,13 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,con
     float pitch=rows?(s.top-s.ground)/rows:0;
     float groundBase=s.base>0?s.base:-.251f;
     for (int j=0;j<n;++j) {
+        if (teatroBase && j==n-1) break; // Two low ramp openings at the landing.
         const auto& mod=modules[j];
         float end=j+1==n?length:cursor+length*mod.weight/sum;
         float mid=(cursor+end)*.5f, width=end-cursor;
         Geo& g=lib.block(wall.at(mid));
         Vec3 a=wall.at(cursor), b=wall.at(end);
-        bool measured=j>=firstFit;
+        bool measured=teatroBase || j>=firstFit;
         if (j==firstFit) fittedWall(lib,s,Segment(a,wall.at(length)),ring,front);
         bool qanat=s.style==Style::Qanat;
         bool stone=s.style==Style::Medina || s.style==Style::Marina;
@@ -673,6 +676,7 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,con
             Bay kit=door==Bay::Garage?Bay::Parking:Bay::Access;
             door=roomForDoor(ring,wall,wall.at(mid),width,parking::depth(kit))?kit:Bay::Service;
         }
+        if (teatroBase && door==Bay::Grille) door=Bay::Panels;
         auto fit=plan.fit(wall.a,j);
         if (fit)
             plaster(g,fit->a,fit->b,groundBase,s.ground,ground,stone?Stone:Stucco,.815f,.974f);
@@ -1215,6 +1219,7 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
 
 void populate(Scene& scene,const MapData& map) {
     Library lib(scene);
+    venezia::Kit veneziaKit{scene,storeVariants<3>};
     abrajbay::Kit abrajBay{scene,storeVariants<3>,storeVariants<2>};
     andalucia::Kit homes{scene,storeVariants<3>};
     const marsa::Plan passage(map);
@@ -1279,6 +1284,8 @@ void populate(Scene& scene,const MapData& map) {
         }
         Site site(w,centre);
         const auto& group=groups.at(w.id);
+        const auto plot=group.count==1?venezia::fit(w,ring):venezia::Plot::Other;
+        if (plot==venezia::Plot::Teatro) site.top=venezia::high;
         if (group.count==1 && w.id==showroom::plot)
             showroom::build(scene,map,w,ring,storeVariants<2>);
         if (&w==passage.gate) {
@@ -1320,6 +1327,18 @@ void populate(Scene& scene,const MapData& map) {
         }
         bool covered=false;
         for (size_t j=0;j<ring.size();++j) {
+            if (plot==venezia::Plot::Teatro && j==2) {
+                // Retain the original six ground stations and both deep cuts.
+                streetWall(lib,site,Segment(ring[2],ring[3]),mix(site.seed+2),ring,
+                           {},canal::Front::None,true);
+                upper=venezia::teatro<Segment>(lib,veneziaKit,site.ground,ring);
+                j=4;
+                continue;
+            }
+            if (plot==venezia::Plot::Nobili && j==14) {
+                venezia::nobili<Segment>(lib,veneziaKit,ring,site.top);
+                break;
+            }
             if (site.id==614021972 && group.count==1 && ring.size()==16 && j==1 &&
                 length(ring[2]-ring[1])>54 && ring[2].z<ring[1].z) {
                 upper=northWing(lib,site,ring);
@@ -1351,7 +1370,10 @@ void populate(Scene& scene,const MapData& map) {
             else if (site.tower()) towerWall(lib,site,e,Segment(upper[j],upper[(j+1)%ring.size()]),seed,hiddenTo,arrival.at(j));
             else streetWall(lib,site,e,seed,ring,plan,surveyFront(site,ring,j));
         }
-        if (!covered && site.residence) {
+        if (!covered && plot==venezia::Plot::Teatro) {
+            // The surveyed roofline over the terrace has no chimney stacks.
+            tiledRoof(lib.block(centre),upper,site.top,umber);
+        } else if (!covered && site.residence) {
             roofSlab(lib.block(centre),ring,podiumTop(site),limestone,Stone);
             if (group.largest==&w) marinaTower(lib,site,ring,centre,group.count>1);
         } else if (!covered) {
