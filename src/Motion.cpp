@@ -1065,7 +1065,7 @@ struct Motion::Impl {
           // first dozen bays beside the pale-blue building. Number them
           // northwards irrespective of the polygon's winding.
           const int bay = w.id == 1034551142 ? int(std::lround((-772.2f - c.z) / 2.468f)) : -1;
-          static constexpr int row[] = {7, -1, 2, 0, 4, 7, 0, -1, 1, 7, 0, 3, 7};
+          static constexpr int row[] = {7, 0, 2, 0, 4, 7, 0, -1, 1, 7, 0, 3, 7};
           const bool surveyed = bay >= 0 && bay < int(sizeof(row) / sizeof(row[0]));
           if (surveyed ? row[bay] < 0 : (h & 1023) / 1024.0f > 0.55f) continue;
           // most drive in nose first; about one in four reversed in; a few centimetres and under a degree of slack
@@ -1073,7 +1073,7 @@ struct Motion::Impl {
           float slack = 0.12f * (float((h >> 30) & 3) / 1.5f - 1.f);
           // The drawn style first; a bay too shallow for it takes the next shorter styles (a hatchback in the short end).
           uint32_t first = surveyed ? uint32_t(row[bay]) : (h >> 12) % kCarStyles;
-          if (surveyed && (std::sin(cyaw) < 0) != (first == 2 || bay == 4 || bay == 6 || bay == 8 || bay == 9 || bay == 11))
+          if (surveyed && (std::sin(cyaw) < 0) != (bay == 0 || bay == 1 || first == 2 || bay == 4 || bay == 6 || bay == 8 || bay == 9 || bay == 11))
             cyaw = wrap(cyaw + PI);
           if (surveyed && first == 2) {
             // Square to the hedge. Bay 2 fits at 30.2-33.0 cm east of
@@ -1112,9 +1112,9 @@ struct Motion::Impl {
             if (surveyed) continue;
             if (bestClr > -1e8f) placed = addParked(bestC, cyaw, style, true, &poly, true); else bayStats.outline++;
           }
-          // Static Street 201 IDs only for the two fitted bodies. A shorter
-          // fallback keeps its ordinary model and seeded paint.
-          if (placed && (bay == 2 || bay == 8) && parkedPub.back().style == first)
+          // Video 01 Q_0866 shows the ivory and navy saloons backed up to
+          // the grass before the vans. Keep fallbacks on ordinary paint.
+          if (placed && (bay == 0 || bay == 1 || bay == 2 || bay == 8) && parkedPub.back().style == first)
             parkedPub.back().id = 20100u + uint32_t(bay);
         }
       }

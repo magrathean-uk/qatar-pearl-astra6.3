@@ -539,12 +539,14 @@ void placeParked(Scene& sc, const Fleet& f, const std::vector<TrafficCar>& parke
       continue;
     }
     uint32_t seed = hash32(uint32_t(k.x) * 73856093u ^ uint32_t(k.z) * 19349663u ^ (s + 1) * 83492791u);
-    Color paint = delivery::matches(c, false) ? delivery::pearlWhite : paintColour(s, seed);
+    const bool navySaloon = c.id == 20101 && s == 0;
+    Color paint = navySaloon ? Color{.097f,.174f,.337f} :
+                  delivery::matches(c, false) ? delivery::pearlWhite : paintColour(s, seed);
     Instance body = inst(f.body[s], p.p, p.yaw, paint, 0, kStaticLod, p.pitch, p.roll);
     Instance trim = inst(f.extra[kParked + s], p.p, p.yaw, {1, 1, 1}, 0, kStaticLod, p.pitch, p.roll);
     Instance far = inst(f.extra[kLod + s], p.p, p.yaw, paint, kStaticLod, kStaticFar, p.pitch, p.roll);
     sc.objects.push_back(body); sc.objects.push_back(trim); sc.objects.push_back(far);
-    if (isTaxi(s, seed)) {
+    if (!navySaloon && isTaxi(s, seed)) {
       Pose q = p; q.pitch = p.pitch; Vec3 at = carToWorld(q, {0, spec(s).H + 0.0f, 0.15f});
       sc.objects.push_back(inst(f.extra[kTaxiSign], at, p.yaw, {1, 1, 1}, 0, kStaticLod, p.pitch, p.roll));
     }

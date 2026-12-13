@@ -128,6 +128,9 @@ int main() {
   const auto& cars=motion.parked();
   const auto& panel=findBay(cars,20108,1,{-388.63f,-.035f,-791.97f});
   const auto& shuttle=findBay(cars,20102,2,{-393.63f,-.035f,-777.19f});
+  // Video 01 at Q_0866. The two saloons show their boots to the verge.
+  const auto& ivory=findBay(cars,20100,7,{-395.525f,-.035f,-772.341f});
+  const auto& blue=findBay(cars,20101,0,{-394.708f,-.035f,-774.809f});
   Scene scene; Fleet fleet;
   scene.add({});  // the app builds the world before the fleet
   buildVehicles(scene,fleet);
@@ -141,6 +144,18 @@ int main() {
   auto untagged=panel; untagged.id=0;
   buildParked(scene,fleet,{untagged});
   require(scene.objects.size()==once && scene.meshes.size()==stock+2,"no additional instances or meshes on replay");
+  for (const auto* car:{&ivory,&blue}) {
+    int bands=0;
+    for (const auto& o:scene.objects) {
+      if (length(o.p-car->pose.p)>.001f ||
+          (o.mesh!=fleet.body[car->style] && o.mesh!=fleet.extra[kLod+car->style])) continue;
+      ++bands;
+      require(car==&ivory ? std::min(o.tint.x,o.tint.z)>.85f :
+              (o.tint.z>1.65f*o.tint.y && o.tint.y>o.tint.x && o.tint.z<.5f),
+              "ivory, then navy, at both distances");
+    }
+    require(bands==2,"two saloon distance bands");
+  }
   int service=0,custom=0;
   for (const auto& o : scene.objects) {
     if (length(o.p-shuttle.pose.p)<.01f) {
