@@ -14,6 +14,7 @@
 #include "MotionRoad.hpp"
 #include "QanatGardens.hpp"
 #include "ParkGrade.hpp"
+#include "ParkPool.hpp"
 #include "Roads.hpp"
 #include "TerrainPack.hpp"
 #include "VivaWall.hpp"
@@ -1224,6 +1225,7 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   eastwalk::build(scene, eastwalk::Surface(w));  // EastWalk hook: Street 100 right park edge
   vivawall::build(scene, w);
   lawnfringe::build(scene, map);  // LawnFringe hook: Street 201 kerbed grass tips
+  parkpool::build(scene, parkpool::Surface(map));  // ParkPool hook: Drive 23 pool in park 1033522181
   b.finish(m0);
   b.st.instances = scene.objects.size() - o0;
   return b.st;
@@ -1236,7 +1238,8 @@ struct TerrainField::Impl {
   marinacourt::detail::Surface court;
   eastlawn::Surface boulevard;
   eastwalk::Surface walk;
-  explicit Impl(const MapData& m) : w(m), court(m), boulevard(w), walk(w) {}
+  parkpool::Surface pool;
+  explicit Impl(const MapData& m) : w(m), court(m), boulevard(w), walk(w), pool(m) {}
 };
 TerrainField::TerrainField(const MapData& m) : m(std::make_unique<Impl>(m)) {}
 TerrainField::~TerrainField() = default;
@@ -1256,12 +1259,14 @@ static Ground groundKind(const World& w, float x, float z, float* lagoonLevel = 
 }
 Ground TerrainField::kind(float x, float z) const {
   Ground kind; float height;
+  if (m->pool.sample(x,z,kind,height)) return kind;
   if (m->walk.sample(x,z,kind,height)) return kind;
   if (m->boulevard.sample(x,z,kind,height)) return kind;
   return m->court.sample(x,z,kind,height) ? kind : groundKind(m->w, x, z);
 }
 float TerrainField::height(float x, float z) const {
   Ground kind; float height;
+  if (m->pool.sample(x,z,kind,height)) return height;
   if (m->walk.sample(x,z,kind,height)) return height;
   if (m->boulevard.sample(x,z,kind,height)) return height;
   if (m->court.sample(x,z,kind,height)) return height;
