@@ -3211,6 +3211,7 @@ struct Motion::Impl {
 #include "PartnerGap.inl"
 #include "PassHold.inl"
 #include "ParallelPinch.inl"
+#include "MergeGrid.inl"
 
   // On a short link a turn can be inside stopping distance at the
   // instant the route becomes known. If that turn would put the car
@@ -3407,6 +3408,7 @@ struct Motion::Impl {
         yieldMeeting(int(i), o);
         brakeForPair(int(i), o);
         parallelPinch(int(i), o);
+        mergeGridHold(int(i), o);
         c.waitingFor = dependency(o);
         followQueue(d, o, c.idle, c.follow);
         c.roomDbg = roomDbg; c.why = o.yielding ? whyDbg : 0; c.yielding = o.yielding; c.gapDbg = o.gap; c.leaderDbg = o.leader; c.acc = o.acc; c.braking = o.acc < -0.7f || (o.yielding && c.speed < 1.0f);

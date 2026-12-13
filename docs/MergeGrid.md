@@ -1,0 +1,73 @@
+# Merge grid: keep a slow car's exit open at node 261
+
+Owner files: `src/MergeGrid.inl`, `tests/MergeGridTest.cpp`, `tests/check-mergegrid.sh`.
+Integration: two lines in `src/Motion.cpp` (job `hook.patch`, base 1932927): `#include "MergeGrid.inl"` after
+`PartnerGap.inl`, and `mergeGridHold(int(i), o);` right after `brakeForPair(int(i), o);` in `stepTraffic`.
+
+## The junction
+Node 261 (about -820,-478). Lanes 471 and 472 (edge 313, two lanes, heading 70 degrees) and 1207 (edge 969, heading 57
+degrees) all end there. 1207 crosses 472 in its last metres and ends between the ends of 471 and 472. Connector 6583
+(471 to 1189) swings 9 degrees right towards 472; 6584 (472) and 6585 (1207) both lead into 1190.
+
+## The measured stalls (Linux, 120 Hz, density 1, world fixtures, base 1932927)
+- Key G seed 3201: the Cruiser stood 44.6 s (ending 84.6 s) on 1207 behind 46 (472), which waited on 50 (1207, nose
+  over the end of 471). Every car arriving on 471 (2, 22, 14, 18, 104) rolled up to its 2 m standstill gap behind 50
+  and stopped inside 50's swept path; 50 had to wait on it, PartnerGap backed 50 0.3-0.5 m, the 471 car passed, 50 crept
+  forward again and stopped for the next 471 car. 50 was starved for 45 s. (At 31f609d, before PartnerGap, the same lock
+  never broke.)
+- Key 2 seed 2011 (check-waitrecovery case 3): 82 stopped 0.03 m into 6583 waiting on 110; 110 then crept on 472 from
+  s 29.9 to 32.8 and stood inside 82's sweep (82's sweep is blocked from 110 at s 31.25 even at zero margin). Stop
+  42.1 s, 2614 m in 285 s (< 2800, gate fails).
+
+Recorded sweep survey (tests/MergeGridTest.cpp prints the limit): 82's sweep clears a 472 car by 0.4 m up to s 30.25,
+by 0.15 m up to s 30.75, by 0 m up to s 31.0. 50's sweep (1207 s 31.29) clears a 471 car by 0.4 m up to s 28.0, by
+0.15 m up to s 28.5.
+
+## Physical cause
+The arriving car gains nothing from its last metres: the standing car is in its own way (it cannot pass it), so it must
+stop before it anyway. Stopping inside the standing car's sweep turns that into a two-car lock that only the slow
+withdrawal machinery (easeBack, PartnerGap, unlockBack) can break, a few tenths of a metre at a time.
+
+## Rule (preventive give-way, no recovery change)
+`mergeGridHold(self, o)` lowers the arriving car's acceleration so it stops where the other car's sweep still clears
+it by the standard 0.15 m pass margin. All of these must hold:
+- the arriving car is on an approach lane, moving forward, not backing, passing or giving way;
+- the other car is slower than 0.5 m/s (standing or only starting off), not backing, on a different lane or connector
+  whose junction node is the arriving car's next node, and not on the arriving car's connector;
+- the arriving car cannot pass the other body with the 0.4 m skew pass margin (the standing car creeps back and forth by
+  a few tenths, so the narrow 0.15 m test flips too late);
+- the other car's sweep clears the arriving car where it is now, and stops clearing it within the arriving car's
+  comfortable stopping reach (v^2/6 + 1 m) along its own lane;
+- stopping 0.1 m short of that pose needs no more than 4.5 m/s^2; otherwise nothing changes.
+It only lowers `o.acc` (and names the other car as leader when the car is not already yielding). Spacing, red lights,
+`brakeForPair`, `sweptBlocker` per step, the reverse checks and all pass rules run unchanged on top. No ids, lanes,
+places, seeds or start points appear in the rule. `mergeGridEnabled` (always true in the app) and the diagnostic counter
+`mergeGridHolds` exist for the test.
+
+## Evidence (Linux, hostman project pearl-mergegrid, base 1932927 + hook)
+| drive | before | after |
+|---|---|---|
+| Gate G 180 s (key G, seed 3201) | 1429.2 m, longest stop 44.6 s ending 84.6 s, 0 hits | 1646.7 m, 26.0 s ending 71.9 s, 0 hits |
+| key 2 seed 2011 285 s | 2614.1 m, 42.1 s ending 147.6 s, 0 hits | 2929.2 m, 16.9 s ending 156.4 s, 0 hits |
+
+- check-waitrecovery: exit 0 with the hook (case 3 key 2/2011: 2929.2 m, stop 16.94 s, 0 hits, fleet gap 0.281 m,
+  0 overlapping pair samples; all six cases 0 hits, 0 overlaps). At base the same script exits 123 (2614 m < 2800).
+- check-meetproof: exit 0 (bend, merge, Al Safliya natural and replay and control all 1).
+- `bash tests/check-mergegrid.sh`: unit checks on the recorded key 2 arrangement (hold acts at -2.2 m/s^2 naming 82;
+  refused when switched off, other car moving, already inside the sweep, too fast to stop at 4.5 m/s^2, arriving car
+  standing, arriving car on a connector, arriving car able to pass, other car backing), then the two natural drives with
+  the hold off and on from the same binary (world fixtures, same seed and start): the hold must act, the Cruiser's
+  longest stop must shrink by more than 5 s, 0 Cruiser hits, and every pair of traffic bodies within 15 m of the node must
+  stay apart. Recorded run: G 100 s 44.6 s -> 26.0 s, 36 hold decisions, node minimum gap 0.290 -> 0.312 m; key 2 170 s
+  42.1 s -> 16.9 s, 39 hold decisions, node minimum gap 0.774 -> 0.302 m; 0 hits in all four. The stop lengths and ends
+  match the gate drives above to the 0.1 s. EXIT 0.
+
+## Not covered / caveats
+- The first car-on-car replays (scenes rebuilt from the logged poses without the rest of the fleet) did not reproduce the
+  natural sequence (both resolved by existing rules in 10-15 s with and without the hold), so the before/after runs on the
+  natural drives instead.
+- Key G still has a 26 s stop at this node: 50 is now let out once a 471 car holds short, but 46 (472) and the Cruiser
+  still queue behind it while the 471 stream continues. A further cut would mean giving 1207 priority over 471 generally,
+  which is retiming and out of scope.
+- The 0.4 m "cannot pass" test is deliberately generous; at other junctions it only ever stops a car earlier behind a
+  slow car it could not pass anyway.
