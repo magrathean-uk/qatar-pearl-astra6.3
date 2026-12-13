@@ -632,7 +632,9 @@ Stats buildStats(Scene& sc, const MapData& map) {
       else {
         const Route& R = w.routes[p.route];
         float T = 2 * R.L / p.v + p.chatDur + p.pa + p.pb;
-        for (float t = 0; t < T && ok; t += 0.4f) ok = walkable(schedule(w, p, t - p.t0).pos);
+        // The sweep runs only at load. A 0.4 s stride missed a brief
+        // carriageway crossing at the turn near (-1192.8, -42.0).
+        for (float t = 0; t < T && ok; t += 0.05f) ok = walkable(schedule(w, p, t - p.t0).pos);
       }
       if (ok) keep.push_back(p); else dropped++;
     }
