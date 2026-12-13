@@ -414,9 +414,12 @@ inline float2 surfaceUV(uint m,float2 uv) {
     return m==Asphalt ? uv*1.702128f : (m==Bark ? dateTrunk::plain(uv) : uv);
 }
 // Hanging basket flower balls (EastBaskets.hpp kBloomV): solid Leaves, U .5, V -24576
-// on every vertex. World-locked 3 cm blossom cells inside 14 cm clumps: raspberry, magenta and
-// hot pink with pinprick white, dark leaf in the gaps and where the vertex tint is green.
-// Each level fades to its mean as its cells approach a pixel, so nothing shimmers.
+// on every vertex. World-locked bougainvillea: a warped, rotated three-octave clump field sets
+// where the pink masses and the leaf gaps sit; two jittered 3D petal layers on unaligned
+// rotated lattices (about 4 cm bract clusters, then 2.4 cm bracts overlapping them) carry
+// raspberry to light pink with white flecks, leaf where the clump thins or the vertex tint is
+// green. Gaps are shaded bract or leaf, never black. Each layer and octave fades to its mean as
+// its lattice approaches a pixel, so nothing shimmers or shows a grid.
 namespace basketBloom {
 inline bool tagged(float2 uv) { return uv.y<-24000.f && uv.y>-25000.f && uv.x>=0.f && uv.x<=1.f; }
 inline float3 hash(float3 c) {
@@ -424,27 +427,85 @@ inline float3 hash(float3 c) {
     uint h=(q.x^q.y^q.z)*1597334677u;
     return float3(uint3(h,h*747796405u,h*2891336453u)>>8)*(1.f/16777216.f);
 }
-inline float3 tone(float t) {   // raspberry, magenta, hot pink (linear)
-    return t<.5f ? mix(float3(.40f,.012f,.075f),float3(.52f,.02f,.24f),2.f*t)
-                 : mix(float3(.52f,.02f,.24f),float3(.78f,.07f,.36f),2.f*t-1.f);
+// Two orthonormal turns that keep every lattice off the world axes and off each other.
+inline float3x3 turnA() { return float3x3(float3(0.f,.8f,.6f),float3(-.8f,.36f,-.48f),float3(-.6f,-.48f,.64f)); }
+inline float3x3 turnB() { return float3x3(float3(.6f,0.f,-.8f),float3(.48f,.8f,.36f),float3(.64f,-.6f,.48f)); }
+inline float vnoise(float3 x) {
+    float3 i=floor(x), f=fract(x), u=f*f*(3.f-2.f*f);
+    float a=hash(i).x, b=hash(i+float3(1,0,0)).x, c=hash(i+float3(0,1,0)).x, d=hash(i+float3(1,1,0)).x;
+    float e=hash(i+float3(0,0,1)).x, g=hash(i+float3(1,0,1)).x, h=hash(i+float3(0,1,1)).x, k=hash(i+float3(1,1,1)).x;
+    return mix(mix(mix(a,b,u.x),mix(c,d,u.x),u.y),mix(mix(e,g,u.x),mix(h,k,u.x),u.y),u.z);
+}
+// Three rotated, offset octaves; each fades to its mean .5 as its lattice nears a pixel (w).
+inline float fbm(float3 x, float w) {
+    float v=0.f, a=.5f, sum=0.f;
+    for (int o=0; o<3; ++o) {
+        v+=a*mix(vnoise(x),.5f,smoothstep(.3f,.8f,w));
+        sum+=a; a*=.5f; w*=2.03f;
+        x=turnA()*x*2.03f+float3(17.3f,-5.1f,9.7f);
+    }
+    return v/sum;
+}
+// Jittered 3D feature points, nearest of the 2x2x2 surrounding cells: nearest and second distance,
+// and the nearest cell for its colour. A surface slicing 3D points gives petals of varied size.
+struct Petal { float d1, d2; float3 cell; };
+inline Petal petals(float3 x) {
+    float3 b=floor(x-.5f);
+    Petal r={9.f,9.f,b};
+    for (int k=0; k<8; ++k) {
+        float3 o=b+float3(float(k&1),float((k>>1)&1),float((k>>2)&1));
+        float d=length(x-(o+.2f+.6f*hash(o)));
+        if (d<r.d1) { r.d2=r.d1; r.d1=d; r.cell=o; } else r.d2=min(r.d2,d);
+    }
+    return r;
+}
+inline float3 tone(float t) {   // raspberry, magenta, hot pink, light pink (linear)
+    t=saturate(t);
+    return t<.4f ? mix(float3(.46f,.018f,.10f),float3(.66f,.03f,.26f),t*2.5f)
+         : t<.8f ? mix(float3(.66f,.03f,.26f),float3(.86f,.09f,.40f),(t-.4f)*2.5f)
+                 : mix(float3(.86f,.09f,.40f),float3(.92f,.34f,.58f),(t-.8f)*5.f);
+}
+inline float3 leafTone(float t) { return mix(float3(.030f,.062f,.018f),float3(.080f,.130f,.036f),saturate(t)); }
+// One petal layer at lattice x: bract (or leaf) blobs over gap, with petal outlines, white flecks.
+inline float3 layer(float3 x, float leafy, float tilt, float white, float3 gap, thread float& mask) {
+    Petal c=petals(x);
+    float3 id=hash(c.cell+53.f);
+    float r=.42f+.2f*id.z;
+    mask=1.f-smoothstep(r*.5f,r,c.d1);
+    bool leaf=id.x<leafy;
+    float3 col=leaf ? leafTone(id.y)*(.85f+.3f*id.z) : tone(id.y*.85f+tilt)*(.88f+.24f*id.z);
+    if (!leaf && fract(id.y*7.31f+id.z)<white) col=mix(col,float3(.84f,.82f,.80f),1.f-smoothstep(.05f,.12f,c.d1));
+    col*=mix(.8f,1.f,smoothstep(0.f,.16f,c.d2-c.d1));
+    return mix(gap,col,mask);
 }
 inline float3 surface(float3 p, float3 tint, thread float& cavity) {
-    const float3 leaf=float3(.022f,.046f,.013f), white=float3(.78f,.76f,.74f);
     float green=smoothstep(-.03f,.03f,tint.g-tint.r);
-    float3 q=p*31.f, g=hash(floor(p*7.f)+71.f), h=hash(floor(q));
-    float w=length(fwidth(q));
-    float fine=1.f-smoothstep(.3f,1.f,w), coarse=1.f-smoothstep(.3f,1.f,w*.226f);
-    float leafy=saturate(mix(.14f,.8f,green)+.22f*(g.y-.5f));
-    float3 mean=mix(tone(.42f),leaf,mix(.14f,.8f,green));
-    float3 clump=mix(tone(g.x),leaf,leafy)*(.8f+.3f*g.z);
-    // one blossom per cell, jittered, darker throat, shade in the gaps
-    float d=length(fract(q)-.5f+(h-.5f)*.3f);
-    float petal=1.f-smoothstep(.28f,.5f,d);
-    float3 c=h.x<leafy ? leaf*(.7f+.6f*h.z) : tone(fract(g.x+.35f*h.y))*(.85f+.3f*h.z);
-    if (h.x>=leafy && h.z>.9f) c=mix(c,white,1.f-smoothstep(.12f,.24f,d));
-    c=mix(leaf*.45f,c,petal)*(1.f-.25f*smoothstep(0.f,.12f,.12f-d));
-    cavity=mix(.88f,mix(.62f,1.f,petal),fine);
-    return mix(mean,mix(clump,c,fine),coarse);
+    float pale=smoothstep(.55f,.85f,min(tint.r,min(tint.g,tint.b)));
+    // domain warp: a 9 cm field nudges both petal lattices by up to 2 cm
+    float3 wq=p*11.f;
+    float3 warp=float3(vnoise(wq),vnoise(turnB()*wq+3.1f),vnoise(turnA()*wq-7.7f))-.5f;
+    float3 pw=p+warp*(.045f*(1.f-smoothstep(.3f,.8f,length(fwidth(wq)))));
+    // clump density from 12 cm down: pink masses, thinner leafy patches, soft cavities between
+    float3 cq=turnB()*pw*8.3f;
+    float clump=fbm(cq,length(fwidth(cq)));
+    float leafy=saturate(.16f+.55f*green+1.3f*(.5f-clump));
+    float tilt=.35f*(clump-.5f)+.08f;
+    float white=.18f+.5f*pale;
+    float3 cellMean=mix(tone(.47f+tilt),leafTone(.5f),leafy);
+    float3 gap=mix(tone(.15f+tilt)*.55f,leafTone(.35f)*.8f,leafy);
+    // bract clusters, then smaller bracts overlapping them on another turn and offset
+    float3 x1=turnA()*pw*25.f+float3(.37f,-.11f,.53f), x2=turnB()*pw*41.f-float3(1.9f,.7f,-2.3f);
+    float f1=1.f-smoothstep(.35f,.9f,length(fwidth(x1))), f2=1.f-smoothstep(.35f,.9f,length(fwidth(x2)));
+    float m1=0.f, m2=0.f;
+    float3 mean1=mix(gap,cellMean,.72f);
+    float3 c=mean1;
+    if (f1>0.f) c=mix(mean1,layer(x1,leafy,tilt,white,gap,m1),f1);
+    float3 top=cellMean;
+    if (f2>0.f) top=mix(cellMean,layer(x2,leafy*1.1f,tilt+.1f,white,cellMean,m2),f2);
+    c=mix(c,top,mix(.55f,.9f*m2,f2));
+    float m=mix(.72f,max(m1,m2),f1);
+    cavity=mix(.82f,1.f,smoothstep(.25f,.6f,clump))*mix(.86f,1.f,m);
+    return c;
 }
 }  // namespace basketBloom
 fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer(0)]],

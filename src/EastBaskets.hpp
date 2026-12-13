@@ -96,38 +96,56 @@ inline void ball(Geo& g, Vec3 c, Vec3 rad, int slices, int stacks, Hash& h, floa
     }
   for (int i = 0; i < slices; ++i) g.tri3(top, at(stacks - 1, i + 1), at(stacks - 1, i));
 }
-// One tuft: a low, ragged five-lobed crown facing n, 6 vertices and 5 triangles.
-inline void cluster(Geo& g, Vec3 p, Vec3 n, float s, Color c, Hash& h) {
-  Vec3 a = std::fabs(n.y) < .9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0};
-  const Vec3 t1 = unit(cross(n, a)), t2 = cross(n, t1);
-  const uint32_t ctr = g.vtx(p + n * (s * .3f), n, .5f, kBloomV, c * 1.06f, Leaves);
+// Core and tuft layout per LOD (the regression in tests/EastBasketsTest.cpp walks the mesh with these).
+inline constexpr int coreSlices(int lod) { return lod ? 7 : 10; }
+inline constexpr int coreStacks(int lod) { return lod ? 5 : 7; }
+inline constexpr int tuftCount(int lod) { return lod ? 14 : 50; }
+inline constexpr float kCoreScale = .93f;   // core ellipsoid scale; vertex lumps .9..1.08 on top: .84..1.0 of rad
+// Ellipsoid scales of a tuft's fan centre and its embedded corners. The faceted core never dips below about .78 (LOD0)
+// or .72 (LOD1) of rad, so both stay buried with a margin.
+inline constexpr float tuftRoot(int lod) { return lod ? .52f : .62f; }
+inline constexpr float tuftEmbed(int lod) { return lod ? .64f : .72f; }
+// One rooted tuft: a five-lobed fan whose centre sits well inside the core and whose crown curls up through the
+// surface. Two or three corners stay embedded in the core and the rest rise just past it (1.02..1.10 of rad), so
+// every lobe grows out of the ball with no sky under it. d is the direction on the unit sphere about c, ang the lobe
+// spread in radians, drop how far the exposed corners trail down. 6 vertices, 5 triangles, CCW about d.
+inline void tuft(Geo& g, Vec3 c, Vec3 rad, Vec3 d, float ang, float drop, int lod, Color col, Hash& h) {
+  auto at = [&](Vec3 u, float k) { return c + Vec3{u.x * rad.x, u.y * rad.y, u.z * rad.z} * k; };
+  auto normal = [&](Vec3 u) { return unit(Vec3{u.x / rad.x, u.y / rad.y, u.z / rad.z}); };
+  const Vec3 a = std::fabs(d.y) < .9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0};
+  const Vec3 t1 = unit(cross(d, a)), t2 = cross(d, t1);
+  const uint32_t ctr = g.vtx(at(d, tuftRoot(lod)), normal(d), .5f, kBloomV, col * 1.06f, Leaves);
   const float a0 = h.r(0, 6.2831853f);
+  const int j0 = int(h.f() * 5.f) % 5;
+  const bool three = h.f() < .5f;
   for (int k = 0; k < 5; ++k) {
-    const float ang = a0 + 1.2566371f * float(k) + h.r(-.3f, .3f), r = s * h.r(.6f, 1.f);
-    const Vec3 d = t1 * std::cos(ang) + t2 * std::sin(ang);
-    g.vtx(p + d * r - n * (s * h.r(.05f, .3f)), unit(n * .8f + d * .6f), .5f, kBloomV, c * h.r(.88f, 1.f), Leaves);
+    const int j = (k - j0 + 5) % 5;
+    const bool embedded = j == 0 || j == 2 || (three && j == 4);
+    const float phi = a0 + 1.2566371f * float(k) + h.r(-.3f, .3f), s = ang * h.r(.6f, 1.f);
+    const Vec3 u = unit(d + (t1 * std::cos(phi) + t2 * std::sin(phi)) * s);
+    Vec3 p = at(u, embedded ? tuftEmbed(lod) : h.r(1.02f, 1.1f));
+    if (!embedded) p.y -= drop * h.r(.6f, 1.f);
+    g.vtx(p, normal(u), .5f, kBloomV, col * h.r(.88f, 1.f), Leaves);
   }
   for (uint32_t k = 0; k < 5; ++k) g.tri3(ctr, ctr + 1 + k, ctr + 1 + (k + 1) % 5);
 }
-// Flower ball hanging at x = sg * kArmX: lumpy core, small raspberry and magenta tufts over it with dark leaf tufts at
-// the rim and below (trailing), a few white ones. The blossoms themselves are the shader's (kBloomV).
+// Flower ball hanging at x = sg * kArmX: lumpy core, small raspberry and magenta tufts rooted in it with dark leaf
+// tufts at the rim and below (trailing), a few white ones. The blossoms themselves are the shader's (kBloomV).
 inline void basket(Geo& g, float sg, int lod, uint32_t seed) {
   Hash h{seed};
   const Vec3 c{sg * kArmX, kBallY, 0}, rad{kBallR, kBallH, kBallR};
-  ball(g, c, rad * .93f, lod ? 7 : 10, lod ? 5 : 7, h, lod ? .8f : .6f);
-  const int n = lod ? 14 : 50;
+  ball(g, c, rad * kCoreScale, coreSlices(lod), coreStacks(lod), h, lod ? .8f : .6f);
+  const int n = tuftCount(lod);
   const float size = lod ? .15f : .062f;
   for (int i = 0; i < n; ++i) {
     const float y = 1.f - 2.f * (float(i) + .5f) / float(n), rr = std::sqrt(std::max(0.f, 1.f - y * y)), phi = 2.3999632f * float(i) + float(seed & 7);
-    Vec3 d{rr * std::cos(phi), y, rr * std::sin(phi)};
-    Vec3 p = c + Vec3{d.x * rad.x, d.y * rad.y, d.z * rad.z} * h.r(.98f, 1.06f);
-    if (y < -.35f) p.y -= .05f * (-y - .35f) / .65f;   // trailing stems below the ball
-    const Vec3 nn = unit(Vec3{d.x / rad.x, d.y / rad.y, d.z / rad.z});
+    const Vec3 d{rr * std::cos(phi), y, rr * std::sin(phi)};
+    const float drop = y < -.35f ? .05f * (-y - .35f) / .65f : 0.f;   // trailing stems below the ball
     const float k = h.f();
     const bool rim = std::fabs(d.y) < .45f || y < -.6f;   // leaf tufts mostly round the silhouette and underneath
     const Color col = k < .12f ? kWhite : k < (rim ? .27f : .14f) ? kLeaf * h.r(.7f, 1.1f) : k < .55f ? mix(kRose, kMagenta, h.f())
                                                                         : mix(kPink, kMagenta, h.f() * .8f);
-    cluster(g, p, nn, size * h.r(.85f, 1.15f), col, h);
+    tuft(g, c, rad, d, size * h.r(.85f, 1.15f) / kBallR, drop, lod, col, h);
   }
   // chains: three from the hook to a ring hidden in the ball top (LOD0); one hanger rod at LOD1
   const Vec3 hook{sg * kArmX, kArmY - .04f, 0};

@@ -96,16 +96,88 @@ int main() {
       }
     }
     if (lod == 0) check(maroon > 0, "Qatar maroon present");
-    if (lod == 0) {   // no large flat petal faces: the median flower triangle under 10 cm across at 1.25
-      std::vector<float> edge;
-      for (size_t t = 0; t < tris; ++t)
-        if (m.v[m.i[3 * t]].mat == Leaves) {
-          float e = 0;
-          for (int k = 0; k < 3; ++k) e = std::max(e, length(m.v[m.i[3 * t + k]].p - m.v[m.i[3 * t + (k + 1) % 3]].p) * kScale);
-          edge.push_back(e);
+    // Anchored tufts: every tuft's fan centre buried well inside its own faceted core, two or three corners embedded,
+    // at least one lobe out through the surface and none standing far off it, so no tuft floats with sky under it.
+    // Then no large flat petal faces: the median exposed (outside the core) area of a tuft triangle stays small.
+    {
+      const size_t coreV = size_t(2 + eb::coreSlices(lod) * (eb::coreStacks(lod) - 1)), nT = size_t(eb::tuftCount(lod));
+      std::vector<size_t> runs;   // first vertex of each contiguous Leaves run (one per basket)
+      for (size_t k = 0; k < m.v.size(); ++k)
+        if (m.v[k].mat == Leaves && (k == 0 || m.v[k - 1].mat != Leaves)) runs.push_back(k);
+      check(runs.size() == 2, "one Leaves run per basket", double(runs.size()));
+      size_t bad = 0, shallow = 0, embedBad = 0, noLobe = 0, far = 0, tuftTris = 0;
+      std::vector<float> exposed;
+      for (size_t r = 0; r < runs.size() && runs.size() == 2; ++r) {
+        const size_t v0 = runs[r];
+        check(v0 + coreV + nT * 6 <= m.v.size() && m.v[v0 + coreV + nT * 6 - 1].mat == Leaves &&
+              (v0 + coreV + nT * 6 == m.v.size() || m.v[v0 + coreV + nT * 6].mat != Leaves), "core plus tufts layout", double(lod), double(r));
+        const Vec3 c{m.v[v0].p.x > 0 ? eb::kArmX : -eb::kArmX, eb::kBallY, 0};
+        std::vector<size_t> core;   // core triangles: all three indices in the core vertex range
+        for (size_t tt = 0; tt < tris; ++tt) {
+          bool in = true;
+          for (int k = 0; k < 3; ++k) in = in && m.i[3 * tt + k] >= v0 && m.i[3 * tt + k] < v0 + coreV;
+          if (in) core.push_back(tt);
         }
-      std::nth_element(edge.begin(), edge.begin() + edge.size() / 2, edge.end());
-      check(!edge.empty() && edge[edge.size() / 2] < .1f, "flower facets small", edge.empty() ? 0. : edge[edge.size() / 2]);
+        check(core.size() == size_t(2 * eb::coreSlices(lod) * (eb::coreStacks(lod) - 1)), "closed core", double(core.size()));
+        // the core is star shaped about c: its surface distance along the ray from c through q
+        auto surf = [&](Vec3 q) {
+          const Vec3 dir = unit(q - c);
+          float best = 1e9f;
+          for (size_t tt : core) {
+            const Vec3 a = m.v[m.i[3 * tt]].p, e1 = m.v[m.i[3 * tt + 1]].p - a, e2 = m.v[m.i[3 * tt + 2]].p - a, pv = cross(dir, e2);
+            const float det = dot(e1, pv);
+            if (std::fabs(det) < 1e-12f) continue;
+            const Vec3 s = c - a;
+            const float u = dot(s, pv) / det;
+            const Vec3 qq = cross(s, e1);
+            const float v = dot(dir, qq) / det, tr = dot(e2, qq) / det;
+            if (u >= -1e-5f && v >= -1e-5f && u + v <= 1.f + 1e-5f && tr > 0) best = std::min(best, tr);
+          }
+          return best;
+        };
+        for (size_t j = 0; j < nT; ++j) {
+          const size_t b = v0 + coreV + 6 * j;
+          const float rc = surf(m.v[b].p), dc = length(m.v[b].p - c);
+          bad += !(rc < 1e8f) || dc >= rc;
+          shallow += dc > rc * .82f;   // centre at least 18% of the local core radius deep
+          int emb = 0, out = 0;
+          for (int k = 1; k <= 5; ++k) {
+            const Vec3 q = m.v[b + k].p;
+            const float rs = surf(q), dq = length(q - c);
+            emb += dq < rs - .002f;
+            out += dq > rs + .002f;
+            far += dq - rs > .11f;
+          }
+          embedBad += emb < 2 || emb > 3;
+          noLobe += out < 1;
+        }
+        // exposed area of each tuft triangle (fan: first index is the buried centre), sampled on a barycentric grid
+        for (size_t tt = 0; tt < tris; ++tt) {
+          const uint32_t i0 = m.i[3 * tt];
+          if (i0 < v0 + coreV || i0 >= v0 + coreV + nT * 6) continue;
+          ++tuftTris;
+          const Vec3 a = m.v[i0].p, bb = m.v[m.i[3 * tt + 1]].p, cc = m.v[m.i[3 * tt + 2]].p;
+          int outS = 0, nS = 0;
+          for (int x = 0; x <= 6; ++x)
+            for (int y = 0; x + y <= 6; ++y, ++nS) {
+              const Vec3 q = a + (bb - a) * (float(x) / 6.f) + (cc - a) * (float(y) / 6.f);
+              outS += length(q - c) > surf(q);
+            }
+          exposed.push_back(.5f * length(cross(bb - a, cc - a)) * kScale * kScale * float(outS) / float(nS));
+        }
+      }
+      check(bad == 0, "tuft centre inside the core", double(lod), double(bad));
+      check(shallow == 0, "tuft centre well inside the core", double(lod), double(shallow));
+      check(embedBad == 0, "two or three embedded corners per tuft", double(lod), double(embedBad));
+      check(noLobe == 0, "every tuft shows a lobe", double(lod), double(noLobe));
+      check(far == 0, "no corner more than 11 cm off the core", double(lod), double(far));
+      check(tuftTris == 2 * 5 * size_t(eb::tuftCount(lod)), "fan triangles per tuft", double(tuftTris));
+      if (!exposed.empty()) {
+        std::nth_element(exposed.begin(), exposed.begin() + exposed.size() / 2, exposed.end());
+        const float med = exposed[exposed.size() / 2];
+        check(med < (lod ? .006f : .0015f), "exposed tuft facets small (m^2 at 1.25)", double(lod), med);
+        std::printf("EastBaskets LOD%d: median exposed tuft facet %.4f m^2\n", lod, med);
+      }
     }
     const float share = float(pink) / float(std::max<size_t>(leaves, 1));
     check(share > .6f, "hot pink share of the flower balls", share);
