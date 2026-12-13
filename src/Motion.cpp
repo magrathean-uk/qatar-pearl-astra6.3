@@ -8,6 +8,7 @@
 #include "MarsaForecourt.hpp"
 #include "MarinaParking.hpp"
 #include "ParkingSupport.hpp"
+#include "TeatroSite.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -953,8 +954,13 @@ struct Motion::Impl {
     }
   }
   void buildSolids(const MapData& map) {
+    const Way* teatro = teatrofront::fit(map);
     for (const Way& w : map.ways) {
       std::vector<V2> pts; for (Vec3 p : w.pts) pts.push_back(xz(p));
+      if (&w == teatro) {
+        const teatrofront::Wing wing(w);
+        pts.insert(pts.begin() + 3, {xz(wing.south), xz(wing.north), xz(wing.heel)});
+      }
       if (pts.empty()) continue;
       if (pts.size() == 1) {
         float rad = 0; std::string nat = w.get("natural");
