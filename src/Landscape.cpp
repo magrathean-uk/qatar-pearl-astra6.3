@@ -1298,6 +1298,7 @@ void seatGarden(Ctx& c, const Scene& sc, const verge201::Grade& g) {
 #include "MarsaPalms.hpp"
 #include "Garden201.hpp"
 #include "AlhambraGarden.hpp"
+#include "ClockGarden.hpp"
 
 void emit(Ctx& c, Scene& sc, bool westGarden) {
   // Keep reservations and thinning identical elsewhere on the island.
@@ -1410,6 +1411,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
       return true;
     });
   }
+  clockgarden::place(c, scene);
   emit(c, scene, westGarden);
   alhambra::build(c, scene, o0);
   isolagarden::build(scene, map, c.kit, c.solids);   // Isola Dana islets (x > 2300), appended after the older placement
