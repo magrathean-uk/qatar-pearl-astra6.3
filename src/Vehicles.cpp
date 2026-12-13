@@ -241,6 +241,7 @@ void archTunnel(Geo& g, float x0, float x1, float zc, float yc, float r, float c
 #include "VehiclesVan.inl"
 #include "VehiclesPanelVan.inl"
 #include "VehiclesGlass.inl"
+#include "VehiclesPickup.inl"
 }  // namespace
 
 // ---------------------------------------------------------------- exterior body
@@ -252,6 +253,7 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
   const char* num = kPlates[S.style % kCarStyles];
   if (S.style == 1) { lc300::body(S, lod, P, TT, B, num); return; }
   if (S.kind == 2) { vanBody(S, lod, P, TT, B); return; }   // dedicated shuttle van (VehiclesVan.inl)
+  if (S.kind == 4) { pickupBody(S, lod, P, TT, B, num); return; }   // crew-cab pickup (VehiclesPickup.inl)
   const bool suv = S.kind == 1, van = S.kind == 2, pick = S.kind == 4, sedan = S.kind == 0, hatch = S.kind == 3;
   const float tCowl = S.cowl * L, tHdr = S.hdr * L, tR0 = S.rdr0 * L, tR1 = S.rdr1 * L, tB = S.bPillar * L, tC = S.cPillar * L;
   const float tEnd = pick ? tR1 : L;
