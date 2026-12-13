@@ -2418,13 +2418,16 @@ struct Motion::Impl {
     if ((d.id == kPlayerPass && C.conflicts.empty() && paths[d.path].nexts.size() == 1) ||
         cycleLength(d.id) >= 3) follow = d.nextConn;
   }
+
+#include "OpposingTurns.inl"
+
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
   // choosing who goes first and how far a queue needs to withdraw.
   float meetingStep(const Car& a, const Car& b) const {
     const Path& p = paths[a.path];
     const Path& q = paths[b.path];
-    return p.conn && q.conn && p.node == q.node ? 0.125f : 0.5f;
+    return (p.conn && q.conn && p.node == q.node) || opposingTurns(a, b) ? 0.125f : 0.5f;
   }
   // A pass ignores the other car as a leader, so it is granted only when the passer's own path, swept with its body
   // plus 0.15 m, clears the other body where it stands. The bare corridor lock let passes run through cars that
@@ -3124,7 +3127,7 @@ struct Motion::Impl {
       if (j == self || q.backLeft > 0) continue;
       // Preserve space to withdraw when a turn meets a stationary
       // oncoming queue. Use the same footprint as at turn selection.
-      bool meeting = paths[c.path].conn && q.waitingFor == c.id && q.why == 2 && q.speed < 0.05f && q.idle > 1.5f &&
+      bool meeting = paths[c.path].conn && q.waitingFor == c.id && stoppedForTurn(c, q) &&
                      headOn(c.p, c.yaw, c.hl, q.p, q.yaw, false) &&
                      forecastOverlap(c, q, o.acc, Forecast::Turn);
       if (parallel) {
