@@ -3,6 +3,7 @@
 // surveyed rows, their bases, lateral clearance, sign and fixture clearance, budgets and that nothing outside the
 // measured median changed. Portable C++20, Linux test lane.
 #include "EastDates.hpp"
+#include "EastBaskets.hpp"
 #include "Landscape.hpp"
 #include "Signs.hpp"
 #include "Terrain.hpp"
@@ -57,10 +58,17 @@ int main(int argc, char** argv) {
   const ed::Stats es = ed::stats();
   check(es.registered, "shipped map placed no rows");
 
-  // ---- budgets (no threshold change): strictly < 64,700 instances, < 35 MiB, no new or changed mesh
+  // ---- budgets (no threshold change): strictly < 64,700 instances, < 35 MiB. The only new meshes are the two LODs of
+  // the standards' basket and flag dressing, appended last: under 110,000 bytes and under 155 instances over the
+  // 64,446 of the banner pass; every earlier mesh unchanged.
   check(st.instances < 64700, "instance cap", double(st.instances));
   check(st.meshBytes < 35u * 1048576u, "mesh byte cap", double(st.meshBytes));
-  check(st.meshBytes == st0.meshBytes && st.meshes == st0.meshes && planted.meshes.size() == before.meshes.size(), "mesh set changed");
+  const size_t nm = before.meshes.size();
+  check(st.meshes == st0.meshes + 2 && planted.meshes.size() == nm + 2, "mesh set: only the two dressing LODs added", double(st.meshes), double(st0.meshes));
+  if (planted.meshes.size() != nm + 2) return 1;
+  const size_t dressBytes = eastbaskets::bytes(planted.meshes[nm]) + eastbaskets::bytes(planted.meshes[nm + 1]);
+  check(st.meshBytes - st0.meshBytes == dressBytes && dressBytes < 110000, "dressing bytes", double(st.meshBytes - st0.meshBytes), double(dressBytes));
+  check(st.instances < 64446 + 155, "instances over the banner pass", double(st.instances));
   for (size_t i = 0; i < planted.meshes.size() && i < before.meshes.size(); ++i)
     if (planted.meshes[i].v.size() != before.meshes[i].v.size() || planted.meshes[i].i != before.meshes[i].i) { check(false, "mesh differs", double(i)); break; }
 
@@ -88,6 +96,19 @@ int main(int argc, char** argv) {
     check(s.kind == LandscapeSolidKind::PalmTrunk || s.kind == LandscapeSolidKind::Lamp, "foreign solid left in median");
   }
   check(solidPalms == es.palms && solidLamps == es.lamps, "one Motion contact per stem and pole", double(solidPalms), double(solidLamps));
+  // ---- standards: undressed double swan-neck plus the shared dressing on every pole, no banner panel left
+  for (size_t i = 0; i < es.lampFeet.size(); ++i) {
+    size_t at = 0, dressed = 0, banner = 0; float poleYaw = 1e9f, dressYaw = -1e9f;
+    for (const auto& o : planted.objects) {
+      if (length(o.p - es.lampFeet[i]) > 1e-4f) continue;
+      ++at;
+      if (o.mesh >= nm) { ++dressed; dressYaw = o.yaw; check(o.scale.x == ed::kLampScale && o.scale.y == ed::kLampScale, "dressing scale"); continue; }
+      for (const Vertex& v : planted.meshes[o.mesh].v) if (v.mat == Sign) { ++banner; break; }
+      if (o.nearD == 0 && o.farD == 95 && poleYaw > 1e8f) poleYaw = o.yaw;   // the double comes first
+    }
+    check(at == (ed::kLamps[i].triple ? 6u : 4u) && dressed == 2 && banner == 0, "standard dressing", ed::kLamps[i].s, double(at * 100 + dressed * 10 + banner));
+    check(std::fabs(std::remainder(dressYaw - poleYaw, 6.2831853f)) < 1e-4f, "dressing turns with its pole", ed::kLamps[i].s);
+  }
 
   // ---- survey fit, heights, alternation and spacing
   TerrainField ground(map);
@@ -131,7 +152,7 @@ int main(int argc, char** argv) {
       if (o.nearD == 0 && o.farD == 52 && length(o.p - es.palmFeet[i]) < 1e-4f) lod0[i] = &o;
   for (size_t i = 0; i < es.palmFeet.size(); ++i) {
     const Vec3 q = es.palmFeet[i]; const auto& t = ed::kPalms[i];
-    float s, d; f.local(q, s, d);
+    float s = 0, d = 0; f.local(q, s, d);
     fit = std::max(fit, std::hypot(s - t.s, d - t.d));
     check(lod0[i] != nullptr, "palm LOD0 instance", t.s);
     if (!lod0[i]) continue;
@@ -185,7 +206,7 @@ int main(int argc, char** argv) {
 
   std::printf("EastDates: %zu dates, %zu standards (%zu triple), removed %zu generic instances (%zu palms, %zu trees, %zu lamps, %zu low) and %zu solids, added %zu\n",
               es.palms, es.lamps, es.triples, es.removedInstances, es.removedPalms, es.removedTrees, es.removedLamps, es.removedLow, es.removedSolids, es.addedInstances);
-  std::printf("Landscape %zu -> %zu instances (cap <64700), %zu -> %zu bytes (cap %u)\n", st0.instances, st.instances, st0.meshBytes, st.meshBytes, 35u * 1048576u);
+  std::printf("Landscape %zu -> %zu instances (cap <64700), %zu -> %zu bytes (cap %u), dressing %zu B\n", st0.instances, st.instances, st0.meshBytes, st.meshBytes, 35u * 1048576u, dressBytes);
   std::printf("tips %.2f..%.2f m, station fit %.3f m, trunk-kerb min %.2f m, pole-kerb min %.2f m, low fronds min %.2f m, signs min %.2f m, fixtures min %.2f m\n",
               hMin, hMax, fit, minEdge, minLampEdge, minLow, minSign, minSolid);
   std::printf("stem foot vs ground max %+.3f m, plinth vs max(ground,.17) max %+.3f m, turned %zu, trimmed %zu, signs %zu\n",
