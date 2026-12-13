@@ -296,12 +296,14 @@ struct Cover {
 #include "QuartierKerb.hpp"
 #include "AbrajSlip.hpp"
 #include "SlipReturns.hpp"
+#include "LaneFlare.hpp"
 
 struct Builder {
   const MapData& map;
   QuartierKerb quartier;
   AbrajSlip abrajSlip;
   SlipReturns slipReturns;
+  LaneFlare laneFlare;
   RoadFaces faces;
   marsa_span::Span span;
   marsa::passage::Opening gate;
@@ -708,6 +710,7 @@ struct Builder {
     }
     abrajSlip.fit(*this);
     slipReturns.fit(*this);
+    laneFlare.fit(*this);
     for (const Junction& J : junctions) cover.addPoly(J.ring, J.y);
     gate.addCover(cover);
     quartier.fit(*this);
@@ -866,9 +869,10 @@ struct Builder {
       decalPoly(f, {{-0.06f, -0.06f}, {0.06f, -0.06f}, {0.06f, 0.06f}, {-0.06f, 0.06f}}, {0.74f, 0.74f, 0.71f}, Metal, decals, kDecalY + 0.002f);
     }
   }
-  void dashed(const Chain& c, float s0, float s1, float off, float width, float dash, float gap, Color col, Sink& sk) {
+  void dashed(const Chain& c, float s0, float s1, float off, float width, float dash, float gap, Color col, Sink& sk,
+              float phase=INFINITY) {
     float per = dash + gap;
-    float start = std::ceil(s0 / per) * per;  // phase on chain arc length so dashes continue across ways
+    float start = std::ceil(std::min(s0,phase) / per) * per;  // phase on chain arc length so dashes continue across ways
     for (float s = start; s < s1; s += per) lineAlong(c, std::max(s, s0), std::min(s + dash, s1), off, width, col, sk);
   }
   // Open angular zigzag (Q_0882): vertices every ~2.2 m alternating off +- amp, 0.12 m line, ends overlapped at the knees.
@@ -912,7 +916,16 @@ struct Builder {
     for (int side = -1; side <= 1; side += 2) {
       const char* turn = side < 0 ? "left" : "right"; const char* sl = side < 0 ? "slight_left" : "slight_right";
       const char* mg = side < 0 ? "merge_to_left" : "merge_to_right";
-      if (has(turn)) { bar(f, 0, 0, 0, 2.6f, w, col, sk); bar(f, -w * 0.5f * side, 2.5f, 0.75f * side, 2.5f, w * 1.2f, col, sk); head(f, 0.75f * side, 2.5f, float(side), 0, col, sk); any = true; }
+      if (has(turn)) {
+        // The 2.25 m branch of the combined arrow ran past the kerb on
+        // the outside lanes of Al Safliya. Keep its through stem centred.
+        Frame branch=f;
+        if (laneFlare.shortArrow(roads[f.road].w->id)) branch.r=branch.r*.6f;
+        bar(f,0,0,0,2.6f,w,col,sk);
+        bar(branch,-w*.5f*side,2.5f,.75f*side,2.5f,w*1.2f,col,sk);
+        head(branch,.75f*side,2.5f,float(side),0,col,sk);
+        any=true;
+      }
       if (has(sl) || has(mg)) { bar(f, 0, 0, 0, 1.8f, w, col, sk); bar(f, 0, 1.75f, 0.55f * side, 3.0f, w, col, sk); head(f, 0.55f * side, 3.0f, 0.42f * side, 0.9f, col, sk); any = true; }
     }
     if (any) st.arrows++;
@@ -1026,7 +1039,8 @@ struct Builder {
 
   // Kerb, pavement, parapet or tunnel wall along an edge. side = +1 right edge, -1 left edge of the polyline direction.
   struct EdgeRow { Vec3 e; Vec3 n; float pave; bool kerb; int kind; float along; float hTop; bool boulevard = false;
-                  float kScale = 1, gore = 0, goreY = 0, s = 0; int goreSeg = -1, road = -1, turn = -1; };  // kind 0 ground 1 bridge 2 tunnel 3 island-side(no kerb)
+                  float kScale = 1, gore = 0, goreY = 0, s = 0; int goreSeg = -1, road = -1, turn = -1;
+                  int wear = -1, back = -1; };  // kind 0 ground 1 bridge 2 tunnel 3 island-side(no kerb)
   int openingSide(const EdgeRow& r) const {
     return r.road<0 ? r.turn : opening.side(roads[r.road].w->id,r.n.z<0);
   }
@@ -1384,8 +1398,12 @@ struct Builder {
           Vec3 k0 = E, k1 = E + n * 0.015f + kUp * kh, k2 = E + n * kKerbW + kUp * (kh + 0.004f);
           if (lawnSide>=0 && r.road>=0) k2.y=opening.backHeight(lawnSide,k2,E.y+kKerbH+.004f);
           Vec3 p1 = E + n * (kKerbW + r.pave) + kUp * (kh + 0.004f + 0.015f * r.pave);
+          if (r.back>=0) {
+            p1=laneFlare.walk[r.back];
+            r.pave=dot(p1-k2,n);
+          }
           // pale worn unpainted kerb (q294): slow tonal drift per metre instead of one flat stone colour
-          float wear = 0.94f + 0.09f * vnoise(a / 3.1f, float(i & 7) * 13.f);
+          float wear = 0.94f + 0.09f * vnoise(a / 3.1f, float((r.wear<0 ? int(i) : r.wear) & 7) * 13.f);
           Color sc = (bwKerb || shop) ? Color{0.9f, 0.9f, 0.88f} : stone * wear; Material sm = (bwKerb || shop) ? Paint : Stone;
           const auto id = r.road >= 0 ? roads[r.road].w->id : 0;
           const bool entrance = id == abraj::safliya || id == abraj::street100 || id == abraj::slip;
@@ -1542,7 +1560,7 @@ struct Builder {
         gewanwalls::build(detail,R);
       } else if (kind==1 || kind==4) strip(detail, R, link, false, {faces,6});
       else if (kind==2) strip(detail, R, link, false, {faces,0});
-      else strip(verge, R, link);
+      else if (!laneFlare.sharedWalk(verge,rows,i,R,link)) strip(verge, R, link);
       if (kind == 0) {
         // end caps: no open kerb or pavement section (black walls) where a run stops at a throat or a gore
         for (int endI = 0; endI < 2; endI++) {
@@ -2089,6 +2107,7 @@ struct Builder {
     span.trim(ci,tv);
     if (gate.arm(ci)) return; // trim still records the hotel's two ends
     if (tv.size() < 2) return;
+    laneFlare.shape(ci,tv);
     if (regisDrive) for (auto& tie:regis::detail::ties) {
       for (TV* v:{&tv.front(),&tv.back()}) if (dist2d(v->p,tie.p)<.002f) {
         // Centreline interpolation across a cut leaves a lip at the toe.
@@ -2148,12 +2167,12 @@ struct Builder {
       // A 14 m chord cuts inside these bends. Retain the intervening rows
       // at distance without shifting later samples on the Abraj exit.
       bool elbow = (ci==abrajSlip.exitChain && i && v.a-tv.front().a<=14.f) || slipReturns.bend(ci);
-      if (i == 0 || i + 1 == tv.size() || elbow || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f ||
-          avenue || (court && std::abs(v.a-10.06f)<.05f) ||
-          (regisDrive && regis::graded(road.w->id))) {
+      bool regular = i == 0 || i + 1 == tv.size() || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f ||
+                     avenue || (court && std::abs(v.a-10.06f)<.05f) || (regisDrive && regis::graded(road.w->id));
+      if (regular || elbow || laneFlare.keep(ci,v.a,6.5f)) {
         farRows.push_back({row[0], row[3], row[6]});
         if (!court || v.a>=11) for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f, road.fans);
-        if (!elbow) lastFar = v.a;
+        if (regular && !elbow) lastFar = v.a;
         // far bridge deck: footway, outer face with the parapet and soffit, so a distant deck is not a floating sheet.
         // Set 0.1 m inside the detail fascia and 3 cm under the detail footway where both LODs draw.
         if (deckAt(v) && (i == 0 || i + 1 == tv.size() || !deckAt(tv[i+1]) || v.a - lastSkirt > 7.f)) {
@@ -2232,6 +2251,7 @@ struct Builder {
       }
       // smooth pavement width (no saw teeth from the clip probe)
       for (size_t i = 1; i + 1 < er.size(); i++) er[i].pave = std::min(er[i].pave, std::max(er[i - 1].pave, er[i + 1].pave));
+      laneFlare.edges(ci,side,er);
       // Keep turf beside the fourth trunk as the footway begins. Its inner
       // paving and the kerb still follow the unmodified crest.
       for (auto& row : er) if (parkSide(row) && grade.s(row.e)>0 && grade.s(row.e)<8.1f)
@@ -2347,6 +2367,8 @@ struct Builder {
         for (float g = std::ceil((a0 + side * 7) / spacing) * spacing - side * 7; g < a1; g += spacing) {
           Frame f = frameAt(c, roads, tv[i - 1].a + (g - a0));
           f.r = f.r * float(side); f.t = f.t * float(side);
+          bool flare=laneFlare.keep(ci,tv.front().a+g);
+          if (flare) f=laneFlare.kerbFrame(er,g,side);
           if (abraj::onBed(r.w->id)) f.g *= side;
           decalPoly(f, {{f.hw - 0.48f, -0.45f}, {f.hw - 0.06f, -0.45f}, {f.hw - 0.06f, 0.45f}, {f.hw - 0.48f, 0.45f}}, {0.10f, 0.10f, 0.105f}, Metal, decals, kDecalY);
           // service cover sits 6 m on: take the footway there, not at this row, so it never hangs past a narrowing or a junction
@@ -2355,8 +2377,12 @@ struct Builder {
             pc = (er[q].kerb && er[q - 1].kerb && er[q].kind == 0 && er[q - 1].kind == 0 && !vergeLawn(er[q]) && !vergeLawn(er[q - 1]))
                      ? std::min({pc, er[q].pave, er[q - 1].pave}) : 0.f;
           if (pc > 1.3f && pc < 1e8f && hashf(int(g), ci, side) < 0.5f) {
+            float d=6;
+            if (flare || laneFlare.keep(ci,tv.front().a+gc)) {
+              f=laneFlare.kerbFrame(er,gc,side,pc); d=0;
+            }
             float x = f.hw + kKerbW + pc * 0.55f, h = kKerbH + 0.004f + 0.015f * pc * 0.55f + 0.004f;
-            decalPoly(f, {{x - 0.3f, -0.3f + 6}, {x + 0.3f, -0.3f + 6}, {x + 0.3f, 0.3f + 6}, {x - 0.3f, 0.3f + 6}}, {0.52f, 0.52f, 0.5f}, Metal, decals, h);
+            decalPoly(f, {{x - 0.3f, -0.3f + d}, {x + 0.3f, -0.3f + d}, {x + 0.3f, 0.3f + d}, {x - 0.3f, 0.3f + d}}, {0.52f, 0.52f, 0.5f}, Metal, decals, h);
           }
         }
       }
@@ -2485,6 +2511,7 @@ struct Builder {
     Color W{0.93f, 0.93f, 0.90f};
     float s0 = tv.front().a + 0.8f, s1 = tv.back().a - 0.8f;
     if (s1 <= s0) return;
+    laneFlare.paint(ci,tv,marks,W);
     // runs of the same road
     size_t i = 0;
     while (i + 1 < tv.size()) {
@@ -2505,6 +2532,8 @@ struct Builder {
       }
       auto inZZ = [&](float s) { for (auto& z : zz) if (s >= z.first && s <= z.second) return true; return false; };
       auto withGaps = [&](float b0, float b1, auto&& fn) {  // split [b0,b1] by zigzag and crossing ranges
+        laneFlare.clip(ci,b0,b1);
+        if (b1<=b0) return;
         std::vector<float> cuts{b0, b1};
         for (const Crossing& x : crossings) if (x.chain == ci) { cuts.push_back(x.s - kZZ0); cuts.push_back(x.s + kZZ0); if (r.rank >= 3) { cuts.push_back(x.s - kZZ1); cuts.push_back(x.s + kZZ1); } }
         std::sort(cuts.begin(), cuts.end());
@@ -2537,7 +2566,8 @@ struct Builder {
         for (int sd = -1; sd <= 1; sd += 2) {
           bool travelRight = r.one && ((sd > 0) == runFwd);
           withGaps(a0, a1, [&](float u0, float u1, bool) {
-            if (travelRight) dashed(c, u0, u1, sd * (hw - 0.4f), 0.15f, 0.3f, 0.9f, W, marks);  // dotted, 03_3200
+            if (travelRight) dashed(c, u0, u1, sd * (hw - 0.4f), 0.15f, 0.3f, 0.9f, W, marks,
+                                    ci==laneFlare.abraj.chain ? a0 : u0);  // dotted, 03_3200
             else lineAlong(c, u0, u1, sd * (hw - 0.45f), 0.15f, W, marks);
           });
         }
@@ -2860,6 +2890,8 @@ struct Builder {
     EdgeRow row{e, n, pave, kerb, kind, along, 0.f, blvd};
     // The remaining short east footway joins two different tangents.
     if (J.node==abrajSlip.node) row.n=k==s0 ? -abrajSlip.approachNormal : abrajSlip.linkNormal;
+    if (J.node==laneFlare.node && (k==6 || k==7))
+      row.n=k==6 ? laneFlare.outNormal : laneFlare.inNormal;
     if (gate.atCorner(e)) {
       row.n = marsa_span::across * (marsa_span::lateral(e)>0 ? 1.f : -1.f);
       row.pave = 2.f;
@@ -3594,6 +3626,7 @@ bool RoadFootprint::onPaved(float x, float z, float margin) const {
   if (m->b.regisDrive && regis::contains({x,0,z},regis::kerb+margin)) return true;
   const float extra = roads_detail::kKerbW + 3.f + margin;
   if (m->b.cover.covered({x,0,z},0.f,extra)) return true;
+  if (m->b.laneFlare.walks.covered({x,0,z},0.f,margin)) return true;
   // onPaved has no height hint. With covered()'s 2 m tolerance these
   // two probes also include the raised approaches up to the 9.5 m deck.
   if (x > -3300 && x < -2670 && z > -1420 && z < -670)
