@@ -106,11 +106,22 @@ void measure(const Model& model,int tower,float range,bool reverse) {
     require(std::abs(slots-(tower%2?.304f:.289f))<.019f,label+" clear gallery width");
 }
 
+// Porto Arabia Tower 12's surveyed Corso Venezia wall (MarinaTwelve.hpp) is
+// an assembly. Its solid spandrels, round stone tablets, arches, arcades and
+// brackets are instanced apart from the glazed balconies and pier lights.
+constexpr Vec3 east{-623.69f,0,-459.82f}, west{-662.34f,0,-453.62f};
+bool corso(const auto& o) {
+    Vec3 along=unit(west-east), out=cross(along,{0,1,0}), d=o.p-(west+east)*.5f;
+    return dot(forward(o.yaw),out)<-.9999f && std::abs(dot(d,out)+1.3f)<1.7f &&
+           std::abs(dot(d,along))<17.6f;
+}
+
 // Check the meshes actually placed on each site, including the short stack
 // under the attic. The crown, shops and two-storey salon are outside this cut.
-void checkShaft(const Model& model,int tower) {
+void checkShaft(const Model& model,int tower,bool surveyed=false) {
     std::string label="tower "+std::to_string(tower);
-    std::array<int,4> counts{};
+    std::array<int,4> counts{}, glazed{};
+    std::array<float,4> area{};
     using Tint=std::array<int,3>;
     std::set<Tint> rooms;
     bool soffit=false;
@@ -120,6 +131,7 @@ void checkShaft(const Model& model,int tower) {
         const auto& mesh=model.scene.meshes[o.mesh];
         float front=0,back=10,nearest=0;
         float left=10;
+        bool street=surveyed && corso(o), masonry=true;
         std::set<Tint> stack;
         for (size_t k=0;k<mesh.i.size();k+=3) {
             auto& a=mesh.v[mesh.i[k]];
@@ -128,7 +140,12 @@ void checkShaft(const Model& model,int tower) {
             if (a.mat==Stone && a.n.z>.99f) front=std::max(front,a.p.z);
             if (band==2 && a.mat==Stone && a.n.y<-.9f && std::abs(a.c.y-c.c.y)>.2f) soffit=true;
             if (a.mat==Leaves) require(a.u<=1 && b.u<=1 && c.u<=1,label+" foliage atlas");
+            masonry=masonry && (a.mat==Stone || a.mat==Metal);
             if (a.mat!=Glass && a.mat!=Facade) continue;
+            if (street) {
+                auto s=[&](Vec3 p){return Vec3{p.x*o.scale.x,p.y*o.scale.y,p.z*o.scale.z};};
+                area[band]+=.5f*length(cross(s(b.p)-s(a.p),s(c.p)-s(a.p)));
+            }
             float span=std::max({a.p.y,b.p.y,c.p.y})-std::min({a.p.y,b.p.y,c.p.y});
             require(span*o.scale.y<4.2f,label+" multi-floor pane");
             back=std::min({back,a.p.z,b.p.z,c.p.z});
@@ -145,13 +162,26 @@ void checkShaft(const Model& model,int tower) {
             }
             ++counts[band];
         }
+        // Only solid stone and metal pieces of the surveyed wall may be blank.
+        if (street && back==10) {
+            require(masonry,label+" blank non-masonry piece on Corso Venezia");
+            continue;
+        }
         require(back<10 && nearest+.25f<front,label+" missing or flush glazing");
+        glazed[band]+=street;
         if (back<.2f) {
             require(front-back>1.35f,label+" shallow porch");
             if (band==2) require(stack.size()>=3,label+" repeated vertical glazing");
         }
     }
     require(*std::min_element(counts.begin(),counts.end())>0,label+" missing LOD");
+    // Between 15 and 81 m: 2 x (17 shaft + 4 porch) balconies and the
+    // pier piece carrying the eight paired lights. Losing any pane fails.
+    for (int band=0;surveyed && band<4;++band) {
+        std::cout<<label<<" Corso Venezia band "<<band<<": "<<glazed[band]<<" glazed pieces, "
+                 <<area[band]<<" m2 glass\n";
+        require(glazed[band]==43 && std::abs(area[band]-867.82f)<1,label+" Corso Venezia glazing");
+    }
     require(soffit,label+" missing slab shade");
     require(rooms.size()>=8,label+" only "+std::to_string(rooms.size())+" glass tints");
 }
@@ -174,7 +204,14 @@ int main() try {
     }
     for (int n=1;n<=31;++n) {
         Model model(sites[n]);
-        checkShaft(model,n);
+        if (n==12) {
+            // Without the survey the full original tower must still pass.
+            auto fallback=sites[12];
+            for (auto& way:fallback.ways) way.tags["name"]="Unsurveyed";
+            checkShaft(Model(fallback),12);
+            std::cout<<"tower 12 unsurveyed fallback passes\n";
+        }
+        checkShaft(model,n,n==12);
         if (n>4) continue;
         for (float d:{32.f,135.f,390.f,850.f,1200.f}) measure(model,n,d,false);
         measure(model,n,390,true);
