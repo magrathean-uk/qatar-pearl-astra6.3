@@ -299,6 +299,7 @@ struct Cover {
 #include "SlipReturns.hpp"
 #include "LaneFlare.hpp"
 #include "HayrTaper.hpp"
+#include "BoulevardMerge.hpp"
 
 struct Builder {
   const MapData& map;
@@ -307,6 +308,7 @@ struct Builder {
   SlipReturns slipReturns;
   LaneFlare laneFlare;
   HayrTaper hayrTaper;
+  BoulevardMerge boulevardMerge;
   RoadFaces faces;
   marsa_span::Span span;
   marsa::passage::Opening gate;
@@ -715,6 +717,7 @@ struct Builder {
     slipReturns.fit(*this);
     laneFlare.fit(*this);
     hayrTaper.fit(*this);
+    boulevardMerge.fit(*this);
     for (const Junction& J : junctions) cover.addPoly(J.ring, J.y);
     gate.addCover(cover);
     quartier.fit(*this);
@@ -1023,6 +1026,7 @@ struct Builder {
   // patch within 1.2 m. Returns the gap (0 when none); seg and deck height of the neighbour through the out parameters.
   float goreGap(int ci, const TV& v, Vec3 e, Vec3 n, const Road& r, int& seg, float& y) const {
     seg = -1; y = e.y;
+    if (boulevardMerge.owns(ci, v.a, dot(n, v.r))) return 0;
     if (!surfaceMerge(r,e.y)) return 0;
     Vec3 tr = v.fwd ? v.t : -v.t;
     for (float w = 0.3f; w <= 4.5f; w += 0.25f) {
@@ -2144,6 +2148,7 @@ struct Builder {
     if (tv.size() < 2) return;
     laneFlare.shape(ci,tv);
     hayrTaper.shape(ci,tv);
+    boulevardMerge.shape(*this,ci,tv);
     if (regisDrive) for (auto& tie:regis::detail::ties) {
       for (TV* v:{&tv.front(),&tv.back()}) if (dist2d(v->p,tie.p)<.002f) {
         // Centreline interpolation across a cut leaves a lip at the toe.
@@ -2205,7 +2210,7 @@ struct Builder {
       bool elbow = (ci==abrajSlip.exitChain && i && v.a-tv.front().a<=14.f) || slipReturns.bend(ci);
       bool regular = i == 0 || i + 1 == tv.size() || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f ||
                      avenue || (court && std::abs(v.a-10.06f)<.05f) || (regisDrive && regis::graded(road.w->id));
-      if (regular || elbow || laneFlare.keep(ci,v.a,6.5f) || hayrTaper.keep(ci,v.a)) {
+      if (regular || elbow || laneFlare.keep(ci,v.a,6.5f) || hayrTaper.keep(ci,v.a) || boulevardMerge.farRow(road.w->id)) {
         farRows.push_back({row[0], row[3], row[6]});
         if (!court || v.a>=11) for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f, road.fans);
         if (regular && !elbow) lastFar = v.a;
@@ -2216,6 +2221,7 @@ struct Builder {
           const Color cr{0.93f, 0.90f, 0.82f}, cc{0.70f, 0.69f, 0.66f};
           for (int k = 0; k < 2; k++) {
             bool right = (k == 1) == v.fwd; float sd = k ? 1.f : -1.f; Vec3 nn = v.r * sd;
+            if (boulevardMerge.owns(ci, v.a, sd)) continue;
             float pave = (right ? road.paveR : road.paveL) ? road.pave : 0.f, w = v.hw;
             float off = w + kKerbW + pave + 0.22f;
             Vec3 a = v.p + nn * w + kUp * 0.004f, b = v.p + nn * off + kUp * (kKerbH - 0.03f), c = v.p + nn * off + kUp * (kKerbH + 0.92f), d = v.p + nn * off + kUp * -0.95f;
@@ -2289,6 +2295,7 @@ struct Builder {
       for (size_t i = 1; i + 1 < er.size(); i++) er[i].pave = std::min(er[i].pave, std::max(er[i - 1].pave, er[i + 1].pave));
       laneFlare.edges(ci,side,er);
       hayrTaper.edges(ci,side,er);
+      boulevardMerge.edges(ci,side,er);
       // Keep turf beside the fourth trunk as the footway begins. Its inner
       // paving and the kerb still follow the unmodified crest.
       for (auto& row : er) if (parkSide(row) && grade.s(row.e)>0 && grade.s(row.e)<8.1f)
@@ -2462,6 +2469,7 @@ struct Builder {
         i = j + 1;
       }
     }
+    boulevardMerge.emit(*this, ci);
     // bridges: piers under high decks
     // Gewan deck: one cream abutment where each ramp wall meets the deck, generic piers only off the pylon span (deck s
     // 70..185, pylons belong to Landmarks). gs: arc length along the deck way.
@@ -2612,9 +2620,14 @@ struct Builder {
         for (int sd = -1; sd <= 1; sd += 2) {
           bool travelRight = r.one && ((sd > 0) == runFwd);
           withGaps(a0, a1, [&](float u0, float u1, bool) {
-            if (travelRight) dashed(c, u0, u1, sd * (hw - 0.4f), 0.15f, 0.3f, 0.9f, W, marks,
-                                    ci==laneFlare.abraj.chain ? a0 : u0);  // dotted, 03_3200
-            else lineAlong(c, u0, u1, sd * (hw - 0.45f), 0.15f, W, marks);
+            auto line = [&](float x0, float x1) {
+              if (travelRight) dashed(c, x0, x1, sd * (hw - 0.4f), 0.15f, 0.3f, 0.9f, W, marks,
+                                      ci==laneFlare.abraj.chain ? a0 : u0);  // dotted, 03_3200
+              else lineAlong(c, x0, x1, sd * (hw - 0.45f), 0.15f, W, marks);
+            };
+            float m0 = u1, m1 = u1;  // the Pearl Boulevard slip paints its own taper lines (BoulevardMerge.hpp)
+            if (boulevardMerge.edgeCut(ci, sd, u0, u1, m0, m1)) { if (m0 > u0) line(u0, m0); if (u1 > m1) line(m1, u1); }
+            else line(u0, u1);
           });
         }
       }
