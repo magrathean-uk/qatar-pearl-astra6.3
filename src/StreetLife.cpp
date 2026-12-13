@@ -14,6 +14,7 @@
 #include "MedinaLife.hpp"
 #include "DebsTerrace.hpp"
 #include "WestBerths.hpp"
+#include "LawnHeads.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -478,12 +479,21 @@ Stats buildStats(Scene& sc, const MapData& map) {
     for (size_t i = 0; i < posts.size(); i++) {
       Vec3 dd; wayPoint(*s201, snapTo(*s201, posts[i].x, posts[i].z).s, &dd);
       prop(PropKind::ChainPost, posts[i], yawOf(dd));
-      if (i + 1 < posts.size()) {
+      // no chain over a skipped post: the service-drive openings stay clear of the 2.2 m links
+      if (i + 1 < posts.size() && lawnheads::linkable(posts[i], posts[i + 1])) {
         std::vector<Vec3> ch;
         Vec3 p0 = posts[i] + Vec3{0, 0.77f, 0}, p1 = posts[i + 1] + Vec3{0, 0.77f, 0};
         for (int k = 0; k <= 10; k++) { float t = k / 10.f; Vec3 q = p0 + (p1 - p0) * t; q.y -= 0.14f * 4 * t * (1 - t); ch.push_back(q); }
         furniture.at(p0).pipe(ch, 0.011f, {0.03f, 0.03f, 0.03f}, Metal, 5);
       }
+    }
+    // pop-up sprinkler heads on the east lawn by drive 771916794 (Q_0869 .. Q_0878), grass only, visual only
+    bool drive = false;
+    for (const Way& way : map.ways) drive |= way.id == lawnheads::kDrive && way.get("pearl") == "road";
+    if (!drive) st.notes.push_back("street 201 drive 771916794 missing");
+    else for (Vec3 c : lawnheads::kHeads) {
+      if (fp.onCarriageway(c.x, c.z, c.y)) { st.notes.push_back("lawn head on carriageway"); continue; }
+      lawnheads::head(furniture.at(c), c);
     }
   }
   // ---------------- key 2, Pearl Boulevard eastbound under the tower footbridge (f3205): cones and a queue at the kerb
