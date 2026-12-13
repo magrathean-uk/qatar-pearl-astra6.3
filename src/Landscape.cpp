@@ -19,6 +19,7 @@
 #include "WestGarden.hpp"
 #include "RegisDrive.hpp"
 #include "VergeClear.hpp"
+#include "MedinaBowls.hpp"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -1300,6 +1301,32 @@ void seatGarden(Ctx& c, const Scene& sc, const verge201::Grade& g) {
 #include "AlhambraGarden.hpp"
 #include "ClockGarden.hpp"
 
+// Medina Centrale: the six open root bowls of the dry beds (MedinaBowls.hpp).
+// Shared tree meshes only, no skyline chunk vertices. A bowl already holding
+// another plant, pole, bench or parked car keeps it and gets no tree.
+void placeMedinaBowls(Ctx& c, Scene& sc) {
+  std::array<medina_bowls::Tree, 6> trees;
+  if (!medina_bowls::bowls(c.w.map, trees)) return;
+  for (const auto& t : trees) {
+    V2 p = xz(t.foot);
+    const TreeSpec& s = c.kit.treeSpec[t.variant];
+    bool held = c.carNear(p);
+    c.takenGrid.query(p, 4.f, [&](int i) {
+      const Taken& o = c.taken[size_t(i)];
+      if (o.kind != 5 && len2(p - o.p) < std::max(1.2f, o.kind <= 1 ? o.r : o.r + .5f)) held = true;
+    });
+    for (const LandscapeSolid& o : c.solids) if (len2(p - xz(o.p)) < 1.2f) held = true;
+    if (held) continue;
+    const uint32_t* ids = c.kit.tree[t.variant];
+    sc.objects.push_back({ids[0], t.foot, t.yaw, t.scale, t.tint, 0, medina_bowls::lod0});
+    sc.objects.push_back({ids[1], t.foot, t.yaw, t.scale, t.tint, medina_bowls::lod0 - 6, medina_bowls::lod1});
+    sc.objects.push_back({ids[2], t.foot, t.yaw, t.scale, t.tint, medina_bowls::lod1 - 10, medina_bowls::end});
+    c.take(p, s.crownR * t.scale.x, 0);
+    c.solids.push_back({t.foot, s.trunkR * 1.1f * t.scale.x, LandscapeSolidKind::Trunk});
+    c.st.trees++;
+  }
+}
+
 void emit(Ctx& c, Scene& sc, bool westGarden) {
   // Keep reservations and thinning identical elsewhere on the island.
   if (westGarden) {
@@ -1412,6 +1439,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
     });
   }
   clockgarden::place(c, scene);
+  placeMedinaBowls(c, scene);
   emit(c, scene, westGarden);
   alhambra::build(c, scene, o0);
   isolagarden::build(scene, map, c.kit, c.solids);   // Isola Dana islets (x > 2300), appended after the older placement
