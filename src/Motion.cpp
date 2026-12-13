@@ -2501,6 +2501,7 @@ struct Motion::Impl {
 #include "MergePocket.inl"
 #include "ShoulderLock.inl"
 #include "ForkHold.inl"
+#include "TripleYield.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
@@ -2569,6 +2570,7 @@ struct Motion::Impl {
     }
     if (c.passId) {  // keep the pass until the other car is no longer alongside
       for (const Car& q : cars) if (q.id == c.passId) {
+        if (transferTriplePass(self, k, q)) return;
         if (stalePassBehind(self, q, k)) break;
         if ((sideBy(c.p, c.yaw, c.hl, q.p, true) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, true)) && !facingPassVoid(self, q)) return;
         // After a withdrawal the waiting approach can be outside both
