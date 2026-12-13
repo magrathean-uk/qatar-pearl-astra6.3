@@ -1,6 +1,6 @@
 # Teatro Palazzo 4 parking attendant
 
-One original adult attendant stands on the shared pier between the resident and public garage mouths of [Teatro Palazzo 4](TeatroFrontage.md), as in survey drive 21 (Q_8488, Q_8494, Q_8498, Q_8502, Q_8507). No face is copied.
+One original adult attendant stands on the shared pier between the resident and public garage mouths of [Teatro Palazzo 4](TeatroFrontage.md), as in survey drive 22 (Q_8488, Q_8494, Q_8498, Q_8502, Q_8507). No face is copied.
 
 ## Placement
 
@@ -26,6 +26,6 @@ Absolute time keeps the pose continuous across bands. By day a 15 s weight shift
 
 ## Checks
 
-`tests/check-teatroattendant.sh` (Linux): registration against each of the three ways and a moved footprint corner; stance numbers; mesh validity and materials; every placed vertex on or above the apron and off the carriageway; sole contact; joint continuity; planted shoes; pier and mouth clearance; no intersection with district or landscape triangles; unobstructed sight of head and chest from three driver eyes in the arriving lane; pedestrians (closest 9.9 m) and props clear; identical static placements and dynamic lists elsewhere when the Teatro anchor is removed. `TEATROATTENDANT_PPM=1` writes front, side, back, driver and pier proof views.
+`tests/check-teatroattendant.sh` (Linux): registration against each of the three ways and a moved footprint corner; stance numbers; mesh validity and materials; every placed vertex on or above the apron and clear of the through lanes; sole contact; joint continuity; planted shoes; pier and mouth clearance; no intersection with district or landscape triangles; unobstructed sight of head and chest from three driver eyes in the arriving lane; pedestrians (closest 9.9 m) and props clear; identical static placements and dynamic lists elsewhere when the Teatro anchor is removed. `TEATROATTENDANT_PPM=1` writes front, side, back, driver and pier proof views.
 
-The road apron itself belongs to the road layer. In this branch no road surface lies under the soles yet; the lead checks the final surface after integrating `TeatroApron`.
+Both shoes sit on the [graded apron](TeatroApron.md) inside the white pier outline. The test samples the actual asphalt triangles beneath the contact vertices at both viewing distances. It also rebuilds the road mask without the garage and checks that the figure clears the through lanes.

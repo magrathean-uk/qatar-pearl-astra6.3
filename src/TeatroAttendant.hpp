@@ -1,6 +1,6 @@
 #pragma once
 // Teatro Palazzo 4, Corso Venezia. One parking attendant on the shared pier between the resident and public garage
-// mouths (survey drive 21, Q_8488..Q_8507). Private to StreetLife; see docs/TeatroAttendant.md.
+// mouths (survey drive 22, Q_8488..Q_8507). Private to StreetLife; see docs/TeatroAttendant.md.
 // Original adult figure: no face is copied. Generic WalkingClothes templates and PersonHead are reused unchanged;
 // only the colours, two epaulettes, a black belt and a breast pocket are added here.
 #include "Geo.hpp"

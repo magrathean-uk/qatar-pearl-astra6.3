@@ -256,11 +256,23 @@ int main() {
     for (auto& i : b) CHECK(i.mesh >= first + 7);
   }
 
-  // Neighbours: the pier and everything else static except the road layer (whose apron is the lead's integration).
+  // Neighbours: the pier and everything else static except the road layer, sampled separately under the shoes.
   Vec3 lo{base.x - 1.2f, base.y - .2f, base.z - 1.2f}, hi{base.x + 1.2f, base.y + 2.2f, base.z + 1.2f};
   auto others = gather(sc, roadsEnd, sc.objects.size(), lo, hi);
   auto ground = gather(sc, 0, roadsEnd, lo, hi);
   RoadFootprint roads(map);
+  // The new access ramp is included in the paved road mask. Remove only
+  // the garage registration for a second query against the traffic lanes.
+  auto noApron = map;
+  for (auto& w : noApron.ways) if (w.id == 912649427) w.id = -w.id;
+  RoadFootprint lanes(noApron);
+  auto pavement = [&](Vec3 p) {
+    float y = -100.f;
+    for (auto& face : ground)
+      if (face.mat == Asphalt) y = std::max(y,face.height(p));
+    return y;
+  };
+  float worstGradeError = 0;
   auto start = pose(first, approach, 0, false);
   float pierGap = 10, mouthN = 10, mouthS = 10, edge = 10, contactMin = 10, lift = -10;
   float travel[2] = {0, 0}, turnLo[2] = {10, 10}, turnHi[2] = {-10, -10};
@@ -298,11 +310,22 @@ int main() {
         pierGap = std::min(pierGap, v.p.x - fit.wallX(v.p.z));
         mouthN = std::min(mouthN, v.p.z - ta::kResidentZ1);
         mouthS = std::min(mouthS, ta::kPublicZ0 - v.p.z);
-        CHECK(!roads.onCarriageway(v.p.x, v.p.z));
+        CHECK(!lanes.onCarriageway(v.p.x, v.p.z));
         float dd, DD;
         fit.apron(v.p.x, v.p.z, dd, DD);
         edge = std::min(edge, dd);
-        if (k == 4 || k == 9) { if (above < .002f) ++contacts; contactMin = std::min(contactMin, above); }
+        if (k == 4 || k == 9) {
+          if (above < .002f) {
+            ++contacts;
+            if (j % 40 == 0) {
+              CHECK(roads.onCarriageway(v.p.x, v.p.z));
+              float y = pavement(v.p);
+              worstGradeError = std::max(worstGradeError, std::fabs(y - fit.ground(v.p.x,v.p.z)));
+              CHECK(v.p.y - y >= -.002f && v.p.y - y < .004f);
+            }
+          }
+          contactMin = std::min(contactMin, above);
+        }
         else lift = std::max(lift, -above);
       }
       if (k == 4 || k == 9) CHECK(contacts >= (detailed ? 9 : 5));
@@ -328,10 +351,14 @@ int main() {
   CHECK(turnHi[0] - turnLo[0] > .3f && turnHi[1] - turnLo[1] < turnHi[0] - turnLo[0]);
   CHECK(cost[0] < 9000 && cost[1] < 3000);
 
-  // Surfaces under the soles in this branch's generic road layer (the graded apron is integrated by the lead).
+  std::printf("Maximum shoe-to-apron grade error %.5f m\n",worstGradeError);
+  CHECK(worstGradeError < .002f);
+  // Cross-check each sole against the assembled apron, including the pier marking.
   for (auto& s : {start[4], start[9]}) {
     float y = -100; uint32_t mat = Count;
     for (auto& f : ground) { float h = f.height(s.p); if (h > y && h < .6f) { y = h; mat = f.mat; } }
+    CHECK(std::fabs(pavement(s.p) - fit.ground(s.p.x, s.p.z)) < .002f);
+    CHECK(mat == Asphalt || mat == RoadMark);
     std::printf("Sole at (%.3f, %.3f): apron %.4f, current road layer %.4f (material %u)\n", s.p.x, s.p.z,
                 fit.ground(s.p.x, s.p.z), y, mat);
   }
