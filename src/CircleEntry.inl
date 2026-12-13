@@ -112,17 +112,17 @@ void circleEntryHold(const Drv& d, int conn, float brake, float& stop) const {
   if (rest <= 0) return;
   std::vector<FS> fs; float ds; int sc;
   walk(d.path, d.s, d.nextConn, d.lat, rest + 0.5f, 0.25f, false, 0, 0, fs, ds, sc);
-  auto clear = [&](float x) {
+  auto clear = [&](float x, const auto& pathsAhead) {
     size_t k = 0;
     while (k + 1 < fs.size() && fs[k + 1].d <= x) ++k;
     const Obb body = mkObb(fs[k].p, yawOf(fs[k].t), d.hl + kHoldClear, d.hw + kHoldClear);
     V2 n; float depth;
-    for (const Obb& o : sweep) if (satObb(body, o, n, depth)) return false;
+    for (const Obb& o : pathsAhead) if (satObb(body, o, n, depth)) return false;
     return true;
   };
-  if (clear(rest)) return;
+  if (clear(rest, sweep)) return;
   for (float x = rest - 0.25f; x >= std::max(0.0f, rest - 6.0f); x -= 0.25f) {
-    if (!clear(x)) continue;
+    if (!clear(x, sweep)) continue;
     // Keep the normal rules for a driver too close to stop there.
     if (x < brake) return;
     stop -= rest - x;
