@@ -1,7 +1,6 @@
 # Blue sky
 
-Optional cloudless, hazeless Gulf daylight sky. Off by default; every normal
-view, start and default is unchanged.
+Press B in bright daylight for a cloudless Gulf sky. The standard sky is the default at every start.
 
 ## Use
 
@@ -34,15 +33,9 @@ view, start and default is unchanged.
 
 ## Source and measurement
 
-The patch is the lead's "breeze" variant
-(`lowbeam19/blueFlight22/{basis,breeze}.metal`): breeze is basis plus this
-single `sceneSky` block, and basis `sceneSky` is byte-identical to the live
-one without it, so only that block was taken; the newer night glass and lagoon
-work is untouched. Fitted against levelled boulevardRoll22 survey frames
-(`Q_8004.jpg`, `Q_8184.jpg` and others), drive #23 in 25 views: at
-`--sun -.697 .585 .421`, 12 held-out frames, 143 altitude regions, sky RGB
-mean absolute error 35.05 -> 11.00 (of 255). Those figures are the lead's
-measurement and were not re-run here.
+The [Pearl Boulevard survey](BoulevardDrive.md) compares the standard sky and the optional clear sky against [the recorded drive](https://www.youtube.com/watch?v=waqy2Q2jYVs&t=1316s). Both native runs use the same 25 viewpoints with `--sun -.697 .585 .421`. In 297 sky regions, mean absolute RGB error fell from 34.68 to 11.67 on a 0–255 scale. Twelve of those views helped select the final shader. The result applies to this clear daytime recording.
+
+A separate native check paired five views per condition with the option on and off. In bright daylight all five changed. At night, in haze and at low sun, all 15 pairs matched pixel for pixel. The full gate also passed the keyboard checks on the integrated Mac build.
 
 ## Checks
 
