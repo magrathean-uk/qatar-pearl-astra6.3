@@ -7,6 +7,7 @@
 // smooth gradient normals and vertex ambient occlusion baked from the field. One near mesh (pier, lion, cap) is
 // instanced at both piers; a coarse lion and box pier carry the silhouette to 260 m and a bare pier beyond.
 #include "Geo.hpp"
+#include "VeneziaLeaf.hpp"
 #include "VeneziaPosts.hpp"
 #include <algorithm>
 #include <array>
@@ -314,13 +315,26 @@ inline void tallPier(Geo& g) {
            {1.04f, 5.13f}, {.99f, 5.15f}, {.68f, 5.15f}, {.68f, 5.36f}, {.655f, 5.40f}, {.62f, 5.44f}}, capIvory);
   top(g, .62f, kCapTop, capIvory);
 }
-inline void lowPier(Geo& g, Vec3 at) {
+inline void lowPier(Geo& g, Vec3 at, bool far=false) {
   auto mk = g.mark();
-  ring(g, {{.63f, -.30f}, {.63f, .30f}, {.60f, .34f}, {.55f, .40f}}, plinthTone);
-  panelled(g, .55f, .40f, 1.98f, .33f, .62f, 1.80f, .035f, pierCream, panelShade);
+  float rise=far?.34f:0;
+  if (far) {
+    // A single splayed step under the end of the sloping rail. The two
+    // ends and the middle of this course are the three stone contacts.
+    Vec3 toe=houses::leaf::foot()-at;
+    g.prism({toe+Vec3{-.63f,0,-.63f},toe+Vec3{-.63f,0,.63f},
+             {-.63f,0,.63f},{.63f,0,.63f},{.63f,0,-.63f},toe+Vec3{.63f,0,-.63f}},
+             {},-.30f,.60f,plinthTone,Stone);
+  } else {
+    ring(g, {{.63f, -.30f}, {.63f, .30f}}, plinthTone);
+  }
+  ring(g, {{.63f, .30f}, {.60f, .34f}, {.55f, .40f}}, plinthTone);
+  panelled(g, .55f, .40f, 1.98f+rise, .33f, .62f, 1.80f+rise, .035f, pierCream, panelShade);
+  auto cap=g.mark();
   ring(g, {{.55f, 1.98f}, {.58f, 2.0f}, {.61f, 2.06f}, {.66f, 2.13f}, {.68f, 2.20f}, {.68f, 2.28f}, {.62f, 2.30f}, {.52f, 2.30f},
            {.52f, 2.40f}, {.46f, 2.46f}}, capIvory);
   top(g, .46f, 2.46f, capIvory);
+  if (rise) g.transform(cap, {0,rise,0});
   g.transform(mk, at);
 }
 // Wrought iron gate leaf folded back against the outboard side: stiles, rails, spear-headed bars and its brace.
@@ -409,16 +423,19 @@ inline BuildInfo build(Scene& scene, const MapData& map) {
     scene.objects.push_back({info.farMesh, p, yaw, {1, 1, 1}, {1, 1, 1}, kNearBand, kFarBand});
     scene.objects.push_back({info.bareMesh, p, yaw, {1, 1, 1}, {1, 1, 1}, kFarBand, kBareBand});
   }
-  // Outboard wings in each pier's frame (local +x is the near pier's outboard side): the gate leaf folded back
-  // between the tall pier and the lower stone pillar.
-  for (int k = 0; k < 2; ++k) {
-    float s = k == 0 ? 1.f : -1.f, out = length(lowPiers[k] - posts[k]);
-    Geo w;
-    gateLeaf(w, s * .86f, s * (out - .60f), .30f);
-    lowPier(w, {s * out, lowPiers[k].y - posts[k].y, 0});
-    info.wing[k] = w.finish(scene);
-    scene.objects.push_back({info.wing[k], posts[k], yaw, {1, 1, 1}, {1, 1, 1}, 0, 200});
-  }
+  // Only the near wing lies along the post line. The far leaf follows
+  // the corner towards the viewer, in the same frame as the gatehouses.
+  Geo nearWing,farWing;
+  float out=length(lowPiers[0]-posts[0]);
+  gateLeaf(nearWing,.86f,out-.60f,.30f);
+  lowPier(nearWing,{out,lowPiers[0].y-posts[0].y,0});
+  lowPier(farWing,houses::leaf::low,true);
+  houses::leaf::ironwork(farWing);
+  houses::leaf::garden(farWing);
+  info.wing[0]=nearWing.finish(scene);
+  info.wing[1]=farWing.finish(scene);
+  scene.objects.push_back({info.wing[0],posts[0],yaw,{1,1,1},{1,1,1},0,200});
+  scene.objects.push_back({info.wing[1],posts[1],std::atan2(houses::axis().z,houses::axis().x),{1,1,1},{1,1,1},0,200});
   return info;
 }
 }  // namespace pearl::venezia

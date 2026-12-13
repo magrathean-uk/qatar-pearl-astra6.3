@@ -11,6 +11,7 @@
 #include "WorldObstacles.hpp"
 #include <cstdio>
 #include <cstdlib>
+#include <string_view>
 
 using namespace pearl;
 namespace h = venezia::houses;
@@ -131,6 +132,38 @@ void contact(const MapData& map) {
   });
   std::printf("Motion kept %d/%d new gate rounds\n",kept,expected);
   check(kept==expected && kept>0,"no lane-filtered round or duplicate gate");
+  auto wallGap=[&](Vec3 p) {
+    float d=100;
+    for (auto& f:m.fixtures()) if (f.kind==FixtureKind::Gate)
+      d=std::min(d,std::hypot(p.x-f.p.x,p.z-f.p.z)-f.radius);
+    return d;
+  };
+  // The removed positions are in open space. Neither the old marker
+  // nor the transverse post line should still stop the car.
+  check(wallGap(h::seat(1,-2.84f,2.37f))>.35f && wallGap(h::seat(1,0,4.3f))>1.5f,
+        "old marker and far post left no solid behind");
+  int arrows=0;
+  for (const auto& sign:signs::planSigns(map)) {
+    if (sign.way!=256499031 || sign.key!="arrow_left") continue;
+    ++arrows;
+    Vec3 half=h::signRight()*1.625f;
+    float clearance=distance(sign.p,h::signCentre()-half,h::signCentre()+half)-h::signDepth*.5f;
+    std::printf("Turn arrow centre to marker envelope %.3f m\n",clearance);
+    check(clearance>.25f,"paved splitter leaves the turn arrow pole clear");
+  }
+  check(arrows==1,"Street 201 turn arrow present");
+  Vec3 a=h::seat(1,-.81f,.535f),b=h::seat(1,-3.4f,4.345f);
+  float worst=-10;
+  for (int i=0;i<=100;++i) worst=std::max(worst,wallGap(a+(b-a)*(i*.01f)));
+  check(worst<.08f,"no open section between the iron and either stone end");
+  int lamps=0;
+  for (auto& f:m.fixtures()) {
+    if (f.kind!=FixtureKind::Lamp || length(f.p-venezia::posts[1])>=6) continue;
+    ++lamps;
+    check(distance(f.p,a,b)>1.25f && wallGap(f.p)>f.radius+.28f && std::abs(f.p.y+.105f)<.012f,
+          "pedestrian lantern stays at grade and clear of the gate");
+  }
+  check(lamps==1,"single far lantern");
   MapData control=map;
   for (Way& w:control.ways) if (w.id==venezia::kSlipEast) w.pts.back().x+=1.1f;
   Scene disabled;
@@ -161,22 +194,27 @@ void contact(const MapData& map) {
   drive(h::seat(0,4.51f,h::nearHouse.inner),-h::axis());
   drive(h::seat(1,6.69f,h::sideEdge(6.69f)),unit(h::axis()+h::inward()*(h::splay/(h::counter.back-h::counter.front))));
   Vec3 dir=cross(h::up,h::signRight());
-  drive(h::signCentre()-dir*.38f,dir);
+  drive(h::signCentre()-dir*(h::signDepth*.5f),dir);
+  // Approach the visible iron normally, between the stone pier and
+  // lantern. Use surveyed face points independent of the contact loop.
+  dir=unit(cross(h::up,b-a));
+  drive(a+(b-a)*.40f,dir);
 }
 
 // Rasterise the near geometry with the renderer's basis, opaque on both
 // sides including whole leaf cards. Count only *visible* pixels after the
 // real piers, ironwork, existing planting and signs have all had their turn.
-enum Surface { Background, NearWall, FarWall, Glazing, SidePane, NearPanel, FarPanel, Letter, CountSurfaces };
+enum Surface { Background, NearWall, FarWall, Glazing, SidePane, NearPanel, FarPanel, Letter, Marker, Rail, Bed, CountSurfaces };
 struct Shot {
   const char* name;
   Camera eye;
   std::array<int,4> sash{};   // observed left, top, right, bottom in the supplied still
+  std::array<int,2> iron{};   // observed left and right extent at the two close eyes
 };
 struct Pixel { float inverse=0; Surface id=Background; Color colour{.58f,.70f,.82f}; };
 constexpr int width=1280, height=720;
 using Counts=std::array<int,CountSurfaces>;
-Counts capture(const Scene& scene,unsigned base,Shot shot) {
+Counts capture(const Scene& scene,unsigned base,unsigned leaf,Shot shot) {
   auto camera=render::rotation(shot.eye.yaw,shot.eye.pitch,shot.eye.roll);
   std::vector<Pixel> pixels(width*height);
   auto edge=[](Vec3 a,Vec3 b,float x,float y) { return (b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x); };
@@ -204,7 +242,9 @@ Counts capture(const Scene& scene,unsigned base,Shot shot) {
         if (v.mat==Glass || v.mat==Facade) id=v.n.z>.99f?Glazing:SidePane;
       }
       if (i.mesh==base+4 && v.mat==Paint) id=length(i.p-venezia::posts[0])<10?NearPanel:FarPanel;
-      if (i.mesh==base+6 && v.mat==Metal) id=Letter;
+      if (i.mesh==base+6) id=v.mat==Metal?Letter:Marker;
+      if (i.mesh==leaf && v.mat==Metal) id=Rail;
+      if (i.mesh==leaf && v.mat==Leaves) id=Bed;
       Vec3 n=render::rotation(i.yaw,i.pitch,i.roll)*v.n;
       float light=.71f+.29f*std::max(0.f,dot(n,Vec3{.878f,.413f,-.219f}));
       for (int y=y0;y<=y1;++y) for (int x=x0;x<=x1;++x) {
@@ -229,11 +269,13 @@ Counts capture(const Scene& scene,unsigned base,Shot shot) {
     }
   }
   Counts visible{};
-  std::array<int,4> limits{width,height,0,0};
+  std::array<int,4> limits{width,height,0,0},letters=limits,rail=limits;
   for (int y=0;y<height;++y) for (int x=0;x<width;++x) {
     Surface id=pixels[y*width+x].id;
     ++visible[id];
     if (id==Glazing) limits={std::min(limits[0],x),std::min(limits[1],y),std::max(limits[2],x),std::max(limits[3],y)};
+    if (id==Letter) letters={std::min(letters[0],x),std::min(letters[1],y),std::max(letters[2],x),std::max(letters[3],y)};
+    if (id==Rail) rail={std::min(rail[0],x),std::min(rail[1],y),std::max(rail[2],x),std::max(rail[3],y)};
   }
   if (shot.sash[0]) {
     // Allow for the frame, reveal and slight camera-fit error. A ~0.5 m
@@ -241,22 +283,56 @@ Counts capture(const Scene& scene,unsigned base,Shot shot) {
     for (int j=0;j<4;++j) check(std::abs(limits[j]-shot.sash[j])<=17,"counter tracks filmed aperture");
     std::printf("Sash %d %d %d %d. ",limits[0],limits[1],limits[2],limits[3]);
   }
-  std::printf("%s pixels near/far walls %d/%d glass %d/%d shutters %d/%d letters %d\n",shot.name,
+  if (shot.iron[0]) {
+    check(std::abs(rail[0]-shot.iron[0])<20 && std::abs(rail[2]-shot.iron[1])<20 &&
+          rail[3]-rail[1]>300,"iron outline tracks the filmed span");
+    check(visible[Rail]>16000 && visible[Bed]>23000,"iron and planted edge face the camera");
+  }
+  if (std::string_view(shot.name)=="survey4152")
+    check(letters[2]<300 && letters[2]-letters[0]>105 && letters[3]-letters[1]>=11 &&
+          std::abs(letters[1]-602)<8,"name resolves at the left edge at the measured height");
+  std::printf("%s pixels near/far walls %d/%d glass %d/%d shutters %d/%d letters %d",shot.name,
               visible[NearWall],visible[FarWall],visible[Glazing],visible[SidePane],visible[NearPanel],visible[FarPanel],visible[Letter]);
+  if (visible[Letter]) std::printf(" [%d,%d..%d,%d]",letters[0],letters[1],letters[2],letters[3]);
+  std::printf(" marker %d iron %d",visible[Marker],visible[Rail]);
+  if (visible[Rail]) std::printf(" [%d,%d..%d,%d]",rail[0],rail[1],rail[2],rail[3]);
+  std::printf(" bed %d\n",visible[Bed]);
   return visible;
 }
 
 void views(Scene& scene,const MapData& map,unsigned base) {
-  venezia::build(scene,map);
+  auto leaf=venezia::build(scene,map).wing[1];
   buildSigns(scene,map);
+  auto view=[&](Shot shot){return capture(scene,base,leaf,shot);};
+  constexpr float rad=.01745329252f;
+  auto approach=view({"survey4152",{{-302.984f,1.290f,-932.543f},40.132f*rad,11.290f*rad,.28f*rad}});
+  check(approach[Letter]>350 && approach[Rail]>1200,"turn approach resolves both lettering and gate");
+  auto passing=view({"survey4154",{{-300.245f,1.290f,-935.995f},40.667f*rad,11.544f*rad,.28f*rad}});
+  auto edge=view({"survey4156",{{-297.533f,1.290f,-939.368f},41.036f*rad,11.735f*rad,.40f*rad}});
+  check(passing[Letter]>100 && edge[Letter]<passing[Letter],"name slips out of view during approach");
+  const Shot turn[]={
+    {"survey4171",{{-287.363f,1.290f,-957.981f},7.671f*rad,11.241f*rad,1.51f*rad}},
+    {"survey4172",{{-287.449f,1.290f,-958.799f},2.924f*rad,10.912f*rad,1.62f*rad}},
+    {"survey4173",{{-287.677f,1.290f,-959.682f},-2.989f*rad,10.502f*rad,1.61f*rad},{},{370,764}},
+    {"survey4174",{{-287.966f,1.290f,-960.416f},-8.606f*rad,10.158f*rad,1.52f*rad}},
+    {"survey4175",{{-288.413f,1.290f,-961.190f},-15.455f*rad,9.829f*rad,1.34f*rad}},
+    {"survey4176",{{-288.881f,1.290f,-961.830f},-21.668f*rad,9.624f*rad,1.14f*rad}},
+    {"survey4177",{{-289.548f,1.290f,-962.566f},-28.758f*rad,9.494f*rad,.85f*rad},{},{968,1279}},
+    {"survey4178",{{-290.232f,1.290f,-963.157f},-34.803f*rad,9.431f*rad,.58f*rad}},
+    {"survey4179",{{-291.131f,1.290f,-963.816f},-41.229f*rad,9.410f*rad,.32f*rad}}
+  };
+  for (const auto& s:turn) {
+    auto c=view(s);
+    check(!c[Marker] && !c[Letter],"no stone marker in the gatehouse turn");
+  }
   // Inverse projection of the measured lion caps, sills and corner
   // pilasters, at 1280 x 720 with a 1087 px focal length.
-  auto w=capture(scene,base,{"W_2072",{{-314.18f,1.517f,-922.09f},.6558f,.1738f,.0051f}});
-  auto q=capture(scene,base,{"Q_4177",{{-289.66f,1.5513f,-962.83f},-.5055f,.1406f,.0076f},{475,455,623,560}});
-  auto r=capture(scene,base,{"Q_4179",{{-291.23f,1.4319f,-963.97f},-.7183f,.1447f,.0218f},{760,434,932,555}});
-  auto t=capture(scene,base,{"Q_4181",{{-293.30f,1.2467f,-965.21f},-.8863f,.154f,.0296f}});
-  auto a=capture(scene,base,{"approach",{{-301.1f,1.50f,-938.2f},.278f,.093f,0.f}});
-  auto sign=capture(scene,base,{"sign",{{-289.7f,1.45f,-965.4f},.15f,-.085f,0.f}});
+  auto w=view({"W_2072",{{-314.18f,1.517f,-922.09f},.6558f,.1738f,.0051f}});
+  auto q=view({"Q_4177",{{-289.66f,1.5513f,-962.83f},-.5055f,.1406f,.0076f},{475,455,623,560}});
+  auto r=view({"Q_4179",{{-291.23f,1.4319f,-963.97f},-.7183f,.1447f,.0218f},{760,434,932,555}});
+  auto t=view({"Q_4181",{{-293.30f,1.2467f,-965.21f},-.8863f,.154f,.0296f}});
+  auto a=view({"approach",{{-301.1f,1.50f,-938.2f},.278f,.093f,0.f}});
+  auto sign=view({"sign",{{-296.33f,1.45f,-954.48f},.251f,-.139f,0.f}});
   check(a[FarPanel]>3000 && a[Letter]>150 && sign[Letter]>5000,"visible panel relief and cast lettering on the approach");
   check(q[SidePane]>1000 && r[SidePane]>1800 && t[SidePane]>3500,"drive-facing service window clears the corner pier");
   check(w[NearPanel]>500 && w[FarPanel]>500 && w[Letter]>30,"both reliefs and the name from Street 201");
