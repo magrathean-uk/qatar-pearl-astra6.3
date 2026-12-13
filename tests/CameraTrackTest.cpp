@@ -331,6 +331,44 @@ int main(int argc, char **argv) {
     std::vector<Options> none;
     CHECK(!capture::manifest(dir + "/blue-bad.txt", normal, none, why) && none.empty());
   }
+  // --venezia and --gateway (docs/DriveStarts.md): exactly --pose x z yaw
+  // --demo, one start per run, inherited by manifest lines, valid with the
+  // track, the free eye and every capture mode.
+  {
+    using capture::Options;
+    using capture::parse;
+    auto ok = [](std::vector<std::string> a) {
+      Options o;
+      return parse(a, o);
+    };
+    Options v, vp, g, gp;
+    CHECK(parse({"--venezia"}, v) && parse({"--pose", "-638.58", "-730.6", "180", "--demo"}, vp));
+    CHECK(parse({"--gateway"}, g) && parse({"--pose", "-1264.1", "-179.92", "37", "--demo"}, gp));
+    CHECK(v.pose && v.demo && v.start.p.x == vp.start.p.x && v.start.p.z == vp.start.p.z &&
+          v.start.yaw == vp.start.yaw && v.start.p.y == vp.start.p.y);
+    CHECK(g.pose && g.demo && g.start.p.x == gp.start.p.x && g.start.p.z == gp.start.p.z &&
+          g.start.yaw == gp.start.yaw && !g.tour && !g.lens);
+    CHECK(ok({"--venezia", "--shot", "a.png", "--track", "t.txt", "--show-car"}));
+    CHECK(ok({"--gateway", "--video", "a.mp4", "--seconds", "30", "--fps", "30", "--track", "t.txt"}));
+    CHECK(ok({"--venezia", "--benchmark", "60"}) && ok({"--gateway", "--shots", "m.txt"}));
+    CHECK(ok({"--venezia", "--eye", "1", "2", "3", "0", "0", "--show-car"}));
+    CHECK(!ok({"--venezia", "--gateway"}) && !ok({"--gateway", "--pose", "1", "2", "3"}));
+    CHECK(!ok({"--pose", "1", "2", "3", "--venezia"}) && !ok({"--venezia", "--tour"}));
+    CHECK(!ok({"--causeway", "--gateway"}) && !ok({"--venezia", "--arrival"}));
+    CHECK(!ok({"--shot", "a.png", "--track", "t.txt", "--venezia", "--camera", "chase"}));
+    Options base;
+    CHECK(parse({"--shots", dir + "/start-shots.txt", "--track", "t.txt"}, base));
+    { std::ofstream f(dir + "/start-shots.txt"); f << "a.png --venezia --time 4\nb.png\nc.png --gateway\n"; }
+    std::vector<Options> shots;
+    std::string why;
+    CHECK(capture::manifest(dir + "/start-shots.txt", base, shots, why) && shots.size() == 3);
+    CHECK(shots.size() == 3 && shots[0].demo && shots[0].start.p.x == vp.start.p.x &&
+          shots[0].timeOffset == 4 && !shots[1].pose && !shots[1].demo && shots[2].demo &&
+          shots[2].start.yaw == gp.start.yaw && shots[2].track == "t.txt");
+    { std::ofstream f(dir + "/start-bad.txt"); f << "x.png --gateway --venezia\n"; }
+    std::vector<Options> none;
+    CHECK(!capture::manifest(dir + "/start-bad.txt", base, none, why) && none.empty());
+  }
   if (failures) {
     std::fprintf(stderr, "%d camera track check(s) failed\n", failures);
     return 1;

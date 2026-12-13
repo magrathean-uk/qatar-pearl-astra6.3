@@ -1,5 +1,6 @@
 #pragma once
 #include "CameraTrack.hpp"
+#include "DriveStarts.hpp"
 #include "Pearl.hpp"
 #include "Tour.hpp"
 #include <algorithm>
@@ -32,6 +33,9 @@ struct Options {
   // --blue-sky: optional cloudless daylight sky (Frame.blueSky,
   // docs/BlueSky.md), inherited by manifest lines like --haze.
   bool blueSky = false;
+  // --venezia or --gateway (src/DriveStarts.hpp): the id of the measured start
+  // that set pose and demo, 0 for none. Only used to reject conflicts.
+  int driveStart = 0;
 
   // Called on a key press as well as on each physics tick, so a short
   // brake or reverse tap releases guidance before the next step.
@@ -55,6 +59,20 @@ inline bool integer(const std::string &s, int &v) {
   v = int(n);
   return true;
 }
+// The --pose words: x and z in metres, yaw in degrees.
+inline bool posePoint(const std::string &x, const std::string &z,
+                      const std::string &yaw, Pose &start) {
+  if (!number(x, start.p.x) || !number(z, start.p.z) || !number(yaw, start.yaw))
+    return false;
+  start.yaw *= pi / 180;
+  return true;
+}
+// The pose a measured start shares with "--pose x z yaw".
+inline Pose startPose(const drivestarts::Start &s) {
+  Pose p;
+  posePoint(s.x, s.z, s.yaw, p);
+  return p;
+}
 inline bool parse(const std::vector<std::string> &args, Options &o,
                   bool line = false) {
   for (size_t i = 0; i < args.size(); ++i) {
@@ -71,11 +89,20 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
       o.arrival = true;
       o.demo = true;
     } else if (a == "--pose" && i + 3 < args.size()) {
-      o.pose = true;
-      if (!number(args[++i], o.start.p.x) || !number(args[++i], o.start.p.z) ||
-          !number(args[++i], o.start.yaw))
+      // A measured start owns its pose, also when inherited by a manifest line.
+      if (o.driveStart)
         return false;
-      o.start.yaw *= pi / 180;
+      o.pose = true;
+      if (!posePoint(args[i + 1], args[i + 2], args[i + 3], o.start))
+        return false;
+      i += 3;
+    } else if (const auto *s = drivestarts::byFlag(a)) {
+      // Exactly "--pose x z yaw --demo"; repeating the same start is harmless.
+      if (o.pose && o.driveStart != s->id)
+        return false;
+      o.start = startPose(*s);
+      o.pose = o.demo = true;
+      o.driveStart = s->id;
     } else if (a == "--eye" && i + 5 < args.size()) {
       o.eye = o.lens = true;
       auto &c = o.freeCamera;
@@ -165,6 +192,8 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
   }
   // Both destination drives own their start, also on inherited manifest lines.
   if ((o.causeway || o.arrival) && (o.tour || o.pose || (o.arrival && o.causeway)))
+    return false;
+  if (o.driveStart && o.tour)
     return false;
   if (!line && ((!o.audio.empty() && o.video.empty()) ||
                 (!o.shots.empty() && (!o.shot.empty() || !o.video.empty() ||
