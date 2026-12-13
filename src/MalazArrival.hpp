@@ -5,13 +5,11 @@
 // Survey coordinates are in the map's metre grid. docs/MalazArrival.md.
 #include "LandmarksKit.hpp"
 #include "LandmarksResort.hpp"
+#include "MalazCourt.hpp"
 
 namespace pearl::landmarks::malaz {
 // Pinch of the mapped butterfly fountain 771916807 in the forecourt island.
 constexpr Vec3 island{-134.2f,0,-665.2f};
-// Raised round planters of the axis palms, between the flag rows.
-constexpr Vec3 palms[]{{-112.8f,0,-660.6f},{-112.8f,0,-669.6f},{-112.4f,0,-651.2f},
-                       {-112.4f,0,-678.8f},{-115.9f,0,-643.4f},{-116.1f,0,-686.4f}};
 // Clipped beds between the drop-off lane and the facade, either side of the
 // portico: centre along the facade (metres south of the ring vertex), half
 // length and depth. Their backs stand 1.45 m clear of the facade line.
@@ -21,6 +19,7 @@ constexpr float planterRadius=1.02f, planterTop=.74f, facadeGap=1.45f;
 constexpr float stepRun=1.2f, plinthHalf=1.3f;
 constexpr Color tileCream{.93f,.86f,.72f}, copper{.47f,.215f,.098f}, wetCopper{.64f,.33f,.155f},
                 urnCream{.95f,.88f,.74f}, box{.255f,.43f,.13f}, soil{.33f,.24f,.16f};
+constexpr Color clipped{.168f,.306f,.109f};
 
 inline void foliage(Geo& g,Geo::Mark from) {
     // Solid clipped surfaces stay outside the cutout atlas range.
@@ -46,7 +45,7 @@ inline void urn(Geo& g,bool close) {
             {.66f,.47f},{.7f,.62f},{.66f,.66f},{.6f,.6f}},urnCream,Stone,sides);
     g.disc({0,.58f,0},.62f,up,soil,Sand,sides);
     auto f=g.mark();
-    g.sphere({0,1.15f,0},{.6f,.58f,.6f},box,Leaves,close?14:8,close?9:5);
+    g.sphere({0,1.15f,0},{.6f,.58f,.6f},clipped,Leaves,close?14:8,close?9:5);
     foliage(g,f);
     if(close) tufts(g,{0,1.15f,0},.6f,22);
 }
@@ -61,6 +60,7 @@ inline uint32_t cascade(Scene& s) {
         g.box({side*(plinthHalf+.08f),1.7f,0},{.24f,.18f,2*plinthHalf},tileCream,Stone);
     }
     resort::floor(g,0,0,1.665f,2*plinthHalf-.2f,2*plinthHalf-.4f,{.42f,.36f,.27f},Water);
+    grove::monogram(g);
     for(float dir:{1.f,-1.f}) {
         auto from=g.mark();
         for(int k=0;k<3;++k) {
@@ -83,10 +83,23 @@ inline uint32_t cascade(Scene& s) {
         g.box({x*2.75f,1.075f,0},{2.2f,.09f,2*plinthHalf+.1f},tileCream,Stone);
         g.box({x*4.35f,.21f,0},{1.0f,.86f,6.8f},tileCream,Tile);
         g.box({x*4.35f,.66f,0},{1.08f,.08f,6.9f},tileCream,Stone);
+        // Lower planting return, set back from the two outer bowls. The
+        // butterfly pool widens again beyond each end of this shoulder.
+        g.box({x*5.59f,.16f,.46f},{1.48f,.68f,4.2f},tileCream,Tile);
+        g.box({x*5.61f,.53f,.46f},{1.44f,.06f,4.23f},tileCream,Stone);
         auto f=g.mark();
-        g.roundedBox({x*4.35f,.84f,-.7f},{.7f,.34f,1.9f},.14f,box,Leaves,0,1);
-        g.roundedBox({x*4.35f,.84f,.7f},{.7f,.34f,1.9f},.14f,box,Leaves,0,1);
+        g.roundedBox({x*4.35f,.90f,0},{.94f,.49f,3.32f},.2f,clipped,Leaves,0,2);
+        g.roundedBox({x*3.46f,1.19f,0},{.71f,.29f,2.55f},.14f,box,Leaves,0,2);
+        g.roundedBox({x*5.60f,.82f,.46f},{1.41f,.61f,4.16f},.24f,clipped,Leaves,0,2);
+        g.sphere({x*5.49f,1.12f,-.69f},{.677f,.57f,.73f},clipped,Leaves,12,7);
+        g.sphere({x*5.52f,1.09f,1.92f},{.65f,.33f,.59f},clipped*.9f,Leaves,12,7);
         foliage(g,f);
+        for(int i=0;i<24;++i) {
+            Vec3 root{x*4.35f,1.028f,(i-11.5f)*.13f};
+            Vec3 tip=root+Vec3{x*.36f, .19f+.049f*std::cos(i*3.6f),0};
+            Vec3 d=radial(1.4f*i)*.24f;
+            g.quadUV(root-d,root+d,tip+d,tip-d,{.66f,.754f,.54f},Leaves,2.506f,.994f,2.994f,.506f);
+        }
     }
     return g.finish(s);
 }
@@ -98,10 +111,14 @@ inline uint32_t planter(Scene& s) {
             {planterRadius+.05f,planterTop},{planterRadius-.16f,planterTop},{planterRadius-.16f,planterTop-.12f}},
             tileCream,Tile,16);
     g.disc({0,planterTop-.14f,0},planterRadius-.16f,up,soil,Sand,16);
+    auto low=g.mark();
+    g.lathe({},up,{{.78f,.61f},{.89f,.81f},{.85f,.979f},{.725f,1.094f},{.49f,1.12f},{0,1.03f}},
+            clipped,Leaves,16);
+    foliage(g,low);
     for(int i=0;i<12;++i) {
         Vec3 a=radial(i*2.4f), b=cross(a,up)*.3f;
         Vec3 root=a*.42f+up*(planterTop-.15f), tip=a*.98f+up*(planterTop+.36f+.08f*std::sin(i*5.7f));
-        g.quadUV(root-b,root+b,tip+b,tip-b,{.82f,.96f,.72f},Leaves,2.505f,.995f,2.995f,.505f);
+        g.quadUV(root-b,root+b,tip+b,tip-b,{.61f,.71f,.46f},Leaves,2.505f,.995f,2.995f,.505f);
     }
     return g.finish(s);
 }
@@ -109,8 +126,7 @@ inline uint32_t planter(Scene& s) {
 // Low tiled bed against the facade with a clipped hedge, a row of box balls
 // and brass bollard lights towards the lane (frames v01-744 to 750).
 // Local +z points from the facade to the drop-off lane.
-inline uint32_t bed(Scene& s,float half,float depth,bool fountain) {
-    Geo g;
+inline void bed(Geo& g,float half,float depth,bool fountain) {
     g.box({0,.1f,depth-.14f},{2*half,.7f,.28f},tileCream,Tile);
     g.box({0,.475f,depth-.14f},{2*half+.06f,.05f,.34f},tileCream,Stone);
     for(float x:{-1.f,1.f}) g.box({x*(half-.14f),.1f,0},{.28f,.7f,2*depth},tileCream,Tile);
@@ -135,12 +151,10 @@ inline uint32_t bed(Scene& s,float half,float depth,bool fountain) {
         g.lathe({x,.25f,depth-.48f},up,{{.09f,-.05f},{.09f,.52f},{.075f,.56f},{.075f,.64f},{0,.7f}},brass,Metal,8);
         g.box({x,.79f,depth-.48f},{.16f,.05f,.16f},bronze,Metal);
     }
-    return g.finish(s);
 }
 
 // Scalloped stone bowl on a short stem in a tiled pool (frame v01-747).
-inline uint32_t bowl(Scene& s) {
-    Geo g;
+inline void bowl(Geo& g) {
     g.box({0,.08f,0},{1.7f,.66f,1.7f},tileCream,Tile);
     resort::floor(g,0,0,.36f,1.4f,1.4f,{.42f,.4f,.33f},Water);
     std::vector<GeoPt> profile{{.16f,.3f},{.14f,.62f},{.2f,.7f},{.5f,.82f},{.78f,1.02f},{.82f,1.08f},
@@ -159,7 +173,6 @@ inline uint32_t bowl(Scene& s) {
     }
     resort::floor(g,0,0,1.0f,.9f,.9f,{.42f,.4f,.33f},Water);
     g.cone({0,.98f,0},{0,1.32f,0},.03f,.004f,{.86f,.92f,.94f},Water,6);
-    return g.finish(s);
 }
 
 // Three deep arches in front of the existing bronze door wall, with lattice
@@ -231,35 +244,58 @@ inline void arrival(Scene& s,const std::vector<Vec3>& p) {
         }
     }
     Geo near,far;
-    resort::datePalm(near,true);
-    resort::datePalm(far,false);
-    Lod tree;
-    tree.build(s,near,far);
+    Lod date,shade;
+    grove::date(near,true);
+    grove::date(far,false);
+    date.build(s,near,far);
+    grove::shade(near,true);
+    grove::shade(far,false);
+    shade.build(s,near,far);
     auto ring=planter(s);
-    int serial=0;
-    for(Vec3 p:palms) {
-        float a=(++serial)*2.39996f;
-        float h=1.04f+.09f*std::cos(3*a);
-        put(s,ring,p,a,700);
-        tree.place(s,p+up*(planterTop-.16f),a,310,{.94f,h,.94f});
-        s.objects.back().farD=1450;
+    auto plant=[&](const grove::Seat& seat,Vec3 root) {
+        auto& tree=seat.date?date:shade;
+        tree.place(s,root,seat.yaw,seat.date?138:121,{seat.span,seat.height,seat.span});
+        s.objects.back().farD=700;
+    };
+    auto container=[&](const grove::Seat& seat) {
+        Vec3 p=seat.p;
+        put(s,ring,p,seat.yaw,700);
+        plant(seat,p+up*(planterTop-.16f));
         std::vector<Vec3> hull;
         for(int i=0;i<8;++i) hull.push_back(p+radial(i*pi/4)*planterRadius);
         wallRing(s,hull,planterTop);
-    }
+    };
+    for(auto& seat:grove::axis) container(seat);
+    for(auto& seat:grove::shelves) plant(seat,island+turn(seat.p,yaw));
+    // Batch the two fixed beds and the small bowl in one local mesh.
+    Geo edging;
+    Vec3 origin=bedFrame(p,beds[0]).first;
     for(const Bed& b:beds) {
         auto [c,a]=bedFrame(p,b);
-        put(s,bed(s,b.half,b.depth,b.fountain),c,a,620);
+        auto start=edging.mark();
+        bed(edging,b.half,b.depth,b.fountain);
+        if(b.fountain) {
+            auto small=edging.mark();
+            bowl(edging);
+            edging.transform(small,{-b.half+1.12f,0,.45f});
+        }
+        edging.transform(start,c-origin,a);
         std::vector<Vec3> hull{turnAt(c,a,-b.half,-b.depth),turnAt(c,a,b.half,-b.depth),
                                turnAt(c,a,b.half,b.depth),turnAt(c,a,-b.half,b.depth)};
         wallRing(s,hull,.48f);
-        // The small fountain stands beside the portico pier.
-        if(b.fountain) put(s,bowl(s),turnAt(c,a,-b.half+1.12f,.45f),a,260);
     }
+    put(s,edging.finish(s),origin,0,620);
     put(s,vestibule(s),rear,yaw,480);
     float run=plinthHalf+3*stepRun;
     std::vector<Vec3> hull{turnAt(island,yaw,-4.9f,-run),turnAt(island,yaw,4.9f,-run),
                            turnAt(island,yaw,4.9f,run),turnAt(island,yaw,-4.9f,run)};
     wallRing(s,hull,1.f);
+    for(float x:{-1.f,1.f}) {
+        auto pt=[&](float u,float v){return turnAt(island,yaw,x*u,v);};
+        wallLine(s,pt(4.9f,-1.64f),pt(6.33f,-1.64f),.56f);
+        wallLine(s,pt(6.33f,-1.64f),pt(6.33f,2.56f),.56f);
+        wallLine(s,pt(6.33f,2.56f),pt(4.9f,2.56f),.56f);
+    }
+    for(auto& seat:grove::wings) container(seat);
 }
 } // namespace pearl::landmarks::malaz
