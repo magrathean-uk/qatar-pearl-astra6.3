@@ -169,6 +169,7 @@ fragment half4 topColour(TopPixel i [[stage_in]], constant ViewData& view [[buff
 #include "Merchants.metal.h"
 #include "SignTexture.metal.h"
 #include "Night.metal.h"
+#include "DrivingLights.metal.h"
 
 struct Pixel {
     float4 position [[position]];
@@ -932,6 +933,8 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
                              device const NightEmitter* emitters [[buffer(4)]],
                              device const NightRange* ranges [[buffer(5)]],
                              device const uint* indices [[buffer(6)]],
+                             constant DriveLightBuffer& cars [[buffer(7)]],
+                             device const uchar2* blockers [[buffer(8)]],
                              texture2d_array<float> albedos [[texture(0)]],
                              texture2d<float> skyDiffuse [[texture(1)]],
                              texture2d<float> signs [[texture(2)]]) {
@@ -960,8 +963,9 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
     if (view.pad0&night::flag) {
         night::Lights lights{grid,emitters,ranges,indices};
         bool lit=night::window(i.pane,m,i.uv,i.room,base);
-        return float4(night::shade(lights,view.pad0,m,base,lit,i.p+view.eyeTime.xyz,
-                                   i.p,n,.4f,float3(1),1.f),1);
+        float3 world=i.p+view.eyeTime.xyz;
+        float3 light=night::shade(lights,view.pad0,m,base,lit,world,i.p,n,.4f,float3(1),1.f);
+        return float4(light+drive::spill(cars,blockers,world,n,-safeUnit(i.p),base,m,1.f),1);
     }
     float nl=saturate(dot(n,view.sun.xyz));
     float3 sky=(view.pad0&1u)?min(diffuseSkyWithoutSun(skyDiffuse,n,view.sun.xyz),float3(.16f))*5.f
@@ -1036,6 +1040,8 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
                            device const NightEmitter* emitters [[buffer(4)]],
                            device const NightRange* ranges [[buffer(5)]],
                            device const uint* indices [[buffer(6)]],
+                           constant DriveLightBuffer& cars [[buffer(7)]],
+                           device const uchar2* blockers [[buffer(8)]],
                            depth2d_array<float> maps [[texture(0)]],
                            texture2d_array<float> albedos [[texture(1)]],
                            texture2d<float> skySpec [[texture(2)]],
@@ -1060,8 +1066,9 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
     if (v.pad0&night::flag) {
         night::Lights lights{grid,emitters,ranges,indices};
         bool lit=night::window(i.pane,i.mat,i.uv,i.room,base);
-        return float4(night::shade(lights,v.pad0,i.mat,base,lit,i.p+v.eyeTime.xyz,
-                                   q,n,.4f,float3(1),1.f),z);
+        float3 world=i.p+v.eyeTime.xyz;
+        float3 light=night::shade(lights,v.pad0,i.mat,base,lit,world,q,n,.4f,float3(1),1.f);
+        return float4(light+drive::spill(cars,blockers,world,n,-safeUnit(q),base,i.mat,1.f),z);
     }
     uint layer = z<v.cascades[0].size.x ? 0u : (z<v.cascades[1].size.x ? 1u : 2u);
     constant SunMap& s = v.cascades[layer];
@@ -1124,6 +1131,8 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
                          device const NightEmitter* emitters [[buffer(4)]],
                          device const NightRange* ranges [[buffer(5)]],
                          device const uint* indices [[buffer(6)]],
+                         constant DriveLightBuffer& cars [[buffer(7)]],
+                         device const uchar2* blockers [[buffer(8)]],
                          depth2d<float> depth [[texture(0)]],
                          texture2d<float> surface [[texture(1)]],
                          texture2d<float> colour [[texture(2)]],
@@ -1162,7 +1171,8 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         float2 slope=float2(dot(n,v.right.xyz)*v.right.w,-dot(n,v.up.xyz)*v.up.w);
         slope*=2.f*v.viewport.zw/min(-.02f,dot(n,unscaled));
         float3 visibility=visibilityAt(frag.xy,z,ambient,slope);
-        return float4(night::shade(lights,v.pad0,m,base,lit,world,p,n,s.z,visibility,shelter),1);
+        float3 light=night::shade(lights,v.pad0,m,base,lit,world,p,n,s.z,visibility,shelter);
+        return float4(light+drive::spill(cars,blockers,world,n,-ray,base,m,visibility.x),1);
     }
     float3 f0 = reflectance(m,base);
     float nv = max(.001f,dot(n,-ray));

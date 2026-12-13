@@ -1,6 +1,7 @@
 #include "Renderer.hpp"
 #include "RenderScene.hpp"
 #include "NightMetal.hpp"
+#include "DrivingLights.hpp"
 #include "Sky.hpp"
 #include "GoldenHourMetal.hpp"
 #include "Streets.hpp"
@@ -458,6 +459,9 @@ struct Renderer::Impl {
     ProbeTextures probes;
     GroundLightTexture ground;
     NightBuffers night;
+    DriveLightBuffer driving{};
+    id<MTLComputePipelineState> traceBeams;
+    id<MTLBuffer> beamStops;
     id<MTLTexture> streets;
     id<MTLTexture> shore; // coastal water guide (docs/Shore.md), or the 1x1 placeholder that keeps the old sea
     id<MTLTexture> golden; // golden-hour sky layer, or the 1x1 fallback
@@ -536,6 +540,14 @@ struct Renderer::Impl {
         }
         occlusion = pipeline(device,lib,@"fullscreen",@"occlusion",ambientFormat);
         nightOcclusion = pipeline(device,lib,@"fullscreen",@"nightOcclusion",ambientFormat);
+        id<MTLFunction> trace=[lib newFunctionWithName:@"driveBlockers"];
+        if (trace) traceBeams=[device newComputePipelineStateWithFunction:trace error:&error];
+        beamStops=[device newBufferWithLength:DriveBlockBytes options:MTLResourceStorageModePrivate];
+        beamStops.label=@"Dipped beam visibility";
+        if (!traceBeams || !beamStops) {
+            NSLog(@"Pearl driving light setup failed: %@",error);
+            return false;
+        }
         lighting = pipeline(device,lib,@"fullscreen",@"lighting",lightFormat);
         develop = pipeline(device,lib,@"fullscreen",@"develop",filmFormat);
         antialias = pipeline(device,lib,@"fullscreen",@"antialias",format);
@@ -748,6 +760,28 @@ struct Renderer::Impl {
             }
     }
 
+    void bindDriving(id<MTLRenderCommandEncoder> e) const {
+        [e setFragmentBytes:&driving length:sizeof(driving) atIndex:7];
+        [e setFragmentBuffer:beamStops offset:0 atIndex:8];
+    }
+
+    bool traceDriving(id<MTLCommandBuffer> cmd, const ViewData& view) {
+        if (!driving.lights.count) return true;
+        id<MTLComputeCommandEncoder> e=[cmd computeCommandEncoder];
+        if (!e) return false;
+        e.label=beamStops.label;
+        [e setComputePipelineState:traceBeams];
+        [e setBytes:&view length:sizeof(view) atIndex:0];
+        [e setBytes:&driving length:sizeof(driving) atIndex:7];
+        [e setBuffer:beamStops offset:0 atIndex:8];
+        [e setTexture:overhead atIndex:0];
+        [e setTexture:localColour atIndex:1];
+        [e dispatchThreads:MTLSizeMake(DriveRays,2*driving.lights.count,1)
+               threadsPerThreadgroup:MTLSizeMake(32,1,1)];
+        [e endEncoding];
+        return true;
+    }
+
     void raster(id<MTLCommandBuffer> cmd, const Slot& slot, const ViewData& view, uint32_t passIndex) {
         const bool caster = passIndex<ShadowCount;
         const bool reflected = passIndex==mirrorPass;
@@ -785,6 +819,7 @@ struct Renderer::Impl {
             [e setFragmentTexture:albedos atIndex:1];
         } else if (reflected) {
             night.bind(e);
+            bindDriving(e);
             [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
             [e setFragmentTexture:maps atIndex:0];
             [e setFragmentTexture:albedos atIndex:1];
@@ -848,6 +883,7 @@ struct Renderer::Impl {
         [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
         [e setRenderPipelineState:rearSceneState];[e setDepthStencilState:greater];
         night.bind(e);
+        bindDriving(e);
         [e setCullMode:MTLCullModeNone];[e setFrontFacingWinding:MTLWindingCounterClockwise];
         [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
         [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
@@ -880,6 +916,7 @@ struct Renderer::Impl {
         [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
         if (pipeline==lighting) [e setFragmentBytes:&ground.uniforms length:sizeof(ground.uniforms) atIndex:1];
         if (pipeline==lighting || pipeline==nightOcclusion) night.bind(e);
+        if (pipeline==lighting) bindDriving(e);
         if (probeView) [e setFragmentBytes:probeView length:sizeof(*probeView) atIndex:1];
         if (optics) {
             [e setFragmentBytes:optics length:sizeof(*optics) atIndex:2];
@@ -1027,9 +1064,16 @@ struct Renderer::Impl {
         id<MTLCommandBuffer> cmd = [queue commandBuffer];
         if (!cmd) return nil;
         cmd.label = @"The Pearl";
+        driving=driveLightBuffer(frame);
+        // Night reuses one overhead pass before the rear and water views.
+        // All three draw from the same world-space obstruction profile.
+        if (frame.night) {
+            raster(cmd,slot,view.data,Overhead);
+            if (!traceDriving(cmd,view.data)) return nil;
+        }
         for(int i=0;i<3;++i)if((rearMask&(1u<<i)) && !rasterRear(cmd,slot,rearViews[i],rearLists[i],i))rearMask&=~(1u<<i);
         view.data.pad0=(view.data.pad0&~(7u<<4))|(rearMask<<4);
-        for (uint32_t j=frame.night ? Overhead : 0; j<=opaquePass; ++j) raster(cmd,slot,view.data,j);
+        for (uint32_t j=frame.night ? mirrorPass : 0; j<=opaquePass; ++j) raster(cmd,slot,view.data,j);
         auto& t = targets;
         screen(cmd,view.data,frame.night ? nightOcclusion : occlusion,t.ambient,{t.depth,t.surface,overhead});
         screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps,sky.specular,sky.diffuse,streets,ground.texture,golden});
