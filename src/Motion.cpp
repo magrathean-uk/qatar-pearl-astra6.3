@@ -3184,6 +3184,7 @@ struct Motion::Impl {
 
 #include "TurnClash.inl"
 #include "CircleEntry.inl"
+#include "LanePinch.inl"
 
   // On a short link a turn can be inside stopping distance at the
   // instant the route becomes known. If that turn would put the car
@@ -3256,6 +3257,7 @@ struct Motion::Impl {
           if (q.waitingFor == c.id && q.acc <= -kPairBrake && q.gapDbg <= kStandstillGap &&
               forecastOverlap(c, q, o.acc, paths[q.path].conn ? Forecast::Turn : Forecast::Brake)) meeting = true;
           if (tightExitConflict(c, q, turn, o.acc)) meeting = true;
+          if (o.leader == j && lanePinch(c, q)) meeting = true;
         }
       }
       if (!meeting && (!forecastOverlap(c, q, o.acc, Forecast::Brake) ||
