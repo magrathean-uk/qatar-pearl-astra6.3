@@ -1333,6 +1333,8 @@ void placeMedinaBowls(Ctx& c, Scene& sc) {
 #include "NobiliGarden.hpp"
 #define PEARL_BOULEVARDGARDEN_PLACE
 #include "BoulevardGarden.hpp"   // Pearl Boulevard west slip: divider bed and lawn (docs/BoulevardGarden.md)
+#define PEARL_BOULEVARDLAMPS_PLACE
+#include "BoulevardLamps.hpp"   // the six swan-necks left of the same slip (docs/BoulevardLamps.md)
 namespace pearl {
 namespace {
 // Corso Venezia from the canal bridge to the split island (NobiliGarden.hpp). Runs after every other
@@ -1511,6 +1513,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   placeMedinaBowls(c, scene);
   placeNobili(c, scene);
   auto boulevardBeds = boulevard_site::place(c, scene);
+  boulevard_lamps::place(c);
   emit(c, scene, westGarden);
   alhambra::build(c, scene, o0);
   isolagarden::build(scene, map, c.kit, c.solids);   // Isola Dana islets (x > 2300), appended after the older placement
