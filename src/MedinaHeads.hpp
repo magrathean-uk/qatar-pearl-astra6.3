@@ -152,17 +152,19 @@ inline Mesh headMesh(bool big, Aspect a) {
   Geo g;
   const float r = big ? .15f : .1f, pitch = big ? .36f : .26f, w = big ? .44f : .32f, h = pitch * 3 + (big ? .06f : .05f), d = big ? .26f : .2f;
   const float bw = w + (big ? .30f : .2f), bh = h + (big ? .30f : .2f), rim = big ? .04f : .03f, cd = big ? .24f : .17f;
-  g.box({0, 0, 0}, {w, h, d}, kBlack, Paint);
-  g.box({0, 0, -d / 2 - .02f}, {bw, bh, .016f}, kRim, Paint);                 // white rim, front face at -d/2-.012
-  g.box({0, 0, -d / 2 - .008f}, {bw - 2 * rim, bh - 2 * rim, .012f}, kBlack, Paint);
-  g.box({0, 0, -d / 2 - .032f}, {bw, bh, .008f}, kBlack, Paint);                // black rear
+  g.box({0, 0, 0}, {w, h, d}, kBlack, Sign);
+  g.box({0, 0, -d / 2 - .02f}, {bw, bh, .016f}, kRim, Sign);                 // white rim, front face at -d/2-.012
+  g.box({0, 0, -d / 2 - .008f}, {bw - 2 * rim, bh - 2 * rim, .012f}, kBlack, Sign);
+  g.box({0, 0, -d / 2 - .032f}, {bw, bh, .008f}, kBlack, Sign);                // black rear
   for (int i = 0; i < 3; i++) {
     float y = lensY(big, i);
     bool lit = a != Aspect::Dark && int(a) == i;
-    g.disc({0, y, d / 2 + .004f}, r, {0, 0, 1}, lit ? kLens[i].on : kLens[i].off, lit ? Lamp : Paint, 20);
-    g.box({0, y + r + .025f, d / 2 + cd / 2}, {2 * r + .07f, .012f, cd}, kBlack, Paint);          // cowl roof
-    for (float s : {-1.f, 1.f}) g.box({s * (r + .029f), y + r * .35f, d / 2 + cd / 2}, {.012f, r * 1.3f, cd}, kBlack, Paint);
+    g.disc({0, y, d / 2 + .004f}, r, {0, 0, 1}, lit ? kLens[i].on : kLens[i].off, lit ? Lamp : Sign, 20);
+    g.box({0, y + r + .025f, d / 2 + cd / 2}, {2 * r + .07f, .012f, cd}, kBlack, Sign);          // cowl roof
+    for (float s : {-1.f, 1.f}) g.box({s * (r + .029f), y + r * .35f, d / 2 + cd / 2}, {.012f, r * 1.3f, cd}, kBlack, Sign);
   }
+  // The matt backing and hoods use a plain sign surface. Reserve the atlas for printed signs.
+  for (auto& v : g.m.v) if (v.mat == Sign) v.u = v.v = .5f;
   return std::move(g.m);
 }
 

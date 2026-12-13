@@ -102,7 +102,10 @@ int main(int argc, char** argv) {
     Color col; int lens = litLens(m, big, col);
     CHECK(Geo::validate(m).empty() && m.i.size() / 3 < 600, "head mesh %d %d", big, a);
     CHECK(lens == (a == 3 ? -1 : a), "head %d aspect %d lights lens %d", big, a, lens);
-    for (const Vertex& v : m.v) if (v.mat == Lamp) CHECK(v.n.z > .99f && v.p.z > 0, "lens must face +z");
+    for (const Vertex& v : m.v) {
+      if (v.mat == Lamp) CHECK(v.n.z > .99f && v.p.z > 0, "lens must face +z");
+      else CHECK(v.mat == Sign && v.u == .5f && v.v == .5f, "matt housing or inactive lens sampled a printed panel");
+    }
   }
   std::vector<Instance> dyn; mh::draw(dyn, meshes, mh::Aspect::Green, mh::Aspect::Red);
   CHECK(dyn.size() == mh::headCount() && dyn.size() == 17, "instances %zu", dyn.size());
