@@ -21,6 +21,8 @@ The Land Cruiser waits with the parking brake on. Accelerate to move away, or pr
 | Toggle clear blue sky in bright daylight | B |
 | Canal tour or Isola Dana drive | T or I |
 | St Regis arrival on Marsa Arabia | J |
+| Corso Venezia over the canal | V |
+| Porto gateway along Pearl Boulevard | G |
 | Toggle hands-free driving | P |
 | Recover the car | Delete |
 | Sound | M |
@@ -32,6 +34,8 @@ The [driving map](assets/guide/Map.pdf) shows the ten starts. Select **1** for Q
 ## Driving to the eastern islands
 
 Press **I** for the [guided 2.06 km drive](docs/Causeway.md). It crosses the bridge, follows Ras Saihan and stops just before the tip. Press **I** again to start over.
+
+Press **V** for Corso Venezia or **G** for Pearl Boulevard. The Land Cruiser sets off in traffic. Steer or brake to take over. **B** gives either [drive](docs/DriveStarts.md) a clear blue sky in daylight.
 
 Press **J** for the [598 m hotel approach](docs/ArrivalDrive.md). The Cruiser passes through the arch at Street 110, crosses the bridge and climbs to the St Regis entrance. Allow about two minutes. Press **N** during any drive for [night lighting](docs/Night.md). Press it again to restore daylight, or choose a different sun position with **L**.
 

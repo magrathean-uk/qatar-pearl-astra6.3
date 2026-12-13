@@ -168,11 +168,11 @@ for n, (k, v) in enumerate(
         ("P", "Hands-free driving"),
         ("T / I", "Canal tour / Isola Dana"),
         ("J", "St Regis arrival"),
+        ("V / G", "Venezia / Porto gateway"),
         ("Delete", "Reset car"),
         ("L", "Morning / dawn / afternoon"),
         ("N", "Switch night on or off"),
-        ("H", "Toggle marine haze"),
-        ("B", "Blue sky in daylight"),
+        ("H / B", "Marine haze / blue sky"),
         ("M", "Mute sound"),
     ]
 ):

@@ -1,5 +1,7 @@
 # Capture and tour
 
+Use `--venezia --blue-sky --time 15 --shot venezia.png` to capture the view from the Land Cruiser on Corso Venezia. For the merge onto Pearl Boulevard, use `--gateway --blue-sky --time 24 --shot boulevard.png`. Both [starts](DriveStarts.md) use normal traffic. Each takes the place of a manual starting pose and `--demo`.
+
 `--vfov degrees` sets vertical field of view for seated, chase, bonnet and free cameras; its range is 15–100 degrees and the default is 50, which keeps the dashboard as lightly visible as in the approved cockpit mock. `--eye x y z yaw pitch` angles and `--look yaw pitch` offsets use degrees; look offsets also apply to the free camera.
 
 `--shots manifest.txt` loads the world and renderer once. Each non-empty line is an output PNG path followed by any of `--pose x z yaw`, `--eye x y z yaw pitch`, `--vfov degrees`, `--time seconds`, `--look yaw pitch`, `--demo`, `--haze`, `--sun x y z`, `--show-car` and `--camera cockpit|chase|bonnet`. Lines may contain `#` comments; paths cannot contain spaces or `#`. The command's `--size` and other camera, start and demo options are inherited as defaults, and each line overrides only its own values. The manifest is validated in full before starting the renderer. `--shots` cannot be combined with `--shot`, video, audio or benchmark output. Output paths are relative to the process working directory.
