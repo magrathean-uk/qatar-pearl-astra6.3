@@ -300,6 +300,7 @@ struct Cover {
 #include "LaneFlare.hpp"
 #include "HayrTaper.hpp"
 #include "BoulevardMerge.hpp"
+#include "TeatroApron.hpp"
 
 struct Builder {
   const MapData& map;
@@ -309,6 +310,7 @@ struct Builder {
   LaneFlare laneFlare;
   HayrTaper hayrTaper;
   BoulevardMerge boulevardMerge;
+  TeatroApron teatroApron;  // Corso Venezia garage apron at Teatro Palazzo 4 (TeatroApron.hpp)
   RoadFaces faces;
   marsa_span::Span span;
   marsa::passage::Opening gate;
@@ -731,6 +733,7 @@ struct Builder {
         cover.addPoly({a.p-a.r*a.hw,a.p+a.r*a.hw,b.p+b.r*b.hw,b.p-b.r*b.hw},0);
       }
     }
+    teatroApron.fit(*this);  // after every other carriageway and pad is in the cover grid
     st.junctions = junctions.size();
     if (clampedEnds) st.notes.push_back(std::to_string(clampedEnds) + " junction arms shorter than their corner radius (acute merges, short links); arms clamped to 45-80% of length");
   }
@@ -2296,6 +2299,7 @@ struct Builder {
       laneFlare.edges(ci,side,er);
       hayrTaper.edges(ci,side,er);
       boulevardMerge.edges(ci,side,er);
+      teatroApron.edges(ci,side,er);
       // Keep turf beside the fourth trunk as the footway begins. Its inner
       // paving and the kerb still follow the unmodified crest.
       for (auto& row : er) if (parkSide(row) && grade.s(row.e)>0 && grade.s(row.e)<8.1f)
@@ -2391,6 +2395,7 @@ struct Builder {
           if (offset<verge201::kCrossHalf+.001f) row.n=unit2(park.crossB-park.crossA);
         }
       }
+      teatroApron.tangents(ci,side,er2);
       if (court) quartier.entrance(detail,2*drive+(side<0),er2);
       // black and white kerbs only on tertiary approaches to marked crossings; Qanat residential kerbs stay pale (q294)
       std::vector<EdgeRow> run; bool runBW = false;
@@ -2409,6 +2414,7 @@ struct Builder {
         float a0 = er[i - 1].along, a1 = er[i].along;
         float spacing = r.rank <= 3 ? 30.f : 38.f;
         for (float g = std::ceil((a0 + side * 7) / spacing) * spacing - side * 7; g < a1; g += spacing) {
+          if (teatroApron.open(ci, side, tv[i - 1].a + (g - a0), 1.f) || teatroApron.open(ci, side, tv[i - 1].a + (g + 6 - a0), 1.f)) continue;  // garage apron
           Frame f = frameAt(c, roads, tv[i - 1].a + (g - a0));
           f.r = f.r * float(side); f.t = f.t * float(side);
           bool flare=laneFlare.keep(ci,tv.front().a+g) || hayrTaper.keep(ci,tv.front().a+g);
@@ -2470,6 +2476,7 @@ struct Builder {
       }
     }
     boulevardMerge.emit(*this, ci);
+    teatroApron.emit(*this, ci);
     // bridges: piers under high decks
     // Gewan deck: one cream abutment where each ramp wall meets the deck, generic piers only off the pylon span (deck s
     // 70..185, pylons belong to Landmarks). gs: arc length along the deck way.
@@ -2583,19 +2590,23 @@ struct Builder {
         float q = std::min(s, a1);
         if (veneziarail::inStretch(frameAt(c, roads, q).p.z)) { if (v1 < v0) v0 = q; v1 = q; }
       }
+      // Teatro garage apron (TeatroApron.hpp): the hatched centre wedge replaces the dashes and studs here.
+      float w0 = 0, w1 = -1;
+      const bool wedge = r.w->id == TeatroApron::kRoad && teatroApron.centreCut(ci, v1 > v0 ? v1 : -1e9f, w0, w1);
       auto withGaps = [&](float b0, float b1, auto&& fn) {  // split [b0,b1] by zigzag and crossing ranges
         laneFlare.clip(ci,b0,b1);
         hayrTaper.clip(ci,b0,b1);
         if (b1<=b0) return;
         std::vector<float> cuts{b0, b1};
         if (v1 > v0) { cuts.push_back(v0); cuts.push_back(v1); }
+        if (wedge) { cuts.push_back(w0); cuts.push_back(w1); }
         for (const Crossing& x : crossings) if (x.chain == ci) { cuts.push_back(x.s - kZZ0); cuts.push_back(x.s + kZZ0); if (r.rank >= 3) { cuts.push_back(x.s - kZZ1); cuts.push_back(x.s + kZZ1); } }
         std::sort(cuts.begin(), cuts.end());
         for (size_t k = 0; k + 1 < cuts.size(); k++) {
           float u0 = std::max(b0, cuts[k]), u1 = std::min(b1, cuts[k + 1]); if (u1 - u0 < 0.3f) continue;
           float mid = 0.5f * (u0 + u1); bool cross = false;
           for (const Crossing& x : crossings) if (x.chain == ci && std::fabs(mid - x.s) < kZZ0) cross = true;
-          if (!cross && !(v1 > v0 && mid > v0 && mid < v1)) fn(u0, u1, inZZ(mid));
+          if (!cross && !(v1 > v0 && mid > v0 && mid < v1) && !(wedge && mid > w0 && mid < w1)) fn(u0, u1, inZZ(mid));
         }
       };
       bool minor = r.rank >= 7;
@@ -2632,6 +2643,7 @@ struct Builder {
         }
       }
       if (v1 > v0) paintVenezia(c, v0, v1, hw, W);
+      if (r.w->id == TeatroApron::kRoad) teatroApron.paint(*this, ci, v1 > v0 ? v1 : -1e9f);
       // broken edge blocks along kerbs in zig-zag zones (residential, as on Street 201)
       for (auto& z : zz) {
         float u0 = std::max(a0, z.first), u1 = std::min(a1, z.second); if (u1 - u0 < 1) continue;
