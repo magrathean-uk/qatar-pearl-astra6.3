@@ -18,10 +18,12 @@
 #include <cstdio>
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <functional>
 #include <map>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -323,6 +325,8 @@ struct Builder {
       std::string sw = w.get("sidewalk");
       if (sw == "no" || sw == "none" || sw == "separate") r.paveL = r.paveR = false;
       else if (sw == "left") r.paveR = false; else if (sw == "right") r.paveL = false;
+      // Only the outside has room for a walk beside the northbound slip.
+      if (w.id == lusail::northLocal) r.paveL = false;
       if (r.round) r.pave = std::min(r.pave, 2.0f);
       r.cum.assign(w.pts.size(), 0.f);
       for (size_t i = 1; i < w.pts.size(); i++) r.cum[i] = r.cum[i - 1] + dist2d(w.pts[i], w.pts[i - 1]);
@@ -451,7 +455,12 @@ struct Builder {
 
   // ---------- junctions ----------
   struct End { int chain; bool atStart; Vec3 d; float ang, hw, trim, maxTrim; int road; };
-  struct Junction { int node; std::vector<End> ends; std::vector<Vec3> ring; std::vector<int> from; std::vector<Color> tint; float y = 0; };
+  struct Junction {
+    int node; std::vector<End> ends; std::vector<Vec3> ring; std::vector<int> from; std::vector<Color> tint;
+    float y = 0;
+    const lusail::Fork* fork = nullptr;
+    bool boxed() const { return fork && fork->stem == lusail::firstIn; }
+  };
   std::vector<Junction> junctions;
   Vec3 endPoint(const Chain& c, bool atStart, float dist, Vec3* tangentOut = nullptr) const {
     float s = atStart ? dist : c.len - dist;
@@ -534,12 +543,21 @@ struct Builder {
         float tl = R / std::tan(std::max(gap, 0.05f) * 0.5f);
         A.trim = std::max(A.trim, std::max(x, 0.f) + tl); B.trim = std::max(B.trim, std::max(y, 0.f) + tl);
       }
+      // These shallow forks are one paved cross-section until the two
+      // arms have room for separate walls. A 32 m trim cuts through lanes.
+      if (n == 3) for (const auto& fork : lusail::forks) {
+        if (std::all_of(J.ends.begin(),J.ends.end(),[&](const End& e) {
+          float cut = fork.cut(roads[e.road].w->id);
+          return cut > 0 && cut < chains[e.chain].len*.8f;
+        })) J.fork = &fork;
+      }
       for (End& e : J.ends) {
+        int64_t id = roads[e.road].w->id;
+        if (J.fork) e.trim = e.maxTrim = J.fork->cut(id);
         // Both short forecourt links start inside the broad Street 100
         // cross-section. A 45% trim cut through the outside lane and pointed
         // a kerb up the lane. Reserve enough of each link for its entire
         // cross-section to clear the kerb, leaving the rest to the far end.
-        int64_t id = roads[e.road].w->id;
         // Keep the St Regis roundabout fillet on land, clear of the last pier.
         if (id==regis::back && span.paired()) e.maxTrim=std::min(e.maxTrim,18.f);
         // Leave a short level approach before each grade starts.
@@ -584,6 +602,17 @@ struct Builder {
         for (int j = 0; j <= 6; j++) { float f = j / 6.f; ring.push_back(lerp(minusC[k], plusC[k], f)); kerbSide.push_back(0); }
         float gap = J.ends[m].ang - e.ang; if (gap <= 0) gap += 2 * kPi;
         Vec3 a = plusC[k], b = minusC[m];
+        if (J.fork) {
+          // Directly join the two separated inner edges. The backwards
+          // Bezier fillet at this angle otherwise doubles back into traffic.
+          kerbSide.back() = 1;
+          int panels = int(std::ceil(dist2d(a,b)/3.f));
+          for (int j = 1; j < panels; ++j) {
+            ring.push_back(lerp(a,b,float(j)/panels));
+            kerbSide.push_back(1);
+          }
+          continue;
+        }
         // corner: quadratic Bezier with control at the meeting of both kerb lines
         Vec3 ta = -tang[k], tb = -tang[m];
         float det = ta.x * (-tb.z) - ta.z * (-tb.x); Vec3 d = b - a;
@@ -645,6 +674,23 @@ struct Builder {
       float sum = 0, wsum = 0;
       for (size_t j = 0; j < out.size(); j++) { float d = std::fabs(out[j].a - out[i].a); if (d > 6) { if (out[j].a > out[i].a) break; continue; } sum += out[j].hw; wsum += 1; }
       hw[i] = wsum > 0 ? sum / wsum : out[i].hw;
+      // Finish the two-to-three-lane flare before the new outside lanes
+      // start. Centring the taper on the join leaves both outer tyres off.
+      const Way& w = *roads[out[i].road].w;
+      if (w.id == lusail::entry) hw[i] = out[i].hw;
+      if (w.id == lusail::feeder) {
+        float d = dist2d(out[i].p,w.pts.back());
+        if (d < 24) if (const Road* next = byId(lusail::entry))
+          hw[i] = out[i].hw + (next->hw-out[i].hw)*lusail::rise(24-d,24,8);
+      }
+      // The first bend after the tunnel fork turns through 23 degrees.
+      // Flare the box through the bend for the outer front corner of
+      // a vehicle turning off First Street. Keep the lane axes fixed.
+      if (w.id == lusail::loop) {
+        float s = out[i].fwd ? out[i].a : c.len-out[i].a;
+        float d = s-lusail::boxForkLength;
+        hw[i] += .9f*lusail::rise(d,6,2)*lusail::rise(33-d,20,7);
+      }
     }
     for (size_t i = 0; i < out.size(); i++) out[i].hw = hw[i];
     // junction ends keep their exact widths so the ribbon meets the junction patch edge
@@ -843,11 +889,20 @@ struct Builder {
       }
     }
   }
+  // A cut can end well before the next junction on the same map way.
+  static bool surfaceMerge(const Road& r, float y) {
+    // A gore joins two surfaces on one grade. End it at the toe of the
+    // flyover and resume it on the level trunk landing.
+    if (r.w->id == lusail::flyApproach && y > 0) return false;
+    if ((r.w->id == lusail::trunkIn || r.w->id == lusail::loop) && y < lusail::trunkHeight) return false;
+    return r.one && r.rank <= 4 && !r.service && !r.bridge && !r.round &&
+           (!r.tunnel || (lusail::approachCut(r.w->id) && y >= 0));
+  }
   // Merge gore beside an edge (Q_12784): a parallel one-way carriageway travelling the same way within 4.5 m, or a junction
   // patch within 1.2 m. Returns the gap (0 when none); seg and deck height of the neighbour through the out parameters.
   float goreGap(int ci, const TV& v, Vec3 e, Vec3 n, const Road& r, int& seg, float& y) const {
     seg = -1; y = e.y;
-    if (!r.one || r.rank > 4 || r.service || r.bridge || r.tunnel || r.round) return 0;
+    if (!surfaceMerge(r,e.y)) return 0;
     Vec3 tr = v.fwd ? v.t : -v.t;
     for (float w = 0.3f; w <= 4.5f; w += 0.25f) {
       float qy = e.y; int id = cover.segAt(e + n * w, ci, &qy);
@@ -855,7 +910,7 @@ struct Builder {
       if (std::fabs(qy - e.y) > 0.3f) return 0;
       if (id == -2) { if (w > 1.2f) return 0; seg = -2; y = qy; return w; }
       const Cover::Seg& s = cover.segs[id]; const Road& o = roads[s.road];
-      if (!o.one || o.rank > 4 || o.service || o.round || o.bridge || o.tunnel) return 0;
+      if (!surfaceMerge(o,qy)) return 0;
       Vec3 to = unit2(s.b - s.a) * (s.fwd ? 1.f : -1.f);
       if (dot(to, tr) < 0.8f) return 0;
       // only real merges and diverges: both ways meet at a way end (133985043 and 615999327 end together into 618658242);
@@ -878,7 +933,7 @@ struct Builder {
     auto ok = [&](const End& e, bool& tw) {
       const Road& r = roads[e.road]; const Chain& c = chains[e.chain]; const CV& cv = e.atStart ? c.v.front() : c.v.back();
       tw = e.atStart ? !cv.fwd : cv.fwd;
-      return r.one && r.rank <= 4 && !r.service && !r.bridge && !r.tunnel && !r.round; };
+      return surfaceMerge(r,cv.p.y); };
     bool ta = false, tb = false; return ok(A, ta) && ok(B, tb) && ta == tb;
   }
 
@@ -1214,8 +1269,9 @@ struct Builder {
       if (crest && j + 1 < rows.size() && rows[j + 1].kerb && rows[j + 1].kind == 0) j++;
       // Carry the last retaining-wall panel and both walks to the deck row.
       const bool ramp = kind == 4 && throat && rows[i].road >= 0 && roads[rows[i].road].w->id == kGewanEntry;
-      if (ramp && i > 0 && rows[i-1].kind == 1) --i;
-      if (ramp && j+1 < rows.size() && rows[j+1].kind == 1) ++j;
+      const bool joinDeck = ramp || (kind == 4 && rows[i].road >= 0 && lusail::graded(roads[rows[i].road].w->id));
+      if (joinDeck && i > 0 && rows[i-1].kind == 1) --i;
+      if (joinDeck && j+1 < rows.size() && rows[j+1].kind == 1) ++j;
       // utility strip only on residential streets (Qanat); one column layout per run
       const bool utilRun = kind == 0 && rows[i].road >= 0 && roads[rows[i].road].rank == 5 && !roads[rows[i].road].service;
       const int lawnSide=kind==0 ? openingSide(rows[i]) : -1;
@@ -1901,6 +1957,19 @@ struct Builder {
   }
 
   // ---------- chain emission ----------
+  // On the first straight of the trunk road the shoulders must span
+  // the open eastbound trench. Retaining walls resume on the far bank.
+  bool deckAt(const TV& v) const {
+    const Road& rd = roads[v.road];
+    return rd.bridge || (rd.w->id == lusail::trunkOut && dist2d(v.p,rd.w->pts.front()) <= lusail::trunkSpan);
+  }
+  // The last part of the east portal still carries the skew surface
+  // road over its right side. Use the same end row for walls and roof.
+  bool coveredBox(const TV& v) const {
+    auto id = roads[v.road].w->id;
+    bool landing = (id == lusail::bore || id == lusail::mouth) && v.p.x > -2417.f;
+    return v.p.y < (landing ? -4.5f : -4.6f);
+  }
   void emitChain(int ci) {
     const Chain& c = chains[ci];
     std::vector<TV> tv = trimmed(c);
@@ -1953,7 +2022,7 @@ struct Builder {
         lastFar = v.a;
         // far bridge deck: footway, outer face with the parapet and soffit, so a distant deck is not a floating sheet.
         // Set 0.1 m inside the detail fascia and 3 cm under the detail footway where both LODs draw.
-        if (road.bridge && (i == 0 || i + 1 == tv.size() || !roads[tv[i + 1].road].bridge || v.a - lastSkirt > 7.f)) {
+        if (deckAt(v) && (i == 0 || i + 1 == tv.size() || !deckAt(tv[i+1]) || v.a - lastSkirt > 7.f)) {
           lastSkirt = v.a;
           const Color cr{0.93f, 0.90f, 0.82f}, cc{0.70f, 0.69f, 0.66f};
           for (int k = 0; k < 2; k++) {
@@ -1965,7 +2034,7 @@ struct Builder {
             skirt[k].push_back({VX(a, kUp, v.a, 0, cr, Stucco), VX(b, kUp, v.a, 1, cr, Stucco), VX(c, nn, v.a, 0, cr, Stucco), VX(d, nn, v.a, 1.9f, cr, Stucco),
                                 VX(d, -kUp, v.a, 0, cc, Concrete), VX(e, -kUp, v.a, off, cc, Concrete)});
           }
-        } else if (!road.bridge) for (auto& sk : skirt) { strip(far, sk, {1, 0, 1, 0, 1}); sk.clear(); }
+        } else if (!deckAt(v)) for (auto& sk : skirt) { strip(far, sk, {1, 0, 1, 0, 1}); sk.clear(); }
       }
     }
     for (auto& sk : skirt) strip(far, sk, {1, 0, 1, 0, 1});
@@ -1981,7 +2050,7 @@ struct Builder {
         bool wayRight = (side > 0) == v.fwd;
         Vec3 n = v.r * float(side); Vec3 e = v.p + n * v.hw;
         float pave = (wayRight ? r.paveR : r.paveL) ? r.pave : 0.f;
-        int kind = r.tunnel && v.p.y < -0.2f ? 2 : (r.bridge ? 1 : 0);
+        int kind = r.tunnel && v.p.y < -0.2f ? 2 : (deckAt(v) ? 1 : 0);
         bool kerb = true; int gseg = -1; float gy = 0, gap = 0;
         // Street 201 crest: cream wall on the west verge between the crossings; park side stays open (q294, q310)
         if (kind == 0 && isQanatCrest(*r.w) && v.p.y > 0.12f && n.x < 0) kind = 1;  // footway kept (Q_0882)
@@ -1996,7 +2065,7 @@ struct Builder {
             pave = ok >= 0.9f ? ok : 0.f;
           }
         }
-        if (kind == 0 && isGewanRamp(*r.w) && v.p.y > .05f) kind = 4;
+        if (kind == 0 && (isGewanRamp(*r.w) || lusail::graded(r.w->id)) && v.p.y > .05f) kind = 4;
         if (throat && r.w->id == kGewanEntry) {
           kerb = true;
           pave = splitter::walk(v.p.x);
@@ -2008,7 +2077,7 @@ struct Builder {
           pave = v.p.x < -1600 ? .23f : .95f;
         if (kind == 0 && kerb && wayRight && (r.w->id == abraj::street100 || r.w->id == abraj::safliya)
             && ((v.p.x > -1981 && v.p.x < -1886) || (v.p.x > -1720 && v.p.x < -1565))) pave = .16f;
-        float hTop = kind == 2 ? (v.p.y < -4.6f ? -0.5f : 0.9f) : (kind == 1 ? v.hw : 0.f);
+        float hTop = kind == 2 ? (coveredBox(v) ? -0.5f : 0.9f) : (kind == 1 ? v.hw : 0.f);
         if (kind == 2) trenchPts.push_back(e);
         er.push_back({e, n, pave, kerb, kind, along, hTop, r.rank <= 3});
         er.back().gore = gap; er.back().goreY = gy; er.back().goreSeg = gseg; er.back().s = v.a; er.back().road = v.road;
@@ -2201,6 +2270,12 @@ struct Builder {
       float pw = std::max(1.0f, v.hw * 0.55f) + 0.8f; bool blocked = false;
       for (float l = -pw; l <= pw + 1e-3f && !blocked; l += pw / 2) for (float f = -1.4f; f <= 1.4f && !blocked; f += 1.4f) {
         Vec3 q = v.p + v.r * l + v.t * f; q.y = 0; blocked = cover.covered(q, -0.6f);
+        // The clipped flyover also passes over a raised dual carriageway
+        // and the First Street box. Keep the foundations out of both.
+        if (!blocked && rd.w->id == lusail::flyDeck) {
+          for (float y : {lusail::trunkHeight,-3.f,-6.f})
+            if (cover.covered({q.x,y,q.z},-.6f)) { blocked = true; break; }
+        }
       }
       if (blocked) continue;
       box(detail.at(v.p), c0, v.r, v.t, {std::max(1.0f, v.hw * 0.55f), h * 0.5f, 0.6f}, {0.74f, 0.72f, 0.68f}, Concrete);
@@ -2223,9 +2298,12 @@ struct Builder {
       std::vector<std::vector<Vertex>> roof;
       auto closeRoof = [&]() { if (roof.size() >= 2) strip(detail, roof, {1, 0, 1}); roof.clear(); };
       for (size_t i = 0; i < tv.size(); i++) {
-        const TV& v = tv[i]; bool cov = roads[v.road].tunnel && !heavyTunnel(roads[v.road]) && v.p.y < -4.6f;
+        const TV& sample = tv[i]; const Road& road = roads[sample.road];
+        bool cov = road.tunnel && !heavyTunnel(road) && coveredBox(sample);
+        bool lusailCut = lusail::graded(road.w->id);
+        const TV& v = lusailCut && inRoof && !cov ? tv[i-1] : sample;
         Color conc{0.66f, 0.65f, 0.62f};
-        if (cov != inRoof) {
+        if (cov != inRoof && !(i == 0 && lusailCut)) {
           // portal headwall facing the open trench
           Vec3 nrm = cov ? -v.t : v.t; float W = v.hw + 0.35f;
           Mesh& m = detail.at(v.p);
@@ -2233,8 +2311,8 @@ struct Builder {
           uint32_t c2 = V(m, v.p + v.r * W + Vec3{0, 0.9f - v.p.y, 0}, nrm, 2 * W, 1.4f, conc, Concrete), d = V(m, v.p - v.r * W + Vec3{0, 0.9f - v.p.y, 0}, nrm, 0, 1.4f, conc, Concrete);
           Q(m, a, b, c2, d);
           if (!cov) closeRoof();
-          inRoof = cov;
         }
+        inRoof = cov;
         if (cov) {
           float W = v.hw + 0.35f;
           Vec3 L = v.p - v.r * W, Rr = v.p + v.r * W; L.y = Rr.y = -0.5f;
@@ -2459,6 +2537,30 @@ struct Builder {
       Junction& J = junctions[ji];
       const auto& ring = J.ring; if (ring.size() < 3) continue;
       auto tr = Geo::triangulate(ring);
+      if (J.fork) {
+        // Continue the actual soffit across the fork, including the
+        // westbound First Street tunnel roof beneath the surface street.
+        bool tunnel = J.boxed();
+        auto slab = ring;
+        for (auto& p : slab) p.y = tunnel ? -.5f : J.y-.95f;
+        Mesh& m = detail.at(nodeP[J.node]);
+        flatPoly(m,slab,-kUp,{.59f,.57f,.54f},Concrete);
+        if (tunnel) {
+          for (auto& p : slab) p.y = -.02f;
+          flatPoly(m,slab,kUp,{.66f,.65f,.62f},Concrete);
+        }
+        // Keep the existing chains' lane dividers on the extra length
+        // taken into the slab. No transverse marks across the opening.
+        for (const End& e : J.ends) if (e.trim > 32) {
+          const Chain& c = chains[e.chain];
+          float a = e.atStart ? 32.f : c.len-e.trim, b = e.atStart ? e.trim : c.len-32.f;
+          for (float s = std::ceil(a/12)*12; s < b; s += 12) {
+            const Road& r = roads[frameAt(c,roads,s).road];
+            for (int k = 1; k < r.lanes; ++k)
+              lineAlong(c,s,std::min(s+3,b),(k-.5f*r.lanes)*r.lw,.12f,{.93f,.93f,.9f},marks);
+          }
+        }
+      }
       const Road* approach = nullptr;
       for (const End& e : J.ends) {
         const Road& r = roads[e.road];
@@ -2582,6 +2684,10 @@ struct Builder {
     }
     bool blvd = std::min(roads[J.ends[fA].road].rank, roads[J.ends[fB].road].rank) <= 3;
     EdgeRow row{e, n, pave, kerb, kind, along, 0.f, blvd};
+    if (J.boxed()) { row.kind = 2; row.hTop = -.5f; }
+    if (J.y > 0 && std::any_of(J.ends.begin(),J.ends.end(),[&](const End& en) {
+      return roads[en.road].w->id == lusail::trunkIn;
+    })) row.kind = 4;
     if (opening.ok) {
       int64_t idA=roads[J.ends[fA].road].w->id, idB=roads[J.ends[fB].road].w->id;
       if (idA==verge201::kRoad) row.turn=opening.side(idB,true);
@@ -3179,15 +3285,28 @@ struct Builder {
         // as they are without uploading those unused vertices.
         std::vector<uint32_t> index(m.v.size(),0);
         for (uint32_t id : m.i) index[id] = 1;
+        // Compact complete, bit-identical chunk-local vertices only. A flat
+        // table avoids per-vertex allocations. Collisions compare all 48
+        // bytes, so seams, normals and UV splits survive in triangle order.
+        Vec3 c{(k.first + 0.5f) * sk.size, 0, (k.second + 0.5f) * sk.size};
+        std::vector<uint32_t> slots(std::bit_ceil(2*m.v.size()),UINT32_MAX);
+        size_t mask = slots.size()-1;
         uint32_t used = 0;
         for (size_t j = 0; j < index.size(); ++j) if (index[j]) {
-          if (j != used) m.v[used] = m.v[j];
-          index[j] = used++;
+          Vertex v = m.v[j];
+          v.p -= c;
+          std::string_view key(reinterpret_cast<const char*>(&v),sizeof v);
+          size_t slot = std::hash<std::string_view>{}(key) & mask;
+          while (slots[slot] != UINT32_MAX && std::memcmp(&m.v[slots[slot]],&v,sizeof v))
+            slot = (slot+1) & mask;
+          if (slots[slot] == UINT32_MAX) {
+            slots[slot] = used;
+            m.v[used++] = v;
+          }
+          index[j] = slots[slot];
         }
         m.v.resize(used);
         for (auto& id : m.i) id = index[id];
-        Vec3 c{(k.first + 0.5f) * sk.size, 0, (k.second + 0.5f) * sk.size};
-        for (Vertex& v : m.v) v.p -= c;
         m.v.shrink_to_fit(); m.i.shrink_to_fit();
         st.vertices += m.v.size(); st.triangles += m.i.size() / 3;
         size_t b = m.v.size() * sizeof(Vertex) + m.i.size() * 4; bytes += b; st.bytes += b;
@@ -3283,6 +3402,10 @@ bool RoadFootprint::onPaved(float x, float z, float margin) const {
   if (m->b.regisDrive && regis::contains({x,0,z},regis::kerb+margin)) return true;
   const float extra = roads_detail::kKerbW + 3.f + margin;
   if (m->b.cover.covered({x,0,z},0.f,extra)) return true;
+  // onPaved has no height hint. With covered()'s 2 m tolerance these
+  // two probes also include the raised approaches up to the 9.5 m deck.
+  if (x > -3300 && x < -2670 && z > -1420 && z < -670)
+    for (float y : {3.8f,7.6f}) if (m->b.cover.covered({x,y,z},0.f,extra)) return true;
   // The smooth Malaz walk extends 60 cm beyond the usual footprint.
   if (m->malazLength>0) {
     Vec3 q=Vec3{x,0,z}-m->malazOrigin;

@@ -7,6 +7,7 @@
 // Right-hand traffic: a vehicle travelling along the way direction uses lanes with positive offset.
 #include "Pearl.hpp"
 #include "AbrajRoad.hpp"
+#include "LusailGrade.hpp"
 #include "MarsaGrade.hpp"
 #include "RegisDrive.hpp"
 #include <algorithm>
@@ -62,7 +63,7 @@ inline bool isBridge(const Way& w) { std::string b = w.get("bridge"); return !b.
 // Pearl Boulevard under the Abraj roundabout (both centre ways) runs in a trench; see gradeProfile below.
 inline bool isAbrajUnderpass(const Way& w) { return w.id == 151542337 || w.id == 162348035; }
 inline bool isTunnel(const Way& w) {
-  if (isAbrajUnderpass(w)) return true;
+  if (isAbrajUnderpass(w) || lusail::approachCut(w.id)) return true;
   std::string b = w.get("tunnel"); return !b.empty() && b != "no" && b != "building_passage";
 }
 
@@ -143,7 +144,7 @@ inline float gewanGrade(float c) {
   return kGewanDeckY + 0.15f * q * q;
 }
 inline bool hasGradeProfile(const Way& w) {
-  if (regis::graded(w.id) || abraj::onBed(w.id) || abraj::onForecourt(w.id)) return true;
+  if (lusail::graded(w.id) || regis::graded(w.id) || abraj::onBed(w.id) || abraj::onForecourt(w.id)) return true;
   switch (w.id) {
     case marsa_span::inbound: case marsa_span::outbound:
     case 256499053: case 256498981: case 256499042: case 1301449579: case 771916795: case 1301449674: case 772666892:
@@ -166,6 +167,7 @@ inline float wayPointZ(const Way& w, float s) {
   return w.pts.empty() ? 0.f : w.pts.back().z;
 }
 inline float gradeProfile(const Way& w, float s) {
+  if (lusail::graded(w.id)) return lusail::height(w.id, s, wayLength(w));
   if (regis::graded(w.id)) return regis::wayLevel(w,s);
   if (isQanatCrest(w)) return qanatCrest(wayPointZ(w, s));
   auto stub = [&](float jx, float jz, float D) {  // side way: junction height easing to 0 at D metres from the junction
