@@ -5,6 +5,7 @@
 #include "Geo.hpp"
 #include "MotionRoad.hpp"
 #include "GewanSplitter.hpp"
+#include "GewanWalls.hpp"
 #include "RoadFaces.hpp"
 #include "RoadsUnderpass.hpp"
 #include "TurningCircle.hpp"
@@ -1286,6 +1287,18 @@ struct Builder {
             a = b;
           }
         }
+      } else if (ramp) {
+        // Retain the original continuous contact planes and quad validation.
+        // Only the kerb, walk and coping from this strip go to the renderer.
+        Sink plan{kChunk,0,kDetailFar,{}};
+        strip(plan,R,link,false,{faces,6});
+        for (auto& row:R) {
+          row[0].c=row[0].c*.74f;
+          row[5].c=row[5].c*.89f;
+          row[8].c=row[9].c=gewanwalls::coping;
+        }
+        strip(detail,R,{1,0,1,0,1,0,0,0,1,0,0});
+        gewanwalls::build(detail,R);
       } else if (kind==1 || kind==4) strip(detail, R, link, false, {faces,6});
       else if (kind==2) strip(detail, R, link, false, {faces,0});
       else strip(detail, R, link);
@@ -1319,14 +1332,14 @@ struct Builder {
         ironFence(base, nn, al, 0.f, 0.62f, true);
       }
       if (ramp) {
-        // Close the exposed cream ends at the measured transverse section.
+        // Close the exposed ends at the measured transverse section.
         for (const auto* rw : {&R.front(),&R.back()}) {
           if (std::abs(splitter::station((*rw)[6].p)) > .02f) continue;
           Mesh& m = detail.at((*rw)[6].p); uint32_t b = uint32_t(m.v.size());
           for (int q : {6,7,9,11}) {
             Vec3 p = (*rw)[q].p;
             if (q == 6) p.y = (*rw)[11].p.y;
-            V(m,p,-splitter::tangent,dot(p-splitter::origin,splitter::normal),p.y,cream,Stucco);
+            V(m,p,-splitter::tangent,dot(p-splitter::origin,splitter::normal),p.y,gewanwalls::putty,Stucco);
           }
           size_t before = m.i.size();
           Q(m,b,b+1,b+2,b+3);
