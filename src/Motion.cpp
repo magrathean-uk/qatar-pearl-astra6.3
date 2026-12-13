@@ -1779,6 +1779,15 @@ struct Motion::Impl {
     // the bend is taken as before. A gentle exit must lead on without a tight bend later (see gentleNet).
     bool gentle = false;
     for (int c : P_.nexts) if (!paths[c].tight && (gentleNet.empty() || gentleNet[paths[c].to])) gentle = true;
+    // A closed service loop mapped as one way (a turning circle) has a connector from its own end back onto its own
+    // start. Going round again is no progress while another exit leads on into the network, so after one pass the
+    // car leaves (docs/ReturnExit.md). Without such an exit the loop keeps its old choice.
+    bool loopExit = false;
+    if (goalMode)
+      for (int c : P_.nexts) {
+        const Path& C = paths[c];
+        if (C.to != path && !C.ring && !paths[C.to].nexts.empty() && (mainNet.empty() || mainNet[C.to])) loopExit = true;
+      }
     for (int c : P_.nexts) {
       const Path& C = paths[c];
       if (forceExit && anyExit && C.ring) continue;
@@ -1793,6 +1802,7 @@ struct Motion::Impl {
         // private compounds and driveways
         if (!mainNet.empty() && !mainNet[C.to]) cost += 6.0f;
         cost += 2.5f * float(minorAhead(C.to, 90.0f, 4));
+        if (loopExit && C.to == path && !C.ring) cost += 6.0f;
       }
       if (cost < bc) { bc = cost; best = c; }
     }
