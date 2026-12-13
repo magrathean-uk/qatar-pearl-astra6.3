@@ -20,13 +20,14 @@ struct BoulevardMerge {
   static constexpr int64_t slipIn=162348033, slipDeck=188684803, slipLand=188684804,
                            mainIn=151542337, mainDeck=151530854, mainLand=151530855, common=162348044;
   static constexpr float taperX=-1010.f;
+  BoulevardShoulder shoulder;
   int slip=-1, main=-1;
   float mainSide=1;   // side of the boulevard chain that faces the slip (-1 when stored against traffic)
   float nose=0, mainNose=0, slipX=0, mainX=0, deckA=0, deckB=0;
   struct Pt { Vec3 p, n; float s; Vec3 in{}; };  // in: towards its own road centre
   std::vector<Pt> edgeA, edgeB;            // inner edges, slip then main, each ending at the crossing
   std::vector<std::array<Vec3,2>> soffit;  // slip centre, main centre under the joined deck
-  struct Line { std::vector<Vec3> pts; bool dash; };
+  struct Line { std::vector<Vec3> pts; bool dash; std::vector<float> phase{}; };
   std::vector<Line> lines;
   std::vector<std::array<Vec3,4>> bars;    // chevrons, world quads
   std::array<Vec3,4> noseKerb{};
@@ -56,6 +57,7 @@ struct BoulevardMerge {
   }
   template<class B,class Rows> void shape(const B& b,int ci,Rows& tv) const {
     if (slip<0 || (ci!=slip && ci!=main)) return;
+    shoulder.shape(ci,tv);
     std::vector<char> moved(tv.size(),0);
     for (size_t i=0;i<tv.size();++i) {
       const Road& r=b.roads[tv[i].road];
@@ -73,6 +75,7 @@ struct BoulevardMerge {
 
   template<class Rows> void edges(int ci,int side,Rows& er) const {
     if (slip<0 || (ci!=slip && ci!=main)) return;
+    shoulder.verges(ci,side,nose,er);
     float dir=ci==slip ? 1.f : mainSide;
     if (ci==slip ? side>0 : side*mainSide<0) return;
     float from=ci==slip ? nose : mainNose;
@@ -107,6 +110,11 @@ struct BoulevardMerge {
   // [m0,m1] is painted by this site instead.
   bool edgeCut(int ci,int side,float u0,float u1,float& m0,float& m1) const {
     if (slip<0 || (ci!=slip && ci!=main)) return false;
+    if (ci==shoulder.chain) {
+      m0=std::max(u0,shoulder.start);
+      m1=side<0 ? u1 : std::min(u1,deckA);
+      return m1>m0;
+    }
     if (ci==slip ? side>0 : side*mainSide<0) return false;
     float from=ci==slip ? nose : mainNose, dir=ci==slip ? 1.f : mainSide;
     if (dir>0) { m0=std::max(u0,from); m1=u1; } else { m0=u0; m1=std::min(u1,from); }
@@ -183,9 +191,11 @@ struct BoulevardMerge {
         !has(b,cm,mainIn,fm) || !has(b,cm,mainLand,fm)) return;
     slip=cs; main=cm; mainSide=fm ? 1.f : -1.f;
     auto rs=b.trimmed(b.chains[cs]), rm=b.trimmed(b.chains[cm]);
+    shoulder.fit(b,*this,rs);
     shape(b,cs,rs); shape(b,cm,rm);
     if (!build(b,rs,rm)) { *this=BoulevardMerge{}; return; }
     // Public footprint and kerb probes: the joined surface is carriageway.
+    shoulder.cover(b.cover,rs);
     for (size_t k=0;k<zip.size();++k) {
       const auto& t=zip[k];
       b.cover.addPoly({t[0].p,t[1].p,t[2].p},(t[0].p.y+t[1].p.y+t[2].p.y)/3);
@@ -269,11 +279,15 @@ struct BoulevardMerge {
     }
     // Paint. u runs from the slip edge towards the boulevard; the pair of
     // solid lines straddles the middle of the joined surface.
+    // Keep the original mapped datum for paint. Widening the asphalt
+    // must not drag the other boundary or rephase the lines on the deck.
+    auto datum=[&](const auto& v) {
+      return v.p-v.r*(shoulder.contains(slip,v.a) ? shoulder.mapped : v.hw);
+    };
     auto sample=[&](float s,float& g,Vec3& e,Vec3& dir) {
       size_t i=1; while (i+1<rs.size() && rs[i].a<s) ++i;
       float u=std::clamp((s-rs[i-1].a)/std::max(1e-4f,rs[i].a-rs[i-1].a),0.f,1.f);
-      Vec3 ea=rs[i-1].p-rs[i-1].r*rs[i-1].hw, eb=rs[i].p-rs[i].r*rs[i].hw;
-      e=lerp(ea,eb,u); dir=-unit2(lerp(rs[i-1].r,rs[i].r,u));
+      e=lerp(datum(rs[i-1]),datum(rs[i]),u); dir=-unit2(lerp(rs[i-1].r,rs[i].r,u));
       Vec3 h; float t;
       if (!cast(e,dir,mainEdge,t,h)) return false;
       g=t; return true;
@@ -285,12 +299,21 @@ struct BoulevardMerge {
         float t=std::clamp((s-nose)/(deckA-nose),0.f,1.f);
         uS=-.45f+(mid-half+.45f)*t; uM=g+.45f+(mid+half-g-.45f)*t;
       } else { uS=mid-half; uM=mid+half; }
+      float original=uS;
+      if (shoulder.contains(slip,s)) uS=shoulder.hatchOffset(s,original);
+      return original;
     };
     Line ls{{},false}, lm{{},false}, ld{{},true};
+    Vec3 previous{};
     for (float s=nose;;s=std::min(s+1.f,slipX)) {
       float g; Vec3 e,dir;
       if (!sample(s,g,e,dir)) return false;
-      float uS,uM; offsets(s,g,uS,uM);
+      float uS,uM,original=offsets(s,g,uS,uM);
+      if (shoulder.chain>=0) {
+        Vec3 p=e+dir*original;
+        ls.phase.push_back(ls.phase.empty() ? 0.f : ls.phase.back()+dist2d(p,previous));
+        previous=p;
+      }
       ls.pts.push_back(e+dir*uS); lm.pts.push_back(e+dir*uM);
       if (s>=slipX) break;
     }
@@ -302,6 +325,15 @@ struct BoulevardMerge {
       if (s+1.f>=end) { if (sample(end,g,e,dir)) ld.pts.push_back(e+dir*(.5f*g)); break; }
     }
     lines={ls,lm,ld};
+    // Trim both long sides of each bar to the actual ribbon edges. A
+    // square end either stops short or cuts through a sloping stripe.
+    std::vector<Vec3> insideS,insideM;
+    if (shoulder.chain>=0) {
+      for (size_t i=0;i<ls.pts.size();++i) {
+        insideS.push_back(ls.pts[i]-across(ls.pts,i,shoulder.paintWidth));
+        insideM.push_back(lm.pts[i]+across(lm.pts,i,shoulder.paintWidth));
+      }
+    }
     // Chevrons on the approach where the hatched area is open, 6 m apart.
     for (float s=std::ceil((nose+8)/6.f)*6.f;s<deckA-1;s+=6.f) {
       float g,uS,uM; Vec3 e,dir;
@@ -316,7 +348,13 @@ struct BoulevardMerge {
       offsets(s1,g1,uS1,uM1);
       Vec3 p0=e+dir*x0, p1=e1+dir1*(uM1-.3f);
       Vec3 d=unit2(p1-p0), n=perpR(d)*.2f;
-      bars.push_back({p0-n,p0+n,p1+n,p1-n});
+      std::array<Vec3,4> bar{p0-n,p0+n,p1+n,p1-n};
+      if (shoulder.chain>=0) for (size_t i=0;i<bar.size();++i) {
+        float t; Vec3 hit;
+        if (!cast(bar[i],d,i<2 ? insideS : insideM,t,hit) || std::abs(t)>1.5f) return false;
+        bar[i]=hit;
+      }
+      bars.push_back(bar);
     }
     // Kerbed divider nose, facing the hatched asphalt.
     Vec3 back=-unit2(rs[i0].t)*kKerbW;
@@ -324,13 +362,19 @@ struct BoulevardMerge {
     noseKerb={edgeA.front().p,edgeB.front().p,edgeA.front().p+back,edgeB.front().p+back};
     return true;
   }
-  static void ribbon(auto& sink,const std::vector<Vec3>& pts,float w,Color col) {
+  static Vec3 across(const std::vector<Vec3>& pts,size_t i,float w) {
+    return perpR(unit2(pts[std::min(i+1,pts.size()-1)]-pts[i>0 ? i-1 : 0]))*(.5f*w);
+  }
+  void ribbon(auto& sink,const std::vector<Vec3>& pts,float w,Color col,const std::vector<float>& phase={}) const {
     if (pts.size()<2) return;
     std::vector<std::vector<Vertex>> rows;
     float s=0;
     for (size_t i=0;i<pts.size();++i) {
-      if (i) s+=dist2d(pts[i],pts[i-1]);
-      Vec3 t=unit2(pts[std::min(i+1,pts.size()-1)]-pts[i>0 ? i-1 : 0]), x=perpR(t)*(.5f*w), up=kUp*kMarkY;
+      if (!phase.empty()) {
+        s=phase[i];
+        col=shoulder.white(shoulder.amount(nose+float(i)));
+      } else if (i) s+=dist2d(pts[i],pts[i-1]);
+      Vec3 x=across(pts,i,w), up=kUp*kMarkY;
       rows.push_back({VX(pts[i]-x+up,kUp,0,s,col,RoadMark),VX(pts[i]+x+up,kUp,1,s,col,RoadMark)});
     }
     strip(sink,rows,{1});
@@ -390,7 +434,7 @@ struct BoulevardMerge {
     }
     // Paint: the two taper lines closing to the solid pair, then lane dashes.
     for (const auto& l:lines) {
-      if (!l.dash) { ribbon(b.marks,l.pts,.15f,W); continue; }
+      if (!l.dash) { ribbon(b.marks,l.pts,.15f,W,l.phase); continue; }
       float L=0; for (size_t i=1;i<l.pts.size();++i) L+=dist2d(l.pts[i],l.pts[i-1]);
       for (float s=0;s<L;s+=12.f) ribbon(b.marks,piece(l.pts,s,std::min(s+3.f,L)),.12f,W);
     }

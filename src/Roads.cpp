@@ -15,6 +15,7 @@
 #include "ParkGrade.hpp"
 #include "DrivewayTurf.hpp"
 #include "RoadPaint.hpp"
+#include "BoulevardGarden.hpp"  // recorded slip and main road traces
 #include "VeneziaRail.hpp"
 #include "RoadIron.hpp"
 #include <chrono>
@@ -300,6 +301,7 @@ struct Cover {
 #include "SlipReturns.hpp"
 #include "LaneFlare.hpp"
 #include "HayrTaper.hpp"
+#include "BoulevardShoulder.hpp"
 #include "BoulevardMerge.hpp"
 #include "TeatroApron.hpp"
 
@@ -1071,7 +1073,7 @@ struct Builder {
   // Kerb, pavement, parapet or tunnel wall along an edge. side = +1 right edge, -1 left edge of the polyline direction.
   struct EdgeRow { Vec3 e; Vec3 n; float pave; bool kerb; int kind; float along; float hTop; bool boulevard = false;
                   float kScale = 1, gore = 0, goreY = 0, s = 0; int goreSeg = -1, road = -1, turn = -1;
-                  int wear = -1, back = -1; };  // kind 0 ground 1 bridge 2 tunnel 3 island-side(no kerb)
+                  int wear = -1, back = -1; float kerbW = kKerbW; };  // kind 0 ground 1 bridge 2 tunnel 3 island-side(no kerb)
   int openingSide(const EdgeRow& r) const {
     return r.road<0 ? r.turn : opening.side(roads[r.road].w->id,r.n.z<0);
   }
@@ -1403,7 +1405,11 @@ struct Builder {
       const bool ramp = kind == 4 && throat && rows[i].road >= 0 && roads[rows[i].road].w->id == kGewanEntry;
       const bool joinDeck = ramp || (kind == 4 && rows[i].road >= 0 && lusail::graded(roads[rows[i].road].w->id));
       if (joinDeck && i > 0 && rows[i-1].kind == 1) --i;
-      if (joinDeck && j+1 < rows.size() && rows[j+1].kind == 1) ++j;
+      // The slip walk shares the first deck row. Keep the row indices
+      // (and hence the stone wear) of the parapet and landing intact.
+      const bool slipWalk = kind==0 && boulevardMerge.shoulder.chain>=0 && rows[j].road>=0 &&
+                            roads[rows[j].road].w->id==BoulevardMerge::slipIn;
+      if ((joinDeck || slipWalk) && j+1 < rows.size() && rows[j+1].kind == 1) ++j;
       // utility strip only on residential streets (Qanat); one column layout per run
       const bool utilRun = kind == 0 && rows[i].road >= 0 && roads[rows[i].road].rank == 5 && !roads[rows[i].road].service;
       const int lawnSide=kind==0 ? openingSide(rows[i]) : -1;
@@ -1426,9 +1432,9 @@ struct Builder {
           link = {1, 0, 1, 0, 1};
         } else {
           float kh = kKerbH * (kind == 0 ? r.kScale : 1.f);  // dropped to 3 cm at access throats
-          Vec3 k0 = E, k1 = E + n * 0.015f + kUp * kh, k2 = E + n * kKerbW + kUp * (kh + 0.004f);
+          Vec3 k0 = E, k1 = E + n * 0.015f + kUp * kh, k2 = E + n * r.kerbW + kUp * (kh + 0.004f);
           if (lawnSide>=0 && r.road>=0) k2.y=opening.backHeight(lawnSide,k2,E.y+kKerbH+.004f);
-          Vec3 p1 = E + n * (kKerbW + r.pave) + kUp * (kh + 0.004f + 0.015f * r.pave);
+          Vec3 p1 = E + n * (r.kerbW + r.pave) + kUp * (kh + 0.004f + 0.015f * r.pave);
           if (r.back>=0) {
             p1=laneFlare.walk[r.back];
             r.pave=dot(p1-k2,n);
@@ -1442,7 +1448,7 @@ struct Builder {
           const Color pav = entrance ? pink : id == kGewanEntry ? lerp(pavRes,pink,splitter::shoulder(E.x))
                                                     : r.boulevard ? Color{0.74f, 0.72f, 0.68f} : pavRes;
           if (entrance && n.z > .7f) sc = {.23f,.22f,.22f};
-          row = {VX(k0, out, a, 0, sc, sm), VX(k1, out, a, kh, sc, sm), VX(k1, kUp, a, 0, sc, sm), VX(k2, kUp, a, kKerbW, sc, sm)};
+          row = {VX(k0, out, a, 0, sc, sm), VX(k1, out, a, kh, sc, sm), VX(k1, kUp, a, 0, sc, sm), VX(k2, kUp, a, r.kerbW, sc, sm)};
           if (kh < .01f && (driveEdge(r) || parkSide(r) || lawnSide>=0)) row[0].n = row[1].n = kUp;
           if (kind == 0 && utilRun) {  // 0.3 m pale concrete utility strip behind the kerb where the pavement is wide enough
             float ut = r.pave > 0.8f ? 0.3f : 0.f;
@@ -1597,7 +1603,9 @@ struct Builder {
         // end caps: no open kerb or pavement section (black walls) where a run stops at a throat or a gore
         for (int endI = 0; endI < 2; endI++) {
           const auto& rw = endI ? R.back() : R.front(); size_t k = endI ? j : i, k2 = endI ? j - 1 : i + 1;
-          if (apron || lawnSide>=0 || (rows[k].kScale >= 1 && !capAll)) continue;  // only throat ends are open; chain ends continue into corner kerbs
+          // The paving finishes slightly above the transverse nose kerb.
+          const bool noseCap=slipWalk && endI && rows[k].s==boulevardMerge.nose;
+          if (apron || lawnSide>=0 || (rows[k].kScale >= 1 && !capAll && !noseCap)) continue;
           Vec3 tn = unit2(rows[k].e - rows[k2].e), B{rw[0].p.x, rw.back().p.y, rw[0].p.z};
           Mesh& m = detail.at(rw[0].p); uint32_t b0 = uint32_t(m.v.size());
           for (Vec3 p : {B, rw[0].p, rw[1].p, rw[3].p, rw[rw.size() - 3].p, rw.back().p}) V(m, p, tn, dot(p, perpR(tn)), p.y, stone * 0.9f, Stone);
@@ -2216,7 +2224,8 @@ struct Builder {
       bool elbow = (ci==abrajSlip.exitChain && i && v.a-tv.front().a<=14.f) || slipReturns.bend(ci);
       bool regular = i == 0 || i + 1 == tv.size() || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f ||
                      avenue || (court && std::abs(v.a-10.06f)<.05f) || (regisDrive && regis::graded(road.w->id));
-      if (regular || elbow || laneFlare.keep(ci,v.a,6.5f) || hayrTaper.keep(ci,v.a) || boulevardMerge.farRow(road.w->id)) {
+      if (regular || elbow || laneFlare.keep(ci,v.a,6.5f) || hayrTaper.keep(ci,v.a) || boulevardMerge.farRow(road.w->id) ||
+          boulevardMerge.shoulder.contains(ci,v.a)) {
         farRows.push_back({row[0], row[3], row[6]});
         if (!court || v.a>=11) for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f, road.fans);
         if (regular && !elbow) lastFar = v.a;
@@ -2422,6 +2431,13 @@ struct Builder {
           f.r = f.r * float(side); f.t = f.t * float(side);
           bool flare=laneFlare.keep(ci,tv.front().a+g) || hayrTaper.keep(ci,tv.front().a+g);
           if (flare) f=laneFlare.kerbFrame(er,g,side);
+          const auto& shoulder=boulevardMerge.shoulder;
+          if (shoulder.contains(ci,tv.front().a+g)) {
+            // A 42 cm grate cannot fit between the white line and this
+            // kerb. Seat its outer edge 16 cm inboard of the stripe axis.
+            f=laneFlare.kerbFrame(er,g,side);
+            f.hw=-shoulder.inset(side,shoulder.amount(tv.front().a+g))-.10f;
+          }
           if (abraj::onBed(r.w->id)) f.g *= side;
           decalPoly(f, {{f.hw - 0.48f, -0.45f}, {f.hw - 0.06f, -0.45f}, {f.hw - 0.06f, 0.45f}, {f.hw - 0.48f, 0.45f}}, {0.10f, 0.10f, 0.105f}, Metal, decals, kDecalY, roadiron::Grate);
           // service cover sits 6 m on: take the footway there, not at this row, so it never hangs past a narrowing or a junction
@@ -2431,7 +2447,8 @@ struct Builder {
                      ? std::min({pc, er[q].pave, er[q - 1].pave}) : 0.f;
           if (pc > 1.3f && pc < 1e8f && hashf(int(g), ci, side) < 0.5f) {
             float d=6;
-            if (flare || laneFlare.keep(ci,tv.front().a+gc) || hayrTaper.keep(ci,tv.front().a+gc)) {
+            if (flare || laneFlare.keep(ci,tv.front().a+gc) || hayrTaper.keep(ci,tv.front().a+gc) ||
+                shoulder.contains(ci,tv.front().a+gc)) {
               f=laneFlare.kerbFrame(er,gc,side,pc); d=0;
             }
             float x = f.hw + kKerbW + pc * 0.55f, h = kKerbH + 0.004f + 0.015f * pc * 0.55f + 0.004f;
@@ -2568,6 +2585,7 @@ struct Builder {
     float s0 = tv.front().a + 0.8f, s1 = tv.back().a - 0.8f;
     if (s1 <= s0) return;
     laneFlare.paint(ci,tv,marks,W);
+    boulevardMerge.shoulder.paint(ci,tv,boulevardMerge,marks);
     // runs of the same road
     size_t i = 0;
     while (i + 1 < tv.size()) {
