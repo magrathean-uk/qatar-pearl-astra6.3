@@ -1371,6 +1371,8 @@ void placeMedinaBowls(Ctx& c, Scene& sc) {
 #include "VivaPalms.hpp"   // Viva Bahriya roundabout island: the eight measured dates (docs/VivaPalms.md)
 #define PEARL_PARKDATES_PLACE
 #include "ParkDates.hpp"   // Street 100 park edge after the water garden: paving clearance, surveyed dates (docs/ParkDates.md)
+#define PEARL_POOLCLEAR_PLACE
+#include "PoolClear.hpp"   // park 1033522181 pool site: generic kit off the deck and out of the fence (docs/PoolClear.md)
 namespace pearl {
 namespace {
 #include "BoulevardMedian.hpp"
@@ -1569,6 +1571,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   sevillalamp_place::place(c, scene, o0);   // then the one standard at the Street 181 mouth, on the same kit and dressing
   vivapalms_place::place(c, scene, o0);   // then the roundabout island: generic kit out, eight measured dates in
   parkdates_place::place(c, scene, o0);   // then the right park edge after the water garden: paving clear, dates in
+  poolclear_place::place(c, scene, o0);   // then the pool site behind it: generic kit off the deck and the fence line
   for (LandscapeSolid& s : c.solids) s.p.y += c.crestLift(xz(s.p));   // solids report the same graded base as their instances
   g_solids = std::move(c.solids); g_avoid.clear();
   Layer layer{m0, c.st, {}};
