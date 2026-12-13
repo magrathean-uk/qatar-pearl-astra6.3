@@ -39,7 +39,7 @@ static float ringDist(const std::vector<Vec3>& r, Vec3 p) {
 
 // Minimal z-buffered rasteriser for anatomy review.
 struct View { const char* name; Vec3 eye; float yawDeg, pitchDeg, vfovDeg; };
-static void render(const Scene& sc, const std::vector<size_t>& objs, const View& v, const std::string& path) {
+static void renderMonument(const Scene& sc, const std::vector<size_t>& objs, const View& v, const std::string& path) {
   const int W = 960, H = 540;
   std::vector<float> zb(W * H, 1e30f);
   std::vector<unsigned char> img(W * H * 3);
@@ -318,7 +318,7 @@ int main(int argc, char** argv) {
     for (View& v : views) {
       if (std::string(v.name).find("q3202") == 0 || std::string(v.name) == "west") {}
       else { v.yawDeg = look(v.eye); v.pitchDeg = std::atan2(7.0f - v.eye.y, std::hypot(c.x - v.eye.x, c.z - v.eye.z)) * 57.3f; }
-      render(scene, all, v, dir + "/" + v.name + ".ppm");
+      renderMonument(scene, all, v, dir + "/" + v.name + ".ppm");
     }
     // Close-ups for anatomy review: head, chest and fore legs, tail.
     struct Close { const char* name; Vec3 eye, aim; float vfov; };
@@ -329,11 +329,11 @@ int main(int argc, char** argv) {
     for (const Close& k : closes) {
       Vec3 d = k.aim - k.eye;
       View v{k.name, k.eye, std::atan2(d.x, -d.z) * 57.2958f, std::atan2(d.y, std::hypot(d.x, d.z)) * 57.2958f, k.vfov};
-      render(scene, all, v, dir + "/" + v.name + ".ppm");
+      renderMonument(scene, all, v, dir + "/" + v.name + ".ppm");
     }
     View far{"farlod", at(hd + 90, 34, 7), 0, 0, 34};
     far.yawDeg = look(far.eye);
-    render(scene, farOnly, far, dir + "/farlod.ppm");
+    renderMonument(scene, farOnly, far, dir + "/farlod.ppm");
   }
   std::printf(failures ? "malaz horse: %d failures\n" : "malaz horse: ok\n", failures);
   return failures ? 1 : 0;

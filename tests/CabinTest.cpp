@@ -28,7 +28,7 @@ static void validMesh(const Mesh& m, const char* name, size_t maxTris) {
 }
 
 struct View { vehview::Image im; float tv, th; };
-static View render(const Scene& sc, const Fleet& fl, float vfovDeg, float yaw, float pitch, int W = 320, int H = 180, bool sky = false) {
+static View renderCabin(const Scene& sc, const Fleet& fl, float vfovDeg, float yaw, float pitch, int W = 320, int H = 180, bool sky = false) {
   View v{vehview::Image(W, H), std::tan(vfovDeg * PI / 360.f), 0}; v.th = v.tv * float(W) / H;
   Camera cam; cam.p = kEye; cam.fov = vfovDeg * PI / 180.f; cam.yaw = yaw; cam.pitch = pitch;
   if (sky) { v.im.sky({}); vehview::ground(v.im, cam, float(W) / H); }
@@ -41,7 +41,7 @@ static View render(const Scene& sc, const Fleet& fl, float vfovDeg, float yaw, f
 
 static void sightLines(const Scene& sc, const Fleet& fl) {
   for (float fov : {54.f, 50.f}) {
-    View v = render(sc, fl, fov, 0, 0); const int W = v.im.w, H = v.im.h;
+    View v = renderCabin(sc, fl, fov, 0, 0); const int W = v.im.w, H = v.im.h;
     auto obj = [&](int x, int y) { return v.im.obj[size_t(y) * W + x]; };
     auto mat = [&](int x, int y) { return int(v.im.mat[size_t(y) * W + x]); };
     // the road: nothing but the left A-pillar wedge above the hood lip line (18 degrees down)
@@ -65,12 +65,12 @@ static void sightLines(const Scene& sc, const Fleet& fl) {
     CHECK(n == 0 || (float(cx) / n / W > 0.30f && float(cx) / n / W < 0.50f), "%.0f deg: wheel left of centre", fov);
   }
   // looking down at the instruments and display; looking round
-  { View v = render(sc, fl, 54, 0, -0.45f); int glass = 0, lamp = 0, wheel = 0;
+  { View v = renderCabin(sc, fl, 54, 0, -0.45f); int glass = 0, lamp = 0, wheel = 0;
     for (size_t i = 0; i < v.im.obj.size(); i++) { if (v.im.mat[i] == Glass) glass++; if (v.im.mat[i] == Lamp) lamp++; if (v.im.obj[i] == 1) wheel++; }
     std::printf("  depressed: %d glass, %d lit, %d wheel px\n", glass, lamp, wheel);
     CHECK(glass > 400 && lamp > 40 && wheel > 1500, "depressed view shows instruments, display and wheel"); }
   for (float yaw : {-PI / 2, PI / 2, PI}) {
-    View v = render(sc, fl, 54, yaw, 0); int n = 0; for (int o : v.im.obj) if (o >= 0) n++;
+    View v = renderCabin(sc, fl, 54, yaw, 0); int n = 0; for (int o : v.im.obj) if (o >= 0) n++;
     CHECK(n > v.im.w * v.im.h / 20, "cabin when looking round (yaw %.2f): %d px", yaw, n);
     CHECK(n < v.im.w * v.im.h * 17 / 20, "window open when looking round (yaw %.2f): %d px", yaw, n);
   }
@@ -148,7 +148,7 @@ int main(int argc, char** argv) {
     std::string dir = argv[1];
     struct Shot { const char* name; float fov, yaw, pitch; } shots[] = {{"front54", 54, 0, 0}, {"front50", 50, 0, 0}, {"down", 54, 0, -0.45f},
       {"left", 54, -1.2f, -0.05f}, {"right", 54, 1.5708f, 0.05f}, {"right-up", 54, 1.2f, 0.35f}, {"rear", 54, 3.14159f, 0}, {"mirror", 30, -0.95f, -0.12f}};
-    for (const Shot& s : shots) { View v = render(sc, fl, s.fov, s.yaw, s.pitch, 1280, 720, true); v.im.save(dir + "/cabin-" + s.name + ".ppm"); }
+    for (const Shot& s : shots) { View v = renderCabin(sc, fl, s.fov, s.yaw, s.pitch, 1280, 720, true); v.im.save(dir + "/cabin-" + s.name + ".ppm"); }
   }
   std::printf("cabin: %d checks, %d failures\n", checks, fails);
   return fails ? 1 : 0;
