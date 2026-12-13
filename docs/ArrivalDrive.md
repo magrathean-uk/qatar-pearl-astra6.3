@@ -97,3 +97,37 @@ The narrowest measured gap to moving traffic was 0.202 m. A moving car passed th
 default run travelled 597.69 m, peaked at 28.52 km/h and slowed to rest
 with at most 0.138 g of braking on the final arc. These checks measure
 the simulation. Window events, rendering and file encoding use the native app.
+
+## Queue replays
+
+`bash tests/check-arrivalqueue.sh` covers the cars the pilot has to give way
+to. It first drives seeds 116351795, 608723301, 659870306, 600161220 and
+144171462 as found, with every route, clearance, comfort, timing and hold
+check. Traffic changes since 1ef2825 moved the crossing cars away, so those
+drives only report any encounter they happen to meet.
+
+The encounters are then replayed from
+[ArrivalQueueReplay.inl](../tests/ArrivalQueueReplay.inl). Each was recorded on
+Linux at 1ef2825 three seconds before the old witness found its car. When the
+Cruiser reaches the recorded odometer, the test clears a 20 to 30 m scene and
+places the recorded cars. No other car may enter that scene until the witness
+has cleared. Each car keeps its recorded turn at the listed forks. Everything
+else uses the present Motion code, including the pilot and every yield. Each
+replay is a complete drive with all the usual checks. Only the placed car can
+become the witness.
+
+| Encounter | Seed | Placed cars | Gap at 1ef2825 | Replay gap |
+| --- | ---: | --- | ---: | ---: |
+| Street 110 crossing by 6273 | 116351795 | 3 | 2.834 m | 2.574 m |
+| Street 110 crossing by 6273 | 608723301 | 43 | 1.495 m | 1.525 m |
+| Street 110 crossing by 6273 | 659870306 | 46 | 1.336 m | 1.370 m |
+| Uphill left turn by 11722 | 600161220 | 79, 74 | 1.302 m | 1.317 m |
+| Court exit past the entry | 144171462 | 89, 84, 86 | 0.181 m | 0.189 m |
+
+Each car has to drive through its connector. A crossing must clear between
+0.35 and 6 m, and the court pair between 0.15 and 2 m. The negative controls
+clear the same scenes without placing anything; neither witness fires. When
+car 3 instead takes 6272 into the Cruiser's lane, the random draw that broke
+the old fixture, it is not counted as a crossing. The test unit includes
+Motion.cpp and is built with `-fno-access-control`. Hostman runs it in
+about 73 s.

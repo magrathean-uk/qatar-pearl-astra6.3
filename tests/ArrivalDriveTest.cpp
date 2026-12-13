@@ -1,4 +1,12 @@
 // Same fixed ticks, route, barriers, world fixtures and fleet as J and --arrival.
+#ifdef PEARL_ARRIVAL_QUEUE
+// Built with -fno-access-control: the queue replays place recorded cars in
+// Motion's private traffic state (tests/ArrivalQueueReplay.inl).
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wsubobject-linkage"
+#endif
+#include "Motion.cpp"
+#endif
 #include "AppAudio.hpp"
 #include "ArrivalDrive.hpp"
 #include "CaptureOptions.hpp"
@@ -224,6 +232,7 @@ struct Survey {
 // make a stuck drive pass simply by missing the encounter altogether.
 struct Crossing {
   float from;
+  uint32_t want = 0;  // replay: only this car may become the witness
   uint32_t id = 0;
   float gap = 100;
   bool cleared = false;
@@ -236,7 +245,7 @@ struct Crossing {
     for (const auto &car : m.traffic()) {
       Vec3 d = car.pose.p - p.p;
       float ahead = dot(d, f), side = dot(d, r);
-      if (!id && ahead > 4 && ahead < 15 && side > -6 && side < -2 &&
+      if (!id && (!want || car.id == want) && ahead > 4 && ahead < 15 && side > -6 && side < -2 &&
           std::abs(d.y - ahead * std::tan(p.pitch)) < 1.3f && dot(forward(car.pose.yaw), r) > .5f)
         id = car.id;
       if (id != car.id) continue;
@@ -279,8 +288,15 @@ struct CourtExit {
   }
 };
 
+// Test-only traffic arrangement, applied before each tick's pilot and physics step.
+struct Tick {
+  virtual void before(Motion &m, int tick) = 0;
+  virtual ~Tick() = default;
+};
+
 Margins run(Motion &m, arrival::Drive &driver, const Survey &survey, const RoadFootprint &roads,
-            SoundScene &sound, int seed, Crossing *crossing = nullptr, CourtExit *exit = nullptr) {
+            SoundScene &sound, int seed, Crossing *crossing = nullptr, CourtExit *exit = nullptr,
+            Tick *tick = nullptr) {
   Mark marks[] = {
     {"Street 110", {-1060, 0, -68.3f}, 1}, {"plaza west", {-1013.83f, 0, -51.56f}, .5f},
     {"plaza east", {-972.67f, 0, -38.27f}, .5f}, {"arch", {-952, 0, -32.3f}, .6f},
@@ -301,6 +317,7 @@ Margins run(Motion &m, arrival::Drive &driver, const Survey &survey, const RoadF
   float fastest = 0, peakBrake = 0, finalBrake = 0, peakLat = 0, reverse = 0, maxStep = 0;
   int stopped = 0, deckTicks = 0;
   for (int i = 1; i <= 205 * 120; ++i) {
+    if (tick) tick->before(m, i);
     Pose before = m.player();
     glance.step(before.p, true, dt);
     Controls c = driver.step(m, dt);
@@ -390,6 +407,9 @@ Margins run(Motion &m, arrival::Drive &driver, const Survey &survey, const RoadF
   }
   return g;
 }
+#ifdef PEARL_ARRIVAL_QUEUE
+#include "ArrivalQueueReplay.inl"
+#endif
 } // namespace
 
 int main() {
@@ -413,18 +433,7 @@ int main() {
   SoundScene sound;
   sound.build(map);
 #ifdef PEARL_ARRIVAL_QUEUE
-  // Three crossings on Street 110 and a left turn across the uphill drive.
-  struct Trial { int seed; float from; };
-  for (Trial trial : {Trial{116351795, 40}, {608723301, 40}, {659870306, 40}, {600161220, 445}}) {
-    Crossing crossing{trial.from};
-    run(m, driver, survey, roads, sound, trial.seed, &crossing);
-    std::printf("  crossing car %u, minimum gap %.3f m\n", crossing.id, crossing.gap);
-    check(crossing.cleared && crossing.gap > .35f && crossing.gap < 6, "crossing did not clear safely");
-  }
-  CourtExit court;
-  run(m, driver, survey, roads, sound, 144171462, nullptr, &court);
-  std::printf("  court entry %u, exit %u, minimum gap %.3f m\n", court.inbound, court.outbound, court.gap);
-  check(court.cleared && court.gap > .15f && court.gap < 2, "opposing court movements did not clear safely");
+  queue(m, driver, survey, roads, sound);
 #else
   float meeting = 100, passing = 100;
   for (int seed : {0, 3, 6, 7, 17}) {
