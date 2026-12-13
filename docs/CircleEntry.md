@@ -11,6 +11,8 @@ The entry turn starts on top of the last metres of the circulating lanes. Its sw
 
 A car gets into that position in one of two ways. Either the entrant starts its turn while the ring car stands deep in the mouth, or the ring car runs past its line while the turn is occupied. It can run past because it counts as committed when it is inside comfortable braking distance of its line. The Mac log has only the t=570.8 s and t=607.8 s snapshots, so it cannot show which way it happened. Two-car Linux replays of both orders, 159 runs plus a 144-run grid of committed arrivals, never form the hold on the baseline. The other drivers in the Mac run set the timing. The fix therefore closes both ways in.
 
+Correction (13 Dec 2026, docs/EntryRace.md): a 40 Hz Apple dump of the same key and seed showed a third way in. The ring car can be spawned 18 m short of its line at lane speed while the entrant is already committed. It cannot stop before 23.9 m, and none of the rules below can act on it. `circleEntrySpawn` caps such a spawn.
+
 ## Rules (src/CircleEntry.inl)
 
 All three apply to traffic only, at turns that join a ring lane. The Cruiser keeps its own rules.

@@ -1,7 +1,9 @@
 // Inside Motion::Impl. Roundabout entries whose turn sweeps across the
-// end of a circulating lane (docs/CircleEntry.md). Two hooks: mustYield
+// end of a circulating lane (docs/CircleEntry.md). Hooks: mustYield
 // asks circleEntryBlocked before a traffic driver starts a ring entry,
-// and evalDrv lets circleEntryHold move a yielding driver's stop back.
+// evalDrv uses circleEntryMustStop and lets circleEntryHold move a
+// yielding driver's stop back, and fitSpawnSpeed calls circleEntrySpawn
+// (docs/EntryRace.md).
 static constexpr float kEntryClear = 0.15f;  // entrant sweep against a standing body (pass margin)
 static constexpr float kHoldClear = 0.3f;    // waiting body against an occupant's remaining sweep
 
@@ -130,5 +132,41 @@ void circleEntryHold(const Drv& d, int conn, float brake, float& stop) const {
     if (x < brake) return;
     stop -= rest - x;
     return;
+  }
+}
+
+// A car is spawned at lane speed wherever the spawner finds room. Just
+// short of a ring merge that can leave it unable to give way at its line
+// to a driver already in, or committed to, the conflicting turn into the
+// same ring lane. It then stops past its line in that driver's sweep and
+// the two hold each other for good (docs/EntryRace.md: car 885 appeared
+// 18 m short of its line at 16.7 m/s, 0.4 s before 873 entered 6448).
+// Spawn it no faster than it can stop at its give-way at comfortable
+// braking. Called from fitSpawnSpeed only; driving cars are unchanged.
+void circleEntrySpawn(Car& c) const {
+  if (c.nextConn < 0) return;
+  std::vector<FS> fs; float stop; int conn;
+  walk(c.path, c.s, c.nextConn, c.lat, 48.0f, 2.0f, false, 0, 0, fs, stop, conn);
+  if (conn < 0 || stop < 0 || stop >= 50) return;
+  const Path& C = paths[conn];
+  if (!paths[C.to].ring) return;
+  for (int c2 : C.conflicts) {
+    if (paths[c2].to != C.to) continue;
+    for (const Car& q : cars) {
+      if (std::fabs(q.h - c.h) > 1.3f || q.speed < 0.3f) continue;
+      bool claims = q.path == c2;
+      if (!claims && q.nextConn == c2) {
+        // Past its line, or committed as evalDrv counts it: inside
+        // comfortable braking distance of the line.
+        std::vector<FS> qs; float qStop; int qConn;
+        walk(q.path, q.s, q.nextConn, q.lat, 48.0f, 2.0f, false, 0, 0, qs, qStop, qConn);
+        claims = qConn == c2 && q.speed > 2.0f && (qStop < -0.5f || qStop - q.hl < q.speed * q.speed / (2 * 5.5f));
+      }
+      if (!claims) continue;
+      // IDM brings the centre to rest about hl + 0.8 m short of the stop.
+      const float room = std::max(0.0f, stop - c.hl - 0.8f - 0.5f);
+      c.speed = std::min(c.speed, std::sqrt(2 * kComfortBrake * room));
+      return;
+    }
   }
 }

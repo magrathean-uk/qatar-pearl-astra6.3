@@ -2963,6 +2963,7 @@ struct Motion::Impl {
       float room = std::max(0.0f, gap - kStandstillGap);
       c.speed = std::min(c.speed, std::sqrt(2 * kPairBrake * room));
     }
+    circleEntrySpawn(c);
   }
 
   bool trySpawn(float rIn, float rOut) {
