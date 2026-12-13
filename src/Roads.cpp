@@ -282,11 +282,13 @@ struct Cover {
 #include "MarsaPaving.hpp"
 #include "QuartierKerb.hpp"
 #include "AbrajSlip.hpp"
+#include "SlipReturns.hpp"
 
 struct Builder {
   const MapData& map;
   QuartierKerb quartier;
   AbrajSlip abrajSlip;
+  SlipReturns slipReturns;
   RoadFaces faces;
   marsa_span::Span span;
   marsa::passage::Opening gate;
@@ -691,6 +693,7 @@ struct Builder {
       J.from = from; J.ring = ring; cornerKerbs.push_back({&J - junctions.data(), kerbSide});
     }
     abrajSlip.fit(*this);
+    slipReturns.fit(*this);
     for (const Junction& J : junctions) cover.addPoly(J.ring, J.y);
     gate.addCover(cover);
     quartier.fit(*this);
@@ -2128,9 +2131,9 @@ struct Builder {
         row.push_back(VX(p, n, p.x * 0.25f, p.z * 0.25f, surface, Asphalt));
       }
       rows.push_back(row);
-      // Keep the first bend past the Abraj slip mouth at distance. The
-      // normal 14 m chord cuts inside it. Do not shift later samples.
-      bool elbow = ci==abrajSlip.exitChain && i && v.a-tv.front().a<=14.f;
+      // A 14 m chord cuts inside these bends. Retain the intervening rows
+      // at distance without shifting later samples on the Abraj exit.
+      bool elbow = (ci==abrajSlip.exitChain && i && v.a-tv.front().a<=14.f) || slipReturns.bend(ci);
       if (i == 0 || i + 1 == tv.size() || elbow || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f ||
           avenue || (court && std::abs(v.a-10.06f)<.05f) ||
           (regisDrive && regis::graded(road.w->id))) {
@@ -2161,7 +2164,7 @@ struct Builder {
 
     // edges: kerb + pavement, bridge parapet, tunnel wall
     for (int side = -1; side <= 1; side += 2) {
-      if (abrajSlip.ownsEdge(ci,side)) continue;
+      if (abrajSlip.ownsEdge(ci,side) || slipReturns.ownsEdge(ci,side)) continue;
       if (link && side<0) continue;
       if (avenue) {
         bool inner=(side>0)!=tv.front().fwd;
@@ -2346,6 +2349,7 @@ struct Builder {
     }
     // merge gores (Q_12784): continuous asphalt across the gap just under the deck, white border, long angled chevrons
     for (int side = -1; side <= 1; side += 2) {
+      if (slipReturns.ownsEdge(ci,side)) continue;
       std::vector<EdgeRow> er;
       for (size_t i = 0; i < tv.size(); i++) {
         const TV& v = tv[i]; const Road& r = roads[v.road]; Vec3 n = v.r * float(side), e = v.p + n * v.hw;
@@ -3507,6 +3511,7 @@ struct Builder {
     headEmit();
     emitJunctions();
     abrajSlip.emit(*this);
+    slipReturns.emit(*this);
     quartier.emit(detail,far);
     if (opening.ok) opening.emit(detail.at(opening.origin),grade);
     if (grade.ok) {
