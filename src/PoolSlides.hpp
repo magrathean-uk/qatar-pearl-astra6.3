@@ -5,6 +5,7 @@
 // one yawed instance per distance band at the surveyed tank centre. See
 // docs/PoolSlides.md for what is surveyed and what is inferred.
 #include "PoolSite.hpp"
+#include "PoolDetail.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -557,17 +558,20 @@ inline void build(Scene& scene,const MapData& map) {
         if (full || bands[band].v.empty() || bands[band].i.empty()) return;
         total+=detail::bytes(bands[band]);
     }
-    if (total>byteCap) return;
+    // shareBounds adds up to six inert extrema per variant.
+    if (total+18*sizeof(Vertex)>byteCap) return;
+    uint32_t ids[3];
     Vec3 o=poolsite::world(0,0,0);
     float yaw=std::atan2(poolsite::sinA,poolsite::cosA);
     for (int band=0;band<3;++band) {
         Instance in;
-        in.mesh=scene.add(std::move(bands[band]));
+        in.mesh=ids[band]=scene.add(std::move(bands[band]));
         in.p={o.x,0,o.z};
         in.yaw=yaw;
         in.nearD=detail::lods[band].nearD;
         in.farD=detail::lods[band].farD;
         scene.objects.push_back(in);
     }
+    pooldetail::shareBounds(scene,ids);
 }
 } // namespace pearl::poolslides
