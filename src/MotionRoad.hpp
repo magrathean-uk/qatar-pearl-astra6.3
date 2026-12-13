@@ -7,6 +7,7 @@
 // Right-hand traffic: a vehicle travelling along the way direction uses lanes with positive offset.
 #include "Pearl.hpp"
 #include "AbrajRoad.hpp"
+#include "MarsaGrade.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -88,6 +89,7 @@ inline float laneWidth(const Way& w) {
 
 // Total carriageway width, both directions, including hard shoulders.
 inline float roadWidth(const Way& w) {
+  if (w.id == marsa_span::inbound || w.id == marsa_span::outbound) return marsa_span::edge - marsa_span::divider;
   return abraj::pavedWidth(w.id, laneWidth(w) * float(lanesPerDirection(w) * (isOneway(w) ? 1 : 2)));
 }
 inline float roadHalfWidth(const Way& w) { return 0.5f * roadWidth(w); }
@@ -142,6 +144,7 @@ inline float gewanGrade(float c) {
 inline bool hasGradeProfile(const Way& w) {
   if (abraj::onBed(w.id) || abraj::onForecourt(w.id)) return true;
   switch (w.id) {
+    case marsa_span::inbound: case marsa_span::outbound:
     case 256499053: case 256498981: case 256499042: case 1301449579: case 771916795: case 1301449674: case 772666892:
     case 151530852: case 151530860: case kGewanEntry: case kGewanDeck: case kGewanExit: return true;
     default: return false;
@@ -172,6 +175,9 @@ inline float gradeProfile(const Way& w, float s) {
     return -6.1f * t * t * (3 - 2 * t);
   };
   switch (w.id) {
+    // The straight one-way lines start at different cross-sections, and run in opposite directions.
+    case marsa_span::inbound: case marsa_span::outbound:
+      return marsa_span::height(marsa_span::station(w.pts.front()) + (w.id == marsa_span::inbound ? s : -s));
     case 1301449579: case 771916795: return stub(-369.22f, -815.00f, 25.9f);
     case 1301449674: case 772666892: return stub(-327.21f, -901.63f, 26.8f);
     case 151542337: return abraj::bed(abraj::eastAt(w,s)) + dive(365.f, 488.f);
