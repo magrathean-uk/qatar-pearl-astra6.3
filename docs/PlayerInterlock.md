@@ -42,5 +42,7 @@ on its own lane. Car-to-car withdrawals (`k >= 0`) are untouched. Manual driving
 | 6-1-3201 | 13148.7 m | 13148.7 m (identical) |
 | G-1-3201 | 15573.1 m | 15573.1 m (identical) |
 | G-1-12345 | 11078.0 m, 525.6 s stand | 11078.0 m (identical; a different issue) |
+| 9-1-3201, 9-1-12345 | 14621.0, 14685.4 m | identical |
+| 7-1-3201, 7-1-12345 | 13222.3, 13296.0 m | identical |
 
 0 fixture contacts and 0 off-road throughout.
