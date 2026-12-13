@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 
 using namespace pearl;
 using namespace pearl::signs;
@@ -108,22 +109,56 @@ void fallback(MapData map,const Scene& real,const Stats& stats,const std::vector
   Scene other;
   auto control=buildSignsStats(other,map);
   auto generic=planSigns(map);
-  check(generic.size()+8==plan.size() && stats.instances==control.instances+8 &&
-        stats.templates==control.templates+5 && stats.bytes-control.bytes<145*1024 &&
-        stats.triangles-control.triangles<2200,"site size or placement count");
-  for (size_t i=0;i<generic.size();++i) {
-    auto& p=plan[i]; auto& q=generic[i];
-    check(!site(p) && p.key==q.key && p.way==q.way && p.node==q.node && p.why==q.why &&
+  check(std::none_of(generic.begin(),generic.end(),site),"site leaked into the control plan");
+  // The site is one run of eight placements. Later appenders (eastspeed) follow
+  // it, so the control is the plan with exactly that run cut out, in order.
+  const size_t at=size_t(std::find_if(plan.begin(),plan.end(),site)-plan.begin());
+  check(at+8<=plan.size() && std::all_of(plan.begin()+at,plan.begin()+at+8,site) &&
+        std::none_of(plan.begin()+at+8,plan.end(),site),"site placements are not one run of eight");
+  check(generic.size()+8==plan.size() && control.placements==generic.size() && stats.placements==plan.size() &&
+        other.objects.size()==generic.size() && real.objects.size()==plan.size() &&
+        real.meshes.size()==other.meshes.size()+5 && real.barriers.size()==other.barriers.size() &&
+        stats.instances==control.instances+8 && stats.templates==control.templates+5 &&
+        stats.bytes-control.bytes<145*1024 && stats.triangles-control.triangles<2200,"site size or placement count");
+  // Templates are added on first use, so the site's five sit in one block
+  // after those first used before the run; templates first used by later
+  // placements shift up by five and are compared at their control index.
+  std::set<uint32_t> own;
+  for (size_t i=at;i<at+8;++i) own.insert(real.objects[i].mesh);
+  uint32_t before=0;
+  for (size_t j=0;j<at;++j) before=std::max(before,other.objects[j].mesh+1);
+  check(own.size()==5 && *own.begin()==before && *own.rbegin()==before+4,"site templates not five in one block");
+  auto toControl=[&](uint32_t mesh) {
+    check(!own.count(mesh),"unrelated instance uses a site template");
+    return mesh<before ? mesh : mesh-5;
+  };
+  for (size_t j=0;j<generic.size();++j) {
+    const size_t i=j<at ? j : j+8;
+    auto& p=plan[i]; auto& q=generic[j];
+    check(p.key==q.key && p.way==q.way && p.node==q.node && p.why==q.why &&
           length(p.p-q.p)==0 && p.yaw==q.yaw,"unrelated placement changed");
-    auto& a=real.objects[i]; auto& b=other.objects[i];
-    check(a.mesh==b.mesh && length(a.p-b.p)==0 && a.yaw==b.yaw && length(a.tint-b.tint)==0 &&
+    auto& a=real.objects[i]; auto& b=other.objects[j];
+    check(toControl(a.mesh)==b.mesh && length(a.p-b.p)==0 && a.yaw==b.yaw && length(a.tint-b.tint)==0 &&
           a.nearD==b.nearD && a.farD==b.farD,"unrelated instance changed");
   }
-  for (size_t i=0;i<other.meshes.size();++i) {
-    auto& a=real.meshes[i]; auto& b=other.meshes[i];
+  size_t vertices=0,triangles=0,bytes=0,atlas=0;
+  for (uint32_t k=0;k<real.meshes.size();++k) {
+    auto& a=real.meshes[k];
+    if (own.count(k)) {
+      vertices+=a.v.size(); triangles+=a.i.size()/3; bytes+=a.v.size()*sizeof(Vertex)+a.i.size()*4;
+      for (size_t t=0;t+2<a.i.size();t+=3) atlas+=a.v[a.i[t]].mat==Sign && a.v[a.i[t]].u>=2.f;
+      continue;
+    }
+    auto& b=other.meshes[toControl(k)];
     check(a.i==b.i && a.v.size()==b.v.size() && !std::memcmp(a.v.data(),b.v.data(),a.v.size()*sizeof(Vertex)),
           "unrelated mesh changed");
   }
+  check(stats.vertices-control.vertices==vertices && stats.triangles-control.triangles==triangles &&
+        stats.bytes-control.bytes==bytes && stats.atlasTriangles-control.atlasTriangles==atlas,
+        "site budget is not its five templates");
+  std::map<std::string,size_t> keys(control.byKey.begin(),control.byKey.end());
+  for (size_t i=at;i<at+8;++i) ++keys[plan[i].key];
+  check(std::vector<std::pair<std::string,size_t>>(keys.begin(),keys.end())==stats.byKey,"per-key counts changed");
   std::printf("Site adds %zu bytes, %zu triangles, 5 templates, 8 instances\n",
               stats.bytes-control.bytes,stats.triangles-control.triangles);
   road.tags["name:en"]="Corso Venezia";
