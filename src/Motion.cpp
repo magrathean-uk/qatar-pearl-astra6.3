@@ -2456,6 +2456,7 @@ struct Motion::Impl {
   }
 
 #include "OpposingTurns.inl"
+#include "ForkReserve.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
@@ -2652,7 +2653,11 @@ struct Motion::Impl {
       if (!paths[l.path].conn && l.s < 0.3f) return 0;
       auto [p, yaw, h_] = backPose(c, x);
       if (!reverseClear(self, mkObb(p, yaw, c.hl + 0.3f, c.hw + 0.3f), h_)) return 0;
-      if (k >= 0) { if (sweepClear(k, p, yaw, c.hl, c.hw, 0.3f, meetingStep(c, cars[k]))) return x; continue; }
+      if (k >= 0) {
+        const float step = meetingStep(c, cars[k]);
+        if (sweepClear(k, p, yaw, c.hl, c.hw, 0.3f, step) && forkClear(k, p, yaw, c.hl, c.hw, 0.3f, step)) return x;
+        continue;
+      }
       Obb stop = mkObb(p, yaw, c.hl, c.hw); V2 n; float dp;
       bool clear = pilotContact(stop, h_, 0.4f) > 1e8f;
       for (const FS& f : pf) if (std::fabs(h_ - f.h) <= 1.3f && satObb(mkObb(f.p, yawOf(f.t), HL + 0.3f, HW + 0.3f), stop, n, dp)) { clear = false; break; }
@@ -2715,8 +2720,10 @@ struct Motion::Impl {
         auto [p, yaw, h] = backPose(q, x);
         if (!paths[l.path].conn && l.s < 0.3f) return;
         if (!reverseClear(j, mkObb(p, yaw, q.hl + 0.3f, q.hw + 0.3f), h, line, x)) return;
+        const float step = partner == -1 ? 0 : sustained ? 0.125f : meetingStep(head, cars[partner]);
         if (partner == -1 ? pilotContact(mkObb(p, yaw, q.hl, q.hw), h, 0.5f) < 1e8f :
-                           !sweepClear(partner, p, yaw, q.hl, q.hw, 0.4f, sustained ? 0.125f : meetingStep(head, cars[partner]))) clear = false;
+                           !sweepClear(partner, p, yaw, q.hl, q.hw, 0.4f, step) ||
+                           !forkClear(partner, p, yaw, q.hl, q.hw, 0.4f, step)) clear = false;
       }
       if (!clear) continue;
       for (int j : line) { cars[j].backLeft = x; cars[j].giveWay = partner == -1 ? 4 : 2; }
