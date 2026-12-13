@@ -1778,6 +1778,7 @@ struct Motion::Impl {
 #include "CircleFlow.inl"
 #include "PilotTravel.inl"
 #include "LaneSupply.inl"
+#include "FinalBay.inl"
 
   int pickNext(int path, bool goalMode, float goal, int ringCount, PilotTravel* actual = nullptr) const {
     const Path& P_ = paths[path];
@@ -2970,6 +2971,7 @@ struct Motion::Impl {
   // storage at route selection as well as on approach, before the car can
   // commit to a full spur and leave its tail across the through lane.
   void avoidFullSpur(Car& c) const {
+    avoidFinalBay(c);
     if (c.nextConn < 0 || !deadEndFull(int(&c - cars.data()), c.nextConn)) return;
     int r = -1;
     for (int n : paths[c.path].nexts)
