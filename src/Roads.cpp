@@ -302,6 +302,7 @@ struct Cover {
 #include "LaneFlare.hpp"
 #include "HayrTaper.hpp"
 #include "BoulevardShoulder.hpp"
+#include "SlipLawn.hpp"
 #include "BoulevardMerge.hpp"
 #include "TeatroApron.hpp"
 
@@ -1486,7 +1487,11 @@ struct Builder {
         R.push_back(std::move(row));
       }
       const bool apron = kind==0 && (driveEdge(rows[i]) || parkCorner(rows[i]));
-      if (kind==0 && malazWalk(rows,i,j,R,link)) {
+      // Both approaches run eastwards. Only the south-facing normal
+      // on the registered slip points into garden 1036003536.
+      if (slipWalk && rows[i].n.z>0 && boulevardgarden::present(map)) {
+        sliplawn::build(detail,avenueGround,rows,i,R,link);
+      } else if (kind==0 && malazWalk(rows,i,j,R,link)) {
         // The walk, wall and shared planting are emitted together after finish().
       } else if (lawnSide>=0) {
         for (auto& row:R) {

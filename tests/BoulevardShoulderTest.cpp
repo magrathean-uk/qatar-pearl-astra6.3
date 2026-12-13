@@ -43,7 +43,7 @@ void join(Runs& runs) {
   }
   runs.swap(merged);
 }
-struct Cut { Runs road,far,paint,walk,stone; };
+struct Cut { Runs road,far,paint,walk,stone,turf; };
 struct Surface {
   uint64_t exterior=0,combined=0;
   size_t outside=0,combinedCount=0;
@@ -113,6 +113,7 @@ struct Surface {
       else if (f.mat==RoadMark) dest=&h.paint;
       else if (f.mat==Pavers) dest=&h.walk;
       else if (f.mat==Stone) dest=&h.stone;
+      else if (f.mat==Grass) dest=&h.turf;
       if (!dest) continue;
       float lo=100,hi=-100;
       for (int j=0;j<3;++j) {
@@ -203,7 +204,10 @@ void sections(const Surface& baseline,const Surface& m,const MapData& map) {
       }
       check(covers(h.far,edge-side*.01f),"distant ribbon",s,edge);
       check(covers(h.stone,edge+side*.04f) && !covers(h.stone,side*1.65f),"continuous kerb",s,edge);
-      check(covers(h.walk,side*3.39f) && !covers(h.walk,side*3.56f),"paver back",s);
+      if (side>0 && s>40.5055f && s<464.5862f) {
+        check(covers(h.turf,3.39f) && covers(h.turf,3.56f) &&
+              !covers(h.walk,3.39f) && !covers(h.walk,3.56f),"right turf back",s);
+      } else check(covers(h.walk,side*3.39f) && !covers(h.walk,side*3.56f),"paver back",s);
       auto back=bg::point(s,side*3.39f);
       check(fp.onPaved(back.x,back.z),"paved mask",s);
       for (float step:{-.01f,.01f}) {
