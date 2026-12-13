@@ -1,6 +1,7 @@
 // Landscape placement: turns the map into plant, lamp and bench instances. See docs/Landscape.md.
 #include "Landscape.hpp"
 #include "LandscapeKit.hpp"
+#include "LandscapePack.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
 #include "MotionRoad.hpp"
@@ -153,7 +154,7 @@ struct Kit {
   float hedgeH[kHedgeV] = {0.75f, 0.75f, 1.1f, 1.1f, 1.5f, 1.5f};
   // Abraj entrance (AbrajLandscape.hpp): 0,1 waist-high box hedge, 2,3 cone topiary, 4..6 flower ribbon, 7 dressed lamp, 8 low island hedge,
   // 9..12 measured gateway poles (GatewayPoles.hpp kinds 0..3)
-  static constexpr int kAbV = 13;
+  static constexpr int firstPole = 9, kAbV = 13;
   uint32_t ab[kAbV][2];
 };
 TreeSpec familySpec(int v) {
@@ -774,7 +775,7 @@ gatewaypoles::Stats g_gate;
 void putGatewayPole(Ctx& c, size_t k, V2 p, float y, V2 toward) {
   const gatewaypoles::Pole& pole = gatewaypoles::poles[k];
   float yaw = std::atan2(-toward.z, -toward.x);
-  c.out.push_back({KAbraj, uint8_t(9 + pole.kind), {p.x, y, p.z}, yaw, {1, 1, 1}, {1, 1, 1}});
+  c.out.push_back({KAbraj, uint8_t(Kit::firstPole + pole.kind), {p.x, y, p.z}, yaw, {1, 1, 1}, {1, 1, 1}});
   c.take(p, 0.25f, 2);
   c.solids.push_back({{p.x, y, p.z}, pole.kind == gatewaypoles::Promenade ? 0.30f : 0.24f, LandscapeSolidKind::Lamp});
   c.st.lamps++;
@@ -1237,7 +1238,7 @@ void buildKit(Scene& sc, Kit& k) {
     for (int v = 0; v < 3; v++) k.ab[4 + v][l] = sc.add(makeAbrajRibbon(v, 60 + uint64_t(v), l));
     k.ab[7][l] = sc.add(makeDressedLamp(l));
     k.ab[8][l] = sc.add(makeAbrajHedge(2.0f, 0.75f, 0.9f, 950, l));
-    for (int v = 0; v < 4; v++) k.ab[9 + v][l] = sc.add(makeGatewayPole(v, l));
+    for (int v = Kit::firstPole; v < Kit::kAbV; ++v) k.ab[v][l] = sc.add(makeGatewayPole(v - Kit::firstPole, l));
   }
 }
 
@@ -1363,7 +1364,7 @@ const AbrajLandscapeStats& abrajLandscapeStats() { return g_abraj; }
 const gatewaypoles::Stats& gatewaypoles::stats() { return g_gate; }
 const vergeclear::Stats& vergeclear::stats() { return g_vc; }
 
-void buildLandscape(Scene& scene, const MapData& map) {
+landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& map) {
   auto ctx = std::make_unique<Ctx>(map);
   Ctx& c = *ctx;
   size_t m0 = scene.meshes.size(), o0 = scene.objects.size();
@@ -1417,10 +1418,26 @@ void buildLandscape(Scene& scene, const MapData& map) {
   // The garden appends its private meshes after the shared kit and all other sites.
   if (westGarden)
     westgarden::build(scene, c.kit, c.solids, c.st, [&](Vec3 p) { return c.carNear(xz(p)); });
-  LandscapeStats st = c.st;
-  st.meshes = scene.meshes.size() - m0; st.instances = scene.objects.size() - o0;
-  for (size_t i = m0; i < scene.meshes.size(); i++) { st.vertices += scene.meshes[i].v.size(); st.triangles += scene.meshes[i].i.size() / 3; st.meshBytes += scene.meshes[i].v.size() * sizeof(Vertex) + scene.meshes[i].i.size() * 4; }
   for (LandscapeSolid& s : c.solids) s.p.y += c.crestLift(xz(s.p));   // solids report the same graded base as their instances
-  g_stats = st; g_solids = std::move(c.solids); g_avoid.clear();
+  g_solids = std::move(c.solids); g_avoid.clear();
+  Layer layer{m0, c.st, {}};
+  layer.stats.meshes = scene.meshes.size() - m0;
+  layer.stats.instances = scene.objects.size() - o0;
+  for (int v = Kit::firstPole; v < Kit::kAbV; ++v)
+    for (uint32_t id : c.kit.ab[v]) layer.poles.push_back(id);
+  return layer;
+}
+
+void buildLandscape(Scene& scene, const MapData& map) {
+  auto layer = landscape::pack::populate(scene, map);
+  layer.pack(scene);
+  LandscapeStats& st = layer.stats;
+  for (size_t i = layer.firstMesh; i < scene.meshes.size(); ++i) {
+    const Mesh& m = scene.meshes[i];
+    st.vertices += m.v.size();
+    st.triangles += m.i.size() / 3;
+    st.meshBytes += m.v.size() * sizeof(Vertex) + m.i.size() * sizeof(uint32_t);
+  }
+  g_stats = st;
 }
 }  // namespace pearl
