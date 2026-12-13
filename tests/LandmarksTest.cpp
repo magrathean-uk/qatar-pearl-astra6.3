@@ -73,6 +73,27 @@ struct Lane {
 std::vector<Lane> lanes(const MapData& map) {
     std::vector<Lane> roads;
     for(const Way& w:map.ways) if(w.get("pearl")=="road" && isDrivable(w)) {
+        // The two mapped routing lines are offset within one asymmetric slab.
+        // Measure to the actual kerbs and the centre divider, including the
+        // open pavement in front of each sign. A prism centred on either
+        // routing line covers part of the footway and misses part of the road.
+        if (w.id==marsa_span::inbound || w.id==marsa_span::outbound) {
+            const float side=w.id==marsa_span::inbound ? 1.f : -1.f;
+            float from=-1.8f;
+            for (float stop:{9.f,172.f,188.6f}) {
+                const float inner=stop==172.f ? .39f : 0.f;
+                const float outer=5.42f+.15f;
+                while (from<stop) {
+                    float to=std::min(stop,from+1.5f);
+                    Vec3 start=marsa_span::point(from,side*.5f*(inner+outer));
+                    float grade=(marsa_span::height(to)-start.y)/(to-from);
+                    roads.push_back({start,marsa_span::axis,marsa_span::across,to-from,grade,
+                                     .5f*(outer-inner),-.05f,4.9f,w.id});
+                    from=to;
+                }
+            }
+            continue;
+        }
         float s=0,L=wayLength(w);
         for(size_t j=1;j<w.pts.size()+w.closed;++j) {
             Vec3 a=w.pts[j-1],d=w.pts[j%w.pts.size()]-a;
@@ -110,7 +131,7 @@ void checkClearance(const MapData& map,const Scene& scene,const std::vector<Plac
             hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
             world.push_back(p);
         }
-        if(lo.y>16) continue;
+        if(lo.y>20) continue; // includes the upper arrivals deck at +12.45 m
         for(const Lane& l:road) {
             Vec3 b=l.a+l.t*l.len;
             if(std::min(l.a.x,b.x)-l.half>hi.x || std::max(l.a.x,b.x)+l.half<lo.x ||
