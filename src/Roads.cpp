@@ -53,9 +53,13 @@ inline float vnoise(float x, float z) {
   return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
 }
 // Asphalt tint: dark aggregate with large faint tonal drift (old and new lay), sRGB 0-1.
-inline Color asphaltTint(float x, float z, float k = 1) {
+inline Color asphaltTint(float x, float z, float k = 1, bool fans = false) {
   float n = 0.62f * vnoise(x / 37.f, z / 37.f) + 0.38f * vnoise(x / 9.f + 17, z / 9.f - 5);
   float l = (0.315f + 0.06f * (n - 0.5f)) * k;
+  // AlhambraStone.metal.h reads this neutral sRGB pair on surveyed roads.
+  // Keep a hint of the old variation so distinct vertices stay distinct
+  // during chunk compaction. UVs and the Asphalt contact surface stay put.
+  if (fans) return {.50f, .495f, .485f + .15f*(l-.315f)};
   return {l * 0.985f, l, l * 1.03f};
 }
 inline Vec3 lerp(Vec3 a, Vec3 b, float t) { return a + (b - a) * t; }
@@ -136,9 +140,18 @@ void flatPoly(Mesh& m, const std::vector<Vec3>& ring, Vec3 n, Color col, Materia
 }
 
 // ---------- road model ----------
+inline bool fanStone(const Way& w) {
+  switch (w.id) {
+    case 251387765: case 251387767: case 251387768: case 489627505:
+    case 1027464934: case 1027464935: case 251387773: case 251387774: case 1027464936:
+      return w.get("surface")=="paving_stones";
+    default: return false;
+  }
+}
 struct Road {
   const Way* w = nullptr; float hw = 3, lw = 3, L = 0; int lanes = 1, rank = 5; bool one = false, bridge = false, tunnel = false, round = false;
   float pave = 2.4f; bool paveL = true, paveR = true; bool service = false;
+  bool fans = false;
   std::vector<float> cum;
 };
 inline bool malazProfile(const Road& r) {
@@ -336,6 +349,7 @@ struct Builder {
       Road r; r.w = &w; r.hw = roadHalfWidth(w); r.lw = laneWidth(w); r.L = wayLength(w); r.lanes = lanesPerDirection(w);
       r.rank = roadRank(w); r.one = isOneway(w); r.bridge = isBridge(w); r.tunnel = isTunnel(w); r.round = isRoundabout(w);
       r.service = w.get("highway") == "service";
+      r.fans = fanStone(w);
       r.pave = paveFor(w, r.rank);
       std::string sw = w.get("sidewalk");
       if (sw == "no" || sw == "none" || sw == "separate") r.paveL = r.paveR = false;
@@ -2125,7 +2139,7 @@ struct Builder {
           off = sign * x[k]; tint = shade[k];
         }
         Vec3 p = v.p + v.r * off;
-        Color surface=asphaltTint(p.x, p.z, tint);
+        Color surface=asphaltTint(p.x, p.z, tint, road.fans);
         // Warm paved threshold, retaining one drivable section under paint.
         if (court && v.a<11) surface=Color{.56f,.405f,.33f}*(j==0 || j==6 ? .8f : .98f+vnoise(p.x,p.z)*.04f);
         row.push_back(VX(p, n, p.x * 0.25f, p.z * 0.25f, surface, Asphalt));
@@ -2138,7 +2152,7 @@ struct Builder {
           avenue || (court && std::abs(v.a-10.06f)<.05f) ||
           (regisDrive && regis::graded(road.w->id))) {
         farRows.push_back({row[0], row[3], row[6]});
-        if (!court || v.a>=11) for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f);
+        if (!court || v.a>=11) for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f, road.fans);
         if (!elbow) lastFar = v.a;
         // far bridge deck: footway, outer face with the parapet and soffit, so a distant deck is not a floating sheet.
         // Set 0.1 m inside the detail fascia and 3 cm under the detail footway where both LODs draw.
@@ -2548,7 +2562,7 @@ struct Builder {
           for (auto q : std::initializer_list<std::array<float, 2>>{{x - Wd / 2, -L / 2}, {x + Wd / 2, -L / 2}, {x + Wd / 2, L / 2}, {x - Wd / 2, L / 2}})
             ring.push_back(f.p + f.r * q[0] + Vec3{f.t.x, f.g, f.t.z} * q[1] + n * (kDecalY * 0.6f));
           Mesh& m = decals.at(f.p); uint32_t b = uint32_t(m.v.size());
-          for (Vec3 p : ring) V(m, p, n, p.x * 0.25f, p.z * 0.25f, asphaltTint(p.x, p.z, k), Asphalt);
+          for (Vec3 p : ring) V(m, p, n, p.x * 0.25f, p.z * 0.25f, asphaltTint(p.x, p.z, k, r.fans), Asphalt);
           Q(m, b, b + 1, b + 2, b + 3);
         } else if (h < 0.52f && !r.bridge) {  // round manhole cover in a lane
           float x = (hashf(int(s), ci, 12) - 0.5f) * (2 * hw - 1.6f);
@@ -2720,6 +2734,10 @@ struct Builder {
                   std::any_of(J.ends.begin(),J.ends.end(),[&](const End& e) {
                     return street110::approach(roads[e.road].w->id);
                   });
+      // Continue through the T junctions up to the side street's trim.
+      // The two mixed five-arm junctions at the outer rings stay asphalt.
+      bool fans=J.ends.size()==3 && std::count_if(J.ends.begin(),J.ends.end(),
+          [&](const End& e) { return roads[e.road].fans; })>=2;
       for (Sink* sk : {avenue ? &avenueNear : &detail, avenue ? &avenueFar : &far}) {
         Mesh& m = sk->at(nodeP[J.node]); uint32_t b = uint32_t(m.v.size());
         for (Vec3 p : ring) {
@@ -2728,7 +2746,7 @@ struct Builder {
             float seam = approach->w->id == abraj::street100 ? 1.65f : 0.f;
             tint = p.z > abraj::lineAt(*approach->w,p.x,seam).z ? .74f : .90f;
           }
-          V(m, p, kUp, p.x * 0.25f, p.z * 0.25f, asphaltTint(p.x, p.z, tint), Asphalt);
+          V(m, p, kUp, p.x * 0.25f, p.z * 0.25f, asphaltTint(p.x, p.z, tint, fans), Asphalt);
         }
         for (size_t k = 0; k + 2 < tr.size(); k += 3) T(m, b + tr[k], b + tr[k + 1], b + tr[k + 2]);
       }
