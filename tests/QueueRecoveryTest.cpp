@@ -18,7 +18,14 @@
 
 namespace {
 using namespace pearl;
-struct Journey { int key; uint32_t seed; int seconds; float metres; };
+struct Journey {
+  int key;
+  uint32_t seed;
+  int seconds;
+  float metres;
+  int splitSeconds = 0;
+  float splitMetres = 0;
+};
 
 // Independent oriented rectangles. Contact counts alone miss a slow overlap.
 float separation(const Pose& a, CarDims ad, const Pose& b, CarDims bd) {
@@ -53,11 +60,17 @@ bool drive(Motion& m, Journey j, bool fleet = false, bool checkMotion = false) {
   float gap = 100, pairGap = 100;
   float maxStep = 0, maxDecel = 0;
   unsigned movingTicks = 0;
+  bool passedSplit = !j.splitSeconds;
   std::vector<Pose> lastPose;
   int overlaps = 0;
   std::string problem;
   for (int i = 0; i < 120 * j.seconds; ++i) {
     m.step(1.f / 120, m.autopilot());
+    if (i+1 == 120*j.splitSeconds) {
+      float metres = m.telemetry().odometer;
+      passedSplit = metres >= j.splitMetres;
+      std::printf("Key %d at %d s, %.1f m (need %.1f)\n", j.key, j.splitSeconds, metres, j.splitMetres);
+    }
     Pose p = m.player();
     held = std::abs(p.speed) < 0.3f ? held + 1 : 0;
     longest = std::max(longest, held);
@@ -101,7 +114,7 @@ bool drive(Motion& m, Journey j, bool fleet = false, bool checkMotion = false) {
   if (fleet) std::printf(", fleet gap %.3f m, %d overlapping pair samples\n", pairGap, overlaps);
   else if (pairGap < 100) std::printf(", nearby traffic gap %.3f m\n", pairGap);
   else std::puts(", no close traffic pair near the player");
-  bool ok = t.odometer >= j.metres && !t.hits && longest <= 30 * 120 && gap > 0 && gap < 12 && pairGap > 0;
+  bool ok = passedSplit && t.odometer >= j.metres && !t.hits && longest <= 30 * 120 && gap > 0 && gap < 12 && pairGap > 0;
   if (checkMotion) {
     float moving = movingTicks / (120.f * j.seconds);
     std::printf("Mean moving cars %.1f, largest step %.3f m, peak braking %.2f m/s²\n", moving, maxStep, maxDecel);
@@ -136,10 +149,10 @@ int main(int argc, char** argv) {
     bool ok = true;
     // Opposing turns, two late roundabout exits and adjoining tight bends.
     // Check every car regardless of player range, including a stationary nose swing.
-    // On the realigned Gewan approach the near van turns off. Include the
-    // roundabout, where the through car actually meets another vehicle.
+    // After removing the second set of lanes on the same roundabouts, the
+    // close pass comes after 90 s. Retain the old distance split as well.
     for (Journey j : {Journey{8, 12345, 225, 1200}, {5, 12345, 85, 550},
-                      {5, 3201, 50, 400}, {2, 12345, 40, 500}, {0, 12345, 90, 840}})
+                      {5, 3201, 50, 400}, {2, 12345, 40, 500}, {0, 12345, 125, 950, 90, 840}})
       ok &= drive(m, j, true, true);
     return ok ? 0 : 1;
   }

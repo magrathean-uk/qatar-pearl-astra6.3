@@ -77,3 +77,7 @@ The default check runs five short drives. It also samples interpolated midpoints
 ### After the Gewan junction survey
 
 The through driver on key 0 was accompanied by a van that now uses the earlier exit at the fork. The original 30 second regression required another car to pass within 12 metres. With the new layout the first 287.8 m still exercises the two turning cars and their 30 mm minimum gap, but there is no such encounter with the driver. Probes through 35, 40, 45, 55, 60 and 65 seconds confirmed it. The 90 second run includes the roundabout. It covered 952.8 m, checked a vehicle 1.995 m away at the closest approach, also retained the original 30 mm pair, and recorded no overlaps. The test now drives the extra minute, requires 840 m instead of 250 m and keeps all five original movement, distance and overlap checks active from the first tick.
+
+## One lane graph per roundabout
+
+With the duplicate rings removed the first 90 seconds of the same drive still contained the 30 mm gap between two AI cars. The next car came within 12 m of the driver between seconds 90 and 100. The 125 second test retains the 840 m minimum at second 90 and adds a 950 m minimum at second 125. Both the original and the extra stretch have the same contact, moving traffic, braking and overlap checks.
