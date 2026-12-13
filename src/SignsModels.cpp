@@ -7,6 +7,7 @@
 #include "Signs.hpp"
 #include "SignsAtlas.hpp"
 #include "TeatroPosts.hpp"
+#include "VivaPointers.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -755,6 +756,7 @@ Mesh makeTemplate(const std::string& key) {
   if (key == "ped_post") pedPost(g, true);
   else if (key == "ped_plain") pedPost(g, false);
   else if (key == "round_post") roundPost(g);
+  else if (vivapointers::owns(key)) return vivapointers::model(key);
   else if (boulevardsigns::owns(key)) boulevardPost(g,key);
   else if (has("teatro_")) teatroposts::model(g,key);
   else if (key == "park_round_100") park::countdown(g);
