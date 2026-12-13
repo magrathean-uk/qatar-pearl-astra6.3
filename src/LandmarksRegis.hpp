@@ -420,55 +420,12 @@ inline void north(GardenKit& k) {
     put(k.s,g.finish(k.s),{},0,1030);
 }
 
-// Bronze falcon on the marble pedestal, facing the approach. The beak
-// hooks below the upper mandible and the neck tapers into swept feathers.
-inline void falcon(Geo& g) {
-    constexpr Color patina{.354f,.188f,.114f},gold{.801f,.538f,.182f};
-    g.lathe({},up,{{4.12f,-.16f},{4.12f,.27f},{3.61f,.41f},{3.25f,1.63f},
-                   {3.26f,1.77f},{0,1.77f}},sandRose,Stone,24);
-    g.lathe({.56f,1.68f,0},up,{{.66f,0},{.74f,1.01f},{.57f,1.64f},{.98f,2.32f},
-                                {1.16f,3.12f},{.69f,3.78f}},patina,Metal,12);
-    g.sphere({-.11f,5.13f,0},{1.77f,1.31f,1.28f},patina,Metal,18,9);
-    g.sphere({-1.61f,4.952f,0},{.945f,.488f,.715f},gold,Metal,12,6);
-    g.cone({-2.257f,5.047f,0},{-2.601f,4.326f,0},.338f,.046f,gold,Metal,9);
-    for(float side:{-1.f,1.f}) {
-        g.sphere({-1.013f,5.332f,side*1.056f},{.31f,.237f,.149f},gold,Metal,10,5);
-        g.sphere({-1.102f,5.352f,side*1.169f},{.117f,.117f,.078f},dark,Glass,8,4);
-        g.cone({-1.646f,5.491f,side*.653f},{.509f,5.968f,side*1.19f},.249f,.042f,bronze,Metal,8);
-        for(int i=0;i<6;++i) {
-            float y=2.497f+i*.511f,r=.494f+.105f*i;
-            g.cone({.39f,y,side*r},{1.453f+i*.175f,y+.384f,side*r*.76f},
-                   .256f+i*.015f,.013f,bronze,Metal,7);
-        }
-    }
-}
-
-// Page 24. A rose dome over a square portico and a dark inlay on each
-// pier. All the supports land on the hotel side of the drop-off.
-inline void portico(Geo& g) {
-    auto m=g.mark();
-    g.box({0,.053f,0},{9.3f,.43f,9.3f},shell,Stone);
-    g.box({0,6.207f,0},{8.93f,.49f,8.93f},ivory,Stone);
-    g.box({0,6.484f,0},{9.26f,.176f,9.26f},sandRose,Stone);
-    g.dome({0,6.55f,0},{4.28f,3.05f,4.28f},{.739f,.418f,.356f},Metal,20,6);
-    g.lathe({},up,{{.584f,9.53f},{.484f,9.8f},{.19f,10.28f},{0,11.38f}},bronze,Metal,10);
-    for(int i=0;i<4;++i) {
-        auto f=g.mark();
-        g.archway({0,.25f,3.88f},8.52f,5.85f,6.1f,3.14f,.842f,shell,Stone,0,
-                  ArchShape::Pointed,10,1.99f);
-        g.box({3.764f,.49f,3.764f},{1.32f,.489f,1.32f},sandRose,Stone);
-        for(float x:{-3.71f,3.71f})
-            panel(g,x,.735f,4.329f,.411f,5.01f,bronze,Metal);
-        g.transform(f,{},i*pi/2);
-    }
-    g.transform(m,{33.55f,0,-69.16f});
-}
-
 // The entrance filmed in 01 at 33:27 has a bank of lawn rising towards
 // a group of galloping bronzes. Their thin inclined supports are visible
 // below the hindquarters. One casting is repeated at varying heights.
 inline void horses(Scene& s,Geo& garden) {
-    constexpr Vec3 bank{-99.1f,0,-54.23f};
+    // Shift the bank and its marker together, clear of the flared kerb.
+    constexpr Vec3 bank{-96.95f,0,-54.43f};
     auto from=garden.mark();
     constexpr float crest=2.594f;
     garden.lathe({},up,{{13.25f,-.16f},{12.12f,.106f},{10.84f,.58f},{8.11f,1.96f},
@@ -524,7 +481,7 @@ inline void horses(Scene& s,Geo& garden) {
 // Bronze lettering on the ivory marker at the foot of the bank. Keep
 // the small lettering in its own near band so it drops out on the bridge.
 inline void marker(Scene& s,Geo& garden) {
-    constexpr Vec3 base{-110.95f,0,-49.75f};
+    constexpr Vec3 base{-108.8f,0,-49.95f};
     constexpr float yaw=1.2f;
     garden.box(base+up*1.257f,{2.758f,2.78f,.492f},shell,Stone,yaw);
     Geo letters;
@@ -568,58 +525,20 @@ inline void marker(Scene& s,Geo& garden) {
 
 inline void arrivals(GardenKit& k) {
     Geo g;
-    // Leave a broad planted margin to both circles, and the entire west
-    // parking loop unobstructed. Existing landscape owns the entrance tree.
-    Vec3 centre{5.54f,0,-69.97f};
-    g.lathe(centre,up,{{12.24f,-.163f},{12.24f,.183f},{11.85f,.26f},
-                      {11.5f,.26f},{11.5f,.09f}},shell,Stone,48);
-    g.disc(centre+up*.085f,11.62f,up,turf,Grass,48);
-    g.lathe(centre,up,{{10.78f,.074f},{10.55f,.504f},{9.88f,.562f},{9.52f,.077f}},
-            myrtle,Grass,48);
-    auto flowers=g.mark();
-    for(int i=0;i<56;++i) {
-        float a=2*pi*i/56;
-        Vec3 p=centre+radial(a)*(9.97f+.158f*std::sin(3.f*i)) + up*.431f;
-        Color c=(i/4)%3==0?ivory:Color{.827f,.165f,.204f};
-        g.dome(p,{.714f,.337f+.11f*std::sin(5.f*i),.661f},c,Leaves,6,2);
-    }
-    for(size_t v=flowers.v;v<g.m.v.size();++v) g.m.v[v].u=.5f;
-    g.lathe(centre,up,{{5.45f,.074f},{5.4f,.221f},{4.08f,.223f}},shell,Stone,32);
-    auto bird=g.mark();
-    falcon(g);
-    g.transform(bird,centre,.91f);
-    Vec3 entrance{-127.16f,0,-46.28f};
-    g.lathe(entrance,up,{{6.18f,-.156f},{6.18f,.258f},{5.76f,.269f},{5.76f,.087f}},
-            shell,Stone,32);
-    g.lathe(entrance,up,{{5.81f,.064f},{5.57f,.611f},{4.934f,.731f},{4.61f,.05f}},
-            myrtle,Grass,32);
-    put(k.s,g.finish(k.s),{},0,974);
-
-    // Marble steps and the fan of paving between the roundabout and hotel.
-    auto apron=outline({{-9,-49},{-1,-46},{13,-47},{24,-55},{28,-69},{25,-83},
-                         {16,-91},{9,-93},{13,-98},{26,-92},{32,-81},{36,-68},
-                         {29,-52},{16,-45},{4,-39},{-6,-43}});
-    g.extrude(apron,-.156f,.302f,shell,Stone);
-    portico(g);
-    walk(g,{{-39,-68},{-31,-60},{-21,-55},{-12.5f,-53},{-7,-47},{-4,-45}},1.84f);
-    garden(g,{{-39,-66},{-30,-60},{-20,-57},{-16,-60},{-20,-68}});
-    garden(g,{{-7,-96},{0,-95},{4,-99},{-2,-103},{-12,-100},{-12,-97}});
-    k.grove({{-29,-65},{-22,-63},{-4,-99}},.48f,.83f);
-    k.grove({{14,-44},{25,-50},{32,-60},{31,-79},{26,-88},{17,-93}},0,.94f);
-    put(k.s,g.finish(k.s),{},0,1030);
-
+    // Only the ground-level west gardens remain in the hotel's frame.
+    // The two traffic islands and the raised court follow the surveyed drive.
     walk(g,{{-116,-64},{-104,-69},{-96,-67},{-88,-61},{-77,-57},{-70,-54}});
     walk(g,{{-98,-67},{-93,-73},{-93,-85}});
     horses(k.s,g);
     marker(k.s,g);
     garden(g,{{-87,-74},{-82,-80},{-64,-74},{-61,-66},{-72,-58},{-84,-66}});
     garden(g,{{-115,-85},{-103,-81},{-100,-72},{-114,-71}});
-    garden(g,{{-71,-35},{-62,-39},{-59,-27},{-65,-18},{-74,-21}});
+    garden(g,{{-71,-30},{-62,-33},{-59,-27},{-65,-18},{-74,-21}});
     walk(g,{{-78,-32},{-80,-22},{-75,-14},{-63,-12},{-56,-15}});
-    k.grove({{-67,-30},{-69,-23},{-63,-34}},.48f,.84f);
+    k.grove({{-67,-30},{-69,-23},{-63,-30}},.48f,.84f);
     k.grove({{-78,-69},{-70,-67},{-106,-76}},.48f);
-    k.grove({{-113,-59},{-109,-64},{-87,-62},{-82,-53},{-60,-66},
-             {-139,-59},{-144,-66},{-142,-81},{-141,-95},{-133,-113}},0,.95f);
+    k.grove({{-111,-60},{-109,-64},{-87,-62},{-82,-53},{-65,-71},
+             {-141,-62},{-144,-66},{-142,-81},{-141,-95},{-133,-113}},0,.95f);
     put(k.s,g.finish(k.s),{},0,963);
 }
 
