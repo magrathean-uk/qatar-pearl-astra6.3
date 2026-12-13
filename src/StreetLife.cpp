@@ -15,6 +15,7 @@
 #include "DebsTerrace.hpp"
 #include "WestBerths.hpp"
 #include "LawnHeads.hpp"
+#include "SevillaGate.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -495,6 +496,12 @@ Stats buildStats(Scene& sc, const MapData& map) {
       if (fp.onCarriageway(c.x, c.z, c.y)) { st.notes.push_back("lawn head on carriageway"); continue; }
       lawnheads::head(furniture.at(c), c);
     }
+  }
+  // Sevilla Street mouth piers and the UDC slab on the eastbound Pearl Boulevard verge (docs/SevillaGate.md)
+  if (const auto sg = sevillagate::locate(map); !sg.ok) st.notes.push_back("sevilla gate anchors changed");
+  else {
+    for (const auto& s : sg.pier) sevillagate::pier(furniture.at(s.p), s);
+    sevillagate::panel(furniture.at(sg.panel.p), sg.panel);
   }
   // ---------------- key 2, Pearl Boulevard eastbound under the tower footbridge (f3205): cones and a queue at the kerb
   const Way* pb = findWay(map, 151542337);
