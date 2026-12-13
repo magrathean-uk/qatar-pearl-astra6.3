@@ -40,6 +40,6 @@ The GPU takes most of the frame time. Peak resident memory across the four runs 
 
 ## Verification
 
-Build `0c4eb45` passed 217 portable Linux checks with no compiler warnings and 37 native Mac checks. A separate review found no high-severity issues. Two sets of 24 automated 31-minute drives covered 336.083 km on Linux and 335.239 km on Apple Silicon. The telemetry recorded no collisions, no fixture contacts and no time off the road in those runs. The longest slow interval was 45.2 seconds, including traffic signals. These measurements cover specific routes and traffic seeds.
+Build `0c4eb45` passed 217 portable Linux checks with no compiler warnings and 37 native Mac checks. A separate review found no high-severity issues. Two sets of 24 automated 31-minute drives covered 336.083 km on Linux and 335.239 km on Apple Silicon. The telemetry recorded no collisions, no fixture contacts and no time off the road in those runs. The longest slow interval was 45.2 seconds. Two Mac runs paused this long before moving on. The logs show the stop but do not establish its cause. These measurements cover specific routes and traffic seeds.
 
 The final bundle produced 132 test images across daylight, night and the hotel arrival. Launch Services opened the ad hoc signed local app and captured the 108-second hotel approach. The image matched the staging build pixel for pixel. The ZIP was unpacked, compared file by file and its signature checked again. The standalone driving guide is identical to the PDF in the app.
