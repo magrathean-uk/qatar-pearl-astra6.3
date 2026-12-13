@@ -20,7 +20,7 @@ id<MTLTexture> target(id<MTLDevice> device, unsigned w, unsigned h) {
   d.usage = MTLTextureUsageRenderTarget;
   return [device newTextureWithDescriptor:d];
 }
-void render(Renderer &r, id<MTLTexture> t, const Frame &f) {
+void drawTestFrame(Renderer &r, id<MTLTexture> t, const Frame &f) {
   id<MTLCommandBuffer> cb = r.draw(t, f);
   if (!cb) {
     std::fprintf(stderr, "draw failed\n");
@@ -131,14 +131,14 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 8; ++i) {
       f.time = i / 30.f;
       f.camera.p.x = i * .002f;
-      render(taa, small, f);
+      drawTestFrame(taa, small, f);
     }
     auto t = pixels(small);
     save(small, std::string(argv[2]) + "/taa.png");
-    render(fx, small, f);
+    drawTestFrame(fx, small, f);
     auto a = pixels(small);
     save(small, std::string(argv[2]) + "/fxaa.png");
-    render(fx, large, f);
+    drawTestFrame(fx, large, f);
     auto reference = pixels(large);
     save(large, std::string(argv[2]) + "/reference.png");
     double te = 0, fe = 0;
@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
     size_t stationarySamples = 0;
     for (int frame = 0; frame < 16; ++frame) {
       stationary.time = frame / 30.f;
-      render(taa, small, stationary);
+      drawTestFrame(taa, small, stationary);
       auto current = pixels(small);
       if (frame >= 8 && !prior.empty())
         for (int y = 55; y < 150; ++y)
@@ -189,15 +189,15 @@ int main(int argc, char **argv) {
     Frame still = f;
     taa.resetTemporalHistory();
     for (int i = 0; i < 8; ++i)
-      render(taa, small, still);
+      drawTestFrame(taa, small, still);
     auto first = pixels(small);
     Frame cut = still;
     cut.camera.p = {20, 1.5f, 0};
     cut.time += 1;
-    render(taa, small, cut);
+    drawTestFrame(taa, small, cut);
     taa.resetTemporalHistory();
     for (int i = 0; i < 8; ++i)
-      render(taa, small, still);
+      drawTestFrame(taa, small, still);
     auto repeat = pixels(small);
     int repeatDiff = difference(first, repeat);
     std::printf("independent still max delta=%d\n", repeatDiff);
@@ -206,11 +206,11 @@ int main(int argc, char **argv) {
     // Camera cuts must match the very first frame after an explicit history
     // reset.
     for (int i = 0; i < 8; ++i)
-      render(taa, small, still);
-    render(taa, small, cut);
+      drawTestFrame(taa, small, still);
+    drawTestFrame(taa, small, cut);
     auto detected = pixels(small);
     taa.resetTemporalHistory();
-    render(taa, small, cut);
+    drawTestFrame(taa, small, cut);
     auto fresh = pixels(small);
     int cutDiff = difference(detected, fresh);
     std::printf("camera cut vs reset max delta=%d\n", cutDiff);
@@ -219,14 +219,14 @@ int main(int argc, char **argv) {
     // A short teleport at normal frame cadence is still a cut.
     taa.resetTemporalHistory();
     for (int i = 0; i < 8; ++i)
-      render(taa, small, still);
+      drawTestFrame(taa, small, still);
     Frame shortCut = still;
     shortCut.camera.p.x += 2;
     shortCut.time += 1.f / 30.f;
-    render(taa, small, shortCut);
+    drawTestFrame(taa, small, shortCut);
     auto shortImage = pixels(small);
     taa.resetTemporalHistory();
-    render(taa, small, shortCut);
+    drawTestFrame(taa, small, shortCut);
     auto shortFresh = pixels(small);
     int shortDiff = difference(shortImage, shortFresh);
     std::printf("short teleport vs reset max delta=%d\n", shortDiff);
@@ -238,13 +238,13 @@ int main(int argc, char **argv) {
     timed.time = 5;
     for (int i = 0; i < 8; ++i) {
       timed.time += 1.f / 30.f;
-      render(taa, small, timed);
+      drawTestFrame(taa, small, timed);
     }
     timed.time = 1;
-    render(taa, small, timed);
+    drawTestFrame(taa, small, timed);
     auto rewind = pixels(small);
     taa.resetTemporalHistory();
-    render(taa, small, timed);
+    drawTestFrame(taa, small, timed);
     auto rewindFresh = pixels(small);
     int rewindDiff = difference(rewind, rewindFresh);
     std::printf("timeline rewind vs reset max delta=%d\n", rewindDiff);
@@ -253,13 +253,13 @@ int main(int argc, char **argv) {
     // Resizing away and back must never reuse history at the old resolution.
     taa.resetTemporalHistory();
     for (int i = 0; i < 8; ++i)
-      render(taa, small, still);
+      drawTestFrame(taa, small, still);
     auto other = target(d, 321, 181);
-    render(taa, other, still);
-    render(taa, small, still);
+    drawTestFrame(taa, other, still);
+    drawTestFrame(taa, small, still);
     auto resized = pixels(small);
     taa.resetTemporalHistory();
-    render(taa, small, still);
+    drawTestFrame(taa, small, still);
     auto resizedFresh = pixels(small);
     int resizeDiff = difference(resized, resizedFresh);
     std::printf("resize vs reset max delta=%d\n", resizeDiff);
@@ -280,15 +280,15 @@ int main(int argc, char **argv) {
     motion.dynamic = {{1, {-1, 1.5f, -8}}};
     for (int i = 0; i < 8; ++i) {
       motion.time = i / 30.f;
-      render(taa, small, motion);
+      drawTestFrame(taa, small, motion);
     }
     motion.dynamic[0].p.x = 1;
     motion.time += 1 / 30.f;
-    render(taa, small, motion);
+    drawTestFrame(taa, small, motion);
     auto moved = pixels(small);
     save(small, std::string(argv[2]) + "/moved.png");
     taa.resetTemporalHistory();
-    render(taa, small, motion);
+    drawTestFrame(taa, small, motion);
     auto expected = pixels(small);
     save(small, std::string(argv[2]) + "/expected.png");
     int ghost = 0;
@@ -313,10 +313,10 @@ int main(int argc, char **argv) {
     signFrame.camera = {{0, 1.5f, 0}, 0, 0, 0, .94f};
     for (int i = 0; i < 8; ++i) {
       signFrame.time = i / 30.f;
-      render(taa, small, signFrame);
+      drawTestFrame(taa, small, signFrame);
     }
     auto signTemporal = pixels(small);
-    render(fx, small, signFrame);
+    drawTestFrame(fx, small, signFrame);
     auto signSpatial = pixels(small);
     int signDiff = 0;
     for (int y = 85; y < 95; ++y)

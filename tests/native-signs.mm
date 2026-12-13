@@ -258,13 +258,17 @@ void sceneChecks(id<MTLDevice> gpu,id<MTLTexture> target,const std::string& out)
         for (float d:{2.f,2.8f}) {
             auto f=pose(d);
             auto a=capture(chartNative,target,f),b=capture(chartLegacy,target,f);
-            if (d==3.5f) {save(a,out+"/chart-native.png");save(b,out+"/chart-legacy.png");}
+            if (d==2.f) {save(a,out+"/chart-native.png");save(b,out+"/chart-legacy.png");}
             // Contrast transfer at exactly the bar frequency, row by row:
             // amplitude of the fundamental over the mean (aliases elsewhere
             // in the spectrum do not count).
             const double period=6.*4./2008.*focus/d;
             auto transfer=[&](const Image& im) {
                 int t=int(height*.5f+(eyeY-fascia.y1)*focus/d)+4,b=int(height*.5f+(eyeY-fascia.y0)*focus/d)-4;
+                // At two metres the top of this real fascia projects above the image.
+                // Measure every visible interior row, keeping the four-pixel edge inset.
+                t=std::max(0,t); b=std::min(height,b);
+                check(t<b,"chart fascia outside viewport");
                 double total=0;int rows=0;
                 for (int y=t;y<b;++y) {
                     double c=0,s=0,m=0;int n=0;
