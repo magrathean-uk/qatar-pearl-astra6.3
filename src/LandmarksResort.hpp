@@ -645,8 +645,10 @@ inline void gardens(Scene& s) {
             {74.69f,-718.07f}},.874f);
     // The west group ends before the guest parking apron. A clear central
     // vista from the glazed arch continues down the pool axis to the sand.
-    avenue({{-84.25f,-733.83f},{-77.95f,-731.38f},{-70.09f,-731.8f},
-            {-83.67f,-742.15f},{-74.1f,-731.03f},{-54.78f,-704.84f},
+    // Two palms of this group continue the facade row east of the Public
+    // House, clear of the giant horse court (MalazHorse.hpp).
+    avenue({{-66.0f,-731.6f},{-77.95f,-731.38f},{-70.09f,-731.8f},
+            {-62.4f,-731.3f},{-74.1f,-731.03f},{-54.78f,-704.84f},
             {-60.91f,-699.91f},{-51.2f,-692.57f}},.932f);
     avenue({{-42.95f,-691.11f},{-35.55f,-690.82f},{-13.12f,-689.28f},{-5.36f,-688.6f},
             {3.68f,-688.25f},{12.23f,-688.04f},{18.75f,-697.35f}},.871f);
