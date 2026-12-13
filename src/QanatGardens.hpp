@@ -89,6 +89,8 @@ inline Mesh hedge() {
       g.tri3(k, k + 1, k + 2);
     }
   }
+  // Only the solid hedge body receives the tile. The tips below keep their atlas.
+  for (auto& v : g.m.v) v.v = -65536.f;
   for (int i = 0; i < 16; ++i) {
     float x = -1.86f + .247f * i;
     float side = i % 3 == 0 ? 1.f : -1.f;

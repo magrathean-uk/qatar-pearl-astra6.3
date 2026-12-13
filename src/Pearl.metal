@@ -1096,7 +1096,9 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     }
     if (nl>0 && shadow>0) {
         float3 spec = specular(n,-ray,sun,nl,nv,s.z,f0);
-        float guard = m==Water ? .286f : m==Asphalt ? .09f : (m==Pavers || m==Concrete || m==Stone ? .64f : .92f);
+        // A hedge is an aggregate of small leaves. A single planar glint
+        // across the entire top would read as a bright white stone coping.
+        float guard = m==Leaves ? .145f : m==Water ? .286f : m==Asphalt ? .09f : (m==Pavers || m==Concrete || m==Stone ? .64f : .92f);
         light += direct*min(spec,float3(90))*guard;
     }
     if (m==Lamp) light += base*1.37f;

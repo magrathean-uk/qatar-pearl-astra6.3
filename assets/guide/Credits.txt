@@ -74,6 +74,11 @@ https://udcqatar.com/en/Media-Room/Press-Releases/2023-27-12-Inauguration-of-Ham
 https://thepeninsulaqatar.com/article/28/12/2023/new-mosque-at-the-pearl-island-unveils-baroque-style-architecture-in-qatar
 https://www.doha.directory/hamad-bin-jassim-bin-jaber-al-thani-mosque-stands-out-as-the-first-to-embrace-the-new-baroque-architectural-design-style/1994/n
 
+Clipped foliage
+
+Para, Hedge seamless texture pack, CC0. The simulator uses the original image vegetation_hedge_22.png.
+https://opengameart.org/content/hedge-seamless-texture-pack
+
 Research and computing
 
 The vision survey used public model weights on AIRR at Isambard-AI. The application runs offline. It contains the map, meshes generated at launch, surface art, light fields and sound synthesis. It does not require access to a cluster or an inference service.

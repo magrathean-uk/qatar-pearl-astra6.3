@@ -9,7 +9,7 @@
 #pragma once
 
 constant uint pearlHedgeSlot = Count+1;
-constant float pearlHedgeMetres = .58f;   // one tile; its leaves come out 2.5-4 cm long
+constant float pearlHedgeMetres = .68f;   // one tile; its leaves come out 3-5 cm long
 
 inline bool pearlClippedLeaf(uint mat, float2 uv) {
     return mat==Leaves && uv.x>=0.f && uv.x<=1.f && uv.y<-65000.f && uv.y>-66000.f;
@@ -26,7 +26,9 @@ inline float3 pearlHedgeRatio(float3 c, float3 mean) {
     float lum = dot(c,w)/max(dot(m,w),.001f);
     float3 r = mix(float3(lum),c/m,.36f);
     r = r*sqrt(max(r,float3(.04f)))*.82f+.18f*r;   // about r^1.4 below the mean, gentler above
-    return clamp(r,float3(.17f),float3(2.15f));
+    // Video 03 at 3212 s. Keep the variation within and between clipped
+    // leaves but reduce the saturated green of the solid vertex colours.
+    return float3(.988f,.56f,.65f) * clamp(1.f+(r-1.f)*1.59f,float3(.085f),float3(2.7f));
 }
 
 // World-locked projections: side faces run u along the face and v downwards,

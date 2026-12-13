@@ -24,7 +24,10 @@ constexpr Color tileCream{.93f,.86f,.72f}, copper{.47f,.215f,.098f}, wetCopper{.
 
 inline void foliage(Geo& g,Geo::Mark from) {
     // Solid clipped surfaces stay outside the cutout atlas range.
-    for(size_t j=from.v;j<g.m.v.size();++j) g.m.v[j].u=.5f;
+    for(size_t j=from.v;j<g.m.v.size();++j) {
+        g.m.v[j].u=.5f;
+        g.m.v[j].v=-65536.f; // clipped box leaf surface, separate from the atlas tufts
+    }
 }
 // Hedge-twig cards break the outline of a clipped ball of radius r.
 inline void tufts(Geo& g,Vec3 c,float r,int n) {
