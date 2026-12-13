@@ -10,6 +10,7 @@
 #include "NobiliLink.hpp"
 #include "PortoWelcome.hpp"
 #include "VivaBasin.hpp"
+#include "PoolClub.hpp"
 #include "PoolFence.hpp"
 #include "AvenueFrames.hpp"
 #include "LandmarksMarsaSpan.hpp"
@@ -52,6 +53,7 @@ void buildLandmarks(Scene& scene,const MapData& map) {
     viva_basin::build(scene,map);
     avenue::build(scene,map);
     veneziasun::build(scene,map);
+    poolclub::build(scene,map);
     poolfence::build(scene,map);
 }
 } // namespace pearl
