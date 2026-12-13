@@ -28,6 +28,7 @@ std::string where(Vec3 p) {
 Table survey() {
     Table result;
     std::ifstream in("docs/ref/MarinaDrive.csv");
+    require(bool(in),"missing docs/ref/MarinaDrive.csv");
     std::string line;
     std::getline(in,line);
     while(std::getline(in,line)) {

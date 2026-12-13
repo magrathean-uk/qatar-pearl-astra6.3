@@ -3,6 +3,7 @@
 // link) and prints counts for the whole map, the Qanat district round Street 201 and the ten starts.
 // Usage: bays-test [--report]   (exit != 0 when an acceptance limit fails)
 #include "ArrivalParking.hpp"
+#include "MarinaCourt.hpp"
 #include "Map.hpp"
 #include "Motion.hpp"
 #include <algorithm>
@@ -63,6 +64,16 @@ int main(int argc, char** argv) {
   // The hotel apron sits above the ground-level paths and planting.
   // Use its plan, independent of the parked car's reported Y.
   std::vector<Poly> apron;
+  // Use the surveyed stall rectangles, independently of the parked poses.
+  std::vector<Poly> marina;
+  for (const auto& b : marinacourt::bays(map)) {
+    Vec3 forward = Vec3{std::sin(b.yaw), 0, -std::cos(b.yaw)} * (.5f * b.length);
+    Vec3 side = Vec3{std::cos(b.yaw), 0, std::sin(b.yaw)} * (.5f * b.width);
+    Way w;
+    w.pts = {b.centre - forward - side, b.centre - forward + side,
+             b.centre + forward + side, b.centre + forward - side};
+    marina.push_back(mkPoly(w));
+  }
   if (regis::matches(map) && arrivalparking::hotelPresent(map)) {
     const auto& court = arrivalparking::plan();
     for (const auto* ring : {&court.main, &court.walk}) {
@@ -108,6 +119,7 @@ int main(int argc, char** argv) {
   // surface the renderer shows at q: carriageway at its deck, kerb and pavement band beside it, lot pavers, lawn, land
   auto surface = [&](P2 q, float roadY, int* cls) {
     if (inside(apron, q)) { *cls = 2; return arrivalparking::level; }
+    if (inside(marina, q)) { *cls = 2; return .016f; }
     bool bay = inside(lots, q) || inside(spaces, q);
     float band = 0; float c = roadClr(q, nullptr, &band);
     if (c < 0) { *cls = 0; return roadY; }
@@ -128,7 +140,7 @@ int main(int argc, char** argv) {
     P2 ctr{p.p.x, p.p.z}, f{std::sin(p.yaw), -std::cos(p.yaw)}, r{std::cos(p.yaw), std::sin(p.yaw)};
     auto at = [&](float a, float l) { return P2{ctr.x + f.x * a + r.x * l, ctr.z + f.z * a + r.z * l}; };
     float roadY = m.groundHeight(p.p, p.p.y);
-    bool inLot = inside(lots, ctr), inSpace = inside(spaces, ctr) || inside(apron, ctr);
+    bool inLot = inside(lots, ctr), inSpace = inside(spaces, ctr) || inside(apron, ctr) || inside(marina, ctr);
     if (!inLot && !inSpace && inside(underground, ctr) && p.p.y > -1.f) ++onRoof;
     // wheels: contact patches 0.8 m in from each end, 0.2 m in from each side
     float wa = hl - 0.8f, wl = hw - 0.2f, lo = 1e9f, hi = -1e9f, dmax = -1e9f, dmin = 1e9f; int cls0 = -1; bool mixed = false, foot = false;
@@ -143,11 +155,11 @@ int main(int argc, char** argv) {
     bool green = false, path = false, over = false;
     std::vector<P2> body{ctr, at(hl, hw), at(hl, -hw), at(-hl, hw), at(-hl, -hw), at(hl, 0), at(-hl, 0)};
     for (P2 q : body) {
-      bool bay = inside(lots, q) || inside(spaces, q) || inside(apron, q);
+      bool bay = inside(lots, q) || inside(spaces, q) || inside(apron, q) || inside(marina, q);
       if (!bay && inside(greens, q)) green = true;
       if (!bay && onPathLine(q)) path = true;
       if ((inLot || inSpace) && !inside(lots, q, 0.3f) && !inside(spaces, q, 0.3f) &&
-          !inside(apron, q, 0.3f)) over = true;
+          !inside(apron, q, 0.3f) && !inside(marina, q, 0.3f)) over = true;
     }
     bool touch = false;
     for (size_t j = 0; j < pk.size() && !touch; j++) {

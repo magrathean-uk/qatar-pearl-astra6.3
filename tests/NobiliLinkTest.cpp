@@ -298,7 +298,9 @@ int main() {
 
     Scene all,control;
     buildLandmarks(all,map);
-    way(map,256498987).id=0;
+    // Only the link needs the canal bridge. The south island also uses
+    // the approach road, so removing it would subtract both landmarks.
+    way(map,256498983).id=0;
     buildLandmarks(control,map);
     check(bytes(all)==bytes(control)+bytes(s) && all.objects.size()==control.objects.size()+s.objects.size()
           && all.meshes.size()==control.meshes.size()+s.meshes.size() && all.barriers.size()==control.barriers.size(),
