@@ -33,6 +33,20 @@ inline constexpr Teeth kTeeth[] = {
   {151530016,2659.5f-2259.f},
 };
 
+// Lane arrows just past the Street 181 box (docs/SevillaArrows.md, Drive 23
+// Q_8662 to Q_8666): ahead in the travel-left lane, ahead with a short right
+// fork to Sevilla in the travel-right lane. Tail and tip in metres from the
+// first node of 151530856 (axis26 s 1644.28). The photo fit drifts ~2.6 m to
+// the right, so the lateral position is the simulated lane centre (hw/2).
+struct LaneArrow { float tail, tip, lane; bool fork; };
+inline constexpr LaneArrow kArrows[] = {
+  {1647.8f-1644.28f,1652.675f-1644.28f,-1,false},
+  {1648.6f-1644.28f,1654.4f-1644.28f,1,true},
+};
+// Shaft 0.36 m; dart head 0.9 m wide and 1.7 m long, barbs 0.25 m behind
+// the shaft join. Fork: 0.26 m curved band, 0.48 x 0.55 m head.
+inline constexpr float kShaft = .36f, kHeadW = .9f, kHeadL = 1.7f, kBarb = .25f;
+
 inline bool owned(int64_t id) {
   for (const Run& r : kRuns) if (r.id == id) return true;
   return false;
@@ -54,6 +68,8 @@ struct Plan {
   // Chain arc range of each tooth band; travel runs along +s when fwd.
   struct Zone { int chain; float s0, s1; bool fwd; };
   std::vector<Zone> zones;
+  struct Arrow { int chain; float s0, s1, lat; bool fork; };  // travel from s0 to s1
+  std::vector<Arrow> arrows;
 
   // The same way IDs, one-way two-lane asphalt and surveyed ends, or nothing.
   static bool matches(const auto& b) {
@@ -85,6 +101,23 @@ struct Plan {
         b.st.notes.push_back("east paint: teeth on a junction pad on way " + std::to_string(t.id)); continue;
       }
       zones.push_back({ca,s0,s1,sb > sa});
+    }
+    const Road* sev = b.byId(kRuns[2].id);
+    for (const LaneArrow& a : kArrows) {
+      float sa = 0, sb = 0;
+      int ca = b.nearestChain(along(*sev->w,a.tail),sa,1.f), cb = b.nearestChain(along(*sev->w,a.tip),sb,1.f);
+      if (ca < 0 || ca != cb) { b.st.notes.push_back("east paint: lane arrow off chain"); continue; }
+      const Chain& c = b.chains[ca];
+      float lo = std::min(sa,sb), hi = std::max(sa,sb), g = sb > sa ? 1.f : -1.f, lat = a.lane*.5f*sev->hw;
+      bool ok = lo > c.trimA+.5f && hi < c.len-c.trimB-.5f && b.roads[frameAt(c,b.roads,lo).road].w->id == sev->w->id &&
+                b.roads[frameAt(c,b.roads,hi).road].w->id == sev->w->id;
+      // Clear of the generic lane covers (same 23 m grid and hashes as Roads.cpp, r 0.33 m).
+      for (float s = std::ceil((lo-.5f)/23.f)*23.f; ok && s < hi+.5f; s += 23.f) {
+        float h = hashf(int(s),ca,7), x = (hashf(int(s),ca,12)-.5f)*(2*sev->hw-1.6f);
+        ok = h < .28f || h >= .52f || std::abs(x*g-lat) > .5f*kHeadW+.4f;
+      }
+      if (ok) arrows.push_back({ca,sa,sb,lat,a.fork});
+      else b.st.notes.push_back("east paint: lane arrow on a junction pad or cover");
     }
   }
 
@@ -129,6 +162,7 @@ struct Plan {
   }
 
   void teeth(auto& b, int ci) const {
+    for (const Arrow& a : arrows) if (a.chain == ci) laneArrow(b,b.chains[ci],a);
     for (const Zone& z : zones) if (z.chain == ci) {
       const Chain& c = b.chains[ci];
       float g = z.fwd ? 1.f : -1.f;
@@ -158,6 +192,46 @@ struct Plan {
         tri(a,bb,c2); tri(a,c2,d);
       }
     }
+  }
+
+  // One arrow draped on the chain: x to the travel right of the lane centre,
+  // y along travel from the tail. Flat white RoadMark at the usual lift.
+  void laneArrow(auto& b, const Chain& c, const Arrow& a) const {
+    using P = std::array<float,2>;
+    const float L = std::abs(a.s1-a.s0), g = a.s1 > a.s0 ? 1.f : -1.f;
+    auto at = [&](P q) {
+      Frame f = frameAt(c,b.roads,a.s0+g*q[1]);
+      return f.p + f.r*(g*(a.lat+q[0])) + kUp*kMarkY;
+    };
+    Mesh& m = b.marks.at(at({0,.5f*L}));
+    auto tri = [&](P p0, P p1, P p2) {
+      Vec3 p = at(p0), q = at(p1), r = at(p2);
+      if (cross(q-p,r-p).y < 0) std::swap(q,r);
+      uint32_t j = uint32_t(m.v.size());
+      for (Vec3 v : {p,q,r}) V(m,v,kUp,v.x,v.z,kWhite,RoadMark);
+      T(m,j,j+1,j+2);
+    };
+    auto quad = [&](P p, P q, P r, P s) { tri(p,q,r); tri(p,r,s); };
+    const float h = .5f*kShaft, join = L-kHeadL+kBarb;
+    int n = std::max(1,int(std::ceil(join/.5f)));
+    for (int k = 0; k < n; ++k) {
+      float y0 = join*float(k)/float(n), y1 = join*float(k+1)/float(n);
+      quad({-h,y0},{h,y0},{h,y1},{-h,y1});
+    }
+    const P tip{0,L}, wl{-.5f*kHeadW,L-kHeadL}, wr{.5f*kHeadW,L-kHeadL};
+    tri(tip,wr,{h,join}); tri(tip,{h,join},{-h,join}); tri(tip,{-h,join},wl);
+    if (a.fork) {  // quadratic curve off the right of the stem, then a small dart
+      const P p0{h+.13f,1.2f}, p1{h+.13f,1.65f}, p2{.56f,2.1f};
+      auto edge = [&](float t, float side) {
+        float u = 1-t, bx = u*u*p0[0]+2*u*t*p1[0]+t*t*p2[0], by = u*u*p0[1]+2*u*t*p1[1]+t*t*p2[1];
+        float tx = u*(p1[0]-p0[0])+t*(p2[0]-p1[0]), ty = u*(p1[1]-p0[1])+t*(p2[1]-p1[1]), l = std::hypot(tx,ty);
+        return P{bx+side*.13f*ty/l, by-side*.13f*tx/l};
+      };
+      for (int k = 0; k < 6; ++k) quad(edge(k/6.f,-1),edge(k/6.f,1),edge((k+1)/6.f,1),edge((k+1)/6.f,-1));
+      float dx = p2[0]-p1[0], dy = p2[1]-p1[1], l = std::hypot(dx,dy); dx /= l; dy /= l;
+      tri({p2[0]+.55f*dx,p2[1]+.55f*dy},{p2[0]+.24f*dy,p2[1]-.24f*dx},{p2[0]-.24f*dy,p2[1]+.24f*dx});
+    }
+    ++b.st.arrows;
   }
 };
 } // namespace eastpaint
