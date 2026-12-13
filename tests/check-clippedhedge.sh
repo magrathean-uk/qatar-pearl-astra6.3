@@ -11,6 +11,7 @@ cat > "$work/ClippedHedgeTest.cpp" <<'CPP'
 #include "Geo.hpp"
 #include "Landscape.hpp"
 #include "AbrajLandscape.hpp"
+#include "PetalLight.metal.h"
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -70,10 +71,16 @@ static void clipped(const char* name, const Mesh& m, bool wantAtlas) {
   }
   CHECK(worst == 0.f, "%s: tagged foliage moves %.4f m in the breeze", name, worst);
 }
-static void untouched(const char* name, const Mesh& m) {
-  size_t n = 0;
-  for (const Vertex& q : m.v) if (q.v < -1000.f) n++;
-  CHECK(n == 0, "%s: %zu vertices carry the clipped tag", name, n);
+static void untouched(const char* name, const Mesh& m, float pigment = 0.f, size_t petals = 0) {
+  // Two makeBed variants now tag each petal separately. Check every
+  // negative sentinel, including the hedge tag, against the expected bed.
+  size_t bad = 0, coloured = 0;
+  for (const Vertex& q : m.v) if (q.v < -1000.f) {
+    if (solid(q) && q.v == pigment && petalLight::tagged(q.u, q.v)) ++coloured;
+    else ++bad;
+  }
+  CHECK(bad == 0, "%s: %zu clipped or unexpected tags", name, bad);
+  CHECK(coloured == petals, "%s: %zu petal vertices, expected %zu", name, coloured, petals);
 }
 
 int main() {
@@ -88,7 +95,12 @@ int main() {
     for (uint64_t s = 1; s <= 2; s++) { clipped("topiary ball", makeShrub(1, s, l), true); clipped("topiary cone", makeShrub(2, s, l), true); }
     // Loose shrubs, bougainvillea, beds, flowers, grasses, palms and trees keep their own materials.
     for (uint64_t s = 1; s <= 2; s++) { untouched("rounded shrub", makeShrub(0, s, l)); untouched("bougainvillea", makeShrub(3, s, l)); }
-    for (int c = 0; c < 4; c++) { untouched("bed", makeBed(c, 7, l)); untouched("flower ribbon", makeFlowerRibbon(c, 5, l)); untouched("abraj ribbon", makeAbrajRibbon(c, 61, l)); }
+    for (int c = 0; c < 4; c++) {
+      const float dye = c == 2 ? petalLight::yellowV : c == 3 ? petalLight::redV : 0.f;
+      untouched("bed", makeBed(c, 7, l), dye, dye ? (l ? 24 : 80) * 5 * 3 : 0);
+      untouched("flower ribbon", makeFlowerRibbon(c, 5, l));
+      untouched("abraj ribbon", makeAbrajRibbon(c, 61, l));
+    }
     PalmSpec ps; untouched("palm", makePalm(ps, l));
     TreeSpec ts; untouched("tree", makeTree(ts, l));
   }

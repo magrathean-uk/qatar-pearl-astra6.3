@@ -84,7 +84,7 @@ bash tools/film/venezia.sh "./The Pearl Qatar.app" venezia
 
 All three last a minute at 3840 by 2160. The canal drive and Corso Venezia play at 30 frames per second. The island survey plays at 24. Append `hd` to the island or Venezia command for a 1920 by 1080 preview. Each folder retains the camera settings or log, original clips, stereo sound and loudness report.
 
-Open `canal/drive-sound.mp4`, `island/island.mp4` or `venezia/venezia.mp4`. The nine shots in Venezia include the G approach from Porto Arabia and the V crossing in Qanat Quartier. The camera leaves the car for the last three shots, passing the marina before crossing the fountains at Souq Al Medina. The film uses the app's own renderer throughout.
+Open `canal/drive-sound.mp4`, `island/island.mp4` or `venezia/venezia.mp4`. The nine shots in Venezia include the G approach from Porto Arabia and the V crossing in Qanat Quartier. The final four shots follow the Cruiser past the golden disc, pass through the marina and cross the fountains at Souq Al Medina. The film uses the app's own renderer throughout.
 
 ## Portable checks
 
