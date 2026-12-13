@@ -12,7 +12,7 @@ All positions are slip stations s (metres from the first node) and offsets d fro
 | Bed planting | on the mulch | A continuous clipped hedge, 1.2 m wide and 0.55 m above the mulch, on the boulevard side. The slip side follows the real sequence of Q_7986 to Q_8040 (see Bed planting below): clipped green to the hedge, red and white mounds, clipped green, yellow mounds, clipped green, red and white mounds. The middle holds four clipped balls, one cone and two small frangipani-like crowns (tree family 11). |
 | Taper | x > -1015 | Left clear. No geometry of the site lies left of the slip east of the taper station. |
 | Lawn palms | garden 1036003536, s 66 to 450 | 21 feather date palms (stocks 1 and 4, booted trunks), with crowns 8.9 to 11.8 m high in groups of 2 to 5 (Q_7944, Q_7956, Q_8004, Q_8022, between the towers, and the Q_8094 row). The lawn under the towers stays open from s 300 to 345 and 362 to 418. |
-| Lawn hedge and beds | d 6.0 to 6.4, and d 4.9 in front | Low box hedge in 4 m pieces over four runs, with gaps at every trunk, and six 2 x 1 m beds of pink, white and orange-red. |
+| [Lawn hedge](SlipHedges.md) | Five runs beside the right verge, with the open gap at s 146–166 | Clipped planting bends back into the lawn. The six isolated low flower patches were removed after the stereo survey. |
 | Lawn trees | s 160, 292, 301 | One pruned small tree (Q_7980) and two irregular broadleaf crowns (Q_8040). |
 
 The site stops 8.9 m short of the bridge (east limit x -892.9). The welcome garden west of s 55 (PortoGarden, PortoWelcome water and signs), the roads, the green islands and the Hayr Al Khirregana verge row and lamps are untouched.
