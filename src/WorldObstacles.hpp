@@ -5,6 +5,7 @@
 // Positions, radii and heights come straight from the layers (the visuals never move). Motion drops any fixture that
 // reaches into a lane or junction connector at its own deck as a phantom blocker; see docs/Fixtures.md.
 #include "Landscape.hpp"
+#include "MarsaForecourt.hpp"
 #include "Motion.hpp"
 #include "Signs.hpp"
 #include "VeneziaPosts.hpp"
@@ -45,6 +46,9 @@ inline std::vector<Fixture> worldFixtures(const MapData& map) {
       out.push_back({p, radius, height, FixtureKind::Gate});
     });
   }
+  if (marsa_forecourt::present(map)) marsa_forecourt::contacts([&](Vec3 p, float radius, float height) {
+    out.push_back({p, radius, height, FixtureKind::Post});
+  });
   return out;
 }
 

@@ -4,6 +4,7 @@
 #include "Map.hpp"
 #include "MotionRoad.hpp"
 #include "Street110.hpp"
+#include "MarsaForecourt.hpp"
 #include "World.hpp"
 #include "AbrajLandscape.hpp"
 #include "GatewayPoles.hpp"
@@ -1407,6 +1408,7 @@ void buildLandscape(Scene& scene, const MapData& map) {
   emit(c, scene, westGarden);
   isolagarden::build(scene, map, c.kit, c.solids);   // Isola Dana islets (x > 2300), appended after the older placement
   marsa_palms::finish(scene, uprights);
+  marsa_forecourt::build(scene, map);
   venezia::houses::build(scene, map, c.lions);
   // The garden appends its private meshes after the shared kit and all other sites.
   if (westGarden)

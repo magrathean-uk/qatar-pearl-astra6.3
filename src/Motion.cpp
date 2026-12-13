@@ -5,6 +5,7 @@
 #include "RubbiPlots.hpp"
 #include "BarrierContact.hpp"
 #include "ArrivalParking.hpp"
+#include "MarsaForecourt.hpp"
 #include "ParkingSupport.hpp"
 #include <algorithm>
 #include <bit>
@@ -1443,6 +1444,10 @@ struct Motion::Impl {
     }
     // Append after the ordinary pass. Keep its order, colours and random
     // streams intact, and use the same body dimensions and collision grid.
+    if (marsa_forecourt::present(map)) {
+      Vec3 p = marsa_forecourt::cruiser();
+      if (addParked(xz(p), yawOf(xz(marsa_span::axis)), 1)) parkedPub.back().pose.p.y = p.y;
+    }
     if (court) for (const auto& b : arrivalparking::bays) {
       if (addParked({b.x,b.z}, b.degrees * regis::radians, b.style)) {
         parkedPub.back().pose.p.y = regis::upper.y;
