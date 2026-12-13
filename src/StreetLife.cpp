@@ -3,6 +3,7 @@
 #include "StreetLife.hpp"
 #include "StreetLifeKit.hpp"
 #include "MarinaFleet.hpp"
+#include "MarsaCrew.hpp"
 #include "MotionRoad.hpp"
 #include "ParkGrade.hpp"
 #include "Roads.hpp"
@@ -105,6 +106,7 @@ struct Person {
 };
 struct PoseOut { Vec3 pos; float yaw; float dist; float amp; bool walking; int chat; };
 struct World {
+  marsa_crew::Site crew;
   std::vector<Prop> props;
   std::vector<Boat> boats;
   std::vector<Route> routes;
@@ -1119,6 +1121,7 @@ Stats buildStats(Scene& sc, const MapData& map) {
   furniture.finish(sc, 300, st.instances);
   decks.finish(sc, 2600, st.instances);
   lines.finish(sc, 260, st.instances);
+  w.crew.build(sc, map);
   w.built = true;
   for (size_t i = m0; i < sc.meshes.size(); i++) {
     st.vertices += sc.meshes[i].v.size(); st.triangles += sc.meshes[i].i.size() / 3;
@@ -1156,6 +1159,7 @@ void animateStreetLife(Frame& f, const Camera& cam, float time) {
     }
   }
   quays::guests::animate(f, cam, time);   // seated guests at the Qanat terraces: near upper bodies (src/QuayGuests.hpp)
+  w.crew.animate(f, c, time);
   // Moored boats settle onto their static pose over the last ten metres.
   int cx = int(std::floor(c.x / kBoatCell)), cz = int(std::floor(c.z / kBoatCell));
   int R = int(std::ceil(fleet::kAnimated / kBoatCell));
