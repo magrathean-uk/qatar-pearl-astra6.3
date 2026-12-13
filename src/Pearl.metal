@@ -16,6 +16,7 @@ enum Material : uint {
     Glass, Water, Leaves, Bark, Paint, RoadMark, Tyre, Chrome, Lamp, Interior,
     Sign, Cloth, Facade, Count
 };
+#include "DayMaterials.metal.h"
 
 struct Vertex {
     packed_float3 p, n;
@@ -1148,6 +1149,9 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     }
     // Baked recess shelter: indirect diffuse only, never sun, shadow or specular.
     indirect *= 1.f-recessStrength*gRecess(paint.a);
+    // Clear-day material response, tone17e (docs/DayMaterials.md). Exact no-op
+    // in full dust or a low sun.
+    pearlDayMaterials(albedo,direct,indirect,m,n.y,shadow,signedNL,sun.y,dust,lowSun);
     float3 light = albedo*(indirect+direct*(1-f0));
     if(m==Water) light *= 1.06f;
     if (leaf) {
