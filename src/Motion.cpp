@@ -10,6 +10,7 @@
 #include "ParkingSupport.hpp"
 #include "TeatroSite.hpp"
 #include "NobiliCourtFit.hpp"
+#include "ShortCrossing.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -2013,11 +2014,14 @@ struct Motion::Impl {
     return 1e9f;
   }
 
+#include "ShortCrossing.inl"
+
   void brakeForTraffic(DrvOut& o) const {
     if (pilotSweep.empty()) return;
     float u = std::max(P.u, 0.0f);
     for (size_t i = 0; i < cars.size(); ++i) {
       const Car& c = cars[i];
+      if (shortCrossingSkip(c)) continue;
       if (len(c.p - P.p) > 8 + u * 0.25f + sq(u) / 8 + c.speed) continue;
       float gap = c.speed > 1.0f ? mergingGap(c, u) : pilotContact(mkObb(c.p, c.yaw, c.hl, c.hw), c.h, 0.15f);
       // When a waiting driver already sees the Cruiser as its obstacle,
@@ -3430,6 +3434,7 @@ struct Motion::Impl {
           pilotContact(mkObb(q.p, q.yaw, q.hl, q.hw), q.h, 0.25f) > 1e8f) keep = true;
       if (!keep) { ap.passId = 0; o = evalDrv(d, B, true, ap.goal, ap.ringCount); }
     }
+    if (shortCrossingPilot(o)) o = evalDrv(d, B, true, ap.goal, ap.ringCount);
     if (!ap.passId && o.leader >= 0 && o.leader < int(cars.size()) && P.u < 0.5f) {
       const Car& q = cars[o.leader];
       if (q.passId != kPlayerPass && q.speed < 0.3f && q.idle > 1.5f && q.backLeft <= 0 &&
