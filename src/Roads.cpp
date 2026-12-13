@@ -307,6 +307,7 @@ struct Cover {
 #include "CanalPiers.hpp"
 #include "BoulevardMerge.hpp"
 #include "TeatroApron.hpp"
+#include "MedinaBox.hpp"
 
 struct Builder {
   const MapData& map;
@@ -3639,6 +3640,7 @@ struct Builder {
       sk.chunks.clear();
     };
     if (!goreLog.empty()) { std::string s = "merge gores (way pair, edge m):"; for (auto& [k, m] : goreLog) if (m >= 15) s += " " + std::to_string(k.first) + "|" + std::to_string(k.second) + " " + std::to_string(int(m)); st.notes.push_back(s); }
+    medinabox::paint(*this);
     drapePaint();
     size_t dec = 0;
     out(avenueNear,st.bytesSurface);
