@@ -2,6 +2,7 @@
 #include "AbrajPodium.hpp"
 #include "DistrictsPalazzi.hpp"
 #include "EntranceMosque.hpp"
+#include "MalazLodge.hpp"
 #include "MarinaTowers.hpp"
 #include "PortoArcades.hpp"
 #include "Shopfronts.hpp"
@@ -1038,6 +1039,10 @@ void populate(Scene& scene,const MapData& map) {
     for (const Way& w:map.ways) if (owned(w)) {
         Ring ring=Geo::cleanRing(w.pts);
         if (ring.size()<3 || !groups.contains(w.id) || buildingHeight(w)<=buildingMinHeight(w)) continue;
+        if (groups.at(w.id).count==1 && lodge::fit(w,ring)) {
+            lodge::build(scene,lib.block(lodge::axis),lib.detail(lodge::axis),ring,storeVariants<2>);
+            continue;
+        }
         if (w.id==entrance::relation && groups.at(w.id).count==3) {
             if (groups.at(w.id).largest==&w) entrance::build(scene,map,storeVariants<2>);
             continue;
