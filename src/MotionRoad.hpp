@@ -8,6 +8,7 @@
 #include "Pearl.hpp"
 #include "AbrajRoad.hpp"
 #include "MarsaGrade.hpp"
+#include "RegisDrive.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -142,7 +143,7 @@ inline float gewanGrade(float c) {
   return kGewanDeckY + 0.15f * q * q;
 }
 inline bool hasGradeProfile(const Way& w) {
-  if (abraj::onBed(w.id) || abraj::onForecourt(w.id)) return true;
+  if (regis::graded(w.id) || abraj::onBed(w.id) || abraj::onForecourt(w.id)) return true;
   switch (w.id) {
     case marsa_span::inbound: case marsa_span::outbound:
     case 256499053: case 256498981: case 256499042: case 1301449579: case 771916795: case 1301449674: case 772666892:
@@ -165,6 +166,7 @@ inline float wayPointZ(const Way& w, float s) {
   return w.pts.empty() ? 0.f : w.pts.back().z;
 }
 inline float gradeProfile(const Way& w, float s) {
+  if (regis::graded(w.id)) return regis::wayLevel(w,s);
   if (isQanatCrest(w)) return qanatCrest(wayPointZ(w, s));
   auto stub = [&](float jx, float jz, float D) {  // side way: junction height easing to 0 at D metres from the junction
     float d = std::hypot(w.pts[0].x - jx, w.pts[0].z - jz) + s, t = 1.f - std::clamp(d / D, 0.f, 1.f);
@@ -218,7 +220,7 @@ inline bool wayHasExplicitHeight(const Way& w) {
   return false;
 }
 
-// Height of the carriageway at arc length s along an open way of length total.
+// Height at arc length s, including the closing segment of a surveyed ring.
 // Uses node y if the map carries elevation; else bridges rise and tunnels dive with a 5% grade, smoothstep ends.
 inline float wayHeight(const Way& w, float s, float total) {
   if (hasGradeProfile(w)) return gradeProfile(w, s);

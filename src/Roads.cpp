@@ -22,6 +22,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -280,6 +281,7 @@ struct Builder {
   const MapData& map;
   RoadFaces faces;
   marsa_span::Span span;
+  const bool regisDrive = regis::matches(map);
   std::vector<Road> roads;
   std::vector<Chain> chains;
   std::unordered_map<uint64_t, int> nodeOf;
@@ -383,16 +385,21 @@ struct Builder {
     };
     auto finishChain = [&](std::vector<CV>& raw, bool closed, int nA, int nB) {
       Chain c; c.closed = closed; c.nodeA = nA; c.nodeB = nB;
-      // resample: <= 3.5 m spacing, interpolate arc length within the same road, deck height from wayHeight
+      // Interpolate arc length within each way, including closed cuts.
       for (size_t k = 0; k + 1 < raw.size(); k++) {
         const CV &A = raw[k], &B = raw[k + 1];
         float d = dist2d(A.p, B.p); if (d < 1e-4f) continue;
-        bool graded = roads[B.r].bridge || roads[B.r].tunnel || hasGradeProfile(*roads[B.r].w);
-        int nseg = std::max(1, int(std::ceil(d / (graded ? 3.0f : 6.5f))));
+        const Way& w = *roads[B.r].w;
+        bool graded = roads[B.r].bridge || roads[B.r].tunnel || hasGradeProfile(w);
+        bool fine = regis::graded(w.id) || w.id==marsa_span::inbound || w.id==marsa_span::outbound;
+        int nseg = std::max(1, int(std::ceil(d / (fine ? 2.f : graded ? 3.0f : 6.5f))));
         float sA = A.s; if (A.r != B.r) sA = B.fwd ? B.s - d : B.s + d;  // piece boundary
         for (int j = 0; j < nseg; j++) {
           float f = float(j) / nseg; CV q; q.p = lerp(A.p, B.p, f); q.r = B.r; q.fwd = B.fwd; q.s = sA + (B.s - sA) * f;
-          q.p.y = heightOf(roads[q.r], q.s); c.v.push_back(q);
+          // The cut spanning a ring's last and first nodes wraps through
+          // station zero. Query the actual position, as Motion does.
+          q.p.y = regis::graded(w.id) ? regis::height(q.p) : heightOf(roads[q.r], q.s);
+          c.v.push_back(q);
         }
       }
       if (!closed) { CV q = raw.back(); q.p.y = heightOf(roads[q.r], q.s); c.v.push_back(q); }
@@ -500,6 +507,12 @@ struct Builder {
         e.maxTrim = std::min(32.f, c.len * (otherJ ? 0.45f : 0.8f));
         ysum += cv.p.y; J.ends.push_back(e);
       }
+      // The surveyed surface spans these junctions, including the bit
+      // between the map lines and the filmed line south of the bend.
+      if (regisDrive && std::any_of(J.ends.begin(),J.ends.end(),[&](const End& e) {
+        int64_t id=roads[e.road].w->id;
+        return id==regis::circle || id==regis::court || id==regis::drive;
+      })) continue;
       J.y = ysum / float(lst.size());
       std::sort(J.ends.begin(), J.ends.end(), [](const End& a, const End& b) { return a.ang < b.ang; });
       size_t n = J.ends.size();
@@ -528,7 +541,10 @@ struct Builder {
         // cross-section to clear the kerb, leaving the rest to the far end.
         int64_t id = roads[e.road].w->id;
         // Keep the St Regis roundabout fillet on land, clear of the last pier.
-        if (id==1043268023 && span.paired()) e.maxTrim=std::min(e.maxTrim,18.f);
+        if (id==regis::back && span.paired()) e.maxTrim=std::min(e.maxTrim,18.f);
+        // Leave a short level approach before each grade starts.
+        if (regisDrive && id==regis::south) e.maxTrim=std::min(e.maxTrim,3.f);
+        if (regisDrive && (id==regis::east || id==regis::west)) e.maxTrim=std::min(e.maxTrim,11.f);
         if (id == 617706986 || id == 617706983) {
           const Chain& c = chains[e.chain];
           bool onStreet = std::any_of(J.ends.begin(),J.ends.end(),[&](const End& q) {
@@ -1733,12 +1749,173 @@ struct Builder {
     }
   }
 
+  // Preserve chain numbering and the ordinary junctions at street level.
+  // Each raised arm starts or finishes at an existing graph cut. Split off
+  // only its surveyed portion, including on the multi-way southern chain.
+  bool keepOutsideDrive(int ci) {
+    if (ci==span.in.chain || ci==span.back.chain) return true;
+    Chain& c=chains[ci];
+    auto inside=[&](const CV& v) { return regis::graded(roads[v.r].w->id) && regis::height(v.p)>.01f; };
+    bool a=inside(c.v.front()), b=inside(c.v.back());
+    if (!a && !b) return true;
+    if (a && b) return false;
+    int64_t id=roads[(a ? c.v.front() : c.v.back()).r].w->id;
+    for (auto& tie:regis::detail::ties) if (tie.id==id || (id==regis::link && tie.id==regis::west)) {
+      for (size_t i=1;i<c.v.size();++i) {
+        Vec3 p=flat(c.v[i-1].p),q=flat(c.v[i].p);
+        float along=dot(tie.p-p,unit2(q-p));
+        if (along<-.001f || along>dist2d(p,q)+.001f || dist2d(p+unit2(q-p)*along,tie.p)>.002f) continue;
+        float s=c.a[i-1]+along;
+        (a ? c.trimA : c.trimB)=a ? s : c.len-s;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void emitRegis() {
+    using namespace regis::detail;
+    const auto& surface=deck();
+    // Weld the inlaid courses by position for shading, by finish for UV
+    // and colour. No raised paint or underlying duplicate asphalt.
+    using Key=std::array<float,3>;
+    auto key=[](Vec3 p) { return Key{p.x,p.y,p.z}; };
+    std::map<Key,Vec3> normals;
+    for (const auto& q:surface.panels) {
+      Vec3 n=cross(q.b-q.a,q.c-q.a)+cross(q.c-q.a,q.d-q.a);
+      for (Vec3 p:{q.a,q.b,q.c,q.d}) normals[key(p)]+=n;
+    }
+    for (auto& [k,v]:normals) v=unit(v);
+    for (Sink* sk:{&detail,&far}) {
+      std::map<std::tuple<Mesh*,Key,Finish>,uint32_t> index;
+      for (const auto& q:surface.panels) {
+        Mesh& m=sk->at((q.a+q.c)*.5f);
+        auto vertex=[&](Vec3 p) {
+          auto [it,inserted]=index.try_emplace({&m,key(p),q.finish},uint32_t(m.v.size()));
+          if (inserted) {
+            Material mat=Concrete;
+            Color tint{.735f,.685f,.616f};
+            switch (q.finish) {
+              case Landing: mat=Asphalt; tint=marsa_span::asphalt; break;
+              case Service: mat=Asphalt; tint={.47f,.458f,.438f}; break;
+              case Course: mat=Stone; tint={.84f,.778f,.68f}; break;
+              case Slate: mat=Pavers; tint={.355f,.374f,.37f}; break;
+              case Limestone: mat=Stone; tint={.765f,.67f,.565f}; break;
+              case Cream: break;
+            }
+            float uv=mat==Asphalt ? .25f : mat==Pavers ? .55f : .38f;
+            tint=tint*(.972f+.046f*vnoise(p.x*.32f,p.z*.32f));
+            V(m,p,normals.at(key(p)),p.x*uv,p.z*uv,tint,mat);
+          }
+          return it->second;
+        };
+        uint32_t a=vertex(q.a),b=vertex(q.b),c=vertex(q.c),d=vertex(q.d);
+        Q(m,a,b,c,d);
+      }
+    }
+
+    // Return the full mass of each embankment to below the ground layer.
+    // The open forecourt has a flush outer edge for the separate stone fan.
+    const Color stone{.865f,.795f,.68f}, wall{.73f,.653f,.55f};
+    for (size_t i=1;i<surface.fascia.size();i+=2) {
+      Vec3 a=surface.fascia[i-1],b=surface.fascia[i],n=rightOf(b-a);
+      for (Sink* sk:{&detail,&far}) {
+        Mesh& m=sk->at(a); uint32_t base=uint32_t(m.v.size());
+        for (Vec3 p:{a,b}) {
+          float u=dist2d(p,a)*.35f;
+          V(m,p,n,u,p.y*.35f,wall,Concrete);
+          V(m,{p.x,-.25f,p.z},n,u,-.0875f,wall*.77f,Concrete);
+        }
+        Q(m,base,base+1,base+3,base+2);
+      }
+    }
+    for (size_t i=0;i<surface.tops.size();++i) {
+      const auto& toe=surface.toes[i]; const auto& top=surface.tops[i];
+      std::vector<std::vector<Vertex>> kerb,back,front;
+      float s=0;
+      for (size_t j=0;j<toe.size();++j) {
+        if (j) s+=dist2d(toe[j-1],toe[j]);
+        Vec3 a=toe[j],b=top[j],n=unit2(b-a),k=a+kUp*regis::lift;
+        Vec3 base{b.x,-.25f,b.z};
+        auto edge=[&](Vec3 p,Vec3 normal,float v,Color colour) {
+          return VX(p,normal,s*.63f,v*.63f,colour,Stone);
+        };
+        std::vector<Vertex> row{edge(a,-n,0,stone*.84f),edge(k,-n,regis::lift,stone)};
+        // At the short transverse courses the kerb has a dark scupper.
+        // Split the front face itself, so no overlay can flicker or float.
+        float ds=j ? dist2d(toe[j-1],a) : 0;
+        if (ds>.075f && ds<.34f && a.y>2 && a.y<12.4f && a.z>40) {
+          strip(detail,front,{1});
+          auto slot=[](const std::vector<Vertex>& pair) {
+            Vertex sill=pair[0], head=sill;
+            head.p.y+=.074f;
+            Vertex lintel=head;
+            sill.c=head.c={.105f,.095f,.083f};
+            sill.mat=head.mat=Metal;
+            return std::vector<Vertex>{sill,head,lintel,pair[1]};
+          };
+          strip(detail,{slot(front.back()),slot(row)},{1,0,1});
+          front.clear();
+        }
+        front.push_back(std::move(row));
+        kerb.push_back({edge(k,kUp,0,stone),edge(b,kUp,regis::kerb,stone),
+                        VX(b,n,s*.35f,b.y*.35f,wall,Concrete),VX(base,n,s*.35f,-.0875f,wall*.77f,Concrete)});
+        back.push_back({VX(a,n,s*.35f,a.y*.35f,wall,Concrete),
+                        VX({a.x,-.25f,a.z},n,s*.35f,-.0875f,wall*.77f,Concrete)});
+      }
+      strip(detail,front,{1});
+      strip(detail,kerb,{1,0,1});
+      strip(far,back,{1});
+      if (dist2d(toe.front(),toe.back())>.001f) for (bool start:{true,false}) {
+        size_t j=start ? 0 : toe.size()-1;
+        Vec3 a=toe[j], b=top[j], n=perpR(unit2(b-a))*(start ? 1.f : -1.f);
+        if (std::abs(marsa_span::station(a)-marsa_span::end)<.001f) {
+          // Turn the wide bridge walks back into the flared apron.
+          // The first row meets the original pavers exactly at station 188.6.
+          Vec3 out=unit2(b-a);
+          std::vector<std::vector<Vertex>> walk;
+          for (int step=0;step<=7;++step) {
+            Vec3 p=top[start ? step : top.size()-1-step];
+            float w=(marsa_span::lip-marsa_span::edge-regis::kerb)*(1-smooth(step/7.f));
+            Vec3 q=p+out*w;
+            float u=dist2d(b,p)*.5f;
+            walk.push_back({VX(p,kUp,u,0,marsa_span::walk,Pavers),VX(q,kUp,u,w*.5f,marsa_span::walk,Pavers),
+                            VX(q,out,u,q.y,wall,Concrete),VX({q.x,-.25f,q.z},out,u,-.25f,wall*.77f,Concrete)});
+          }
+          strip(detail,walk,{1,0,1});
+        } else {
+          // Close the cheeks at each level handoff and the two exposed
+          // wall ends beside the flush outer arc of the court.
+          auto cap=[&](Vec3 p) {
+            return std::vector<Vertex>{VX(p,n,dist2d(p,a),p.y,stone,Stone),
+                       VX({p.x,-.25f,p.z},n,dist2d(p,a),-.25f,wall,Stone)};
+          };
+          strip(detail,{cap(a+kUp*regis::lift),cap(b)},{1});
+        }
+      }
+      // Retaining faces are below driving level. No contact face across
+      // an apron, and no second line of fixtures on the future rail.
+      for (size_t j=1;j<top.size();++j)
+        if (std::min(top[j-1].y,top[j].y)>.45f) faces.add(top[j-1],top[j],-.25f,-.25f);
+    }
+  }
+
   // ---------- chain emission ----------
   void emitChain(int ci) {
     const Chain& c = chains[ci];
     std::vector<TV> tv = trimmed(c);
     span.trim(ci,tv);
     if (tv.size() < 2) return;
+    if (regisDrive) for (auto& tie:regis::detail::ties) {
+      for (TV* v:{&tv.front(),&tv.back()}) if (dist2d(v->p,tie.p)<.002f) {
+        // Centreline interpolation across a cut leaves a lip at the toe.
+        v->p=tie.p;
+        v->t=dot(v->t,tie.axis)>0 ? tie.axis : -tie.axis;
+        v->r=perpR(v->t);
+        v->hw=tie.half;
+        v->g=0;
+      }
+    }
     bool loop = c.closed && c.trimA == 0 && c.trimB == 0;
     // road surface, 7 columns across: dusty edges, darker wheel paths
     static const float colX[7] = {-1.f, -0.88f, -0.55f, 0.f, 0.55f, 0.88f, 1.f};
@@ -1770,7 +1947,8 @@ struct Builder {
         row.push_back(VX(p, n, p.x * 0.25f, p.z * 0.25f, asphaltTint(p.x, p.z, tint), Asphalt));
       }
       rows.push_back(row);
-      if (i == 0 || i + 1 == tv.size() || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f) {
+      if (i == 0 || i + 1 == tv.size() || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f ||
+          (regisDrive && regis::graded(road.w->id))) {
         farRows.push_back({row[0], row[3], row[6]}); for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f);
         lastFar = v.a;
         // far bridge deck: footway, outer face with the parapet and soffit, so a distant deck is not a floating sheet.
@@ -2208,6 +2386,7 @@ struct Builder {
   marsa::Site marsaSite;
   void buildIslands() {
     for (auto& lst : roundGroups) {
+      if (regisDrive && regis::graded(roads[lst.front()].w->id)) { ++st.roundabouts; continue; }
       Vec3 c = roundCentres[lst[0]];
       std::vector<std::pair<float, float>> pr;  // angle, inner radius
       for (int ri : lst) {
@@ -3035,7 +3214,12 @@ struct Builder {
     prepareSplitter();
     headPrepare();
     findCrossings();
-    for (int ci = 0; ci < int(chains.size()); ci++) emitChain(ci);
+    for (int ci = 0; ci < int(chains.size()); ci++)
+      if (!regisDrive || keepOutsideDrive(ci)) emitChain(ci);
+    if (regisDrive) {
+      span.in.east={}; // the paired west apron remains, the east joins our first section
+      emitRegis();
+    }
     span.build(detail,far,faces);
     rasSaihan();
     headEmit();
@@ -3090,10 +3274,13 @@ RoadFootprint::RoadFootprint(const MapData& map) : m(std::make_unique<Impl>(map)
 RoadFootprint::~RoadFootprint() = default;
 bool RoadFootprint::onCarriageway(float x, float z, float y) const {
   if (m->b.span.covers({x,y,z})) return marsa_span::Span::carriageway({x,y,z});
+  float h;
+  if (m->b.regisDrive && regis::sample({x,0,z},h)) return std::abs(y-h)<2;
   return m->b.cover.covered({x,y,z},0.f);
 }
 bool RoadFootprint::onPaved(float x, float z, float margin) const {
   if (m->b.span.covers({x,0,z},margin)) return true;
+  if (m->b.regisDrive && regis::contains({x,0,z},regis::kerb+margin)) return true;
   const float extra = roads_detail::kKerbW + 3.f + margin;
   if (m->b.cover.covered({x,0,z},0.f,extra)) return true;
   // The smooth Malaz walk extends 60 cm beyond the usual footprint.
