@@ -1,4 +1,5 @@
 #include "Motion.hpp"
+#include "MedinaCycle.hpp"
 #include "LaneSupply.hpp"
 #include "PilotTravel.hpp"
 #include "RouteClearance.hpp"
@@ -154,6 +155,7 @@ struct Edge {
   int way = -1; std::vector<V2> pts; std::vector<float> h, cum; float len = 0;
   int from = -1, to = -1, rev = -1, nLanes = 1; float lw = 3, half = 3, speed = 10; int rank = 5; bool ring = false, oneway = false, aisle = false;
   bool bridge = false;
+  int8_t medina = -1;  // incoming way at the Street 181 signals
   int loopSlots = 0;  // public one-way turning loop split by driveways, shared across its links
   int minor = 0;  // 0 public road, 1 private or plain service, 2 driveway / parking aisle / track
   std::vector<int> lane;
@@ -254,7 +256,7 @@ struct Motion::Impl {
   std::vector<SegRef> segRefs; Grid pathGrid{24};
   struct RSeg { V2 a, b; float ha, hb, half; int edge; };
   std::vector<RSeg> rsegs; Grid roadGrid{24};
-  bool hasRasSaihanHead = false, hasRegisDrive = false;
+  bool hasRasSaihanHead = false, hasRegisDrive = false, hasMedina = false;
   std::vector<Solid> solids; Grid solidGrid{32};
   std::vector<TrafficCar> parkedPub; std::vector<Obb> parkedObb; Grid parkGrid{24};
   std::vector<int> lanePaths;
@@ -456,6 +458,7 @@ struct Motion::Impl {
 
   // ===========================================================================================
   void init(const MapData& map) {
+    hasMedina = medinacycle::present(map);
     hasRasSaihanHead = turning::matches(map);
     hasRegisDrive = regis::matches(map);
     court = hasRegisDrive && arrivalparking::hotelPresent(map) ? std::make_unique<Court>() : nullptr;
@@ -530,6 +533,7 @@ struct Motion::Impl {
         bool one = isOneway(w);
         auto mk = [&](bool fwd) {
           Edge e; e.way = int(&w - map.ways.data());
+          if (hasMedina) e.medina = medinaApproach(w.id);
           e.pts = g; e.h = hh; if (!fwd) { std::reverse(e.pts.begin(), e.pts.end()); std::reverse(e.h.begin(), e.h.end()); }
           e.from = fwd ? fa : fb; e.to = fwd ? fb : fa;
           e.nLanes = lanesPerDirection(w); e.lw = laneWidth(w); e.half = roadHalfWidth(w); e.speed = speedLimit(w); e.rank = roadRank(w);
@@ -1781,6 +1785,7 @@ struct Motion::Impl {
 #include "PilotTravel.inl"
 #include "LaneSupply.inl"
 #include "FinalBay.inl"
+#include "MedinaCycle.inl"
 
   int pickNext(int path, bool goalMode, float goal, int ringCount, PilotTravel* actual = nullptr) const {
     const Path& P_ = paths[path];
@@ -2198,7 +2203,7 @@ struct Motion::Impl {
   }
   mutable int roomDbg = -1;
   mutable int meterDbg = -2;  // car a full two-way turning loop waits on when why == 7, -1 the Cruiser, -2 none
-  mutable int whyDbg = 0;  // 2 no room, 3 ring full, 4 dead end full, 5 exit swept, 6 meeting, 7 loop full, 100000+conn occupied, 200000/300000+car gap
+  mutable int whyDbg = 0;  // 2 no room, 3 ring full, 4 dead end full, 5 exit swept, 6 meeting, 7 loop full, 8 Medina signal, 100000+conn occupied, 200000/300000+car gap
   // Don't block the box. A car queued at the give-way line of a short link whose tail still stands in the junction
   // behind it, across the path of a stopped car bound elsewhere, closes a loop: the five links of the gyratory at
   // -440,-566 (6974, 5964, 6976, 6975, 5965, 1 to 5 m of standing room each) locked when car 113 waited on 5965 for
@@ -2861,6 +2866,7 @@ struct Motion::Impl {
       float dE = cur.len - d.s - 1.0f;
       acc = std::min(acc, idm((dE - d.hl) + 1.2f, 0));
     }
+    if (hasMedina) brakeForMedina(d, o, acc);
     o.acc = clampf(acc, -9.5f, amax);
     return o;
   }
@@ -2918,6 +2924,7 @@ struct Motion::Impl {
   // gap between bounding circles is a lower bound on distance to contact
   // with the present body, including through a curved merge.
   void fitSpawnSpeed(Car& c) const {
+    if (hasMedina) fitMedinaSpawn(c);
     for (const Car& q : cars) {
       V2 r = q.p - c.p;
       if (dot(r, fwd2(c.yaw)) <= 0 || !forecastOverlap(c, q, -kPairBrake, Forecast::Brake)) continue;
@@ -3657,6 +3664,7 @@ Motion::Motion(Motion&&) noexcept = default;
 Motion& Motion::operator=(Motion&&) noexcept = default;
 void Motion::init(const MapData& map) { m->init(map); }
 void Motion::reset(Vec3 position, float yaw) {
+  m->medinaTicks = 0;
   m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->spawnT = 0;
   m->ap = Impl::Ap(); m->pilotSweep.clear(); m->ap.goal = yaw; m->resetPlayer({position.x, position.z}, yaw, position.y);
   { FixtureStats& f = m->fixStats; f.passes = f.pairTests = f.contacts = f.hits = 0; f.maxPairs = 0; }
@@ -3665,7 +3673,9 @@ void Motion::reset(Vec3 position, float yaw) {
 void Motion::step(float dt, const Controls& c) {
   dt = std::clamp(dt, 0.0f, 0.1f); if (dt <= 0) return;
   m->stepTraffic(dt); m->stepPlayer(dt, c);
+  m->advanceMedina(dt);
 }
+float Motion::medinaSignalTime() const { return m->medinaTime(); }
 Pose Motion::player() const { return m->pose; }
 const std::vector<TrafficCar>& Motion::traffic() const { return m->pub; }
 Pose Motion::spawnNear(Vec3 a, float b) const { return m->spawnNear(a, b); }

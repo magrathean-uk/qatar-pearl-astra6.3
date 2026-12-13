@@ -1,0 +1,48 @@
+# Street 181 and Hayr Al Khirregana signals
+
+Traffic and the hands-free Cruiser share one 50-second cycle at the [Pearl Boulevard yellow box](MedinaBox.md). The phase lengths are a gameplay approximation. The Drive 23 approach and junction26 plan establish the layout only.
+
+## Clock and lamps
+
+Include `MedinaCycle.hpp` and cache `pearl::medinacycle::present(map)` at map load. At this site, use `pearl::medinacycle::lamp(boulevard, motion.medinaSignalTime())` for the displayed `Lamp`. Pass `true` for both directions of Pearl Boulevard and their left bays, `false` for the cross street and its bays. No separate timer is needed.
+
+| Simulation seconds | Boulevard U | Crossing V |
+| --- | --- | --- |
+| [0, 24) | Green | Red |
+| [24, 27) | Amber | Red |
+| [27, 29) | Red | Red |
+| [29, 45) | Red | Green |
+| [45, 48) | Red | Amber |
+| [48, 50) | Red | Red |
+
+`Motion::reset` zeroes the phase before populating traffic, including on a location jump. Both drivers use the phase at the start of each simulation step. `Motion::step` advances it once after movement. The accessor returns the current position in the cycle in seconds, in [0, 50). The 120 Hz App step adds exactly 3,000 integer units at 360,000 units per second. Other step sizes use the existing 0.1 s clamp and round to the nearest unit. Pausing simulation freezes the phase.
+
+## Registered approaches
+
+The origin is world (110, −137.4) in x,z. The unit axes follow (1, .365) for u and (−.365, 1) for v. Each stop bar runs across the incoming lanes at the signed coordinate of its mapped signal node. The final column is the shared point with the marked crossing, on the same axis. Values are in metres.
+
+| Signal | Incoming way | Direction | Lanes | Bar | Crossing centre |
+| --- | --- | --- | ---: | ---: | ---: |
+| 9568795994 | 1034261944 | +u through | 2 | −28.835 | −12.557 |
+| 9568795995 | 1028088154 | +u left | 1 | −28.724 | −11.541 |
+| 9568795996 | 1028088156 | −v left | 3 | 15.431 | 7.317 |
+| 9568795997 | 1028088157 | −v through | 1 | 17.005 | 7.532 |
+| 9568795998 | 859076966 | +v Street 181 | 2 | −29.724 | −25.014 |
+| 9568795999 | 1028088160 | −u left | 1 | 23.606 | 20.581 |
+| 9568796000 | 1028088162 | −u through | 2 | 24.748 | 21.152 |
+
+Registration checks the 17 one-way road sections, including the ten box arms, the seven unique signal nodes on their approach ways and the shared crossing points on four marked footways. The coordinate tolerance is 5 mm on the centimetre map. A missing or displaced control disables the whole cycle at this site. A revised extract may need the registration and bar positions rechecking together.
+
+## Driving behaviour
+
+The driver looks up the current lane or the lane reached by its selected connector and checks the approach heading. This keeps the four separate free turns clear. The distance to the line includes the nearest front corner of the vehicle. Once that corner passes the bar the signal has no further hold on the vehicle.
+
+The nominal stopping margin is 0.90 m. The approach speed follows a 2.5 m/s² braking curve. On amber a moving driver continues if a stop would need more than the existing 5.5 m/s² junction limit after allowing 0.15 s to react. A driver already braking for the signal keeps braking. A car first placed on an amber or red approach starts at a speed from which it can stop. The signal can only reduce the acceleration allowed by other traffic and junction checks. Green releases that restriction. A queue, conflicting turn or blocked exit can still hold the car. Manual controls go straight through the existing driving physics.
+
+## Portable checks
+
+`bash tests/check-medinacycle.sh` checks phase edges, repeated cycles, resets, damaged control data, a small map, all seven approaches, four slips, amber decisions, a following queue and manual driving with and without traffic. It measures the front corners from published poses against the original map nodes. The disabled run moves one signal by 1 m in memory.
+
+On Hostman Linux the seven red approaches stopped 1.24 to 1.29 m short. Peak deceleration ranged from 1.93 to 2.50 m/s². A separately tracked traffic car crossed at 2.23 s with the site disabled and 29.93 s with it active. Two amber regressions cover a late arrival and a fast turning car. They stopped 0.90 and 0.87 m short and cleared on green. The Cruiser held 2.00 m behind a real Street 181 queue leader.
+
+With default traffic, G held for 7.30 s and crossed the eastbound bar at 150.76 s. It travelled 1,726.4 m in 165 s. The standard `bash tests/check-drivestarts.sh 240` run covered 1,615.9 m from V and 2,428.4 m from G with zero hits or off-road ticks. These checks exercise the portable simulation. The App and visible signal heads are separate integration work.
