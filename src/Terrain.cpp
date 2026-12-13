@@ -26,6 +26,7 @@ constexpr float kPi = 3.14159265f;
 // Shared surfaces (docs/Direction.md)
 constexpr float kSea = -1.5f, kLand = -0.105f, kBeach = -0.075f, kGrass = -0.055f, kPlaza = -0.035f, kPath = -0.018f;
 constexpr float kLagoon = -0.32f, kPool = -0.02f, kFarDrop = 0.2f;
+constexpr float kClockWater = .245f;  // Pearl Boulevard roundabout grass is at +.20
 constexpr float kChunk = 200.f, kFarChunk = 800.f, kNearFar = 2000.f, kFarNear = 1200.f, kSeaBlock = 1000.f, kSeaCell = 100.f;
 constexpr float kBoxX0 = -4200, kBoxX1 = 3600, kBoxZ0 = -3300, kBoxZ1 = 2300;
 const Vec3 kUp{0, 1, 0};
@@ -289,6 +290,17 @@ inline void gridStrip(Geo& g, const std::vector<std::vector<Vec3>>& P, const std
 
 // ---------------------------------------------------------------- the map, classified once (shared by build and field)
 enum WaterKind { WSeaLevel = 0, WLagoon = 1, WPool = 2, WFountain = 3 };
+// Keep lagoon queries and ground cuts. Only the surveyed clock pond has a raised rim.
+static bool clockPond(const Way& w) {
+  if (w.id != 446414603 || w.get("water") != "pond" || w.pts.size() != 27) return false;
+  Vec3 prev = w.pts.back();
+  for (Vec3 p : w.pts) {
+    if (p.x < -1361 || p.x > -1281 || p.z < -186 || p.z > -136 || d2(prev, p) < .5f) return false;
+    prev = p;
+  }
+  return std::abs(std::abs(area2(w.pts)) - 2169.5f) < 1.f && pointInRing(w.pts, -1322, -158);
+}
+
 struct World {
   const MapData& map;
   RoadFootprint roads;
@@ -316,7 +328,7 @@ struct World {
       else if (k == "water") {
         int t = waterKind(w);
         if (t == WSeaLevel) waterA.add(w.pts, canal::waterway(w.id));
-        else if (t == WLagoon) waterB.add(w.pts);
+        else if (t == WLagoon) waterB.add(w.pts, clockPond(w));
         else {
           if (t == WFountain) fountains.record(w, waterC.rings.size());
           waterC.add(w.pts, t);
@@ -331,7 +343,7 @@ struct World {
     // sea-level canals mapped as water only matter where the coastline did not already cut them
     PolySet keepA, keepB;
     for (size_t i = 0; i < waterA.rings.size(); i++) if (mostlyLand(waterA.rings[i])) keepA.add(waterA.rings[i],waterA.tag[i]);
-    for (size_t i = 0; i < waterB.rings.size(); i++) if (mostlyLand(waterB.rings[i])) keepB.add(waterB.rings[i]);
+    for (size_t i = 0; i < waterB.rings.size(); i++) if (mostlyLand(waterB.rings[i])) keepB.add(waterB.rings[i], waterB.tag[i]);
     waterA = std::move(keepA); waterB = std::move(keepB); waterA.build(); waterB.build();
     for (const auto& r : waterA.rings) addRingCut(r);
     for (const auto& r : waterB.rings) addRingCut(r);
@@ -824,12 +836,39 @@ struct Builder {
   }
 
   // ---------- inland lagoons, ponds, pools and fountains
+  void clockLip(const Poly& ring) {
+    constexpr float top = .325f, width = .18f;
+    const float side = area2(ring) > 0 ? -1.f : 1.f;
+    const size_t n = ring.size();
+    auto outward = [&](size_t i) { return rightOf(unit(flat(ring[(i + 1) % n] - ring[i]))) * side; };
+    // Shared mitres keep the narrow coping outside the water, even in the planting notches.
+    Poly outer(n);
+    for (size_t i = 0; i < n; ++i) {
+      Vec3 u = outward((i + n - 1) % n), v = outward(i);
+      outer[i] = flat(ring[i]) + kUp * top + (u + v) * (width / std::max(.25f, 1.f + dot(u, v)));
+    }
+    for (size_t i = 0; i < n; ++i) {
+      size_t j = (i + 1) % n;
+      Vec3 a = flat(ring[i]) + kUp * top, b = flat(ring[j]) + kUp * top, c = outer[j], d = outer[i];
+      Geo& g = detailAt(a);
+      float L = d2(a, b);
+      quadN(g, a, b, c, d, kUp, kCream, Stone, 0, L, 0, width, kCream);
+      Vec3 drop = kUp * (top - kLand);
+      quadN(g, d, c, c - drop, d - drop, outward(i), kCream, Stone, 0, L, 0, drop.y, kQuayStone);
+      quadN(g, a, b, b - drop, a - drop, -outward(i), kCream, Stone, 0, L, 0, drop.y, kQuayStone);
+    }
+  }
+
   void buildInlandWater() {
     Paint lagoon{{0.32f, 0.72f, 0.70f}, Water, 0.05f}, pool{{0.36f, 0.74f, 0.86f}, Water, 0.2f};
-    for (const auto& r : W.waterB.rings) {
+    for (size_t ri = 0; ri < W.waterB.rings.size(); ++ri) {
+      const auto& r = W.waterB.rings[ri];
+      const bool clock = W.waterB.tag[ri];
       st.inlandWater++;
       std::vector<uint32_t> t = Geo::triangulate(r);
-      for (size_t i = 0; i + 2 < t.size(); i += 3) emitChunked(water, {r[t[i]], r[t[i + 1]], r[t[i + 2]]}, kLagoon, lagoon);
+      for (size_t i = 0; i + 2 < t.size(); i += 3)
+        emitChunked(water, {r[t[i]], r[t[i + 1]], r[t[i + 2]]}, clock ? kClockWater : kLagoon, clock ? pool : lagoon);
+      if (clock) { clockLip(r); continue; }
       float s = area2(r) > 0 ? 1.f : -1.f;
       for (size_t i = 0; i < r.size(); i++) {
         Vec3 a = r[i], b = r[(i + 1) % r.size()]; float L = d2(a, b); if (L < 0.05f) continue;
@@ -1182,11 +1221,13 @@ void buildTerrain(Scene& scene, const MapData& map) { (void)buildTerrainStats(sc
 struct TerrainField::Impl { World w; explicit Impl(const MapData& m) : w(m) {} };
 TerrainField::TerrainField(const MapData& m) : m(std::make_unique<Impl>(m)) {}
 TerrainField::~TerrainField() = default;
-Ground TerrainField::kind(float x, float z) const {
-  const World& w = m->w;
+static Ground groundKind(const World& w, float x, float z, float* lagoonLevel = nullptr) {
   if (w.inTrench(x, z)) return Ground::Trench;
   if (w.waterC.inside(x, z)) return Ground::Pool;
-  if (w.waterB.inside(x, z)) return Ground::Lagoon;
+  if (int i = w.waterB.which(x, z); i >= 0) {
+    if (lagoonLevel) *lagoonLevel = w.waterB.tag[i] ? kClockWater : kLagoon;
+    return Ground::Lagoon;
+  }
   if (w.waterA.inside(x, z)) return Ground::Canal;
   if (!w.isLand(x, z)) return Ground::Sea;
   if (w.beach.inside(x, z)) return Ground::Beach;
@@ -1194,10 +1235,12 @@ Ground TerrainField::kind(float x, float z) const {
   if (w.paved.inside(x, z)) return Ground::Paved;
   return Ground::Land;
 }
+Ground TerrainField::kind(float x, float z) const { return groundKind(m->w, x, z); }
 float TerrainField::height(float x, float z) const {
-  switch (kind(x, z)) {
+  float lagoonLevel = kLagoon;
+  switch (groundKind(m->w, x, z, &lagoonLevel)) {
     case Ground::Sea: case Ground::Canal: return kSea;
-    case Ground::Lagoon: return kLagoon;
+    case Ground::Lagoon: return lagoonLevel;
     case Ground::Pool: return kPool;
     case Ground::Beach: return kBeach;
     case Ground::Grass: {
