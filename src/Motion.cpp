@@ -2334,6 +2334,7 @@ struct Motion::Impl {
     const Path& C = paths[conn];
     float myEta = std::max(0.1f, dStopLane / std::max(d.speed, 1.5f));
     for (int c2 : C.conflicts) if (occupiedConn(c2, B, d.self)) { whyDbg = 100000 + c2; return true; }
+    if (turnForkBlocked(d, conn, B)) return true;
     if (circleEntryBlocked(d, conn)) return true;
     if (loopFull(d, C)) { whyDbg = 7; return true; }
     if (d.self < int(cars.size()) && deadEndFull(d.self, conn)) { whyDbg = 4; return true; }
@@ -3190,6 +3191,7 @@ struct Motion::Impl {
 #include "TurnClash.inl"
 #include "CircleEntry.inl"
 #include "LanePinch.inl"
+#include "TurnFork.inl"
 
   // On a short link a turn can be inside stopping distance at the
   // instant the route becomes known. If that turn would put the car
