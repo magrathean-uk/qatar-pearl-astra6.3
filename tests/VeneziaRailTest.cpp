@@ -182,9 +182,17 @@ int main(int argc, char** argv) {
               dblOk, dblN, gapClear, westOk, eastOk, eastN, eastBreak, breakN);
   CHECK(dblOk >= dblN - 2 && gapClear >= dblN - 2, "double centre line %d/%d gap %d", dblOk, dblN, gapClear);
   CHECK(westOk >= dblN - 2 && eastOk >= eastN - 2 && eastBreak == breakN && breakN > 6, "edges west %d east %d/%d breaks %d/%d", westOk, eastOk, eastN, eastBreak, breakN);
-  // generic paint replaced only here: south of the stretch the dashed single line resumes, the control is unchanged
+  // The bridge pair opens into the Teatro turning wedge. Check both flanks
+  // at quarter-metre stations, including the tie-in. Probing +/-0.09 inside
+  // the wedge instead would count diagonal hatching as a second centre line.
+  for (float z = vr::kPaintSouthZ; z < -623.30f; z += 0.25f) {
+    const float d = z < -633.1f ? 0.09f + (z - vr::kPaintSouthZ) * (0.36f / 3.5f)
+                                : (z <= -627.f ? 0.45f : (-623.f - z) * (0.45f / 4.f));
+    CHECK(hit(cur, z, -d) && hit(cur, z, d), "gap on bridge to Teatro wedge at z %.2f", z);
+  }
+  // Single centre dashes resume south of the wedge. The control stays generic.
   int dashOn = 0, dashN = 0, dblBeyond = 0, ctlDbl = 0;
-  for (float z = -634.f; z < -600.f; z += 0.25f) { dashN++; dashOn += hit(cur, z, 0.f); dblBeyond += hit(cur, z, -0.09f) && hit(cur, z, 0.09f) && !hit(cur, z, 0.f); }
+  for (float z = -623.f; z < -600.f; z += 0.25f) { dashN++; dashOn += hit(cur, z, 0.f); dblBeyond += hit(cur, z, -0.09f) && hit(cur, z, 0.09f) && !hit(cur, z, 0.f); }
   for (float z = kPadSouthZ; z < vr::kPaintSouthZ - 1.f; z += 0.5f) ctlDbl += hit(ctl, z, -vr::kCentreOff) && hit(ctl, z, vr::kCentreOff) && !hit(ctl, z, 0.f);
   std::printf("beyond: dashed centre on %d/%d samples, double %d; control double on stretch %d\n", dashOn, dashN, dblBeyond, ctlDbl);
   CHECK(dashOn > 10 && dashOn < dashN - 10 && dblBeyond == 0 && ctlDbl == 0, "transition beyond the link");

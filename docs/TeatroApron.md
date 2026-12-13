@@ -42,6 +42,6 @@ No map, Motion, traffic, route, signage or public interface changes.
 
 * Incoming Teatro front: the apron assumes the lead's wall line and 0.17 m threshold. Between the generic footway back and the moved wall (roughly 0.7 to 1 m) north and south of the apron Roads paves nothing; the front or landscape must close that strip. The apron edge there has a stone face down to the ground, so no air shows meanwhile.
 * The tree being moved clear and the Landscape lamps are not touched; the public footprint now reports the apron as carriageway.
-* `check-veneziarail` now fails one assertion, "transition beyond the link" (tests/VeneziaRailTest.cpp:187): it samples z -634 to -600 for the generic dashed centre and finds 3 samples where the wedge's hatch crosses its +-0.09 m probes. The wedge deliberately replaces the dashes from z -636.6 to -623.3; that window should start south of the wedge. Not edited here (outside this slice).
+* `check-veneziarail` follows the two painted flanks at quarter-metre intervals from the bridge into the wedge, then checks for a dashed centre from z −623 to −600. Its former straight-line probes at ±0.09 m ran through the new diagonal hatching.
 * `check-roads`, `check-roadpaint`, `check-teatroposts`, `check-nobililink`, `check-veneziafront` and `check-roadfaces` pass on the same stage.
 * Native captures, lighting and the final driving view remain for the lead.
