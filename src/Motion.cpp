@@ -1670,6 +1670,18 @@ struct Motion::Impl {
   void yieldMeeting(int self, DrvOut& o) const {
     const Car& c = cars[self];
     if (pilotSweep.empty() || c.backLeft > 0 || c.passId == kPlayerPass) return;
+    // The Cruiser's projected bodies disappear below walking speed. An
+    // opposing car already stopped for one must not launch into the last
+    // part of the Cruiser's stop. Keep the wait until it can pass safely
+    // or withdraw, just as for a leader still in the lane corridor.
+    if (!o.yielding && o.leader == -99 && c.speed < 0.05f &&
+        c.waitingFor == kPlayerPass && ap.waitingFor == c.id &&
+        headOn(c.p, c.yaw, c.hl, P.p, P.yaw, false) &&
+        pilotContact(mkObb(c.p, c.yaw, c.hl, c.hw), c.h, 0.35f, true) < 6) {
+      o.acc = stopFor(c.speed, 0); o.yielding = true;
+      o.leader = -1; o.gap = 0; o.leaderV = 0; whyDbg = 6;
+      return;
+    }
     // Do not close up behind a driver who needs to make room at a bend.
     // Allow its full reverse travel while it is in the opposing sweep.
     if (o.leader >= 0 && o.leader < int(cars.size())) {
@@ -2069,17 +2081,28 @@ struct Motion::Impl {
     if ((d.id == kPlayerPass && C.conflicts.empty() && paths[d.path].nexts.size() == 1) ||
         cycleLength(d.id) >= 3) follow = d.nextConn;
   }
+  // Two turns at the same junction can put a rear corner across the
+  // other car between half-metre samples. Subdivide those sweeps when
+  // choosing who goes first and how far a queue needs to withdraw.
+  float meetingStep(const Car& a, const Car& b) const {
+    const Path& p = paths[a.path];
+    const Path& q = paths[b.path];
+    return p.conn && q.conn && p.node == q.node ? 0.125f : 0.5f;
+  }
   // A pass ignores the other car as a leader, so it is granted only when the passer's own path, swept with its body
   // plus 0.15 m, clears the other body where it stands. The bare corridor lock let passes run through cars that
   // stood across the passer's path (traffic overlaps at -567,-998 and -421,-770 on the Qanat drives).
   // The player stops any car within 0.25 m of its body (collide), so a pass by the player keeps 0.35 m.
-  bool sweepClear(int self, V2 q, float qyaw, float qhl, float qhw, float margin = 0.15f) const {
+  bool sweepClear(int self, V2 q, float qyaw, float qhl, float qhw, float margin = 0.15f, float step = 0.5f) const {
     const Car& c = cars[self];
     std::vector<FS> fs; float dStop; int stopConn;
-    walk(c.path, c.s, c.nextConn, c.lat, len(q - c.p) + c.hl + qhl + 2.0f, 0.5f, false, 0, 0, fs, dStop, stopConn);
+    walk(c.path, c.s, c.nextConn, c.lat, len(q - c.p) + c.hl + qhl + 2.0f, step, false, 0, 0, fs, dStop, stopConn);
     Obb other = mkObb(q, qyaw, qhl, qhw); V2 n; float depth;
     for (const FS& f : fs) if (satObb(mkObb(f.p, yawOf(f.t), c.hl + margin, c.hw + margin), other, n, depth)) return false;
     return true;
+  }
+  bool sweepClear(int self, const Car& q, float margin = 0.15f) const {
+    return sweepClear(self, q.p, q.yaw, q.hl, q.hw, margin, meetingStep(cars[self], q));
   }
   bool sideLock(const Drv& d, const Body& b) const {
     if (b.owner == -1 && !b.ghost && d.self >= 0 && d.self < int(cars.size())) return cars[d.self].passId == kPlayerPass;
@@ -2103,7 +2126,15 @@ struct Motion::Impl {
       c.passId = 0;
     }
     if (c.passId) {  // keep the pass until the other car is no longer alongside
-      for (const Car& q : cars) if (q.id == c.passId && (sideBy(c.p, c.yaw, c.hl, q.p, true) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, true))) return;
+      for (const Car& q : cars) if (q.id == c.passId) {
+        if (sideBy(c.p, c.yaw, c.hl, q.p, true) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, true)) return;
+        // After a withdrawal the waiting approach can be outside both
+        // corridors. Keep a skew pass while that approach stays stopped
+        // at this junction and the turn still clears it.
+        if (ap.held >= 3 && paths[c.path].conn && q.nextConn >= 0 && paths[q.nextConn].node == paths[c.path].node &&
+            q.waitingFor == c.id && q.speed < 0.05f && q.backLeft <= 0 && len(q.p - c.p) < 8 &&
+            sweepClear(self, q, 0.4f)) return;
+      }
       c.passId = 0;
     }
     // The same lock with the standing player inside the junction box (Qanat -300,-940.6: car 39 turning on 17819 and
@@ -2128,7 +2159,7 @@ struct Motion::Impl {
     if (q.passId == c.id && q.backLeft <= 0 && q.acc <= 0 && c.backLeft <= 0 &&
         !o.yielding && c.idle > 4 && q.idle > 4 && c.speed < 0.05f && q.speed < 0.05f &&
         cycleLength(c.id) >= 3 && sideBy(c.p, c.yaw, c.hl, q.p, false) &&
-        sweepClear(self, q.p, q.yaw, q.hl, q.hw, 0.3f)) {
+        sweepClear(self, q, 0.3f)) {
       q.passId = 0;
       c.passId = q.id;
       return;
@@ -2139,7 +2170,7 @@ struct Motion::Impl {
     if (c.idle > 4 && q.idle > 3 && c.speed < 0.05f && q.speed < 0.05f &&
         !o.yielding && !q.passId && q.backLeft <= 0 && c.path != q.path &&
         len(q.p - c.p) < 8 && (paths[c.path].ring || cycleLength(c.id) >= 2) &&
-        sweepClear(self, q.p, q.yaw, q.hl, q.hw, 0.4f)) {
+        sweepClear(self, q, 0.4f)) {
       c.passId = q.id;
       return;
     }
@@ -2149,14 +2180,14 @@ struct Motion::Impl {
     if (paths[c.path].conn && c.idle > 4 && q.idle > 4 && c.speed < 0.05f && q.speed < 0.05f &&
         !o.yielding && !q.passId && q.backLeft <= 0 && dot(q.p - c.p, fwd2(c.yaw)) < c.hl &&
         dot(fwd2(c.yaw), fwd2(q.yaw)) > 0.7f && len(q.p - c.p) < 8 &&
-        sweepClear(self, q.p, q.yaw, q.hl, q.hw, 0.3f)) {
+        sweepClear(self, q, 0.3f)) {
       c.passId = q.id;
       return;
     }
     // Lower id first; the other car takes the gap only when the lower id's own sweep is blocked and its own is clear.
     if (q.leaderDbg == self && q.passId != c.id && c.speed < 0.5f && q.speed < 0.5f && c.idle > 1.5f && q.idle > 1.5f &&
         (sideBy(c.p, c.yaw, c.hl, q.p, false) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, false)) &&
-        sweepClear(self, q.p, q.yaw, q.hl, q.hw) && (c.id < q.id || !sweepClear(k, c.p, c.yaw, c.hl, c.hw))) c.passId = q.id;
+        sweepClear(self, q) && (c.id < q.id || !sweepClear(k, c))) c.passId = q.id;
   }
   // Nose-to-nose locks that no pass can break. Two bodies that hold each other as leader where neither swept path is
   // clear (sweepClear) cannot both go forward: overlapping lanes where a dual carriageway's one-way ways meet at a
@@ -2224,7 +2255,7 @@ struct Motion::Impl {
       if (!paths[l.path].conn && l.s < 0.3f) return 0;
       auto [p, yaw, h_] = backPose(c, x);
       if (!reverseClear(self, mkObb(p, yaw, c.hl + 0.3f, c.hw + 0.3f), h_)) return 0;
-      if (k >= 0) { if (sweepClear(k, p, yaw, c.hl, c.hw, 0.3f)) return x; continue; }
+      if (k >= 0) { if (sweepClear(k, p, yaw, c.hl, c.hw, 0.3f, meetingStep(c, cars[k]))) return x; continue; }
       Obb stop = mkObb(p, yaw, c.hl, c.hw); V2 n; float dp;
       bool clear = pilotContact(stop, h_, 0.4f) > 1e8f;
       for (const FS& f : pf) if (std::fabs(h_ - f.h) <= 1.3f && satObb(mkObb(f.p, yawOf(f.t), HL + 0.3f, HW + 0.3f), stop, n, dp)) { clear = false; break; }
@@ -2249,7 +2280,7 @@ struct Motion::Impl {
         const Car& q = cars[i];
         if (q.waitingFor != head.id || q.speed > 0.1f || q.idle < 1 || !cycleLength(q.id) ||
             q.path == head.path || q.nextConn == head.path || q.path == head.prevConn) continue;
-        if (!sweepClear(i, head.p, head.yaw, head.hl, head.hw, 0.35f)) { partner = i; break; }
+        if (!sweepClear(i, head, 0.35f)) { partner = i; break; }
       }
       if (partner == -1) return;
     } else {
@@ -2283,7 +2314,7 @@ struct Motion::Impl {
         if (!paths[l.path].conn && l.s < 0.3f) return;
         if (!reverseClear(j, mkObb(p, yaw, q.hl + 0.3f, q.hw + 0.3f), h, line, x)) return;
         if (partner == -1 ? pilotContact(mkObb(p, yaw, q.hl, q.hw), h, 0.5f) < 1e8f :
-                           !sweepClear(partner, p, yaw, q.hl, q.hw, 0.4f)) clear = false;
+                           !sweepClear(partner, p, yaw, q.hl, q.hw, 0.4f, meetingStep(head, cars[partner]))) clear = false;
       }
       if (!clear) continue;
       for (int j : line) { cars[j].backLeft = x; cars[j].giveWay = partner == -1 ? 4 : 2; }
@@ -2309,7 +2340,7 @@ struct Motion::Impl {
       const Car& q = cars[k];
       if (q.leaderDbg != self || q.speed > 0.3f || q.idle < 4.0f || q.passId || q.backLeft > 0) return;
       bool beside = sideBy(c.p, c.yaw, c.hl, q.p, false) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, false);
-      if (beside && (sweepClear(self, q.p, q.yaw, q.hl, q.hw) || sweepClear(k, c.p, c.yaw, c.hl, c.hw))) return;  // a pass will do
+      if (beside && (sweepClear(self, q) || sweepClear(k, c))) return;  // a pass will do
       if (c.id < q.id && backRoom(k, self) > 0) return;  // the higher id backs
     }
     float x = backRoom(self, k);
@@ -2520,7 +2551,16 @@ struct Motion::Impl {
       for (const Car& q : cars) if (q.why == 7 && q.nextConn >= 0 && paths[q.nextConn].to == c.path) {
         drain = true; break;
       }
-    if (!drain && (c.idle < 3 || c.speed > 0.1f || cycleLength(c.id) < 3 || (ap.held < 1.5f && !lane.ring))) return;
+    if (!drain) {
+      if (c.idle < 3 || c.speed > 0.1f || (ap.held < 1.5f && !lane.ring)) return;
+      // A terminal lane may have nominal storage for two cars while
+      // the first car's final stop still occupies the exit clearance.
+      // That queue has no cycle because the last car has no way on.
+      bool terminal = o.yielding && whyDbg == 2 && roomDbg >= 0 && c.nextConn >= 0 &&
+                      cars[roomDbg].path == paths[c.nextConn].to &&
+                      paths[cars[roomDbg].path].nexts.empty() && cars[roomDbg].idle >= 3;
+      if (!terminal && cycleLength(c.id) < 3) return;
+    }
     int reason = whyDbg, room = roomDbg;
     for (int n : lane.nexts) {
       const Path& turn = paths[n];
@@ -2686,8 +2726,14 @@ struct Motion::Impl {
     if (c.backLeft > 0 || o.acc <= -kPairBrake || (c.speed == 0 && o.acc <= 0)) return;
     for (int j = 0; j < int(cars.size()); ++j) {
       const Car& q = cars[j];
-      if (j == self || q.backLeft > 0 || !forecastOverlap(c, q, o.acc, Forecast::Brake) ||
-          !forecastOverlap(c, q, o.acc, Forecast::Continue)) continue;
+      if (j == self || q.backLeft > 0) continue;
+      // Preserve space to withdraw when a turn meets a stationary
+      // oncoming queue. Use the same footprint as at turn selection.
+      bool meeting = paths[c.path].conn && q.waitingFor == c.id && q.why == 2 && q.speed < 0.05f && q.idle > 1.5f &&
+                     headOn(c.p, c.yaw, c.hl, q.p, q.yaw, false) &&
+                     forecastOverlap(c, q, o.acc, Forecast::Turn);
+      if (!meeting && (!forecastOverlap(c, q, o.acc, Forecast::Brake) ||
+                       !forecastOverlap(c, q, o.acc, Forecast::Continue))) continue;
       o.acc = -kPairBrake;
       o.leader = j;
       o.gap = 0;
