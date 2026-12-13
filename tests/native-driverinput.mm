@@ -740,21 +740,37 @@ static void reverseChecks(PearlView *v) {
     for (Key k : back) release(v.window, k);
     tap(v.window, demo); // before the next tick
     check(e.opt.demo, "P selected while rolling backwards");
+    // Commanded pedals switch at once; the applied pedals slew (Motion), so the
+    // residual reverse thrust may briefly add speed. Bound that transient, then
+    // require braking that never speeds up, down to a true stop before thrust.
+    const Pose from = e.motion.player();
     bool braked = true, faster = false;
-    float last = rolling;
-    int stop = 0;
-    while (stop < 600 && e.motion.player().speed < -reverseinput::kStill) {
+    float last = rolling, lowest = rolling;
+    int stop = 0, drained = -1;
+    while (stop < 600 && e.motion.player().speed < 0) {
       e.step();
       ++stop;
       braked &= e.controls.brake == 1 && e.controls.throttle == 0 && !e.controls.reverse &&
                 !e.controls.handbrake && e.opt.demo;
-      faster |= e.motion.player().speed < last - 1e-4f;
-      last = e.motion.player().speed;
+      const auto &t = e.motion.telemetry();
+      if (drained < 0 && t.throttle == 0 && t.brake == 1) drained = stop;
+      const float s = e.motion.player().speed;
+      if (drained >= 0) faster |= s < last - 1e-4f;
+      lowest = std::min(lowest, s);
+      last = s;
     }
     const Pose rest = e.motion.player();
-    fprintf(stderr, "%s: %.3f m/s, P stopped after %d ticks\n", how, rolling, stop);
-    check(braked && !faster, "P brakes a rolling reverse with zero thrust, never faster backwards");
-    check(std::fabs(rest.speed) < reverseinput::kStill && e.opt.demo, "P stops the reverse and stays selected");
+    const float backed = -dot(rest.p - from.p, forward(from.yaw));
+    fprintf(stderr, "%s: %.3f m/s, pedals applied after %d ticks, lowest %.3f m/s, stopped after %d ticks, %.2f m back\n",
+            how, rolling, drained, lowest, stop, backed);
+    check(braked, "P commands full brake, zero throttle, no reverse every tick until stopped");
+    check(drained > 0 && drained <= 24, "applied pedals reach zero throttle and full brake within 0.2 s");
+    check(!faster, "P never faster backwards once the pedals are applied");
+    check(lowest > rolling - .5f, "reverse overshoot after P under 0.5 m/s");
+    check(backed > 0 && backed < 3, "P stops within 3 m backwards");
+    check(stop <= 300, "P stops the reverse within 2.5 s");
+    check(rest.speed == 0 && e.controls.throttle == 0 && e.opt.demo,
+          "P reaches a true stop (signed speed 0) with no thrust and stays selected");
     for (int i = 0; i < 360; ++i) e.step();
     const Pose off = e.motion.player();
     fprintf(stderr, "P after reverse: gear=%d speed=%.3f forward=%.3f m\n", e.motion.telemetry().gear,

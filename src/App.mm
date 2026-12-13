@@ -84,6 +84,7 @@ struct Engine {
   bool holdAtStart = false;
   // S or Down backs up from rest (src/ReverseInput.hpp); cleared by every reset.
   reverseinput::State reverser;
+  bool reverseStop = false; // plain P braking a rolling reverse down to a true stop
   // Interactive V or G drive in progress (src/DriveStarts.hpp id), 0 for none.
   // The command-line --venezia and --gateway are plain --pose --demo runs.
   int driveStart = 0;
@@ -329,12 +330,17 @@ struct Engine {
                      : opt.demo ? motion.autopilot()
                                 : reverseinput::drive(reverser, manual, back, motion.player().speed, dt, park);
     Controls c = director.step(motion.player(), pilot, dt);
-    // P taking over a car still rolling backwards (S, Down or R + W) brakes it to
-    // a stop with no thrust first; the gearbox would otherwise keep reverse
-    // below -1.5 m/s and the forward pilot throttle would drive it backwards.
-    if (opt.demo && !opt.arrival && !opt.causeway &&
-        motion.player().speed < -reverseinput::kStill)
-    {
+    // Plain P taking over a car still rolling backwards (S, Down or R + W) brakes
+    // it with no thrust down to a true stop (signed speed exactly 0) first; the
+    // gearbox would otherwise keep reverse below -1.5 m/s and the forward pilot
+    // throttle would drive it backwards. The T tour and scripted drives keep
+    // their own pedals; plain P from rest or moving forwards never engages it.
+    const float signedSpeed = motion.player().speed;
+    if (!opt.demo || opt.tour || opt.arrival || opt.causeway || signedSpeed >= 0)
+      reverseStop = false;
+    else if (signedSpeed < -reverseinput::kStill)
+      reverseStop = true;
+    if (reverseStop) {
       c = {};
       c.brake = 1;
     }
