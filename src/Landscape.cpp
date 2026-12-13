@@ -1243,6 +1243,8 @@ void buildKit(Scene& sc, Kit& k) {
   }
 }
 
+#include "PortoGarden.hpp"
+
 void thin(Ctx& c) {
   // keep the instance budget: every placement costs 1..3 instances; shed the least important decoration first (deterministic)
   // Reserve a further 400 instances for the surveyed Pearl Boulevard
@@ -1262,7 +1264,17 @@ void thin(Ctx& c) {
     for (int pass = 0; pass < 3 && total > cap; pass++) {
       std::vector<Plc> keep; keep.reserve(c.out.size()); size_t seen = 0;
       for (const Plc& p : c.out) {
-        if (p.kind == kind && ++seen > 400 && hash32(uint64_t(std::fabs(p.p.x) * 10) + 977 * uint64_t(std::fabs(p.p.z) * 10), pass) % 4 == 0 && total > cap) { total -= mult[kind]; continue; }
+        if (p.kind == kind && ++seen > 400 && hash32(uint64_t(std::fabs(p.p.x) * 10) + 977 * uint64_t(std::fabs(p.p.z) * 10), pass) % 4 == 0 && total > cap &&
+            // Leave the Porto approach to its site pass, including the
+            // generic ground cover restored if the lagoon outline changes.
+            !portogarden::conflicts(p.p)) {
+          total -= mult[kind];
+          if (kind == KTuft) --c.st.tufts;
+          else if (kind == KHedge) --c.st.hedgeRuns;
+          else if (kind == KShrub) --c.st.shrubs;
+          else if (kind == KBed) --c.st.beds;
+          continue;
+        }
         keep.push_back(p);
       }
       c.out.swap(keep);
@@ -1303,7 +1315,6 @@ void seatGarden(Ctx& c, const Scene& sc, const verge201::Grade& g) {
 #include "Garden201.hpp"
 #include "AlhambraGarden.hpp"
 #include "ClockGarden.hpp"
-#include "PortoGarden.hpp"
 
 // Medina Centrale: the six open root bowls of the dry beds (MedinaBowls.hpp).
 // Shared tree meshes only, no skyline chunk vertices. A bowl already holding
