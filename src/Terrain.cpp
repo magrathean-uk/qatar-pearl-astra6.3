@@ -6,6 +6,7 @@
 #include "Geo.hpp"
 #include "Map.hpp"
 #include "MedinaFountains.hpp"
+#include "MedinaSplash.hpp"
 #include "MotionRoad.hpp"
 #include "QanatGardens.hpp"
 #include "ParkGrade.hpp"
@@ -1170,6 +1171,7 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   b.buildBreakwaters();
   b.buildPaths();
   qanat::build(scene, map);
+  medina_splash::build(scene, map);
   b.finish(m0);
   b.st.instances = scene.objects.size() - o0;
   return b.st;
