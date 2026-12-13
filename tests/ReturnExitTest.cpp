@@ -60,7 +60,6 @@ struct Run {
   float density;
   uint32_t seed;
   int seconds;
-  uint64_t maxContacts = 0;
 };
 
 struct Outcome {
@@ -149,10 +148,9 @@ int main(int argc, char** argv) {
       // Just short of the node against the way's order: the only exit is the tight 136 deg bend back
       // onto the access road. Before the fix this start went round for ever.
       {"loop-node-reverse", lp[1], bearing(lp[1], lp[0]), 0, 12345, 150},
-      // The same tight exit taken at more speed. The body brushes a roadside fixture on the access
-      // road 23 m on (28 resolved contacts, no hit), identically before the fix: a property of the
-      // bend and the pursuit, outside route choice (docs/ReturnExit.md).
-      {"loop-far-reverse", far, alongFar + kPi, 0, 12345, 150, 40},
+      // The same tight exit taken at more speed: the body cuts the inside of the access road's right-angle
+      // bend 23 m on, past the streetlight that now stands at the back of its paving (src/DriveLamp.hpp).
+      {"loop-far-reverse", far, alongFar + kPi, 0, 12345, 150},
       {"access-traffic-12345", ap[1], bearing(ap[1], ap[2]), 1, 12345, 150},
       {"access-traffic-3201", ap[1], bearing(ap[1], ap[2]), 1, 3201, 150},
   };
@@ -165,7 +163,7 @@ int main(int argc, char** argv) {
     // 300 m driven beyond the exit and 100 m from the node at the end. Driving inside the loop
     // stays under two and a half perimeters (no false kilometres). No hits, kerbs or fixtures.
     const bool pass = o.passes <= 1 && o.exitAt >= 0 && o.afterMetres > 300 && o.endFromNode > 100 &&
-                      o.loopMetres < 2.5f * w.perimeter + 30 && o.hits == 0 && o.offRoad == 0 && o.contacts <= r.maxContacts;
+                      o.loopMetres < 2.5f * w.perimeter + 30 && o.hits == 0 && o.offRoad == 0 && o.contacts == 0;
     std::printf("%s %-22s passes %d exit %.1fs loop %.0fm after %.0fm end %.0fm from node hits %d off-road %.2fs contacts %llu\n",
                 pass ? "PASS" : "FAIL", r.name, o.passes, o.exitAt, o.loopMetres, o.afterMetres, o.endFromNode, o.hits, o.offRoad,
                 (unsigned long long)o.contacts);
