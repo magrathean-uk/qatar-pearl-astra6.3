@@ -176,15 +176,15 @@ struct Pixel {
     uint mat [[flat]];
     uint dynamicObject [[flat]];
     uint room [[flat]];
+    float recess; // ambient coverage 0..1 from ambient/recess.pao, 0 when neutral
 };
 #include "PassengerGlass.metal.h"
-vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]],
-                         device const Vertex* vertices [[buffer(0)]],
-                         device const ObjectData* objects [[buffer(1)]],
-                         constant ViewData& view [[buffer(2)]]) {
+inline Pixel scenePixel(uint index, uint instance, device const Vertex* vertices,
+                        device const ObjectData* objects, constant ViewData& view) {
     device const ObjectData& m = objects[instance];
     Vertex v = vertices[index];
     Pixel o;
+    o.recess = 0;
     o.p = breezed(positionOf(v.p,m),float2(v.u,v.v),v.mat,m,view);
     // For orthogonal columns M^-T is M with each column divided by
     // its squared length. Non-uniform and mirrored scale both work.
@@ -212,6 +212,55 @@ vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]]
     passenger::encode(o,v,m,s);
     return o;
 }
+vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                         device const Vertex* vertices [[buffer(0)]],
+                         device const ObjectData* objects [[buffer(1)]],
+                         constant ViewData& view [[buffer(2)]]) {
+    return scenePixel(index,instance,vertices,objects,view);
+}
+
+// Mesh-local recess light (docs/RecessLight.md, docs/Recess.md). One byte per
+// vertex in the same order as the vertex buffer, so the same vertex_id
+// (index plus base vertex) addresses it. 255 is clear. Only the opaque G-buffer
+// pass of a loaded file uses this entry point; every other pass is unchanged.
+inline bool recessReceiver(uint m) {
+    return m==Stucco || m==Concrete || m==Stone || m==Tile || m==Wood || m==Metal;
+}
+vertex Pixel recessVertex(uint index [[vertex_id]], uint instance [[instance_id]],
+                          device const Vertex* vertices [[buffer(0)]],
+                          device const ObjectData* objects [[buffer(1)]],
+                          constant ViewData& view [[buffer(2)]],
+                          device const uchar* recess [[buffer(3)]]) {
+    Pixel o = scenePixel(index,instance,vertices,objects,view);
+    // Dynamic draws (tint.w 0) stay neutral even when they share a baked mesh.
+    if (objects[instance].tint.w>=.5f && recessReceiver(o.mat))
+        o.recess = 1.f-float(recess[index])*(1.f/255.f);
+    return o;
+}
+
+// G-buffer colour.a holds an 8-bit code. The low five bits are the material,
+// including the private Count code of an already-lit mirror image. The high
+// three bits are a dithered recess level, 0 for every neutral pixel, so all
+// codes below 32 keep their previous meaning. Decode only with these helpers.
+constant uint gMaterialMask = 31u, gRecessShift = 5u;
+constant float gRecessLevels = 7.f;
+static_assert(uint(Count) <= gMaterialMask && uint(Count)+1u <= gMaterialMask, "material code bits");
+inline uint gCode(float a) { return uint(round(saturate(a)*255.f)); }
+inline uint gMaterial(float a) { return gCode(a)&gMaterialMask; }
+inline float gRecess(float a) { return float(gCode(a)>>gRecessShift)/gRecessLevels; }
+// Unbiased: the expected level is coverage*7. Zero coverage is always level 0.
+inline float gEncode(uint m, float coverage, float dither) {
+    uint level = recessReceiver(m) ? min(uint(saturate(coverage)*gRecessLevels+saturate(dither)*.99999f),7u) : 0u;
+    return float(m|(level<<gRecessShift))/255.f;
+}
+// Interleaved gradient noise, moved with the temporal jitter so accumulated
+// frames average the eight levels into a smooth gradient.
+inline float recessDither(float2 pixel, constant ViewData& view) {
+    float2 q = floor(pixel)+view.jitter.xy*float2(47.f,71.f);
+    return fract(52.9829189f*fract(dot(q,float2(.06711056f,.00583715f))));
+}
+// Fraction of indirect diffuse a fully covered recess loses (docs/Recess.md).
+constant float recessStrength = .45f;
 
 struct GBuffer {
     float4 colour [[color(0)]];
@@ -521,7 +570,8 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
     // from the car. Both stay below the existing .5 temporal exclusion.
     float motionClass=i.dynamicObject ? 0.f : 1.f;
     if ((view.pad0&collectHighlights) && i.dynamicObject==2u) motionClass=1.f/3.f;
-    return {float4(saturate(base*cavity),float(m)/255.f),float4(encodeNormal(n),rough,motionClass)};
+    float code=i.recess>0.f ? gEncode(m,i.recess,recessDither(i.position.xy,view)) : float(m)/255.f;
+    return {float4(saturate(base*cavity),code),float4(encodeNormal(n),rough,motionClass)};
 }
 
 vertex float4 fullscreen(uint index [[vertex_id]]) {
@@ -1003,7 +1053,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     float3 p = unscaled*z;
     float3 n = decodeNormal(s.xy);
     float4 paint = colour.read(px);
-    uint m = uint(round(paint.a*255));
+    uint m = gMaterial(paint.a);
     float3 base = paint.rgb;
     if (m==Count) return float4(base,1); // already-lit mirror image
     float3 f0 = reflectance(m,base);
@@ -1088,6 +1138,8 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         direct*=0.476f;
         indirect=indirect*.892f+float3(.042f,.04f,.037f)*visibility.x;
     }
+    // Baked recess shelter: indirect diffuse only, never sun, shadow or specular.
+    indirect *= 1.f-recessStrength*gRecess(paint.a);
     float3 light = albedo*(indirect+direct*(1-f0));
     if(m==Water) light *= 1.06f;
     if (leaf) {
@@ -1316,7 +1368,7 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
     float raw = depth.read(px);
     if (raw>0) {
         float4 paint = colour.read(px);
-        uint m = uint(round(paint.a*255));
+        uint m = gMaterial(paint.a);
         if (m==Water || m==Glass || m==Facade || m==Metal || m==Chrome || m==Paint) {
             float4 s = surface.read(px);
             float3 n = decodeNormal(s.xy);
@@ -1357,7 +1409,7 @@ fragment TemporalOutput temporalResolve(float4 frag [[position]],
     float2 uv=frag.xy*v.viewport.zw;
     float3 current=film.read(px).rgb;
     float raw=depth.read(px);
-    uint m=raw>0 ? uint(round(colour.read(px).a*255)) : uint(Count);
+    uint m=raw>0 ? gMaterial(colour.read(px).a) : uint(Count);
     float z=raw>0 ? eyeDepth(raw,v) : 0;
     bool dynamicObject=raw>0 && surface.read(px).w<.5f;
     // Dynamic geometry has no per-object motion vectors. Reject it and its

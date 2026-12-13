@@ -7,6 +7,7 @@
 #include "GroundLightMetal.hpp"
 #include "ShoreMetal.hpp"
 #include "SignTexture.hpp"
+#include "Recess.hpp"
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
 #include <algorithm>
@@ -432,6 +433,14 @@ struct Renderer::Impl {
     id<MTLCommandQueue> queue;
     MTLPixelFormat format;
     id<MTLRenderPipelineState> shadow, top, mirror, geometry, occlusion, lighting, develop, antialias, temporal;
+    // Optional baked recess light (docs/RecessLight.md). recessGeometry is the
+    // opaque G-buffer pipeline with one visibility byte per uploaded vertex at
+    // vertex buffer 3. It is used only while recess holds a byte for every vertex.
+    id<MTLRenderPipelineState> recessGeometry;
+    id<MTLBuffer> recess;
+    const char* recessOff=nullptr;
+    bool recessReported=false;
+    std::string resources;
     id<MTLRenderPipelineState> rearSkyState, rearSceneState;
     id<MTLRenderPipelineState> finishOptics, finishSpatial, reduceLight, diffuseLight;
     float lightGain=0, shutterGain=0;
@@ -508,6 +517,13 @@ struct Renderer::Impl {
         top = pipeline(device,lib,@"topVertex",@"topColour",albedoFormat,depthFormat);
         mirror = pipeline(device,lib,@"mirrorVertex",@"waterfront",reflectionFormat,depthFormat);
         geometry = pipeline(device,lib,@"sceneVertex",@"material",albedoFormat,depthFormat,surfaceFormat);
+        // PEARL_RECESS=0 keeps the previous G-buffer pipeline for comparisons.
+        const char* recessSetting=std::getenv("PEARL_RECESS");
+        if (recessSetting && std::strcmp(recessSetting,"0")==0) recessOff="PEARL_RECESS=0";
+        else {
+            recessGeometry=pipeline(device,lib,@"recessVertex",@"material",albedoFormat,depthFormat,surfaceFormat);
+            if (!recessGeometry) recessOff="recess pipeline unavailable";
+        }
         const char* mirrorSetting=std::getenv("PEARL_MIRRORS");
         rearRequested=!(mirrorSetting && std::strcmp(mirrorSetting,"0")==0);
         if(rearRequested) {
@@ -562,6 +578,7 @@ struct Renderer::Impl {
             signs = signtex::load(device,queue,[tilesDir stringByAppendingPathComponent:@"Sign.png"]);
         if (!signs) signs = signtex::placeholder(device);
         const std::string resourceDir = dir.UTF8String;
+        resources = resourceDir;
         hasSky = loadSky(device,resourceDir,sky);
         hasStreets = loadStreetLighting(device,resourceDir,streets);
         // PEARL_SHORE=0 keeps the previous uniform sea for before/after comparison.
@@ -630,6 +647,7 @@ struct Renderer::Impl {
         fixed.clear();
         vertices = nil;
         indices = nil;
+        recess = nil;
         NSUInteger nv = 0, ni = 0;
         for (const auto& mesh : scene.meshes) {
             bool valid = !mesh.i.empty() && mesh.i.size()%3==0 &&
@@ -663,6 +681,7 @@ struct Renderer::Impl {
             std::memcpy(static_cast<Vertex*>(vertices.contents)+r.base,m.v.data(),m.v.size()*sizeof(Vertex));
             std::memcpy(static_cast<uint8_t*>(indices.contents)+r.offset,m.i.data(),m.i.size()*sizeof(uint32_t));
         }
+        uploadRecess(scene,nv);
         fixed.reserve(scene.objects.size());
         for (const auto& i : scene.objects) if (i.mesh<ranges.size() && ranges[i.mesh].count) {
             fixed.push_back(place(i,models[i.mesh]));
@@ -677,6 +696,41 @@ struct Renderer::Impl {
             }
         }
         Visibility::sortByMesh(fixed);
+    }
+
+    // One visibility byte per uploaded vertex, at the same base as the vertex
+    // buffer. Meshes the file does not match stay at 255 (neutral). The file is
+    // read afresh on each upload and released before returning; nothing on the
+    // CPU outlives the call. Any failure leaves recess nil and the old pipeline.
+    void uploadRecess(const Scene& scene, NSUInteger nv) {
+        auto off=[&](const char* why) {
+            if (!recessReported) NSLog(@"Pearl recess light off: %s",why);
+            recessReported=true;
+        };
+        if (!recessGeometry) { off(recessOff ?: "recess pipeline unavailable"); return; }
+        Recess file;
+        if (!file.load(resources+"/ambient/recess.pao")) { off("ambient/recess.pao missing or invalid"); return; }
+        std::vector<const uint8_t*> found(ranges.size(),nullptr);
+        size_t meshes=0, matched=0, shaded=0;
+        for (size_t i=0;i<ranges.size();++i) if (ranges[i].count) {
+            const auto& m=scene.meshes[i];
+            found[i]=file.lookup(m);
+            if (!found[i]) continue;
+            ++meshes; matched+=m.v.size();
+            shaded+=size_t(std::count_if(found[i],found[i]+m.v.size(),[](uint8_t b){return b<255;}));
+        }
+        if (!meshes) { off("no mesh in ambient/recess.pao matches this scene"); return; }
+        recess=[device newBufferWithLength:nv options:sharedWrite];
+        if (!recess) { off("visibility allocation failed"); return; }
+        recess.label=@"Recess visibility";
+        auto bytes=static_cast<uint8_t*>(recess.contents);
+        for (size_t i=0;i<ranges.size();++i) if (ranges[i].count) {
+            const size_t n=scene.meshes[i].v.size();
+            if (found[i]) std::memcpy(bytes+ranges[i].base,found[i],n);
+            else std::memset(bytes+ranges[i].base,255,n);
+        }
+        NSLog(@"Pearl recess light: %zu baked meshes, matched %zu meshes and %zu of %lu vertices (%zu below clear)",
+              file.size(),meshes,matched,(unsigned long)nv,shaded);
     }
 
     void resolveShopTints(DrawList& list) const {
@@ -711,8 +765,9 @@ struct Renderer::Impl {
             colourTarget(pass,1,targets.surface);
         }
         id<MTLRenderCommandEncoder> e = [cmd renderCommandEncoderWithDescriptor:pass];
+        const bool recessLit = !caster && !reflected && recess && recessGeometry;
         id<MTLRenderPipelineState> state = caster ? (passIndex==Overhead ? top : shadow)
-                                                 : (reflected ? mirror : geometry);
+                                                 : (reflected ? mirror : (recessLit ? recessGeometry : geometry));
         e.label = passIndex==Overhead ? @"Overhangs" : state.label;
         [e setRenderPipelineState:state];
         [e setDepthStencilState:caster ? less : greater];
@@ -744,6 +799,7 @@ struct Renderer::Impl {
             [e setVertexBuffer:vertices offset:0 atIndex:0];
             [e setVertexBuffer:slot.instances offset:slot.offsets[passIndex] atIndex:1];
             [e setVertexBytes:&view length:sizeof(view) atIndex:2];
+            if (recessLit) [e setVertexBuffer:recess offset:0 atIndex:3];
             for (const auto& batch : list.batches) {
                 const auto& r = ranges[batch.mesh];
                 if (!r.count) continue;
