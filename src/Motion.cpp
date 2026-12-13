@@ -2230,7 +2230,7 @@ struct Motion::Impl {
   }
   mutable int roomDbg = -1;
   mutable int meterDbg = -2;  // car a full two-way turning loop waits on when why == 7, -1 the Cruiser, -2 none
-  mutable int whyDbg = 0;  // 2 no room, 3 ring full, 4 dead end full, 5 exit swept, 6 meeting, 7 loop full, 8 Medina signal, 100000+conn occupied, 200000/300000+car gap
+  mutable int whyDbg = 0;  // 2 no room, 3 ring full, 4 dead end full, 5 exit swept, 6 meeting, 7 loop full, 8 Medina signal, 9 oncoming waiter (CrossWait), 100000+conn occupied, 200000/300000+car gap
   // Don't block the box. A car queued at the give-way line of a short link whose tail still stands in the junction
   // behind it, across the path of a stopped car bound elsewhere, closes a loop: the five links of the gyratory at
   // -440,-566 (6974, 5964, 6976, 6975, 5965, 1 to 5 m of standing room each) locked when car 113 waited on 5965 for
@@ -2345,6 +2345,7 @@ struct Motion::Impl {
     if (exitBlocked(d, conn, dStopLane, B)) { whyDbg = 5; return true; }
     if (d.self < int(cars.size()) && crossesPlayer(C)) { roomDbg = -1; whyDbg = 5; return true; }
     if (ringFull(d.self, conn)) { whyDbg = 3; return true; }
+    if (crossWaitHold(d, conn)) { whyDbg = 9; return true; }  // oncoming driver reached the narrow part first (CrossWait.inl)
     // Opposite left turns at the two ends of a short link may swing
     // across one another even though they have different junction nodes.
     // Reserve the link for a turn already in progress.
@@ -2522,6 +2523,7 @@ struct Motion::Impl {
 #include "ForkHold.inl"
 #include "TripleYield.inl"
 #include "PlayerInterlock.inl"
+#include "CrossWait.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
