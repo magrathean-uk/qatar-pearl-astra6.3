@@ -70,3 +70,50 @@ partner on its approach lane. Then it drives the scene at 120 Hz. Both drivers
 reach their own exits. Rectangles at ticks and midpoints stay at least 0.117 m
 apart, with the Cruiser 1.38 m away, no hit, and peak braking 9.5 m/s2. The
 check needs the hook in `src/Motion.cpp` and exits 3 without it.
+
+## A partner still on its approach lane
+
+Same drive with the temporary LaneSupply integration option (snapshot of
+80a0e2c), from 1377 s at node 176 (-1690,-251): car 1664 stands at the end of
+the straight connector 6230 (5049 to 300, s 2.29 of 2.37); car 1608 braked at
+9.5 m/s2 to a stop on the neighbouring approach lane 5048 (s 27.39 of 32.06,
+turn 6233 chosen), its nose corner 0.047 m from 1664's flank. Each holds the
+other; the Cruiser waits behind 1664. 6233 runs through 1664's body, so 1608
+cannot go first.
+
+A pass for 1664 was tried and rejected. The pair already stands under the
+0.05 m floor, and the body does not follow the sampled poses: 6230 meets 300
+at a 9.4 degree kink and the yaw eases through it, so driven through the real
+controller 1664 swung its rear to 0.013 m from 1608. `exitOverlapPass` still
+refuses this pair both ways.
+
+The existing withdrawal already plans 2.0 m for 1664 (`backRoom`, 0.3 m
+cushion), which clears 1608's turn, but the per-step reverse check's 0.1 m box
+meets 1608 where it stands, cancels every step, and nothing moves for good.
+`exitBackStep` lets that step through only when all of these hold:
+
+* the reversing car is on a connector; its leader is a car still on its
+  approach lane whose chosen connector is at the same node, from a
+  different lane;
+* the partner holds the reversing car as leader, stands still (speed 0), is
+  not withdrawing, and is on one level;
+* no other car and not the Cruiser is inside the 0.1 m box;
+* after the step the bodies are apart and no closer than now (0.1 mm float
+  tolerance).
+
+`sweptBlocker` and every other check stay in force. The hook is one condition
+in `src/Motion.cpp`'s reverse step; without it the replay in the test fails.
+
+Linux Hostman, `tools/measure/endurance.sh 1860 "3201 12345" 1 3 "0 1"` on the
+snapshot with the hook:
+
+| Start | Seed | Snapshot (m) | With the hook (m) | Impacts | Longest stop (s) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 3201 | 10,027.2 | 13,435.7 | 0 | 4.0 |
+| 1 | 3201 | 12,769.4 | 12,769.4 | 0 | 6.7 |
+| 0 | 12345 | 13,478.0 | 13,478.0 | 0 | 12.2 |
+| 1 | 12345 | 12,970.1 | 12,970.1 | 0 | 14.2 |
+
+The fixture replay (full-precision poses from the drive): 1664 backs 2 m,
+both cars reach their exits, the pair never comes closer than the 0.047 m
+they stood, the Cruiser stays 1.02 m away, no hit.
