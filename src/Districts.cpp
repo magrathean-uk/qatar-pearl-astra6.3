@@ -3,6 +3,7 @@
 #include "AbrajBay.hpp"
 #include "AbrajPodium.hpp"
 #include "AndaluciaHomes.hpp"
+#include "BayShowroom.hpp"
 #include "DistrictsPalazzi.hpp"
 #include "CanalColours.hpp"
 #include "EntranceMosque.hpp"
@@ -1268,6 +1269,7 @@ void populate(Scene& scene,const MapData& map) {
         }
         if (groups.at(w.id).count==1 && podium::build(scene,w)) continue;
         if (groups.at(w.id).count==1 && abrajBay.build(w,ring)) continue;
+        if (groups.at(w.id).count==1 && bayshowroom::build(scene,w,ring,storeVariants<2>)) continue;
         Vec3 centre{};
         for (Vec3 p:ring) centre+=p;
         centre=centre/float(ring.size());
