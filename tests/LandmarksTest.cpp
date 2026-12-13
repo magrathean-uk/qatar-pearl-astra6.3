@@ -106,6 +106,24 @@ std::vector<Lane> lanes(const MapData& map) {
                 float slope=(wayHeight(w,s+(k+1)*ds,L)-y)/ds;
                 Vec3 p=a+along*(k*ds); p.y=y;
                 bool deck=w.id==kGewanDeck;
+                // The Nobili to Teatro footbridge has a surveyed lower soffit.
+                // Keep the full-height prism up to both faces, including road
+                // edges where the perpendicular station is slightly skewed.
+                if (w.id==256498987 && n==1 && w.pts.size()==2 &&
+                    length(p-Vec3{-637.15f,0,-590.89f})<.07f &&
+                    length(p+d-Vec3{-638.59f,0,-656.51f})<.07f) {
+                    float entry=(-639.98f-p.z)/along.z,exit=(-645.18f-p.z)/along.z;
+                    auto section=[&](float start,float end,float clearance) {
+                        Vec3 origin=p+along*start;
+                        origin.y+=slope*start;
+                        roads.push_back({origin,along,{-along.z,0,along.x},end-start,slope,
+                                         roadHalfWidth(w)+.15f,-.05f,clearance,w.id});
+                    };
+                    section(0,entry,4.9f);
+                    section(entry,exit,3.9f);
+                    section(exit,ds,4.9f);
+                    continue;
+                }
                 roads.push_back({p,along,{-along.z,0,along.x},ds,slope,
                                  roadHalfWidth(w)+(deck?.53f:.15f),-.05f,4.9f,w.id});
                 if(deck) roads.push_back({p,along,{-along.z,0,along.x},ds,slope,4.23f,-.935f,.28f,w.id});
