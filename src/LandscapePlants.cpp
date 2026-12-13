@@ -1,5 +1,6 @@
 // Landscape templates: spreading trees, date palms and far crowns. See docs/Landscape.md.
 #include "LandscapeKit.hpp"
+#include "Washingtonia.hpp"
 namespace pearl::landscape {
 using namespace kit;
 namespace {
@@ -144,62 +145,6 @@ Mesh makeTree(const TreeSpec& s, int lod) {
 
 
 namespace {
-// Washingtonia-style fan crown: petioles from the crown top, each ending in a costapalmate blade. The inner half of every
-// blade is a fused plate (adjacent segments overlap) and only the outer half splits into pointed, drooping segment tips,
-// so the crown reads as a mass of round fans (Q_0870, v02-1025) rather than a star of spikes. Solid Leaves (u,v in [0,1]).
-// Mid olive green, pleats shaded by alternating normals; a short trimmed skirt of spent leaves hangs below.
-void fanCrown(Geo& g, Rng& r, Vec3 T, float H, int lod) {
-  int N = lod == 0 ? 31 : lod == 1 ? 18 : 12;
-  int K = lod == 0 ? 13 : lod == 1 ? 8 : 5;   // segments per blade
-  int rowsB = lod == 0 ? 3 : 2;
-  float sc = 1.82f * std::clamp(H / 11.f, 0.75f, 1.2f), a0 = r.r(0, 2 * PI);
-  float wl = lod == 0 ? 1.2f : lod == 1 ? 1.48f : 1.82f;   // fewer blades at range: slightly wider plates keep the same mass
-  int nSpent = std::max(2, N / 8);
-  for (int i = 0; i < N; i++) {
-    bool spent = i < nSpent;
-    float a = a0 + 2.39996f * i + r.r(-0.3f, 0.3f);
-    float e = spent ? r.r(-1.4f, -1.1f) : (i % 3 == 0 ? r.r(0.83f, 1.225f) : i % 3 == 1 ? r.r(0.03f, 0.48f) : r.r(-0.818f, -0.212f));
-    Vec3 dir{std::cos(e) * std::cos(a), std::sin(e), std::cos(e) * std::sin(a)};
-    Vec3 side{-std::sin(a), 0, std::cos(a)};
-    float pl = sc * (spent ? 0.55f : r.r(0.85f, 1.25f)), Lb = sc * (spent ? 0.8f : r.r(0.95f, 1.2f)) * (lod == 2 ? 1.08f : 1.f);
-    Vec3 Q = T + dir * pl;
-    Color col = spent ? mulc(Color{0.46f, 0.36f, 0.23f}, r.r(0.85f, 1.05f))
-                      : mulc(i % 3 == 0 ? Color{.294f, .354f, .173f} : Color{.218f, .29f, .132f}, r.r(0.88f, 1.08f));
-    if (lod < 2) taper(g, {T, T + dir * (pl * 0.5f) + Vec3{0, 0.04f, 0}, Q}, {0.035f, 0.028f, 0.02f}, 3, Color{0.46f, 0.40f, 0.28f}, Bark, 1.f, 1.f, [](int, int) { return 1.0f; });
-    // blade plane: spanned by the (raised) petiole direction and the horizontal side; it faces mostly up and outwards
-    Vec3 ax = unit(dir + Vec3{0, spent ? -0.2f : 0.3f, 0});
-    Vec3 nB = unit(cross(side, ax)); if (nB.y < 0 && !spent) nB = -nB;
-    float spread = spent ? 0.94f : r.r(1.05f, 1.365f);   // about 120-145 degrees of fan, not a full rosette
-    for (int k = 0; k < K; k++) {
-      float th = -spread + 2 * spread * (float(k) + 0.5f) / float(K);
-      Vec3 v = unit(ax * std::cos(th) + side * std::sin(th));
-      Vec3 wv = unit(cross(nB, v));
-      float segL = Lb * (1 - 0.16f * std::fabs(th) / spread) * r.r(0.9f, 1.05f);
-      float pitch = segL * 2 * spread / float(K) * wl;   // arc spacing at the tip
-      float droop = (spent ? 0.12f : 0.81f) * segL * (0.66f + 0.48f * std::fabs(th) / spread);
-      float pleat = (k % 2) ? 0.3f : -0.3f;
-      uint32_t base = uint32_t(g.m.v.size());
-      for (int j = 0; j <= rowsB; j++) {
-        float t = float(j) / rowsB;
-        Vec3 c = Q + v * (segL * t) - Vec3{0, droop * t * t * t, 0} + nB * (0.05f * std::sin(PI * t));
-        float w = t <= 0.55f ? pitch * 1.12f * std::max(t, 0.12f) : pitch * 0.62f * std::max(0.06f, (1 - t) / 0.45f);
-        if (j == rowsB) w = pitch * 0.05f;
-        // The blade slopes down towards its tip. Follow the tangent so the folded
-        // face still catches the light when the tip droops below the petiole.
-        Vec3 slope = v * segL - Vec3{0, 3.f * droop * t * t, 0} + nB * (0.05f * PI * std::cos(PI * t));
-        Vec3 n = unit(unit(cross(slope, wv)) + wv * pleat);
-        Color cc = mulc(col, 0.84f + 0.26f * t);
-        for (int q = 0; q < 2; q++) g.vtx(c + wv * (w * (q ? 0.5f : -0.5f)), n, 0.05f + 0.9f * float(q), 0.05f + 0.9f * t, cc, Leaves);
-      }
-      for (int j = 0; j < rowsB; j++) {
-        uint32_t i0 = base + uint32_t(j) * 2;
-        Vec3 gn = cross(g.m.v[i0 + 1].p - g.m.v[i0].p, g.m.v[i0 + 2].p - g.m.v[i0].p);
-        if (dot(gn, g.m.v[i0].n) >= 0) g.quad4(i0, i0 + 1, i0 + 3, i0 + 2); else g.quad4(i0, i0 + 2, i0 + 3, i0 + 1);
-      }
-    }
-  }
-}
-
 // One date palm frond in the LOD-independent crown layout.
 struct Frond { float a, e0, D, len, w, roll; int grp; Color col; bool mir; };
 
@@ -231,8 +176,7 @@ Mesh makePalm(const PalmSpec& s, int lod) {
   float H = s.height;
   // fan palms (Washingtonia, tall slender trunks of Q_0870 and v02-1025): the tallest stock and every third seed above 7 m
   const bool fan = H >= 10.5f || (H >= 7.f && s.seed % 3 == 1);
-  int nr = lod == 0 ? std::max(24, int(H / 0.13f)) : lod == 1 ? std::max(9, int(H / 0.5f)) : 4;
-  int sides = lod == 0 ? 12 : lod == 1 ? 8 : 5;
+  int nr = lod == 0 ? std::max(24, int(H / 0.13f)) : lod == 1 ? std::max(9, int(H / 0.5f)) : fan ? 3 : 4;
   float az = r.r(0, 2 * PI), ph = r.r(0, 6.28f);
   std::vector<Vec3> P; std::vector<float> R;
   for (int i = 0; i <= nr; i++) {
@@ -242,22 +186,23 @@ Mesh makePalm(const PalmSpec& s, int lod) {
     float bulge = 0.10f * std::exp(-std::pow((t - 0.94f) / 0.045f, 2.f));
     R.push_back(fan ? s.baseR * 0.78f * (1 - 0.22f * t) * (1 + 0.45f * std::exp(-t * 14.f)) : s.baseR * (1 - 0.30f * t) * (1 + 0.60f * std::exp(-t * 20.f)) * (1 + bulge));
   }
-  float nsc = lod == 0 ? (fan ? 0.3f : 1.f) : 0.f;
+  Vec3 T = P.back();
+  if (fan) {
+    washingtonia::trunk(g, P, R, lod, ph);
+    washingtonia::crown(g, r, T, H, lod);
+    return std::move(g.m);
+  }
+  int sides = lod == 0 ? 12 : lod == 1 ? 8 : 5;
+  float nsc = lod == 0 ? 1.f : 0.f;
   float bootFrom = 1 - std::min(0.45f, 2.6f / std::max(H, 1.f));   // date palms: the top ~2.6 m keeps its cut leaf bases
-  taper(g, P, R, sides, fan ? Color{0.58f, 0.53f, 0.46f} : Color{0.54f, 0.47f, 0.37f}, Bark, 2.0f, 1.0f, [&](int i, int k) {
+  taper(g, P, R, sides, Color{0.54f, 0.47f, 0.37f}, Bark, 2.0f, 1.0f, [&](int i, int k) {
     float t = float(i) / float(nr), th = 2 * PI * k / sides;
     float ring = (i % 2 == 0) ? 1.06f : 0.965f;                                    // leaf-base scar rings
     float scale = 0.026f * std::cos(7.f * th + float(i) * 0.9f);                     // staggered scales
-    float boot = fan ? 0.f : sstep(bootFrom - 0.08f, bootFrom + 0.06f, t);            // lattice of old bases near the top
+    float boot = sstep(bootFrom - 0.08f, bootFrom + 0.06f, t);                       // lattice of old bases near the top
     float knob = boot * 0.11f * std::max(0.f, std::cos(3.f * th + float(i) * 1.5708f));
     return 1 + nsc * ((ring - 1 + scale) * (1 - 0.5f * boot) + knob);
   });
-  Vec3 T = P.back();
-  if (fan) {   // fan palm: tight clean boot, no heart bud or date bunches
-    g.cone(T - Vec3{0, 0.9f, 0}, T + Vec3{0, 0.1f, 0}, R.back() * 1.05f, R.back() * 1.25f, {0.36f, 0.29f, 0.19f}, Bark, lod == 0 ? 10 : 6);
-    fanCrown(g, r, T + Vec3{0, 0.05f, 0}, H, lod);
-    return std::move(g.m);
-  }
   // ---- date palm (Phoenix dactylifera): dense dark olive crown of arching feather fronds, Q_12848 and Q_12816.
   // Layout is drawn once from its own generator so every LOD shows the same crown; lower LODs keep a stride of it.
   Rng rf(s.seed * 0x2545F491ull + 77);
