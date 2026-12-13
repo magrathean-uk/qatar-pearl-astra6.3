@@ -124,20 +124,52 @@ int main(int argc, char** argv) {
   }
   CHECK(onRoad == 0, "%zu placements stand on a carriageway", onRoad);
 
-  // Street 201 crossings: two posts with amber lamps each, before the crossing, facing the northbound driver, on both verges.
-  struct Site { int64_t node; Vec3 c; } sites[2] = {{2621574361, {-377.99f, 0, -793.07f}}, {7213686202, {-315.41f, 0, -920.48f}}};
+  // Both Street 201 ways run south. The zebra sits at a bend, so each verge has its own normal.
+  struct Site { int64_t node, road; size_t vertex; Vec3 c; } sites[] = {
+    {2621574361, 256499053, 3, {-377.99f, 0, -793.07f}},
+    {7213686202, 256499042, 4, {-315.41f, 0, -920.48f}}
+  };
+  const auto obs = obstacles(plan);
   for (const Site& s : sites) {
     std::vector<const Placement*> v; for (const Placement& p : plan) if (p.key == "ped_post" && p.node == s.node) v.push_back(&p);
     CHECK(v.size() == 2, "crossing %lld has %zu warning posts, want exactly 2", (long long)s.node, v.size());
     if (v.size() != 2) continue;
+    const Way* road = nullptr;
+    for (const Way& w : map.ways) if (w.id == s.road && w.get("pearl") == "road") road = &w;
+    CHECK(road && road->pts.size() > s.vertex+1, "missing Street 201 geometry at %lld", (long long)s.node);
+    if (!road || road->pts.size() <= s.vertex+1) continue;
+    const auto& pts = road->pts;
+    Vec3 centre = pts[s.vertex];
+    CHECK(length(centre-s.c) < .001f, "crossing %lld centre moved", (long long)s.node);
+    Vec3 approach = unit(centre-pts[s.vertex+1]), departure = unit(pts[s.vertex-1]-centre);
     Vec3 f = forward(v[0]->yaw);   // travel direction of the faced traffic
     CHECK(f.z < -0.5f, "crossing %lld posts face the wrong way (travel z %.2f)", (long long)s.node, f.z);
     CHECK(v[0]->yaw == v[1]->yaw, "pair must share a facing");
-    for (const Placement* p : v) {
-      Vec3 rel = p->p - s.c; float along = dot(rel, f), lat = dot(rel, right(v[0]->yaw));
-      CHECK(along < -1.0f && along > -5.0f, "post %.2f m along the travel direction, want 1-5 m before the crossing", along);
+    CHECK(dot(f, departure) > .99999f && dot(f, approach) > .99f, "pair must face the northbound approach");
+    auto checkPost = [&](const Placement& p, Vec3 north, float along, float side) {
+      Vec3 rel = p.p-centre;
+      float station = dot(rel, north), lateral = dot(rel, cross(north, {0,1,0}));
+      CHECK(p.way == s.road && std::abs(station-along) < .001f,
+            "%lld %s at %.3f m, expected %+.1f m", (long long)s.node, p.why.c_str(), station, along);
+      CHECK(std::abs(lateral-side*(roadHalfWidth(*road)+.96f)) < .001f,
+            "%lld %s lateral offset %.3f m", (long long)s.node, p.why.c_str(), lateral);
+      float lat = dot(rel, right(p.yaw));
       CHECK(std::fabs(lat) > 3.5f && std::fabs(lat) < 6.0f, "post %.2f m from the centreline", lat);
-    }
+      CHECK(std::abs(p.p.y-(qanatCrest((centre+north*along).z)+.11f)) < .001f, "post grade %.3f", p.p.y);
+      int contacts = 0;
+      for (const auto& o : obs) {
+        float gap = std::hypot(o.p.x-p.p.x, o.p.z-p.p.z);
+        if (o.key == p.key && length(o.p-p.p) < .001f) {
+          ++contacts;
+          CHECK(o.radius == .15f && distToWay(map, s.road, p.p) > roadHalfWidth(*road)+o.radius,
+                "post footprint reaches the road or has the wrong radius");
+        } else CHECK(gap > .15f+o.radius, "post overlaps %s", o.key.c_str());
+      }
+      CHECK(contacts == 1, "expected one fixture per post, found %d", contacts);
+    };
+    checkPost(*v[0], approach, -2.8f, 1.f);
+    checkPost(*v[1], departure, 2.8f, -1.f);
+    CHECK(dot(v[1]->p-v[0]->p, approach) > 5.f, "northbound driver must pass right post first");
     CHECK(dot(v[0]->p - s.c, right(v[0]->yaw)) * dot(v[1]->p - s.c, right(v[0]->yaw)) < 0, "pair must straddle the road");
     // the lamp is on the driver-facing side of the post: template front (+z) towards traffic, lens at z>0
     Mesh m = makeTemplate("ped_post"); float maxLens = -1e9f, minLens = 1e9f; size_t lens = 0;
@@ -205,7 +237,7 @@ int main(int argc, char** argv) {
     CHECK(cnt >= 1, "reference start %d has no signage within 160 m ahead", i + 1);
   }
   // Obstacles
-  auto obs = obstacles(plan); CHECK(obs.size() >= plan.size(), "obstacles %zu", obs.size());
+  CHECK(obs.size() >= plan.size(), "obstacles %zu", obs.size());
   size_t obsOn = 0; for (const Obstacle& o : obs) if (o.key.rfind("gate_", 0) != 0 && fp.onCarriageway(o.p.x, o.p.z, o.p.y)) obsOn++;
   CHECK(obsOn == 0, "%zu obstacle circles on carriageways", obsOn);
 

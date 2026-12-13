@@ -100,12 +100,15 @@ struct Planner {
       auto it = nodePos.find(id); if (it == nodePos.end()) continue;
       Hit h = nearest(net, it->second, [](const RoadRef&) { return true; }, 8.f); if (h.road < 0) continue;
       const RoadRef& r = net.roads[h.road];
-      Vec3 d = h.t.z < 0 ? h.t : -h.t;                                  // northbound, the driver's direction in video 01
-      float sAlong = h.s - 2.8f * (dot(d, h.t) > 0 ? 1.f : -1.f);       // 2.8 m before the zebra
-      Vec3 c, t; pointAt(r, sAlong, c, t);
+      const float north = h.t.z < 0 ? 1.f : -1.f;
+      const float yaw = yawOf(h.t * north);
       for (float side : {1.f, -1.f}) {
-        Vec3 p = c + rightOf(d) * (side * verge(r, 0.72f)); groundAt(p, r, sAlong);
-        add("ped_post", p, yawOf(d), r.w->id, id, side > 0 ? "survey q294 right verge" : "survey q294 left verge", true);
+        // Right before the zebra, left beyond it. Follow the bend at each base but share the facing.
+        float sAlong = h.s - side * north * 2.8f;
+        Vec3 c, t; pointAt(r, sAlong, c, t);
+        Vec3 p = c + rightOf(t * north) * (side * verge(r, 0.72f));
+        groundAt(p, r, sAlong);
+        add("ped_post", p, yaw, r.w->id, id, side > 0 ? "survey q294 right verge" : "survey q294 left verge");
       }
     }
   }
