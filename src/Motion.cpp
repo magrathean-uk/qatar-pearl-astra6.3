@@ -3201,6 +3201,7 @@ struct Motion::Impl {
 #include "CircleEntry.inl"
 #include "LanePinch.inl"
 #include "TurnFork.inl"
+#include "BendMeet.inl"
 
   // On a short link a turn can be inside stopping distance at the
   // instant the route becomes known. If that turn would put the car
@@ -3401,6 +3402,7 @@ struct Motion::Impl {
         c.roomDbg = roomDbg; c.why = o.yielding ? whyDbg : 0; c.yielding = o.yielding; c.gapDbg = o.gap; c.leaderDbg = o.leader; c.acc = o.acc; c.braking = o.acc < -0.7f || (o.yielding && c.speed < 1.0f);
         bypassCheck(c, o, B, 0.05f);
         sideLockCheck(c, o);
+        bendMeetPass(c, o);
         if (c.giveWay <= 0) unlockBack(c, o);
         easeBack(int(i));
         if (c.speed < 0.2f && (o.yielding || o.gap < 4.0f || (c.nextConn < 0))) c.idle += 0.05f; else c.idle = 0;
