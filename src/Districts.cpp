@@ -1,5 +1,6 @@
 #include "World.hpp"
 #include "DistrictReuse.hpp"
+#include "AbrajBay.hpp"
 #include "AbrajPodium.hpp"
 #include "AndaluciaHomes.hpp"
 #include "DistrictsPalazzi.hpp"
@@ -1213,6 +1214,7 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
 
 void populate(Scene& scene,const MapData& map) {
     Library lib(scene);
+    abrajbay::Kit abrajBay{scene,storeVariants<3>,storeVariants<2>};
     andalucia::Kit homes{scene,storeVariants<3>};
     const marsa::Plan passage(map);
     const galleries::Plan medinaGalleries(map);
@@ -1265,6 +1267,7 @@ void populate(Scene& scene,const MapData& map) {
             continue;
         }
         if (groups.at(w.id).count==1 && podium::build(scene,w)) continue;
+        if (groups.at(w.id).count==1 && abrajBay.build(w,ring)) continue;
         Vec3 centre{};
         for (Vec3 p:ring) centre+=p;
         centre=centre/float(ring.size());
