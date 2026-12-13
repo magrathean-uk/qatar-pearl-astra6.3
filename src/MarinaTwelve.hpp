@@ -25,6 +25,19 @@ constexpr Color plaster{.907f,.622f,.601f}, pier{.941f,.675f,.642f},
                 blue{.456f,.932f,.998f}, frame{.174f,.229f,.259f}, shade{.291f,.232f,.228f};
 constexpr float lightWidth=1.64f, slot=5.26f, balconyAxis=7.49f, porchAxis=2.09f;
 constexpr float narrow=3.54f, sill=.91f, lintel=2.69f, glassZ=.725f, wallZ=.99f;
+constexpr float deck=.41f, doorZ=.113f, doorHead=2.34f;
+
+// Cool reflections, with warmer or more shaded rooms behind the same glass.
+// Offset the sequence on opposite sides and in the adjoining bays. Only
+// the small glazing units take this tint, never the slabs or stone rails.
+inline Color room(int floor,int bay) {
+    constexpr Color filters[]{
+        {1,1,1}, {.83f,.87f,.93f}, {.96f,.99f,.96f}, {.87f,.81f,.86f},
+        {.93f,.91f,.98f}, {.77f,.91f,.96f}, {.99f,.95f,.91f}, {.84f,.97f,1}
+    };
+    constexpr int order[]{0,3,6,1,7,4,2,5,3,7,0,2,6,4,1,5,2,7,4};
+    return filters[(order[(floor+bay*5)%19]+bay*3)%8];
+}
 
 // The local wall faces +z. A jamb returns to the dark shell, and a lintel
 // returns to the glazing. Keep the barrel of each arch even across the water.
@@ -63,19 +76,39 @@ struct Work : Elevation {
             }
         }
     }
+    void leaf(float l,float r,float y,float top,float z,Color c,float head=.813f) {
+        auto v=g.mark().v;
+        g.quad({l,y,z},{r,y,z},{r,top,z},{l,top,z},c,Glass);
+        g.m.v[v+1].c=c*.926f;
+        g.m.v[v+2].c=c*(.926f*head);
+        g.m.v[v+3].c=c*head;
+    }
     void panes(float x,float y,float w,float h,float z,int leaves,Color c=blue) {
-        marina::graded(*this,x,y,w,h,z,c,c*.926f,.813f,Glass);
-        if (last && leaves>2) return;
-        for (int i=1;i<leaves;++i)
-            face(x+w*(float(i)/leaves-.5f),y,far?.143f:.115f,h,z+.045f,frame,Metal);
+        // Reuse the exact cut coordinate behind each raised meeting stile.
+        // No overlap between leaves and no exposed gap at an oblique angle.
+        float l=x-w*.5f;
+        for (int i=1;i<=leaves;++i) {
+            float r=x+w*(float(i)/leaves-.5f);
+            leaf(l,r,y,y+h,z,c*(i%2?1.f:.936f));
+            if (i<leaves) face(r,y,far?.143f:.115f,h,z+.045f,frame,Metal);
+            l=r;
+        }
+    }
+    void pair(float top) {
+        // The shallow pairs see more sky at the head than the sliding doors.
+        leaf(-lightWidth*.5f,0,sill,top,glassZ,blue,.925f);
+        leaf(0,lightWidth*.5f,sill,top,glassZ,blue*.957f,.925f);
     }
     // Two panes in one vertical reveal. The masonry from the lintel to
     // the next sill is one instanced spandrel, including its upper surface.
     void spandrel(float pitch) {
         float h=pitch-lintel+sill;
-        if (far) face(0,0,lightWidth,h,wallZ,plaster,Stone);
-        else {
-            ledge(0,0,lightWidth,h,wallZ,plaster,glassZ);
+        face(0,0,lightWidth,h,wallZ,plaster,Stone);
+        float a=lightWidth*.5f;
+        g.quad({-a,0,glassZ},{a,0,glassZ},{a,0,wallZ},{-a,0,wallZ},plaster*.73f,Stone);
+        if (far) {
+            g.quad({-a,h,wallZ},{a,h,wallZ},{a,h,glassZ},{-a,h,glassZ},plaster,Stone);
+        } else {
             ledge(0,h-.1f,lightWidth+.08f,.1f,wallZ+.044f,pier,glassZ);
             face(0,-.074f,lightWidth,.074f,glassZ+.052f,frame,Metal);
         }
@@ -100,7 +133,7 @@ struct Work : Elevation {
             face(0,.02f,span,.39f,z,trim,Stone);
             face(0,1.158f,span,.185f,z-.019f,trim,Stone);
         } else {
-            ledge(0,.02f,span,.39f,z,trim,.12f);
+            ledge(0,.02f,span,.39f,z,trim,doorZ);
             ledge(0,1.158f,span,.185f,z-.019f,trim,z-.245f);
         }
         if (!far) face(0,.172f,span,.112f,z+.044f,limestone,Stone);
@@ -122,10 +155,12 @@ struct Work : Elevation {
     void balcony(float pitch) {
         // A real dark throat between the deck above and the doors. The glass
         // stops below the soffit and the outer cheeks hide its ends at a rake.
-        panes(0,.19f,slot,2.15f,.113f,far?3:6,blue*.87f);
-        face(0,2.34f,slot,pitch-2.34f,.113f,shade,Stone);
+        face(0,doorHead,slot,pitch-doorHead,doorZ,shade,Stone);
+        if (far)
+            g.quad({-slot*.5f,deck,1.62f},{slot*.5f,deck,1.62f},
+                   {slot*.5f,deck,doorZ},{-slot*.5f,deck,doorZ},trim,Stone);
         if (!last) {
-            g.quad({-slot*.5f,pitch-.27f,.113f},{slot*.5f,pitch-.27f,.113f},
+            g.quad({-slot*.5f,pitch-.27f,doorZ},{slot*.5f,pitch-.27f,doorZ},
                    {slot*.5f,pitch+.02f,1.62f},{-slot*.5f,pitch+.02f,1.62f},shade,Stone);
             if (!far) face(0,2.29f,slot,.106f,.17f,frame,Metal);
         }
@@ -149,11 +184,12 @@ struct Kit {
         };
         return save(scene,{model(Lod::Near),model(Lod::Middle),model(Lod::Far),model(Lod::Far,true)});
     }
-    void place(Models models,float x,float y,float z=0,float width=1,float depth=1) const {
+    void place(Models models,float x,float y,float z=0,float width=1,float depth=1,
+               Color tint={1,1,1}) const {
         Vec3 p=edge.at(.5f*edge.length+x*scale,y,z);
         constexpr float cuts[]{0,46,215,938,16000};
         for (int i=0;i<4;++i)
-            scene.objects.push_back({models[i],p,edge.yaw,{width*scale,1,depth},{1,1,1},cuts[i],cuts[i+1]});
+            scene.objects.push_back({models[i],p,edge.yaw,{width*scale,1,depth},tint,cuts[i],cuts[i+1]});
     }
 };
 
@@ -204,7 +240,9 @@ inline void atticWall(Work& e,float h) {
         e.ledge(x,5.37f,2.08f,h-5.37f,1.13f,plaster,.41f);
         x=sign*14.22f;
         e.head(x,h-3.05f,2.96f,1.49f,h,1.37f,.28f,plaster,.15f);
-        e.panes(x,1.38f,2.96f,h-2.71f,.274f,3,{.294f,.702f,.878f});
+        constexpr Color archBlue{.294f,.702f,.878f};
+        e.panes(x,1.38f,2.96f,h-4.54f,.274f,3,archBlue);
+        e.panes(x,h-3.16f,2.96f,1.83f,.274f,3,archBlue*.88f);
         e.ledge(x,0,2.96f,1.45f,1.37f,plaster,.269f);
         if (!e.last) {
             e.face(x,h-3.16f,2.96f,.128f,.355f,frame,Metal);
@@ -242,19 +280,36 @@ void street(Scene& scene,const Segment& wall,const Segment& cap,float base,float
     auto fan=kit.make([&](Work& e){e.head(0,2.1f,lightWidth,.78f,pitch,wallZ,glassZ,plaster,0);});
     auto tablet=kit.make([&](Work& e){e.tablet(pitch);});
     auto balcony=kit.make([&](Work& e){e.balcony(pitch);});
+    auto doors=kit.make([](Work& e){
+        e.panes(0,deck,slot,doorHead-deck,doorZ,e.far?3:6,blue*.94f);
+    });
+    auto pair=kit.make([](Work& e){e.pair(lintel);});
+    // The top outer pair reaches the crown of the fan, 190 mm above a flat lintel.
+    auto fanPair=kit.make([](Work& e){e.pair(2.88f);});
     auto arch=kit.make([&](Work& e){
         e.head(0,porch-2.32f,narrow,1.7f,porch,1.97f,.16f,pier,.151f);
     });
     for (float s:{-1.f,1.f}) {
         kit.place(arch,s*porchAxis,base);
         kit.place(fan,s*14.48f,attic-pitch);
+        int bay=s<0?0:4;
         for (int k=0;k<19;++k) {
             float y=base+k*pitch;
+            auto glaze=[&](Models unit,float axis,int column,float width=1) {
+                kit.place(unit,s*axis,y,0,width,1,room(k,bay+column));
+            };
+            glaze(k==18?fanPair:pair,14.48f,0);
             if (k<18) kit.place(spandrel,s*14.48f,y+lintel);
             kit.place(tablet,s*11.45f,y);
             kit.place(balcony,s*balconyAxis,y);
-            if (k<4) kit.place(balcony,s*porchAxis,y,0,narrow/slot);
-            else if (k<18) kit.place(spandrel,s*1.92f,y+lintel);
+            glaze(doors,balconyAxis,1);
+            if (k<4) {
+                kit.place(balcony,s*porchAxis,y,0,narrow/slot);
+                glaze(doors,porchAxis,2,narrow/slot);
+            } else {
+                glaze(pair,1.92f,3);
+                if (k<18) kit.place(spandrel,s*1.92f,y+lintel);
+            }
         }
     }
     auto piers=kit.make([&](Work& e){
@@ -266,8 +321,10 @@ void street(Scene& scene,const Segment& wall,const Segment& cap,float base,float
             };
             for (float x:{14.48f,1.92f}) {
                 float y=x>10?0:porch;
-                e.panes(s*x,y,lightWidth,height-y,glassZ,2);
                 e.ledge(s*x,y,lightWidth,sill,wallZ,plaster,glassZ);
+                // One continuous metal division behind the opaque spandrels.
+                float end=height-pitch+(x>10?2.88f:lintel);
+                e.face(s*x,y+sill,e.far?.143f:.115f,end-y-sill,glassZ+.045f,frame,Metal);
             }
             e.ledge(s*1.92f,height-pitch+lintel,lightWidth,pitch-lintel,wallZ,plaster,glassZ);
             e.face(s*11.45f,0,.79f,height,1.49f,shade,Stone);
@@ -335,7 +392,17 @@ void podium(Scene& scene,Geo& shell,const Segment& wall,float top,Save save) {
         for (float s:{-1.f,1.f})
             e.jamb(s<0?-3.8f:r,s<0?-r:3.8f,-.25f,top+.25f,0,deepPink,-1.48f);
         e.head(0,6.14f,2*r,3.01f,top,0,-1.48f,deepPink,.23f);
-        e.panes(0,0,2*r,9.22f,-1.48f,1,{.527f,.649f,.618f});
+        // The tall lobby has uneven end lights and two existing transoms.
+        constexpr float cuts[]{0,3.29f,6.05f,9.22f};
+        constexpr Color lobbyGlass{.527f,.649f,.618f};
+        for (int row=0;row<3;++row) {
+            float l=-r;
+            for (int j=-2;j<=3;++j) {
+                float right=j==3?r:j*1.247f;
+                e.leaf(l,right,cuts[row],cuts[row+1],-1.48f,lobbyGlass*(1-.06f*row));
+                l=right;
+            }
+        }
         for (int j=-2;j<=2;++j) e.face(j*1.247f,0,.146f,9.18f,-1.366f,ivory,Stone);
         for (float y:{3.29f,6.05f}) e.face(0,y,2*r,.16f,-1.35f,ivory,Stone);
         if (!e.far) for (float s:{-1.f,1.f}) e.face(s*2.94f,0,.14f,6.17f,-1.314f,ivory,Stone);
