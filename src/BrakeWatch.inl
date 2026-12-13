@@ -25,6 +25,7 @@
 static constexpr float kWatchTurn = 0.12f;   // rad of corridor heading change between two coarse samples (radius under ~17 m)
 static constexpr float kWatchStep = 0.25f;   // m, fine step across such a stretch
 static constexpr float kWatchCoarse = 2.0f;  // m, the evalDrv corridor step
+static constexpr float kWatchYawLag = 0.10f; // s, traffic heading filter time constant (Motion step)
 
 // The evalDrv corridor envelope for one sample (f at fp, unit tangent ft)
 // and one body (centre bp, yaw byaw, half sizes bhl, bhw) of a driver with
@@ -73,6 +74,24 @@ void brakeWatch(const Drv& d, const std::vector<FS>& fs, const std::vector<Body>
   auto meets = [&](const FS& f, const Body& b) {
     return brakeWatchHit(f.p, f.t, b.p, b.yaw, b.hl, b.hw, d.hl, d.hw) && std::fabs(b.h - f.h) <= 2.5f;
   };
+  // The envelope tests only the corridor's own two axes. Where the corridor
+  // has swung well across a neighbour still facing the old heading (a short
+  // dogleg beside a parallel one), its corner region reports a body the
+  // driver's box, turned with the corridor, never touches (docs/WatchBend.md).
+  // A fine hit stands only if the full box test agrees at the same margins,
+  // with the heading the body really has there: the traffic heading filter
+  // run along the fine walk from the present heading at the present speed.
+  // A slowing driver lags less, so the box turns with the corridor; at a
+  // crawl it is the corridor heading itself.
+  thread_local std::vector<float> yaws;
+  yaws.assign(fine.size(), d.yaw);
+  const float follow = 1 - std::exp(-kWatchStep / (kWatchYawLag * std::max(u, 1e-3f)));
+  for (size_t j = 1; j < fine.size(); ++j) yaws[j] = wrap(yaws[j - 1] + wrap(yawOf(fine[j].t) - yaws[j - 1]) * follow);
+  auto boxMeets = [&](size_t k, const Body& b) {
+    if (d.self >= int(cars.size())) return true;  // the player steers by its own model: envelope alone
+    V2 n; float depth;
+    return satObb(mkObb(fine[k].p, yaws[k], d.hl + 0.1f, d.hw + 0.25f), mkObb(b.p, b.yaw, b.hl, b.hw), n, depth);
+  };
   // IDM halts about kStandstillGap short of the coarse leader: a hidden body
   // beyond that point is never reached, so it is left alone.
   const float reach = gap - kStandstillGap;
@@ -80,9 +99,10 @@ void brakeWatch(const Drv& d, const std::vector<FS>& fs, const std::vector<Body>
     if (b.owner == d.self || b.owner == leader || b.p.x < lo.x - 9 || b.p.x > hi.x + 9 || b.p.z < lo.z - 9 || b.p.z > hi.z + 9 ||
         sideLock(d, b))
       continue;
-    for (const FS& f : fine) {
+    for (size_t k = 0; k < fine.size(); ++k) {
+      const FS& f = fine[k];
       if (std::max(0.0f, f.d - 1.0f) >= std::min(gap, reach)) break;
-      if (!sharp(f.d) || !meets(f, b)) continue;
+      if (!sharp(f.d) || !meets(f, b) || !boxMeets(k, b)) continue;
       // Genuinely unseen: no coarse sample on the corridor meets it.
       if (std::any_of(fs.begin(), fs.end(), [&](const FS& c) { return meets(c, b); })) break;
       gap = std::max(0.0f, f.d - 1.0f);
