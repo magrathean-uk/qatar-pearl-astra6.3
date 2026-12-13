@@ -298,6 +298,7 @@ struct Cover {
 #include "AbrajSlip.hpp"
 #include "SlipReturns.hpp"
 #include "LaneFlare.hpp"
+#include "HayrTaper.hpp"
 
 struct Builder {
   const MapData& map;
@@ -305,6 +306,7 @@ struct Builder {
   AbrajSlip abrajSlip;
   SlipReturns slipReturns;
   LaneFlare laneFlare;
+  HayrTaper hayrTaper;
   RoadFaces faces;
   marsa_span::Span span;
   marsa::passage::Opening gate;
@@ -712,6 +714,7 @@ struct Builder {
     abrajSlip.fit(*this);
     slipReturns.fit(*this);
     laneFlare.fit(*this);
+    hayrTaper.fit(*this);
     for (const Junction& J : junctions) cover.addPoly(J.ring, J.y);
     gate.addCover(cover);
     quartier.fit(*this);
@@ -2140,6 +2143,7 @@ struct Builder {
     if (gate.arm(ci)) return; // trim still records the hotel's two ends
     if (tv.size() < 2) return;
     laneFlare.shape(ci,tv);
+    hayrTaper.shape(ci,tv);
     if (regisDrive) for (auto& tie:regis::detail::ties) {
       for (TV* v:{&tv.front(),&tv.back()}) if (dist2d(v->p,tie.p)<.002f) {
         // Centreline interpolation across a cut leaves a lip at the toe.
@@ -2201,7 +2205,7 @@ struct Builder {
       bool elbow = (ci==abrajSlip.exitChain && i && v.a-tv.front().a<=14.f) || slipReturns.bend(ci);
       bool regular = i == 0 || i + 1 == tv.size() || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f ||
                      avenue || (court && std::abs(v.a-10.06f)<.05f) || (regisDrive && regis::graded(road.w->id));
-      if (regular || elbow || laneFlare.keep(ci,v.a,6.5f)) {
+      if (regular || elbow || laneFlare.keep(ci,v.a,6.5f) || hayrTaper.keep(ci,v.a)) {
         farRows.push_back({row[0], row[3], row[6]});
         if (!court || v.a>=11) for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f, road.fans);
         if (regular && !elbow) lastFar = v.a;
@@ -2284,6 +2288,7 @@ struct Builder {
       // smooth pavement width (no saw teeth from the clip probe)
       for (size_t i = 1; i + 1 < er.size(); i++) er[i].pave = std::min(er[i].pave, std::max(er[i - 1].pave, er[i + 1].pave));
       laneFlare.edges(ci,side,er);
+      hayrTaper.edges(ci,side,er);
       // Keep turf beside the fourth trunk as the footway begins. Its inner
       // paving and the kerb still follow the unmodified crest.
       for (auto& row : er) if (parkSide(row) && grade.s(row.e)>0 && grade.s(row.e)<8.1f)
@@ -2399,7 +2404,7 @@ struct Builder {
         for (float g = std::ceil((a0 + side * 7) / spacing) * spacing - side * 7; g < a1; g += spacing) {
           Frame f = frameAt(c, roads, tv[i - 1].a + (g - a0));
           f.r = f.r * float(side); f.t = f.t * float(side);
-          bool flare=laneFlare.keep(ci,tv.front().a+g);
+          bool flare=laneFlare.keep(ci,tv.front().a+g) || hayrTaper.keep(ci,tv.front().a+g);
           if (flare) f=laneFlare.kerbFrame(er,g,side);
           if (abraj::onBed(r.w->id)) f.g *= side;
           decalPoly(f, {{f.hw - 0.48f, -0.45f}, {f.hw - 0.06f, -0.45f}, {f.hw - 0.06f, 0.45f}, {f.hw - 0.48f, 0.45f}}, {0.10f, 0.10f, 0.105f}, Metal, decals, kDecalY);
@@ -2410,7 +2415,7 @@ struct Builder {
                      ? std::min({pc, er[q].pave, er[q - 1].pave}) : 0.f;
           if (pc > 1.3f && pc < 1e8f && hashf(int(g), ci, side) < 0.5f) {
             float d=6;
-            if (flare || laneFlare.keep(ci,tv.front().a+gc)) {
+            if (flare || laneFlare.keep(ci,tv.front().a+gc) || hayrTaper.keep(ci,tv.front().a+gc)) {
               f=laneFlare.kerbFrame(er,gc,side,pc); d=0;
             }
             float x = f.hw + kKerbW + pc * 0.55f, h = kKerbH + 0.004f + 0.015f * pc * 0.55f + 0.004f;
@@ -2572,6 +2577,7 @@ struct Builder {
       }
       auto withGaps = [&](float b0, float b1, auto&& fn) {  // split [b0,b1] by zigzag and crossing ranges
         laneFlare.clip(ci,b0,b1);
+        hayrTaper.clip(ci,b0,b1);
         if (b1<=b0) return;
         std::vector<float> cuts{b0, b1};
         if (v1 > v0) { cuts.push_back(v0); cuts.push_back(v1); }
@@ -3682,6 +3688,7 @@ bool RoadFootprint::onPaved(float x, float z, float margin) const {
   const float extra = roads_detail::kKerbW + 3.f + margin;
   if (m->b.cover.covered({x,0,z},0.f,extra)) return true;
   if (m->b.laneFlare.walks.covered({x,0,z},0.f,margin)) return true;
+  if (m->b.hayrTaper.walks.covered({x,0,z},0.f,margin)) return true;
   // onPaved has no height hint. With covered()'s 2 m tolerance these
   // two probes also include the raised approaches up to the 9.5 m deck.
   if (x > -3300 && x < -2670 && z > -1420 && z < -670)
