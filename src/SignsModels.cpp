@@ -3,6 +3,7 @@
 #include "BoulevardSigns.hpp"
 #include "GewanSplitter.hpp"
 #include "MarinaGate.hpp"
+#include "MedinaHeads.hpp"
 #include "ParkMarker.hpp"
 #include "Signs.hpp"
 #include "SignsAtlas.hpp"
@@ -756,6 +757,7 @@ Mesh makeTemplate(const std::string& key) {
   else if (key == "ped_plain") pedPost(g, false);
   else if (key == "round_post") roundPost(g);
   else if (boulevardsigns::owns(key)) boulevardPost(g,key);
+  else if (medinaheads::owns(std::string_view(key))) return medinaheads::mastMesh(key);
   else if (has("teatro_")) teatroposts::model(g,key);
   else if (key == "park_round_100") park::countdown(g);
   else if (key == "park_screen") park::screen(g);

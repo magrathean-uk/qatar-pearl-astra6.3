@@ -3,6 +3,8 @@
 #include "CaptureOptions.hpp"
 #include "Causeway.hpp"
 #include "DriveStarts.hpp"
+#include "MedinaCycle.hpp"
+#include "MedinaHeads.hpp"
 #include "Motion.hpp"
 #include "WorldObstacles.hpp"
 #include "Pearl.hpp"
@@ -87,6 +89,9 @@ struct Engine {
   SoundParameters sound;
   SoundScene soundScene;
   int soundUpdate = 0;
+  // Street 181 crossroads heads (docs/MedinaHeads.md): meshes built once, lenses from the Motion signal clock.
+  medinaheads::Meshes medinaHeads;
+  bool medinaCycle = false;
   // Once per simulation step: engine, rolling surface, bridge decks, spans overhead and nearby traffic for the cabin
   // acoustics (src/AppAudio.hpp, docs/Audio.md). Live audio and offline WAV read the same State.
   void updateSound() { sound.store(soundScene.update(motion)); }
@@ -137,6 +142,8 @@ struct Engine {
     buildLandmarks(scene, map);
     buildLandscape(scene, map);
     buildStreetLife(scene, map);
+    medinaHeads = medinaheads::build(scene, map);
+    medinaCycle = medinacycle::present(map);
     buildVehicles(scene, fleet);
     soundScene.build(map);
     camera = o.camera;
@@ -395,6 +402,18 @@ struct Engine {
     } else
       drawVehicles(f, fleet, p, motion.traffic(), camera == 0);
     animateStreetLife(f, f.camera, time);
+    if (medinaHeads.ready) {
+      // One clock for play and capture; dark heads if the controller is not registered on this map.
+      const float t = motion.medinaSignalTime();
+      auto aspect = [&](bool boulevard) {
+        if (!medinaCycle) return medinaheads::Aspect::Dark;
+        const medinacycle::Lamp l = medinacycle::lamp(boulevard, t);
+        return l == medinacycle::Lamp::Red     ? medinaheads::Aspect::Red
+               : l == medinacycle::Lamp::Amber ? medinaheads::Aspect::Amber
+                                               : medinaheads::Aspect::Green;
+      };
+      medinaheads::draw(f.dynamic, medinaHeads, aspect(true), aspect(false));
+    }
     return f;
   }
 };
