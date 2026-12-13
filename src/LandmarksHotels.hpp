@@ -2,6 +2,7 @@
 #include "LandmarksKit.hpp"
 #include "LandmarksResort.hpp"
 #include "LandmarksRegis.hpp"
+#include "LandmarksArrival.hpp"
 #include "MalazArrival.hpp"
 #include "MalazHorse.hpp"
 
@@ -485,20 +486,31 @@ inline void marsa(Scene& s,const Way& w) {
     resort::grounds(s);
 }
 
-inline void regis(Scene& s,const Way& w) {
-    BayLibrary library(s,false);
+// Keep shell and court together so they can be checked without the site's
+// independent landscape, pools and forecourt furniture.
+inline bool regisMasonry(Scene& s,const Way& w,const BayLibrary& library) {
+    if(!arrival::registered(w)) {
+        if(w.pts.size()>=3) library.block(s,w.pts);
+        return false;
+    }
     auto p=w.pts;
-    if(p.size()!=33) {library.block(s,p); return;}
-    // The OSM outer ring encloses the *open* hotel court. Walk back round
-    // the arrivals loop, leaving the forecourt and both entrances at grade.
-    Vec3 centre=p[29]+Vec3{47.48f,0,35.86f};
+    // Keep the mapped perimeter and the street-facing bays. The indented
+    // court shell backs the surveyed low hall and the set-back hotel rooms.
     p[24].z+=1.95f; // Deep ground-level arcade faces the north perimeter lane.
-    std::vector<Vec3> court={{-44,0,-58},{-12,0,-40},{14,0,-35},{33,0,-12},{31,0,14},
-                             {15,0,30},{-15,0,31},{-36,0,11},{-56,0,-4},{-68,0,6}};
-    for(auto& v:court) v+=centre;
-    p.erase(p.begin()+28,p.begin()+31);
-    p.insert(p.begin()+28,court.begin(),court.end());
-    library.block(s,p);
+    p.erase(p.begin()+28,p.begin()+32);
+    p.insert(p.begin()+28,arrival::court.begin(),arrival::court.end());
+    std::vector<Vec3> entries;
+    for(size_t i=1;i<arrival::court.size();++i)
+        entries.push_back((arrival::court[i-1]+arrival::court[i])*.5f);
+    library.block(s,p,entries);
+    arrival::build(s);
+    return true;
+}
+
+inline void regis(Scene& s,const Way& w) {
+    if(w.pts.size()<3) return;
+    BayLibrary library(s,false);
+    if(!regisMasonry(s,w,library)) return;
     float h=library.height();
     Geo tower;
     tower.box({0,1.725f,0},{10.98f,3.787f,10.98f},ochre);
