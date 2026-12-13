@@ -1,6 +1,7 @@
 // Sign placement plan and scene builder (Signs worker). See Signs.hpp and docs/Signs.md.
 #include "Signs.hpp"
 #include "BoulevardSigns.hpp"
+#include "EastSpeed.hpp"
 #include "Geo.hpp"
 #include "GewanSplitter.hpp"
 #include "MarinaGate.hpp"
@@ -419,6 +420,7 @@ std::vector<Placement> planSigns(const MapData& map) {
   vivapointers::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   boulevardsigns::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   teatroposts::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
+  eastspeed::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   return std::move(p.out);
 }
 
@@ -430,6 +432,7 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
     else if (p.key.starts_with("teatro_")) teatroposts::contacts(p.key,at);
     else if (vivapointers::owns(p.key)) vivapointers::contacts(p.key,at);
     else if (boulevardsigns::owns(p.key)) at(0,0,boulevardsigns::foot,boulevardsigns::height(p.key));
+    else if (eastspeed::owns(p.key)) eastspeed::contacts(p.key,at);
     else if (medinaheads::owns(std::string_view(p.key))) at(0, 0, medinaheads::radius(p.key), medinaheads::height(p.key));
     else if (p.key == "park_round_100") at(0,0,.15f,parkmarker::finial);
     else if (p.key == "park_screen") {
