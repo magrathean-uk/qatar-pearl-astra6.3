@@ -1328,6 +1328,61 @@ void placeMedinaBowls(Ctx& c, Scene& sc) {
   }
 }
 
+}  // namespace
+}  // namespace pearl
+#include "NobiliGarden.hpp"
+namespace pearl {
+namespace {
+// Corso Venezia from the canal bridge to the split island (NobiliGarden.hpp). Runs after every other
+// selection, so placements elsewhere keep their order, spacing and thinning. Generic trees, palms and
+// lamps on both pavements and every lamp on the island give way to the surveyed fixtures; low plants
+// are removed only where a new foot lands.
+void placeNobili(Ctx& c, const Scene& sc) {
+  namespace ng = nobiligarden;
+  if (!ng::present(c.w.map)) return;
+  auto underFoot = [](Vec3 p) {
+    for (const auto& s : ng::kSite) if (len2(xz(p) - V2{s.foot.x, s.foot.z}) < 1.6f) return true;
+    return false;
+  };
+  auto solidKind = [](Kind k) { return k == KTree ? LandscapeSolidKind::Trunk : k == KPalm ? LandscapeSolidKind::PalmTrunk : LandscapeSolidKind::Lamp; };
+  std::erase_if(c.out, [&](const Plc& p) {
+    bool gone = false;
+    switch (p.kind) {
+      case KTree: case KPalm: gone = ng::cleared(p.p) || underFoot(p.p); break;
+      case KLamp: gone = ng::cleared(p.p) || ng::island(p.p) || underFoot(p.p); break;
+      case KShrub: case KTuft: case KBed: case KHedge: gone = underFoot(p.p); break;
+      default: break;
+    }
+    if (!gone) return false;
+    switch (p.kind) {
+      case KTree: --c.st.trees; break; case KPalm: --c.st.palms; break; case KLamp: --c.st.lamps; break;
+      case KShrub: --c.st.shrubs; break; case KTuft: --c.st.tufts; break; case KBed: --c.st.beds; break;
+      case KHedge: --c.st.hedgeRuns; break; default: break;
+    }
+    if (p.kind == KTree || p.kind == KPalm || p.kind == KLamp) {
+      const LandscapeSolidKind sk = solidKind(p.kind);
+      std::erase_if(c.solids, [&](const LandscapeSolid& s) { return s.kind == sk && s.p.x == p.p.x && s.p.z == p.p.z; });
+    }
+    return true;
+  });
+  for (const auto& s : ng::kSite) {
+    const V2 p{s.foot.x, s.foot.z};
+    if (s.what == ng::Fixture::Lamp) {
+      c.add(KLamp, s.variant, p, s.y, ng::roadYaw() + s.yaw, {1, 1, 1}, {1, 1, 1});
+      c.take(p, .25f, 2);
+      c.solids.push_back({{p.x, s.y, p.z}, .22f, LandscapeSolidKind::Lamp});
+      ++c.st.lamps;
+    } else {
+      const float yaw = ng::treeYaw(sc.meshes[c.kit.tree[s.variant][0]], s, c.w.map);
+      const TreeSpec& t = c.kit.treeSpec[s.variant];
+      c.add(KTree, s.variant, p, s.y, yaw, {s.scale, s.sy, s.scale}, {.97f, .98f, .95f});
+      c.take(p, std::min(t.crownR * s.scale, 3.4f), 0);
+      c.solids.push_back({{p.x, s.y, p.z}, t.trunkR * 1.1f * s.scale, LandscapeSolidKind::Trunk});
+      ++c.st.trees;
+    }
+  }
+}
+
 void emit(Ctx& c, Scene& sc, bool westGarden) {
   // Keep reservations and thinning identical elsewhere on the island.
   if (westGarden) {
@@ -1452,6 +1507,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   }
   clockgarden::place(c, scene);
   placeMedinaBowls(c, scene);
+  placeNobili(c, scene);
   emit(c, scene, westGarden);
   alhambra::build(c, scene, o0);
   isolagarden::build(scene, map, c.kit, c.solids);   // Isola Dana islets (x > 2300), appended after the older placement
