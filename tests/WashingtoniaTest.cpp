@@ -36,7 +36,7 @@ void require(bool ok, const char* message) {
 
 // Orthographic cut across the hanging skirt seen from the approach. Count the
 // union of the projected leaf triangles, so double layers cannot hide open gaps.
-float coverage(const Mesh& m, float y, float radius) {
+float coverage(const Mesh& m, float y, float radius, Vec3 centre = {}) {
   std::bitset<128> hits;
   for (size_t j = 0; j < m.i.size(); j += 3) {
     if (m.v[m.i[j]].mat != Leaves) continue;
@@ -45,7 +45,7 @@ float coverage(const Mesh& m, float y, float radius) {
       Vec3 a = m.v[m.i[j + e]].p, b = m.v[m.i[j + (e + 1) % 3]].p;
       if ((a.y < y) == (b.y < y)) continue;
       Vec3 p = a + (b - a) * ((y - a.y) / (b.y - a.y));
-      float x = 63.5f + 64 * dot(p, {.96f, 0, .28f}) / radius;
+      float x = 63.5f + 64 * dot(p - centre, {.96f, 0, .28f}) / radius;
       lo = std::min(lo, x);
       hi = std::max(hi, x);
     }
@@ -121,6 +121,7 @@ void check(const Mesh& mesh, const Instance& in, int k, int lod, const Way& road
   for (auto i : m.i) ++uses[i];
   float edge = margin(m, in.p, road), low = top, dark = 1, light = 0;
   int roots = 0, tips = 0, hanging = 0;
+  Vec3 heart{};
   for (size_t i = 0; i < m.v.size(); ++i) {
     const auto& v = m.v[i];
     for (float channel : {v.c.x, v.c.y, v.c.z}) require(channel >= 0 && channel <= 1, "invalid colour");
@@ -135,6 +136,7 @@ void check(const Mesh& mesh, const Instance& in, int k, int lod, const Way& road
     low = std::min(low, v.p.y);
     if (v.v == .05f) {
       ++roots;
+      heart += v.p;
       require(insideStalk(mesh, mesh.v[i].p) && uses[i] >= 4, "unattached blade or unshared root");
     }
     if (v.v == .95f) {
@@ -163,6 +165,15 @@ void check(const Mesh& mesh, const Instance& in, int k, int lod, const Way& road
   constexpr size_t oldTris[][3] = {{4582, 1120, 304}, {4966, 1184, 304}};
   require(bytes <= oldBytes[stem.var == 3][lod] && m.i.size() / 3 <= oldTris[stem.var == 3][lod], "stock budget");
   require(roots >= minRoots[lod] && tips >= minTips[lod], "sparse blades");
+  // Probe the heart separately. The lower skirt can be dense even when
+  // the distant stalks leave a window straight through the middle.
+  heart = heart / float(roots);
+  float cover = 0;
+  for (int i = -4; i <= 4; ++i) cover += coverage(m, heart.y + i * .042f * reach, .20f * reach, heart);
+  cover /= 9;
+  std::printf("stem %d L%d heart %.3f lowest leaf %.3f\n", k + 1, lod, cover, low);
+  constexpr float minHeart[] = {.95f, .85f, .84f};
+  require(cover >= minHeart[lod], "open crown centre");
   require(edge > PEARL_BREEZE_MAX && std::fabs(top - stem.top) < .10f, "road clearance or height");
   if (!lod) {
     require(std::fabs(reach - oldReach[k]) < .14f, "crown spread");
