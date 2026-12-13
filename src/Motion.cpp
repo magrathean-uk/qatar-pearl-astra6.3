@@ -6,6 +6,7 @@
 #include "BarrierContact.hpp"
 #include "ArrivalParking.hpp"
 #include "MarsaForecourt.hpp"
+#include "MarinaParking.hpp"
 #include "ParkingSupport.hpp"
 #include <algorithm>
 #include <bit>
@@ -1467,6 +1468,10 @@ struct Motion::Impl {
     }
     // Append after the ordinary pass. Keep its order, colours and random
     // streams intact, and use the same body dimensions and collision grid.
+    // Marina Drive residential court (docs/MarinaParking.md): flat stalls on
+    // the court plane, so no bay footing against generic land.
+    for (const auto& b : marinaparking::placements(map))
+      if (addParked({b.centre.x, b.centre.z}, b.yaw, b.style)) parkedPub.back().pose.p.y = b.centre.y;
     if (marsa_forecourt::present(map)) {
       Vec3 p = marsa_forecourt::cruiser();
       if (addParked(xz(p), yawOf(xz(marsa_span::axis)), 1)) parkedPub.back().pose.p.y = p.y;
