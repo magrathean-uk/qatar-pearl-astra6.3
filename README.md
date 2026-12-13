@@ -73,19 +73,22 @@ pearl="./The Pearl Qatar.app/Contents/MacOS/Pearl"
 
 Video and audio are written separately for editing. Read [capture options](docs/Capture.md) and [camera tracks](docs/CameraTrack.md) for custom lenses, stills, light direction, free camera paths and filming from outside the vehicle.
 
-## Recreate the three films
+## Recreate the four films
 
-Each script takes the app and a new output directory. The recordings use FFmpeg and ffprobe. The island and Corso Venezia films also use C++20 to create the [waterfront](docs/Waterfront.md) and [street sound](docs/VeneziaSound.md) around the driving clips.
+Each script takes the app and a new output directory. The recordings use FFmpeg and ffprobe. The island, Corso Venezia and Viva Bahriya films also use C++20 to create the [waterfront](docs/Waterfront.md) and [street sound](docs/VeneziaSound.md) around the driving clips.
 
 ```sh
 bash tools/film/drive.sh "./The Pearl Qatar.app" canal
 bash tools/film/render.sh "./The Pearl Qatar.app" island
 bash tools/film/venezia.sh "./The Pearl Qatar.app" venezia
+bash tools/film/bahriya.sh "./The Pearl Qatar.app" bahriya
 ```
 
-All three last a minute at 3840 by 2160. The canal drive and Corso Venezia play at 30 frames per second. The island survey plays at 24. Append `hd` to the island or Venezia command for a 1920 by 1080 preview. Each folder retains the camera settings or log, original clips, stereo sound and loudness report.
+All four last a minute at 3840 by 2160. The canal drive, Corso Venezia and Viva Bahriya play at 30 frames per second. The island survey plays at 24. Append `hd` to the island, Venezia or Bahriya command for a 1920 by 1080 preview. Each folder retains the camera settings or log, original clips, stereo sound and loudness report.
 
-Open `canal/drive-sound.mp4`, `island/island.mp4` or `venezia/venezia.mp4`. The nine shots in Venezia include the G approach from Porto Arabia and the V crossing in Qanat Quartier. The final four shots follow the Cruiser past the golden disc, pass through the marina and cross the fountains at Souq Al Medina. The film uses the app's own renderer throughout.
+Open `canal/drive-sound.mp4`, `island/island.mp4`, `venezia/venezia.mp4` or `bahriya/bahriya.mp4`. The nine shots in Venezia include the G approach from Porto Arabia and the V crossing in Qanat Quartier. The final four shots follow the Cruiser past the golden disc, pass through the marina and cross the fountains at Souq Al Medina. Both street films use the app's own renderer throughout.
+
+Viva Bahriya follows the E drive east past Sevilla Street and the roundabout gardens. The camera moves between the driver’s seat, the roadside and the pools. Four shots use the driving sound recorded during that very take. The other five feature a separate stereo mix of the fountain, marina and surrounding streets.
 
 ## Portable checks
 
