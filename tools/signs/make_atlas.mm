@@ -16,7 +16,7 @@
 #include <vector>
 
 static const int ROAD = 2048, N = 2 * ROAD, GUT = 14, BLEED = 10;
-struct Row { std::string name, kind, en, ar, opt; int w = 0, h = 0, x = 0, y = 0; };
+struct Row { std::string name, kind, en, ar, opt; int w = 0, h = 0, x = 0, y = 0, pad = 0; bool late = false; };
 static CGContextRef g;
 static void col(double r, double gg, double b, double a = 1) { CGContextSetRGBFillColor(g, r, gg, b, a); CGContextSetRGBStrokeColor(g, r, gg, b, a); }
 static const double RED[3] = {0.78, 0.07, 0.12}, WHITE[3] = {0.97, 0.97, 0.95}, BLACK[3] = {0.05, 0.05, 0.06};
@@ -220,6 +220,58 @@ static void tileStripe(const Row& r) {
   poly({{99,28},{202,28},{181,68},{78,68}});
   C(WHITE); poly({{128,39},{169,39},{161,56},{120,56}});
 }
+// Teatro car park portal boards (#22, Q_8494, Q_8507). Teal oblong with a
+// slight corner radius, Arabic over condensed capitals, a split arrowhead at
+// the right and a yellow clearance strip with black hatching along the foot.
+static void roundRect(double x, double y, double w, double h, double rad) {
+  CGPathRef p = CGPathCreateWithRoundedRect(CGRectMake(x, y, w, h), rad, rad, nullptr);
+  CGContextAddPath(g, p); CGContextFillPath(g); CGPathRelease(p);
+}
+static void hatch(double x0, double x1, double y, double h) {
+  CGContextSaveGState(g);
+  CGContextClipToRect(g, CGRectMake(x0, y, x1 - x0, h));
+  C(BLACK);
+  for (double x = x0 - h; x < x1 + h; x += 13) poly({{x, y + h}, {x + 6, y + h}, {x + 6 + h, y}, {x + h, y}});
+  CGContextRestoreGState(g);
+}
+static void tileTeatro(const Row& r) {
+  const double W = r.w, H = r.h, FOOT = 13;
+  col(.05, .26, .20); rect(0, 0, W, H);                       // box edge behind the rounded corners
+  col(.07, .52, .42); roundRect(1, 1, W - 2, H - 2, 7);
+  // Clearance strip: dark yellow with hatched blocks, clipped to the rounded foot.
+  CGContextSaveGState(g);
+  CGPathRef clip = CGPathCreateWithRoundedRect(CGRectMake(1, 1, W - 2, H - 2), 7, 7, nullptr);
+  CGContextAddPath(g, clip); CGContextClip(g); CGPathRelease(clip);
+  double fy = H - 1 - FOOT;
+  col(.86, .69, .07); rect(0, fy, W, FOOT + 1);
+  if (r.opt == "parking") { hatch(0, W * .08, fy + 2, FOOT - 4); hatch(W * .62, W * .93, fy + 2, FOOT - 4); }
+  else hatch(W * .60, W * .93, fy + 2, FOOT - 4);
+  col(.04, .30, .23); rect(0, fy - 1.5, W, 1.5);
+  CGContextRestoreGState(g);
+  // Split arrowhead: two white halves either side of a thin seam.
+  double ax = W - 40, top = 13, base = fy - 13, half = 23;
+  C(WHITE); poly({{ax, top}, {ax - half, base}, {ax - 1.6, base - 7}, {ax - 1.6, top + 9}});
+  col(.88, .89, .88); poly({{ax, top}, {ax + half, base}, {ax + 1.6, base - 7}, {ax + 1.6, top + 9}});
+  // Lettering, centred over one another in the field left of the arrow.
+  double tx = (14 + (W - 80)) / 2.0, tw = W - 80 - 24;
+  C(WHITE);
+  drawText(r.ar, ARAB, 40, tx, 31, tw, 33);
+  drawText(r.en, "HelveticaNeue-CondensedBold", 26, tx, 67, tw, 19);
+}
+// Cobalt down-arrow plaque above the PARKING ENTRANCE board. Its tiny
+// lettering is unreadable in the references, so the lower field stays plain.
+static void tilePlaque(const Row& r) {
+  const double W = r.w, H = r.h;
+  col(.02, .30, .70); rect(0, 0, W, H);
+  C(WHITE);
+  CGContextSetLineWidth(g, 2.6);
+  CGPathRef p = CGPathCreateWithRoundedRect(CGRectMake(6, 6, W - 12, H - 12), 5, 5, nullptr);
+  CGContextAddPath(g, p); CGContextStrokePath(g); CGPathRelease(p);
+  double cx = W / 2.0;
+  CGContextSetLineCap(g, kCGLineCapButt); CGContextSetLineWidth(g, 10);
+  CGContextBeginPath(g); CGContextMoveToPoint(g, cx, 17); CGContextAddLineToPoint(g, cx, 56); CGContextStrokePath(g);
+  arrowHead(cx, 78, 0, 1, 26, 17);
+}
 static void tileBlade(const Row& r) {
   int W = r.w, H = r.h; C(BLUE); rect(0, 0, W, H); C(WHITE); rect(7, 7, W - 14, H - 14); C(BLUE); rect(11, 11, W - 22, H - 22);
   C(WHITE); drawText(r.ar, ARAB, 46, W / 2.0, H * 0.31, W - 56); drawText(r.en, LATIN, 38, W / 2.0, H * 0.72, W - 56);
@@ -414,8 +466,9 @@ int main(int argc, char** argv) {
   for (std::string l; std::getline(in, l);) {
     if (l.empty() || l[0] == '#') continue;
     std::vector<std::string> f; std::stringstream ss(l); for (std::string t; std::getline(ss, t, '\t');) f.push_back(t);
-    while (f.size() < 7) f.push_back("");
-    Row r; r.name = f[0]; r.kind = f[1]; r.w = std::atoi(f[2].c_str()); r.h = std::atoi(f[3].c_str()); r.en = f[4]; r.ar = f[5]; r.opt = f[6]; rows.push_back(r);
+    while (f.size() < 8) f.push_back("");
+    Row r; r.name = f[0]; r.kind = f[1]; r.w = std::atoi(f[2].c_str()); r.h = std::atoi(f[3].c_str()); r.en = f[4]; r.ar = f[5]; r.opt = f[6];
+    r.pad = std::atoi(f[7].c_str()); r.late = !f[7].empty(); rows.push_back(r);
   }
   // Preserve every road panel's original pixel rectangle. Give the wider
   // fascias the right half and enamel signs the lower left quadrant.
@@ -425,6 +478,7 @@ int main(int argc, char** argv) {
   int used=0;
   for (Row& r : rows) {
     auto& s=r.kind=="fascia" ? fascias : r.kind=="enamel" ? discs : roads;
+    s.x+=r.pad;   // optional extra lead-in so a new panel's bleed leaves its neighbour's bleed untouched
     if (s.x+r.w+s.gap/2>s.end) {
       s.x=s.start+s.gap/2; s.y+=s.height+s.gap; s.height=0;
     }
@@ -459,6 +513,8 @@ int main(int argc, char** argv) {
     else if (r.kind=="notice") tileNotice(r);
     else if (r.kind=="fan") tileFan(r);
     else if (r.kind=="stripe") tileStripe(r);
+    else if (r.kind=="teatro") tileTeatro(r);
+    else if (r.kind=="plaque") tilePlaque(r);
     else { std::fprintf(stderr, "unknown kind %s\n", r.kind.c_str()); return 3; }
     CGContextRestoreGState(g);
   }
@@ -474,7 +530,13 @@ int main(int argc, char** argv) {
   }
   // bleed: replicate each panel's edge pixels outward so mips and bilinear taps never pull in neighbours
   auto P = [&](int xx, int yy) { return &px[(size_t(yy) * N + xx) * 4]; };
-  for (const Row& r : rows) {
+  // Rows with an eighth column were added after the sheet was frozen. They bleed first, so where their
+  // bleed meets an older panel's bleed the older texels win and stay byte for byte as they were.
+  std::vector<const Row*> order;
+  for (const Row& r : rows) if (r.late) order.push_back(&r);
+  for (const Row& r : rows) if (!r.late) order.push_back(&r);
+  for (const Row* rp : order) {
+    const Row& r = *rp;
     for (int k = 1; k <= BLEED; k++) {
       for (int yy = r.y; yy < r.y + r.h; yy++) {
         if (r.x - k >= 0) std::copy(P(r.x, yy), P(r.x, yy) + 4, P(r.x - k, yy));
