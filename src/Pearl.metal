@@ -1284,6 +1284,23 @@ inline void streetIndirect(thread float3& indirect, StreetExposure e, uint m, fl
     if (m==Leaves || m==Grass || m==Bark) indirect*=1.f-.32f*e.noon;
     if (m==Asphalt) indirect*=1.f+.17f*e.noon;
 }
+inline void clearRoadLight(thread float3& direct, thread float3& indirect,
+                           StreetExposure exposure, uint m, float up, float nv, float sunY) {
+    // The afternoon film shows a broad, warm diffuse lift on open roads and turf.
+    // Fade the correction out near sunset, at midday and inside tight streets.
+    if ((m==Asphalt || m==Grass) && exposure.noon>0.f) {
+        float open = exposure.noon*(1.f-exposure.meter)*smoothstep(.59f,.96f,up);
+        float weight = open*smoothstep(.26f,.425f,sunY)*(1.f-smoothstep(.425f,.59f,sunY));
+        if (m==Asphalt) {
+            weight *= 1.f+.19f*smoothstep(.09f,.35f,nv);
+            direct   *= 1.f+weight*float3(1.30f,1.10f,1.09f);
+            indirect *= 1.f+weight*float3(.49f,.38f,.40f);
+        } else {
+            direct   *= 1.f+weight*float3(.78f,.65f,.68f);
+            indirect *= 1.f+weight*float3(1.65f,1.49f,1.46f);
+        }
+    }
+}
 // The high bits on a petal carry its pigment, never recess coverage.
 inline void dayResponse(thread float3& albedo, thread float3& direct, thread float3& indirect,
                         float4 paint, uint m, float3 n, float shadow, float signedNL,
@@ -1436,6 +1453,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     }
     dayResponse(albedo,direct,indirect,paint,m,n,shadow,signedNL,sun,dust,lowSun);
     streetIndirect(indirect,exposure,m,n.y,ownColour || iron);
+    clearRoadLight(direct,indirect,exposure,m,n.y,nv,sun.y);
     float3 light = albedo*(indirect+direct*(1-f0));
     if(m==Water) light *= 1.06f;
     if (leaf) {
