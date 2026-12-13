@@ -1,6 +1,7 @@
 #pragma once
 // Drive 23. The two Pearl Boulevard median gardens flanking the eastern
 // roundabout. Private to Terrain and its survey checks. See docs/EastLawn.md.
+#include "EastBeds.hpp"
 #include "Geo.hpp"
 #include "MotionRoad.hpp"
 #include "Terrain.hpp"
@@ -359,5 +360,6 @@ inline void build(Scene& scene,const Surface& surface) {
     floor(scene,surface.west);
     floor(scene,surface.east);
     railing(scene,surface.west);
+    eastbeds::build(scene,surface);
 }
 } // namespace pearl::eastlawn
