@@ -10,6 +10,7 @@
 #include "Roads.hpp"
 #include "Quays.hpp"
 #include "MedinaLife.hpp"
+#include "DebsTerrace.hpp"
 #include "WestBerths.hpp"
 #include <algorithm>
 #include <cmath>
@@ -625,7 +626,8 @@ Stats buildStats(Scene& sc, const MapData& map) {
     for (const auto& ms2 : medina::standers()) { Person p; p.sp = ms2.p; p.syaw = ms2.yaw; p.outfit = ms2.outfit; p.talk = ms2.talk; p.scale = ms2.scale; w.people.push_back(p); }
   }
   {  // sweep every schedule over a full cycle; drop anyone who would leave walkable ground (corners between samples)
-    auto walkable = [&](Vec3 q) { return !fp.onCarriageway(q.x, q.z, q.y + 0.5f) && !w.buildings.contains(q.x, q.z) && !water(q.x, q.z) && !quays::blocked(q.x, q.z) && !medina::blocked(q.x, q.z); };
+    const auto terrace = debs::build(sc, map, fp);
+    auto walkable = [&](Vec3 q) { return !fp.onCarriageway(q.x, q.z, q.y + 0.5f) && !w.buildings.contains(q.x, q.z) && !water(q.x, q.z) && !quays::blocked(q.x, q.z) && !medina::blocked(q.x, q.z) && !terrace.blocked(q); };
     std::vector<Person> keep;
     size_t dropped = 0;
     for (const Person& p : w.people) {
