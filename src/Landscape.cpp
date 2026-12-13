@@ -12,6 +12,8 @@
 #include "ParkGrade.hpp"
 #include "VeneziaPosts.hpp"
 #include "WestGarden.hpp"
+#include "RegisDrive.hpp"
+#include "VergeClear.hpp"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -108,6 +110,12 @@ struct Idx {
     return best;
   }
   float roadClearAny(V2 p, float r = 22.f) const { return roadClear(p, -1, r); }
+  // Clearance from every stretch of one way: the far side of a bend, a hairpin or a loop that passes its own start.
+  float ownClear(V2 p, int way, float r = 12.f) const {
+    float best = r;
+    roadGrid.query(p, r, [&](int i) { const Seg& s = roads[size_t(i)]; if (s.way == way) best = std::min(best, distSeg(p, s.a, s.b) - s.half); });
+    return best;
+  }
   // sidewalks (footways hugging a carriageway) are the implicit verge footway: lamps and trunks may stand on them, hedges and beds may not
   float pathClear(V2 p, float r = 8.f, bool sidewalkOk = false) const {
     float best = r;
@@ -124,6 +132,7 @@ struct Idx {
 };
 
 std::vector<Vec3> g_avoid;   // parked car centres supplied by landscapeAvoid
+vergeclear::Stats g_vc;      // lane clearance counters (VergeClear.hpp)
 struct Taken { V2 p; float r; uint8_t kind; };   // 0 tree 1 palm 2 lamp 3 bench 4 shrub-ish (low)
 
 enum Kind : uint8_t { KTree, KPalm, KHedge, KShrub, KBed, KTuft, KLamp, KBench, KAbraj };
@@ -198,9 +207,45 @@ struct Ctx {
     (void)dir; return h;
   }
   struct Frame1 { std::vector<V2> pts; std::vector<float> arc; float sCam = 0; bool ok = false; } k1;
-  const bool lions, hasMalaz;
+  const bool lions, hasMalaz, regisOn;
   int replacedLamps = 0;
-  explicit Ctx(const MapData& m) : w(m), lions(venezia::present(m)), hasMalaz(malazlamps::present(m)) {}
+  explicit Ctx(const MapData& m) : w(m), lions(venezia::present(m)), hasMalaz(malazlamps::present(m)), regisOn(regis::matches(m)) {}
+  // The raised St Regis drive is one surface with flares wider than the mapped lanes (RegisDrive.hpp).
+  bool onRegis(V2 p, float margin) const { return regisOn && regis::contains({p.x, 0, p.z}, margin); }
+  // Generic placement offsets from one segment; refuse a point that lands in another stretch of the same way.
+  bool ownOk(V2 p, int way, float m) const { if (way < 0 || w.ownClear(p, way) >= m) return true; ++g_vc.ownWay; return false; }
+  // Low canopy of each LOD0 template: farthest horizontal reach per bearing bin and height band, local metres.
+  struct Reach { static constexpr int A = 32, B = 12; static constexpr float band = 0.5f; float r[A][B] = {}; };
+  std::vector<Reach> treeReach, palmReach;
+  bool canopyClear(const Reach& R, V2 p, float yaw, float sxz, float sy) const {
+    float cy = std::cos(yaw), sn = std::sin(yaw);
+    for (int a = 0; a < Reach::A; a++) {
+      float rr = 0;
+      for (int b = 0; b < Reach::B; b++) if (float(b) * Reach::band * sy < vergeclear::kLowCanopy) rr = std::max(rr, R.r[a][b]);
+      if (rr <= 0) continue;
+      for (float e : {0.f, 1.f}) {
+        float th = 2 * PI * (float(a) + e) / Reach::A, lx = std::cos(th) * rr * sxz, lz = std::sin(th) * rr * sxz;
+        V2 q = p + V2{lx * cy - lz * sn, lx * sn + lz * cy};   // contract rigid yaw
+        if (w.roadClearAny(q, 1.f) < 0.f || onRegis(q, 0.f)) return false;
+      }
+    }
+    return true;
+  }
+  // Keep low foliage and trunks out of every carriageway: turn the template first (lean and crown asymmetry),
+  // then use a crown-lifted street family for trees, then trim the size a little. False when nothing fits.
+  bool fitCanopy(bool tree, int& v, V2 p, float& yaw, float& sc, float& sy) const {
+    const auto& tab = tree ? treeReach : palmReach;
+    if (tab.empty()) return true;
+    auto turn = [&](int f, float s, float syy) {
+      for (int k = 0; k < 8; k++) { float yw = yaw + float(k) * PI / 4; if (canopyClear(tab[size_t(f)], p, yw, s, syy)) { yaw = yw; return k; } }
+      return -1;
+    };
+    int k = turn(v, sc, sy);
+    if (k >= 0) { if (k > 0) ++g_vc.turned; return true; }
+    if (tree) for (int f : {13, 11, 12}) if (f != v && turn(f, sc, sy) >= 0) { v = f; ++g_vc.swapped; return true; }
+    for (float m : {0.85f, 0.7f}) if (turn(v, sc * m, sy * m) >= 0) { sc *= m; sy *= m; ++g_vc.trimmed; return true; }
+    ++g_vc.canopy; return false;
+  }
   void loadAvoid() { for (Vec3 v : g_avoid) take(xz(v), 0.f, 5); }
   bool carNear(V2 p) const { bool hit = false; takenGrid.query(p, 3.f, [&](int i) { const Taken& t = taken[size_t(i)]; if (t.kind == 5 && len2(p - t.p) < 2.2f) hit = true; }); return hit; }
 
@@ -251,7 +296,11 @@ struct Ctx {
   float groundY(V2 p, float dflt) const { return w.land.edgeDist(p, 1.5f) < 0.6f ? dflt - 0.04f : dflt; }
 
   void add(Kind k, uint8_t var, V2 p, float y, float yaw, Vec3 sc, Color tint) { out.push_back({k, var, {p.x, y + crestLift(p), p.z}, yaw, sc, tint}); }
-  bool zoneBlocked(V2 p) const { bool wall = false; crestLift(p, &wall); return wall || gateReserve(p) || nearHydrant(p) || abrajZone(p); }
+  bool zoneBlocked(V2 p) const {
+    bool wall = false; crestLift(p, &wall);
+    if (onRegis(p, 0.6f)) { ++g_vc.regisDeck; return true; }
+    return wall || gateReserve(p) || nearHydrant(p) || abrajZone(p);
+  }
   // Q_0935..0945: keep the near leaf and the open apron in front free
   // of trunks, their fallback palms and the orange roadside shrub.
   bool nearVeneziaLeaf(V2 p) const {
@@ -263,40 +312,45 @@ struct Ctx {
   static bool palmLawn(V2 p) { return p.x > -1620 && p.x < -1480 && p.z > -275 && p.z < -140; }
   bool tryTree(V2 p, float y, int fam, float scale, uint64_t id, bool force, int exclWay, bool key1 = false) {
     if (palmLawn(p)) return tryPalm(p, y, 2 + int(hash32(id, 41) % 3), 0.9f + 0.2f * hf(id, 42), id, force, exclWay, key1);
-    int v = fam; const TreeSpec& sp = kit.treeSpec[v];
-    float crown = sp.crownR * scale;
+    int v = fam; const TreeSpec* sp = &kit.treeSpec[v];
+    float crown = sp->crownR * scale;
     if (gateway(p) || gewanDist(p) < 22.f || zoneBlocked(p)) return false;   // no screen trees on the gateway approach, none through arches or cables
     float bc = force ? 1e9f : w.buildings.clear(p, crown + 2.0f);
     if (!force) {
-      if (!groundOk(p, 4.6f, exclWay, 1.4f, 0.55f, true)) return false;
+      if (!groundOk(p, 4.6f, exclWay, 1.4f, 0.55f, true) || !ownOk(p, exclWay, 1.2f)) return false;
       if (w.crossDist(p) < 7.5f) return false;
       if (inPortalZone(p)) return false;
       if (w.water.clear(p, 7.f) < 5.5f) return false;
       float s, lat; if (!key1 && k1Local(p, s, lat) && lat < 0 && s > -8 && s < 100) return false;   // keep the blue palazzo clear
     } else if (!w.onLand(p) || w.inWater(p) || w.buildings.containing(p) >= 0 || w.roadClear(p, -1) < 0.3f || inPortalZone(p)) return false;
-    if (bc < crown + 0.5f) { float lim = (bc - 0.5f) / sp.crownR; if (lim < 0.55f) return false; scale = std::min(scale, lim); crown = sp.crownR * scale; }
+    if (bc < crown + 0.5f) { float lim = (bc - 0.5f) / sp->crownR; if (lim < 0.55f) return false; scale = std::min(scale, lim); crown = sp->crownR * scale; }
+    float yaw = 2 * PI * hf(id, 1), sy = scale * (0.92f + 0.16f * hf(id, 3));
+    if (!fitCanopy(true, v, p, yaw, scale, sy)) return false;
+    sp = &kit.treeSpec[v]; crown = sp->crownR * scale;
     if (!spacingOk(p, std::min(crown, 3.4f), 0)) { st.rejected++; return false; }
-    float sy = scale * (0.92f + 0.16f * hf(id, 3));
     Color tint{0.93f + 0.12f * hf(id, 5), 0.95f + 0.08f * hf(id, 6), 0.9f + 0.12f * hf(id, 7)};
-    add(KTree, uint8_t(v), p, y, 2 * PI * hf(id, 1), {scale, sy, scale}, tint);
+    add(KTree, uint8_t(v), p, y, yaw, {scale, sy, scale}, tint);
     take(p, std::min(crown, 3.4f), 0);
-    solids.push_back({{p.x, y, p.z}, sp.trunkR * 1.1f * scale, LandscapeSolidKind::Trunk});
+    solids.push_back({{p.x, y, p.z}, sp->trunkR * 1.1f * scale, LandscapeSolidKind::Trunk});
     st.trees++; return true;
   }
   bool tryPalm(V2 p, float y, int var, float scale, uint64_t id, bool force, int exclWay, bool key1 = false) {
     float crown = 2.4f * scale;
     if ((gateway(p) && !abrajOwn && (!gwPalm || inSightline(p))) || gewanDist(p) < 16.f || zoneBlocked(p)) return false;
     if (!force) {
-      if (!groundOk(p, 3.2f, exclWay, 1.0f, 0.5f, true)) return false;
+      if (!groundOk(p, 3.2f, exclWay, 1.0f, 0.5f, true) || !ownOk(p, exclWay, 1.2f)) return false;
       if (w.crossDist(p) < 6.f) return false;
       if (inPortalZone(p)) return false;
       if (w.water.clear(p, 5.f) < 2.5f) return false;
       float bc = w.buildings.clear(p, 4.f); if (bc < 2.2f) return false;
       float s, lat; if (!key1 && k1Local(p, s, lat) && lat < 0 && s > -8 && s < 100) return false;
     } else if (!w.onLand(p) || w.inWater(p) || w.buildings.containing(p) >= 0 || w.roadClear(p, -1) < 0.3f || inPortalZone(p)) return false;
+    float yaw = 2 * PI * hf(id, 1), sy = scale * (0.95f + 0.1f * hf(id, 2));
+    if (!fitCanopy(false, var, p, yaw, scale, sy)) return false;
+    crown = 2.4f * scale;
     if (!spacingOk(p, crown, 1)) { st.rejected++; return false; }
     Color tint{0.95f + 0.1f * hf(id, 5), 0.95f + 0.08f * hf(id, 6), 0.93f + 0.1f * hf(id, 7)};
-    add(KPalm, uint8_t(var), p, y, 2 * PI * hf(id, 1), {scale, scale * (0.95f + 0.1f * hf(id, 2)), scale}, tint);
+    add(KPalm, uint8_t(var), p, y, yaw, {scale, sy, scale}, tint);
     take(p, crown, 1);
     solids.push_back({{p.x, y, p.z}, 0.2f * scale, LandscapeSolidKind::PalmTrunk});
     st.palms++; return true;
@@ -308,7 +362,7 @@ struct Ctx {
     const bool surveyed = kind == Kit::kMalazLamp;
     if (!surveyed && (!w.onLand(p) || w.inWater(p))) return false;
     if (w.parking.containing(p) >= 0) return false;
-    if (w.roadClear(p, exclWay) < 0.9f) return false;
+    if (w.roadClear(p, exclWay) < 0.9f || !ownOk(p, exclWay, 0.5f)) return false;
     if (w.buildings.clear(p, 2.f) < 0.5f) return false;
     if (w.pathClear(p, 8.f, true) < 0.3f) return false;
     if (w.crossDist(p) < crossM) return false;
@@ -329,7 +383,7 @@ struct Ctx {
     st.benches++; return true;
   }
   bool tryShrub(V2 p, float y, int var, uint64_t id, float scale, int exclWay) {
-    if (nearVeneziaLeaf(p) || !groundOk(p, 1.2f, exclWay, 0.5f, 0.6f, true)) return false;
+    if (nearVeneziaLeaf(p) || !groundOk(p, 1.2f, exclWay, 0.5f, 0.6f, true) || !ownOk(p, exclWay, 0.9f)) return false;
     if (w.crossDist(p) < 5.5f || zoneBlocked(p) || (gateway(p) && var != 4 && var != 5)) return false;   // gateway: sparse clipped cones only
     if (!spacingOk(p, 0.8f * scale, 4)) return false;
     add(KShrub, uint8_t(var), p, y, 2 * PI * hf(id, 1), {scale, scale * (0.9f + 0.2f * hf(id, 2)), scale}, {0.93f + 0.12f * hf(id, 5), 0.95f + 0.08f * hf(id, 6), 0.93f + 0.1f * hf(id, 7)});
@@ -343,7 +397,7 @@ struct Ctx {
   }
   void tryTuft(V2 p, float y, int kind, uint64_t id, int exclWay) {
     if (lions && len2(p - V2{-293.3f, -960.1f}) < 1.5f) return;   // paved splitter beside the arrow
-    if (!groundOk(p, 0.8f, exclWay, 0.3f, 0.4f)) return;
+    if (!groundOk(p, 0.8f, exclWay, 0.3f, 0.4f) || !ownOk(p, exclWay, 0.5f)) return;
     if (w.crossDist(p) < 4.5f || gateway(p) || zoneBlocked(p)) return;
     uint8_t v = uint8_t((kind == 1 ? 3 : 0) + int(hf(id, 9) * 2));
     float s = 0.8f + 0.5f * hf(id, 2);
@@ -358,7 +412,7 @@ struct Ctx {
       float s = carry;
       while (s + 1.0f <= L) {
         V2 c = pts[i] + d * (s + 1.0f);
-        bool ok = !carNear(c) && !zoneBlocked(c) && w.onLand(c) && !w.inWater(c) && w.parking.containing(c) < 0 && w.roadClear(c, exclWay) > width * 0.5f + 1.6f && w.buildings.clear(c, 2.f) > 0.45f && w.pathClear(c) > width * 0.5f + 0.1f && w.crossDist(c) > 6.5f;
+        bool ok = !carNear(c) && !zoneBlocked(c) && w.onLand(c) && !w.inWater(c) && w.parking.containing(c) < 0 && w.roadClear(c, exclWay) > width * 0.5f + 1.6f && ownOk(c, exclWay, width * 0.5f + 0.6f) && w.buildings.clear(c, 2.f) > 0.45f && w.pathClear(c) > width * 0.5f + 0.1f && w.crossDist(c) > 6.5f;
         if (ok) {
           int v = (hv & ~1) + int(hash32(id, uint64_t(acc * 3)) & 1);
           float sy = ys;
@@ -375,6 +429,26 @@ struct Ctx {
 
 
 // ---------------------------------------------------------------- world indexing
+// A tunnel way is surfaced and open to the sky wherever its road stays above the cut-and-cover roof datum: the ramps
+// at grade and the walled trench. Index those pieces as carriageway (flag 8) so no trunk, pole or planting stands in
+// them. The covered box keeps its ground on top for planting as before. Heights are the shared wayHeight profile.
+void indexTunnelApproach(Idx& w, const Way& way, int wi) {
+  size_t n = way.pts.size(); bool ring = way.closed && n > 2;
+  std::vector<float> arc{0};
+  for (size_t i = 1; i < n + (ring ? 1 : 0); i++) arc.push_back(arc.back() + len2(xz(way.pts[i % n]) - xz(way.pts[i - 1])));
+  float L = arc.back(), half = roadHalfWidth(way) + 0.25f;
+  uint8_t fl = uint8_t(8 | (isOneway(way) ? 2 : 0));
+  for (size_t i = 1; i < arc.size(); i++) {
+    V2 a = xz(way.pts[i - 1]), b = xz(way.pts[i % n]); float l = arc[i] - arc[i - 1];
+    int m = std::max(1, int(std::ceil(l / 4.f)));
+    for (int j = 0; j < m; j++) {
+      float t0 = float(j) / float(m), t1 = float(j + 1) / float(m);
+      float y0 = wayHeight(way, arc[i - 1] + l * t0, L), y1 = wayHeight(way, arc[i - 1] + l * t1, L);
+      if (std::max(y0, y1) <= vergeclear::kCoverY) continue;
+      w.roads.push_back({a + (b - a) * t0, a + (b - a) * t1, half, wi, fl}); ++g_vc.tunnelSegs;
+    }
+  }
+}
 void indexWorld(Ctx& c, const MapData& map) {
   Idx& w = c.w;
   for (size_t wi = 0; wi < map.ways.size(); wi++) {
@@ -394,6 +468,8 @@ void indexWorld(Ctx& c, const MapData& map) {
       for (size_t i = 0; i + 1 < way.pts.size(); i++) w.roads.push_back({xz(way.pts[i]), xz(way.pts[i + 1]), half, int(wi), fl});
       if (way.closed && way.pts.size() > 2) w.roads.push_back({xz(way.pts.back()), xz(way.pts.front()), half, int(wi), fl});
       w.roadWays.push_back(int(wi));
+    } else if (k == "road" && isDrivable(way) && way.pts.size() >= 2) {
+      indexTunnelApproach(w, way, int(wi));
     } else if (k == "path") {
       std::string hw = way.get("highway"), fw = way.get("footway");
       if (hw == "steps" || hw == "corridor") continue;
@@ -553,7 +629,7 @@ bool oppositeCarriageway(const Ctx& c, V2 p, V2 dir, int selfWay, V2& q, float& 
   for (const Seg& s : c.w.roads) { (void)s; break; }
   c.w.roadGrid.query(p, 38.f, [&](int i) {
     const Seg& s = c.w.roads[size_t(i)];
-    if (s.way == selfWay || !(s.flags & 2) || (s.flags & 1)) return;
+    if (s.way == selfWay || !(s.flags & 2) || (s.flags & 1) || (s.flags & 8)) return;
     V2 sd = norm2(s.b - s.a); if (dot2(sd, dir) > -0.85f) return;
     V2 cl; float d = distSeg(p, s.a, s.b, &cl); V2 v = cl - p;
     if (d < 1.0f || dot2(v, left) < 0.8f * d) return;
@@ -894,6 +970,7 @@ void placeMedians(Ctx& c) {
   for (int wi : c.w.roadWays) {
     const Way& way = c.w.map.ways[size_t(wi)];
     if (!isOneway(way) || isBridge(way) || isRoundabout(way) || way.pts.size() < 2 || roadRank(way) > 5) continue;
+    if (c.regisOn && regis::graded(way.id)) continue;   // one raised surface, furnished by its own crews
     std::string hwy = way.get("highway"); if (hwy.size() > 5 && hwy.substr(hwy.size() - 5) == "_link") continue;
     Walker wk(way); if (wk.L < 18) continue;
     float nextPalm = 4 + 6 * hf(way.id, 1), nextLamp = 8 + 12 * hf(way.id, 2), nextTree = 6, nextShrub = 5;
@@ -936,6 +1013,7 @@ void placeRoundabouts(Ctx& c) {
   for (int wi : c.w.roadWays) {
     const Way& way = c.w.map.ways[size_t(wi)];
     if (!isRoundabout(way) || !way.closed || way.pts.size() < 6 || isBridge(way)) continue;
+    if (c.regisOn && regis::graded(way.id)) { ++g_vc.regisRing; continue; }   // St Regis courtyard circles: eagle, fountain and planting belong to Landmarks
     V2 ctr{0, 0}; for (Vec3 v : way.pts) ctr = ctr + xz(v); ctr = ctr * (1.f / float(way.pts.size()));
     float R = 0; for (Vec3 v : way.pts) R += len2(xz(v) - ctr); R /= float(way.pts.size());
     float ri = R - roadHalfWidth(way) - 0.6f; if (ri < 2.6f) continue;
@@ -981,6 +1059,7 @@ void placeRoadside(Ctx& c) {
         // Relocate the last west-verge lamp to the near pedestrian pier.
         // On this bay it crosses the near lion between lc0 and lc1.
         bool atLeaf = c.lions && way.id == 256499042 && side > 0 && s < 16.f;
+        if (c.regisOn && regis::graded(way.id)) { ++g_vc.regisLamps; s += lampStep; continue; }   // narrow lane offsets miss the flared ramp
         if (!atLeaf && !median && !inKey1Window(c, p)) c.tryLamp(p + n * (hw + (k == 3 ? 0.7f : corso ? 1.1f : 0.95f)), ly, k, yawOf(d) + (k == 3 && side < 0 ? PI : 0.f), id, wi);
         s += lampStep * (0.92f + 0.16f * hf(id, 1));
       }
@@ -1101,6 +1180,20 @@ void placeAreas(Ctx& c) {
 }
 
 // ---------------------------------------------------------------- templates and instances
+void fillReach(Ctx& c, const Scene& sc) {
+  using R = Ctx::Reach;
+  auto fill = [&](uint32_t mesh, R& r) {
+    for (const Vertex& v : sc.meshes[mesh].v) {
+      if (v.p.y >= R::band * R::B) continue;
+      float th = std::atan2(v.p.z, v.p.x); if (th < 0) th += 2 * PI;
+      int a = std::min(R::A - 1, int(th / (2 * PI) * R::A)), b = std::clamp(int(v.p.y / R::band), 0, R::B - 1);
+      r.r[a][b] = std::max(r.r[a][b], std::hypot(v.p.x, v.p.z));
+    }
+  };
+  c.treeReach.assign(Kit::kTreeV, R{}); c.palmReach.assign(Kit::kPalmV, R{});
+  for (int v = 0; v < Kit::kTreeV; v++) fill(c.kit.tree[v][0], c.treeReach[size_t(v)]);
+  for (int v = 0; v < Kit::kPalmV; v++) fill(c.kit.palm[v][0], c.palmReach[size_t(v)]);
+}
 void buildKit(Scene& sc, Kit& k) {
   for (int v = 0; v < Kit::kTreeV; v++) { k.treeSpec[v] = familySpec(v); for (int l = 0; l < 3; l++) k.tree[v][l] = sc.add(makeTree(k.treeSpec[v], l)); }
   for (int v = 0; v < Kit::kPalmV; v++) {
@@ -1238,14 +1331,17 @@ const std::vector<LandscapeSolid>& landscapeSolids() { return g_solids; }
 const LandscapeStats& landscapeStats() { return g_stats; }
 const AbrajLandscapeStats& abrajLandscapeStats() { return g_abraj; }
 const gatewaypoles::Stats& gatewaypoles::stats() { return g_gate; }
+const vergeclear::Stats& vergeclear::stats() { return g_vc; }
 
 void buildLandscape(Scene& scene, const MapData& map) {
   auto ctx = std::make_unique<Ctx>(map);
   Ctx& c = *ctx;
   size_t m0 = scene.meshes.size(), o0 = scene.objects.size();
+  g_vc = {};
   indexWorld(c, map);
   c.loadAvoid();
   buildKit(scene, c.kit);
+  fillReach(c, scene);
   placeKey1(c);
   placeGate(c);
   placeGateway(c);
