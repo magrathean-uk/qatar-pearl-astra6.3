@@ -133,6 +133,60 @@ void replay(Motion& motion, Sim& sim, const Encounter& m) {
   check(carOut && cruiserOut, "both drivers must go on");
   check(longest < 4.0f && carLongest < 4.0f, "prolonged wait after the stop");
 }
+// Counterexample, key 9, density 1, seed 3201, t 36.817 (-O3 endurance
+// drive): a free-running car in the next lane, level with the Cruiser, sheds
+// speed for a tight turn 21.7 m ahead (13.84 m/s, -4.14 m/s2, not yielding, no
+// leader). Its rest pose 23 m on stood across the Cruiser's lane, so the
+// Cruiser braked from 57 to 25 km/h for a car that rolls through the bend at
+// curve speed. Only a car that is really stopping may be forecast to rest.
+const V2 kBendCar{-73.319f, -249.387f}, kBendCruiser{-76.241f, -247.310f};
+constexpr float kBendCarYaw = 131.597f, kBendCruiserYaw = 131.283f, kBendCruiserSpeed = 12.273f;
+
+void bend(Motion& motion, Sim& sim) {
+  const int lane = laneAt(sim, kBendCar, kBendCarYaw, 0.3f);
+  int turn = -1;
+  if (lane >= 0)
+    for (int n : sim.paths[lane].nexts)
+      if (sim.paths[n].tight && (turn < 0 || std::fabs(sim.paths[n].turn) > std::fabs(sim.paths[turn].turn))) turn = n;
+  check(lane >= 0 && turn >= 0, "bend fixture: missing lane or tight turn");
+  if (lane < 0 || turn < 0) return;
+  const float s = sim.onPath(lane, kBendCar).s;
+  auto car = [&](float at, float speed, float acc) {
+    Car c = turning(sim, Encounter{lane, turn, -1, -1}, at, speed, acc);
+    c.style = 5;
+    c.hl = carDims(5).length / 2;
+    c.hw = carDims(5).width / 2;
+    return c;
+  };
+  auto gapOf = [&](const Car& c) {
+    cruiser(motion, sim, kBendCruiser, kBendCruiserYaw, kBendCruiserSpeed, {c});
+    return sim.crossApproachGap(sim.cars[0]);
+  };
+  const float approach = sim.paths[lane].len - sim.paths[turn].inTrim - s;
+  const float measured = gapOf(car(s, 13.84f, -4.14f));
+  std::printf("Bend approach: %.1f m to the tight turn, rest forecast %.2f m\n", approach, measured);
+  check(approach > 18.0f && approach < 25.0f, "bend fixture: not the measured approach");
+  check(measured > 1e8f, "a car slowing for its own bend is forecast to stop across the Cruiser");
+
+  // Controls: the same car is still forecast to its rest when it is really
+  // stopping, whether yielding, closing on a leader or braking hard.
+  Car yielding = car(s, 13.84f, -4.14f);
+  yielding.yielding = true;
+  const float held = gapOf(yielding);
+  std::printf("Bend approach yielding: rest forecast %.2f m\n", held);
+  check(held < 30.0f, "a yielding car's rest across the lane is not seen");
+  Car following = car(s, 13.84f, -4.14f);
+  following.leaderDbg = 7;
+  check(gapOf(following) < 30.0f, "a car closing on a leader is not forecast to rest");
+  const float hard = gapOf(car(s + approach - 10.0f, 13.84f, -6.5f));
+  std::printf("Bend approach braking hard 10 m short: rest forecast %.2f m\n", hard);
+  check(hard < 30.0f, "a hard-braking car is not forecast to rest");
+  // A car slowing for the bend is still followed into it for one second, so
+  // a turn it enters within that second keeps its swung bodies in view.
+  const float near = gapOf(car(s + approach - 3.0f, 7.0f, -3.0f));
+  std::printf("Bend turn 3 m ahead at 7 m/s: forecast %.2f m\n", near);
+  check(near < 30.0f, "a slowing car about to enter the tight turn is not seen");
+}
 }  // namespace
 
 int main() {
@@ -149,6 +203,7 @@ int main() {
   if (failures) return 1;
   statics(motion, sim, m);
   replay(motion, sim, m);
+  bend(motion, sim);
   std::printf(failures ? "crossapproach FAILED\n" : "crossapproach ok\n");
   return failures ? 1 : 0;
 }
