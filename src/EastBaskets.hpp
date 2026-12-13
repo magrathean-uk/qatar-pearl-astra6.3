@@ -27,6 +27,9 @@ inline constexpr float kNeckH = 8.3f, kNeckR = .62f;  // makeLantern kind 4 geom
 inline const Color kIron{.040f, .043f, .047f};
 inline const Color kPink{.93f, .16f, .54f}, kMagenta{.74f, .06f, .40f}, kRose{.88f, .13f, .30f}, kWhite{.96f, .95f, .94f};
 inline const Color kLeaf{.15f, .29f, .09f};
+// Basket flower tag (Pearl.metal basketBloom): solid, still Leaves with U .5 and this exact V on every vertex of the
+// ball and its tufts. The shader paints small world-locked blossoms over them and filters them out below a pixel.
+inline constexpr float kBloomV = -24576.f;
 inline const Color kMaroon{.54f, .08f, .22f}, kRed{.80f, .10f, .12f}, kBlackCloth{.06f, .06f, .07f};
 
 struct Hash {
@@ -70,19 +73,19 @@ inline void ball(Geo& g, Vec3 c, Vec3 rad, int slices, int stacks, Hash& h, floa
   const uint32_t b = uint32_t(g.m.v.size());
   auto col = [&](float y) {
     const float k = h.f();
-    if (k < pinkShare) return mix(kMagenta, kPink, h.f()) * h.r(.8f, 1.f);
+    if (k < pinkShare) return mix(kMagenta, kRose, h.f()) * h.r(.8f, 1.f);
     return mix(kLeaf, kLeaf * 1.3f, h.f()) * (y < 0 ? .85f : 1.f);
   };
-  g.vtx(c - Vec3{0, rad.y, 0}, {0, -1, 0}, .5f, .02f, col(-1), Leaves);
+  g.vtx(c - Vec3{0, rad.y, 0}, {0, -1, 0}, .5f, kBloomV, col(-1), Leaves);
   for (int j = 1; j < stacks; ++j) {
     const float a = -1.5707963f + 3.1415927f * float(j) / float(stacks), y = std::sin(a), rr = std::cos(a);
     for (int i = 0; i < slices; ++i) {
       const float p = 6.2831853f * float(i) / float(slices), lump = h.r(.9f, 1.08f);
       const Vec3 n = unit(Vec3{rr * std::cos(p) / rad.x, y / rad.y, rr * std::sin(p) / rad.z});
-      g.vtx(c + Vec3{rad.x * rr * std::cos(p), rad.y * y, rad.z * rr * std::sin(p)} * lump, n, .5f, .02f, col(y), Leaves);
+      g.vtx(c + Vec3{rad.x * rr * std::cos(p), rad.y * y, rad.z * rr * std::sin(p)} * lump, n, .5f, kBloomV, col(y), Leaves);
     }
   }
-  g.vtx(c + Vec3{0, rad.y, 0}, {0, 1, 0}, .5f, .02f, col(1), Leaves);
+  g.vtx(c + Vec3{0, rad.y, 0}, {0, 1, 0}, .5f, kBloomV, col(1), Leaves);
   const uint32_t top = uint32_t(g.m.v.size() - 1), S = uint32_t(slices);
   auto at = [&](int j, int i) { return b + 1 + uint32_t(j - 1) * S + uint32_t((i % slices + slices) % slices); };
   for (int i = 0; i < slices; ++i) g.tri3(b, at(1, i), at(1, i + 1));   // CCW from outside (+z is left of +x seen from +x)
@@ -93,26 +96,27 @@ inline void ball(Geo& g, Vec3 c, Vec3 rad, int slices, int stacks, Hash& h, floa
     }
   for (int i = 0; i < slices; ++i) g.tri3(top, at(stacks - 1, i + 1), at(stacks - 1, i));
 }
-// One petal cluster: a low five-lobed star facing n, 6 vertices and 5 triangles.
+// One tuft: a low, ragged five-lobed crown facing n, 6 vertices and 5 triangles.
 inline void cluster(Geo& g, Vec3 p, Vec3 n, float s, Color c, Hash& h) {
   Vec3 a = std::fabs(n.y) < .9f ? Vec3{0, 1, 0} : Vec3{1, 0, 0};
   const Vec3 t1 = unit(cross(n, a)), t2 = cross(n, t1);
-  const uint32_t ctr = g.vtx(p + n * (s * .3f), n, .5f, .02f, c * 1.06f, Leaves);
+  const uint32_t ctr = g.vtx(p + n * (s * .3f), n, .5f, kBloomV, c * 1.06f, Leaves);
   const float a0 = h.r(0, 6.2831853f);
   for (int k = 0; k < 5; ++k) {
-    const float ang = a0 + 1.2566371f * float(k), r = s * (k & 1 ? .8f : 1.f);
+    const float ang = a0 + 1.2566371f * float(k) + h.r(-.3f, .3f), r = s * h.r(.6f, 1.f);
     const Vec3 d = t1 * std::cos(ang) + t2 * std::sin(ang);
-    g.vtx(p + d * r - n * (s * .12f), unit(n * .8f + d * .6f), .5f, .02f, c * h.r(.88f, 1.f), Leaves);
+    g.vtx(p + d * r - n * (s * h.r(.05f, .3f)), unit(n * .8f + d * .6f), .5f, kBloomV, c * h.r(.88f, 1.f), Leaves);
   }
   for (uint32_t k = 0; k < 5; ++k) g.tri3(ctr, ctr + 1 + k, ctr + 1 + (k + 1) % 5);
 }
-// Flower ball hanging at x = sg * kArmX: lumpy core, petal clusters over it (denser trailing below), white accents.
+// Flower ball hanging at x = sg * kArmX: lumpy core, small raspberry and magenta tufts over it with dark leaf tufts at
+// the rim and below (trailing), a few white ones. The blossoms themselves are the shader's (kBloomV).
 inline void basket(Geo& g, float sg, int lod, uint32_t seed) {
   Hash h{seed};
   const Vec3 c{sg * kArmX, kBallY, 0}, rad{kBallR, kBallH, kBallR};
   ball(g, c, rad * .93f, lod ? 7 : 10, lod ? 5 : 7, h, lod ? .8f : .6f);
   const int n = lod ? 14 : 50;
-  const float size = lod ? .15f : .085f;
+  const float size = lod ? .15f : .062f;
   for (int i = 0; i < n; ++i) {
     const float y = 1.f - 2.f * (float(i) + .5f) / float(n), rr = std::sqrt(std::max(0.f, 1.f - y * y)), phi = 2.3999632f * float(i) + float(seed & 7);
     Vec3 d{rr * std::cos(phi), y, rr * std::sin(phi)};
@@ -120,7 +124,9 @@ inline void basket(Geo& g, float sg, int lod, uint32_t seed) {
     if (y < -.35f) p.y -= .05f * (-y - .35f) / .65f;   // trailing stems below the ball
     const Vec3 nn = unit(Vec3{d.x / rad.x, d.y / rad.y, d.z / rad.z});
     const float k = h.f();
-    const Color col = k < .09f ? kWhite : k < .22f ? kRose : mix(kPink, kMagenta, h.f() * .7f);
+    const bool rim = std::fabs(d.y) < .45f || y < -.6f;   // leaf tufts mostly round the silhouette and underneath
+    const Color col = k < .12f ? kWhite : k < (rim ? .27f : .14f) ? kLeaf * h.r(.7f, 1.1f) : k < .55f ? mix(kRose, kMagenta, h.f())
+                                                                        : mix(kPink, kMagenta, h.f() * .8f);
     cluster(g, p, nn, size * h.r(.85f, 1.15f), col, h);
   }
   // chains: three from the hook to a ring hidden in the ball top (LOD0); one hanger rod at LOD1

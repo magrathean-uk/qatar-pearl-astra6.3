@@ -413,6 +413,40 @@ constant bool useAggregate = is_function_constant_defined(roadAggregate) ? roadA
 inline float2 surfaceUV(uint m,float2 uv) {
     return m==Asphalt ? uv*1.702128f : (m==Bark ? dateTrunk::plain(uv) : uv);
 }
+// Hanging basket flower balls (EastBaskets.hpp kBloomV): solid Leaves, U .5, V -24576
+// on every vertex. World-locked 3 cm blossom cells inside 14 cm clumps: raspberry, magenta and
+// hot pink with pinprick white, dark leaf in the gaps and where the vertex tint is green.
+// Each level fades to its mean as its cells approach a pixel, so nothing shimmers.
+namespace basketBloom {
+inline bool tagged(float2 uv) { return uv.y<-24000.f && uv.y>-25000.f && uv.x>=0.f && uv.x<=1.f; }
+inline float3 hash(float3 c) {
+    uint3 q=uint3(int3(c)+int3(1<<20))*uint3(1597334677u,3812015801u,2798796415u);
+    uint h=(q.x^q.y^q.z)*1597334677u;
+    return float3(uint3(h,h*747796405u,h*2891336453u)>>8)*(1.f/16777216.f);
+}
+inline float3 tone(float t) {   // raspberry, magenta, hot pink (linear)
+    return t<.5f ? mix(float3(.40f,.012f,.075f),float3(.52f,.02f,.24f),2.f*t)
+                 : mix(float3(.52f,.02f,.24f),float3(.78f,.07f,.36f),2.f*t-1.f);
+}
+inline float3 surface(float3 p, float3 tint, thread float& cavity) {
+    const float3 leaf=float3(.022f,.046f,.013f), white=float3(.78f,.76f,.74f);
+    float green=smoothstep(-.03f,.03f,tint.g-tint.r);
+    float3 q=p*31.f, g=hash(floor(p*7.f)+71.f), h=hash(floor(q));
+    float w=length(fwidth(q));
+    float fine=1.f-smoothstep(.3f,1.f,w), coarse=1.f-smoothstep(.3f,1.f,w*.226f);
+    float leafy=saturate(mix(.14f,.8f,green)+.22f*(g.y-.5f));
+    float3 mean=mix(tone(.42f),leaf,mix(.14f,.8f,green));
+    float3 clump=mix(tone(g.x),leaf,leafy)*(.8f+.3f*g.z);
+    // one blossom per cell, jittered, darker throat, shade in the gaps
+    float d=length(fract(q)-.5f+(h-.5f)*.3f);
+    float petal=1.f-smoothstep(.28f,.5f,d);
+    float3 c=h.x<leafy ? leaf*(.7f+.6f*h.z) : tone(fract(g.x+.35f*h.y))*(.85f+.3f*h.z);
+    if (h.x>=leafy && h.z>.9f) c=mix(c,white,1.f-smoothstep(.12f,.24f,d));
+    c=mix(leaf*.45f,c,petal)*(1.f-.25f*smoothstep(0.f,.12f,.12f-d));
+    cavity=mix(.88f,mix(.62f,1.f,petal),fine);
+    return mix(mean,mix(clump,c,fine),coarse);
+}
+}  // namespace basketBloom
 fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer(0)]],
                           texture2d<float> noise [[texture(0)]],
                           texture2d_array<float> albedos [[texture(1)]],
@@ -513,6 +547,11 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             break;
         }
         case Leaves:
+            if (basketBloom::tagged(i.uv)) {
+                base=basketBloom::surface(p,base,cavity);
+                rough=.62f;
+                break;
+            }
             base *= 1+.32f*stain+.16f*grain+.28f*(fine.r-.5f);
             bump = micro*.29f;
             rough = .57f+.24f*pores;

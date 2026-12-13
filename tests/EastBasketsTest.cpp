@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 namespace {
 using namespace pearl;
@@ -20,6 +21,7 @@ void check(bool ok, const char* what, double a = 0, double b = 0) {
 constexpr float kScale = 1.25f;   // eastdates::kLampScale
 bool pinkish(Color c) { return c.x > .55f && c.y < .35f && c.z > .2f && c.x > c.z; }
 bool whitish(Color c) { return c.x > .85f && c.y > .85f && c.z > .85f; }
+bool leafy(Color c) { return c.y > c.x && c.y > c.z; }
 struct Box { Vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f}; size_t n = 0;
   void add(Vec3 p) { lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)}; hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)}; ++n; } };
 }  // namespace
@@ -41,15 +43,17 @@ int main() {
     check(idxOk, "indices in range", double(lod));
     if (!idxOk) continue;
     Box ball[2], cloth[2], all;
-    size_t leaves = 0, pink = 0, white = 0, sign = 0, ironOff = 0, maroon = 0;
+    size_t leaves = 0, pink = 0, white = 0, green = 0, sign = 0, ironOff = 0, maroon = 0, stray = 0;
     for (const Vertex& v : m.v) {
       finite = finite && std::isfinite(v.p.x) && std::isfinite(v.p.y) && std::isfinite(v.p.z);
       unitN = unitN && std::fabs(length(v.n) - 1.f) < 2e-3f;
       all.add(v.p);
       const int side = v.p.x > 0;
       if (v.mat == Leaves) {
-        ++leaves; pink += pinkish(v.c); white += whitish(v.c); ball[side].add(v.p);
-        check(v.u >= 0 && v.u <= 1 && v.v >= 0 && v.v <= .05f, "solid still Leaves uv", v.u, v.v);
+        ++leaves; pink += pinkish(v.c); white += whitish(v.c); green += leafy(v.c); ball[side].add(v.p);
+        // basket bloom tag: exact on every flower vertex (Pearl.metal basketBloom), outside every other Leaves range
+        check(v.u == .5f && v.v == eb::kBloomV, "basket bloom tag on every flower vertex", v.u, v.v);
+      } else if (v.v < -24000.f && v.v > -25000.f) { ++stray;
       } else if (v.mat == Cloth) {
         cloth[side].add(v.p); maroon += std::fabs(v.c.x - eb::kMaroon.x) < .02f && std::fabs(v.c.y - eb::kMaroon.y) < .02f;
       } else if (v.mat == Metal) {
@@ -58,6 +62,8 @@ int main() {
     }
     check(finite && unitN, "finite positions, unit normals", double(lod));
     check(sign == 0, "only Leaves, Cloth and Metal (no banner panels)", double(sign));
+    check(stray == 0, "bloom tag only on Leaves", double(stray));
+    check(float(green) / float(std::max<size_t>(leaves, 1)) > (lod ? .02f : .08f), "dark leaf tufts in the flowers", double(green));
     check(ironOff == 0, "iron stays black", double(ironOff));
     // winding agrees with the vertex normals (contract: CCW from outside)
     size_t agree = 0, tris = m.i.size() / 3;
@@ -90,6 +96,17 @@ int main() {
       }
     }
     if (lod == 0) check(maroon > 0, "Qatar maroon present");
+    if (lod == 0) {   // no large flat petal faces: the median flower triangle under 10 cm across at 1.25
+      std::vector<float> edge;
+      for (size_t t = 0; t < tris; ++t)
+        if (m.v[m.i[3 * t]].mat == Leaves) {
+          float e = 0;
+          for (int k = 0; k < 3; ++k) e = std::max(e, length(m.v[m.i[3 * t + k]].p - m.v[m.i[3 * t + (k + 1) % 3]].p) * kScale);
+          edge.push_back(e);
+        }
+      std::nth_element(edge.begin(), edge.begin() + edge.size() / 2, edge.end());
+      check(!edge.empty() && edge[edge.size() / 2] < .1f, "flower facets small", edge.empty() ? 0. : edge[edge.size() / 2]);
+    }
     const float share = float(pink) / float(std::max<size_t>(leaves, 1));
     check(share > .6f, "hot pink share of the flower balls", share);
     check(float(white) / float(std::max<size_t>(leaves, 1)) > .04f, "white accents", double(white));
