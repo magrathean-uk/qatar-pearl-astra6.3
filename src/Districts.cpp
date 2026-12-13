@@ -7,6 +7,7 @@
 #include "MarsaPortal.hpp"
 #include "PortoArcades.hpp"
 #include "Shopfronts.hpp"
+#include "StreetSetbacks.hpp"
 #include <map>
 #include <tuple>
 
@@ -212,7 +213,8 @@ struct Library {
         add(blocks,horizon);
         add(details,683);
     }
-    void bay(Bay b,int rows,Vec3 p,float yaw,float width,float height,const Site& site,uint32_t seed) {
+    void bay(Bay b,int rows,Vec3 p,float yaw,float width,float height,const Site& site,uint32_t seed,
+             float depth=1) {
         if (rows<1 || height<=0 || width<1) return;
         auto [it,newKit]=bays.try_emplace({b,rows});
         bool towerGrid=b>=Bay::Porto;
@@ -237,7 +239,7 @@ struct Library {
         float ranges[]={0,key?52.f:site.style==Style::Qanat?36.f:46.f,
                         key?204.f:site.tower()?215.f:136.f,towerGrid?938.f:1100.f,horizon};
         float t=.961f+.0065f*(seed%7);
-        Vec3 scale{width/widthOf(b),height/(rows*pitchOf(b)),1};
+        Vec3 scale{width/widthOf(b),height/(rows*pitchOf(b)),depth};
         if (b==Bay::Planter) ranges[1]=127.f;
         for (size_t i=0;i<(towerGrid?4u:b==Bay::Planter?1u:3u);++i)
             scene.objects.push_back({it->second[i],p,yaw,scale,{t,t,t},ranges[i],ranges[i+1]});
@@ -505,11 +507,12 @@ void recessedWall(Geo& g,const Site& s,const Segment& wall,float mid,float width
     g.quad(u+d,v+d,v,u,limestone*.77f,Stucco);
 }
 
-void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,const Ring& ring) {
+void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,const Ring& ring,
+                const setbacks::Plan& plan={}) {
     float length=wall.length;
     auto modules=s.street201() || s.corso()?reference(s,wall):Pattern{};
     if (modules.empty()) {
-        int count=std::max(1,int(std::round(length/6.55f)));
+        int count=setbacks::bayCount(length);
         for (int j=0;j<count;++j) modules.push_back(choose(s,wall,edge,j));
     }
     float sum=0;
@@ -537,7 +540,10 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,con
             Bay kit=door==Bay::Garage?Bay::Parking:Bay::Access;
             door=roomForDoor(ring,wall,wall.at(mid),width,parking::depth(kit))?kit:Bay::Service;
         }
-        if (door==Bay::Parking || door==Bay::Access)
+        auto fit=plan.fit(wall.a,j);
+        if (fit)
+            plaster(g,fit->a,fit->b,groundBase,s.ground,ground,stone?Stone:Stucco,.815f,.974f);
+        else if (door==Bay::Parking || door==Bay::Access)
             recessedWall(g,s,wall,mid,width,groundBase,ground,door);
         else plaster(g,a,b,groundBase,s.ground,ground,stone?Stone:Stucco,.815f,.974f);
         if (rows) {
@@ -554,7 +560,11 @@ void streetWall(Library& lib,const Site& s,const Segment& wall,uint32_t edge,con
             if (mod.salmonBand) plaster(g,a+d,b+d,band,s.top,salmon,Stucco,.997f,.884f);
         }
         if (width>=2.81f) {
-            lib.bay(door,1,wall.at(mid,s.base),wall.yaw,width,s.ground-s.base,s,mix(edge+j));
+            if (fit) {
+                Segment face(fit->a,fit->b);
+                lib.bay(door,1,face.at(face.length*.5f,s.base),face.yaw,face.length,
+                        s.ground-s.base,s,mix(edge+j),fit->depth);
+            } else lib.bay(door,1,wall.at(mid,s.base),wall.yaw,width,s.ground-s.base,s,mix(edge+j));
             Vec3 foot=wall.at(mid,s.ground,mod.projection);
             if (rows) lib.bay(mod.kind,rows,foot,wall.yaw,width,s.top-s.ground,s,mix(edge+j+12));
             if (s.id==614021972 && mod.kind==Bay::Triple) {
@@ -643,9 +653,11 @@ void marinaBase(Library& lib,const Site& s,Segment wall,float hiddenTo,bool spli
     plaster(g,a-d,b-d,low,top,marina::shadow,Stone);
     if (low<=s.base) {
         int n=std::max(1,int(std::round(run/6.2f)));
-        for (int j=0;j<n;++j)
-            lib.stack(Stack::Entrance,1,wall.at(end+run*(j+.5f)/n,s.base,-1.11f),
+        for (int j=0;j<n;++j) {
+            float inset=setbacks::entranceInset(s.id,wall.a,wall.at(span),j,n);
+            lib.stack(Stack::Entrance,1,wall.at(end+run*(j+.5f)/n,s.base,-inset),
                       wall.yaw,run/n,s.ground-s.base,tint);
+        }
         g.quad(a,b,b-d,a-d,limestone,Stone);
     }
     int n=std::max(1,int(std::round(run/10.5f)));
@@ -1101,6 +1113,17 @@ void populate(Scene& scene,const MapData& map) {
             continue;
         }
         if (group.count==1 && portico::build<Segment>(lib,site,ring)) continue;
+        // Close only the area exposed below the original upper outline.
+        // The returns and soffit outlive all three storefront detail bands.
+        const auto plan=group.count==1 && site.base==0 ? setbacks::Plan(site.id,ring) : setbacks::Plan{};
+        if (!plan.soffit.empty()) {
+            float ceiling=site.ground-(plan.lintels.empty()?0.f:.20f);
+            for (const auto& face:plan.returns)
+                plaster(lib.block(face.a),face.a,face.b,-.251f,site.ground,limestone,Stone,.80f,.96f);
+            for (const auto& face:plan.lintels)
+                plaster(lib.block(face.a),face.a,face.b,ceiling,site.ground,ivory,Stone);
+            roofSlab(lib.block(plan.soffit.front()),plan.soffit,ceiling,limestone*.79f,Stone,true);
+        }
         if (site.base>0) roofSlab(lib.block(centre),ring,site.base,limestone*.91f,Stone,true);
         Ring upper=ring;
         // Step back the upper floors of the rectangular towers as a unit so
@@ -1141,7 +1164,7 @@ void populate(Scene& scene,const MapData& map) {
                 plaster(lib.block((a+b)*.5f),a,b,site.base,site.top,ivory,Stone);
             else if (site.residence) marinaBase(lib,site,e,hiddenTo,group.count>1);
             else if (site.tower()) towerWall(lib,site,e,Segment(upper[j],upper[(j+1)%ring.size()]),seed,hiddenTo);
-            else streetWall(lib,site,e,seed,ring);
+            else streetWall(lib,site,e,seed,ring,plan);
         }
         if (!covered && site.residence) {
             roofSlab(lib.block(centre),ring,podiumTop(site),limestone,Stone);
