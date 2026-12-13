@@ -2,7 +2,7 @@
 
 Press **I** to start the Land Cruiser about 19 m before the bridge. Press it again to restart. The car drives east, follows the right lane past the islet entrances and holds on the brake at the turning circle. The current camera recentres at departure. Drag the mouse or use the right stick to look around. The drive adds no automatic head turns.
 
-Steering, either pedal, the handbrake or reverse gives you control immediately. A tap of **R** alone cancels guidance. Once stationary, hold **R** and accelerate to reverse. Gamepad driving inputs work the same way, including **B** for reverse.
+Steering, either pedal, the handbrake or reverse gives you control immediately. A tap of **R** alone cancels guidance. Hold **S** or **↓** to brake, then reverse. From a stop either key backs up straight away. Gamepad driving inputs work the same way, including **B** for reverse.
 
 **P** switches to manual control. Press it again for ordinary hands-free driving. **T** starts the Qanat Quartier tour. **Delete** recovers to the usual start and **0–9** jump to the numbered starts. Each ends the Isola drive.
 

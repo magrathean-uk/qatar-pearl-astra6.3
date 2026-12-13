@@ -8,8 +8,8 @@ passing the canopy it pulls in beside the island and holds the brake, leaving
 the lane to the right for cars heading towards the exit.
 
 Take over with the accelerator, brake, steering, handbrake or reverse. A tap
-of **R** alone releases guidance. To back away from the stop, hold **R** and
-accelerate. The gamepad uses the normal left stick, triggers and A/B buttons.
+of **R** alone releases guidance. To back away from the stop, hold **S**
+or **↓**. The gamepad uses the normal left stick, triggers and A/B buttons.
 
 The drive keeps the selected camera. As the car reaches the top, the
 driver looks up slightly at the falcon and left towards the canopy.
