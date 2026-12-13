@@ -290,28 +290,7 @@ float cellVariation(float2 grid) {
 float3 tangentBump(float3 n, float3 perturbation) {
     return safeUnit(n+perturbation-n*dot(n,perturbation));
 }
-float3 waterNormal(float2 p, float t, texture2d<float> noise, float shelter) {
-    // Independent wind, reflected swell and capillary bands. Advect in
-    // opposing directions to avoid a single sliding normal map.
-    float3 a = noise.sample(tiled,p*float2(.031f,.078f)+t*float2(.007f,-.016f)).rag-.5f;
-    float2 b = noise.sample(tiled,p.yx*float2(.105f,.068f)+t*float2(.019f,.008f)).ar-.5f;
-    float2 c = noise.sample(tiled,p*float2(.18f,.45f)-t*float2(.037f,.11f)).ar-.5f;
-    float pixelSpan=max(length(dfdx(p)),length(dfdy(p)));
-    float wind=smoothstep(.03f,1.6f,pixelSpan);
-    float2 bands=float2(dot(p,float2(.81f,.58f)),dot(p,float2(-.58f,.81f)));
-    float2 longW=noise.sample(tiled,bands*float2(.00291f,.0063f)+t*float2(.0007f,-.0011f)).ra-.5f;
-    float2 tilt=longW*float2(.078f,0.139f);
-    float2 phase=float2(dot(p,float2(1.1f,3.8f))+1.5f*t,dot(p,float2(-2.4f,1.2f))-.93f*t)+longW*12.7f;
-    float2 coverage=fwidth(phase);
-    tilt+=float2(.016f,.01f)*cos(phase)/(1.f+.22f*coverage*coverage);
-    tilt += a.xy*float2(.108f,.21f)+b*.118f+c*.085f;
-    // The open Gulf has a far longer fetch than the canals along the quays.
-    float2 wave = p*float2(.78f,1.31f);
-    float2 high = float2(sin(dot(wave,float2(3.7f,1.8f)) + 1.5f*t),
-                         cos(dot(wave,float2(-.92f,5.62f)) - 1.09f*t));
-    tilt=tilt*mix(.81f,.102f,shelter)+high*(.0017f*shelter)*(1.f-wind);
-    return normalize(float3(tilt.x,1,tilt.y));
-}
+#include "WaterOptics.metal.h"
 
 struct TileData { float4 means[Count+2], modulation[Count+2]; }; // + Merchants, Hedge slots
 #include "Hedge.metal.h"
@@ -438,7 +417,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                 float open = pearlStreetLighting(streets,p,float3(0,1,0),0).visibility;
                 shelter = 1-smoothstep(0.829f,0.958f,open);
             }
-            n = waterNormal(p.xz,view.eyeTime.w,noise,shelter);
+            n = water::normal(i.p.xz,view.eyeTime,noise,shelter);
             // The open flats return more green light than a sheltered channel.
             float shoal=noise.sample(tiled,rotated*float2(.0062f,.0087f)).r-.5f;
             float3 sandbar=float3(.0026f,.181f,.166f)*(1.f+shoal*.536f+.18f*stain);
@@ -454,7 +433,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             }
             float pool=smoothstep(.365f,.47f,base.g);
             gulf=mix(gulf,base*float3(.175f,.75f,.855f),pool);
-            base=mix(gulf,float3(.0023f,.063f,.033f)*(1+.31f*stain),shelter);
+            base=mix(gulf,float3(.0023f,.072f,.052f)*(1+.31f*stain),shelter);
             rough=mix(.121f+.033f*coarse.r,.047f+.009f*coarse.r,shelter);
             break;
         }
@@ -597,7 +576,9 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
     float code=i.recess>0.f ? gEncode(m,i.recess,recessDither(i.position.xy,view)) : float(m)/255.f;
     if (i.pane && night::window(i.pane,m,i.uv,i.room,base))
         code=float(m|night::litPane)/255.f;
-    return {float4(saturate(base*cavity),code),float4(encodeNormal(n),rough,motionClass)};
+    float3 surface=float3(encodeNormal(n),rough);
+    if (m==Water) surface=water::pack(surface.xy,rough);
+    return {float4(saturate(base*cavity),code),float4(surface,motionClass)};
 }
 
 vertex float4 fullscreen(uint index [[vertex_id]]) {
@@ -988,7 +969,7 @@ fragment float4 rearMaterial(Pixel i [[stage_in]],constant ViewData& view [[buff
 }
 
 // A clipped, one-third-linear-resolution rendering of the actual waterfront.
-// Store the mirrored eye distance in alpha so ripple displacement starts
+// Store reciprocal mirrored eye depth in alpha so ripple displacement starts
 // at zero where a quay meets the water.
 struct MirrorPixel {
     float4 position [[position]];
@@ -1014,7 +995,7 @@ vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instan
     q.y = 2*v.sun.w-q.y;
     o.position = float4(dot(q,v.right.xyz)/(1.12f*v.right.w),
                         dot(q,v.up.xyz)/(1.12f*v.up.w),v.forward.w,dot(q,v.forward.xyz));
-    o.position.xy += v.jitter.xy*v.viewport.zw*float2(2,-2)*o.position.w;
+    // The receiving water is excluded from temporal jitter and history.
     float3 inv = float3(a.n)/max(float3(dot(m.x.xyz,m.x.xyz),dot(m.y.xyz,m.y.xyz),
                                           dot(m.z.xyz,m.z.xyz)),float3(1.e-12f));
     o.n = half3(safeUnit(m.x.xyz*inv.x+m.y.xyz*inv.y+m.z.xyz*inv.z));
@@ -1068,7 +1049,7 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
         bool lit=night::window(i.pane,i.mat,i.uv,i.room,base);
         float3 world=i.p+v.eyeTime.xyz;
         float3 light=night::shade(lights,v.pad0,i.mat,base,lit,world,q,n,.4f,float3(1),1.f);
-        return float4(light+drive::spill(cars,blockers,world,n,-safeUnit(q),base,i.mat,1.f),z);
+        return float4(light+drive::spill(cars,blockers,world,n,-safeUnit(q),base,i.mat,1.f),i.position.w);
     }
     uint layer = z<v.cascades[0].size.x ? 0u : (z<v.cascades[1].size.x ? 1u : 2u);
     constant SunMap& s = v.cascades[layer];
@@ -1094,7 +1075,7 @@ fragment float4 waterfront(MirrorFragment i [[stage_in]], constant ViewData& v [
     float aureole=pow(saturate(dot(safeUnit(q),v.sun.xyz)),8.f);
     transmission=pow(transmission,1.f+lowSun*(.46f+1.51f*aureole));
     haze=mix(haze,mix(float3(.401f,.309f,.252f),float3(1.7f,.883f,.36f),aureole),lowSun);
-    return float4(mix(haze,c,transmission),z);
+    return float4(mix(haze,c,transmission),i.position.w);
 }
 
 float3 reflectance(uint m, float3 c) {
@@ -1154,9 +1135,10 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     if (raw<=0) return float4(sceneSky(skySpec,golden,ray,sun,v.pad0,0),1);
     float z = eyeDepth(raw,v);
     float3 p = unscaled*z;
-    float3 n = decodeNormal(s.xy);
     float4 paint = colour.read(px);
     uint m = gMaterial(paint.a);
+    if (m==Water) s.xyz=water::unpack(s.xyz);
+    float3 n = decodeNormal(s.xy);
     float3 base = paint.rgb;
     if (m==Count) return float4(base,1); // already-lit mirror image
     if (v.pad0&night::flag) {
@@ -1242,7 +1224,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     if (m==Paint) albedo *= .656f*(1-coatReflection(nv))*(dust>0 ? mix(1.f,1.24f,dust) : 1.f);
     if (m==Metal) albedo *= .29f;
     if (m==Chrome) albedo *= .063f;
-    if (m==Water) albedo *= mix(.335f,0.754f,smoothstep(.05f,.14f,s.z));
+    if (m==Water) albedo *= mix(.36f,.735f,smoothstep(.05f,.14f,s.z))*(1.f-water::fresnel(nv));
     if (m==Glass || m==Facade) albedo *= m==Glass ? .41f : .92f;
     if (m==Interior) {
         solar *= .40f;
@@ -1268,7 +1250,10 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
         light += solar*base*float3(1.49f,1.56f,.54f)*scatter + albedo*float3(.30f,.296f,.15f)*saturate(.65f-.35f*signedNL);
     }
     if (nl>0 && shadow>0) {
-        float3 spec = specular(n,-ray,sun,nl,nv,s.z,f0);
+        float3 spec;
+        if (m==Water) {
+            spec=water::glint(n,-ray,sun,nl,nv,s.z,water::pixelSpan(z,ray,v));
+        } else spec=specular(n,-ray,sun,nl,nv,s.z,f0);
         // A hedge is an aggregate of small leaves. A single planar glint
         // across the entire top would read as a bright white stone coping.
         float guard = m==Leaves ? .145f : m==Water ? .286f : m==Asphalt ? .09f : (m==Pavers || m==Concrete || m==Stone ? .64f : .92f);
@@ -1278,15 +1263,15 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     if (m==Facade && (v.albedos&(1u<<Facade))) light += base*.12f;
     // Broad sky reflection for rough dielectrics, with reduced energy in
     // sheltered recesses. Glossy surfaces get traced reflections below.
-    float3 reflected = reflect(ray,n);
-    float3 softSky = (v.pad0&1u) ? imageSky(skySpec,golden,reflected,sun,s.z,v.pad0)
-        : mix(float3(.136f,.11f,.097f),float3(.43f,.54f,.69f),saturate(.5f+.5f*reflected.y));
-    softSky=mix(float3(.136f,.11f,.097f),softSky,smoothstep(-.14f,.1f,reflected.y));
-    float3 diffuseF = mix(f0,max(f0,float3(1-s.z)),pow5(1-nv));
-    // A still canal has a sharp mirror pass already. Avoid counting the
-    // blurred sky twice where the overhead sky is hidden by the quays.
-    float skyWeight=m==Water ? mix(.164f,1.f,smoothstep(.060f,.135f,s.z)) : 1.f;
-    light += softSky*diffuseF*visibility.x*(.16f+.36f*s.z)*(1-.77f*s.z)*skyWeight;
+    // Water already receives the visible sky through its reflected ray.
+    if (m!=Water) {
+        float3 reflected = reflect(ray,n);
+        float3 softSky = (v.pad0&1u) ? imageSky(skySpec,golden,reflected,sun,s.z,v.pad0)
+            : mix(float3(.136f,.11f,.097f),float3(.43f,.54f,.69f),saturate(.5f+.5f*reflected.y));
+        softSky=mix(float3(.136f,.11f,.097f),softSky,smoothstep(-.14f,.1f,reflected.y));
+        float3 diffuseF = mix(f0,max(f0,float3(1-s.z)),pow5(1-nv));
+        light += softSky*diffuseF*visibility.x*(.16f+.36f*s.z)*(1-.77f*s.z);
+    }
     float distance=length(p);
     float density=(0.000285f+.000262f*exp(-abs(ray.y)*8.f))*mix(1.f,0.550f,smoothstep(25.f,220.f,v.eyeTime.y));
     // Clear mornings keep the short street views distinct. Preserve the
@@ -1411,23 +1396,15 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
     float nv = saturate(dot(-ray,n));
     float3 r = reflect(ray,n);
     bool dark=(v.pad0&night::flag)!=0;
+    float4 hit = 0;
+    if (m==Water) hit=water::reflected(mirror,ray,r,z,rough,v);
+    // Most quay pixels are completely covered. Skip the dome in that case.
+    float3 sky = 0;
+    if (hit.w<.99999f) sky=sceneSky(skySpec,golden,r,v.sun.xyz,v.pad0,rough);
     float3 ground = float3(.112f,.101f,.087f)*(.68f+.32f*saturate(r.y+1));
     if (dark) ground=float3(.014f,.012f,.014f);
-    float3 sky = sceneSky(skySpec,golden,r,v.sun.xyz,v.pad0,rough);
     float3 environment = mix(ground,sky,smoothstep(-.16f,.21f,r.y));
-    float4 hit = 0;
-    if (m==Water) {
-        float2 flat = .5f+(projectScreen(ray,v).xy-.5f)/1.12f;
-        float2 tilted = .5f+(projectScreen(r*float3(1,-1,1),v).xy-.5f)/1.12f;
-        float distance = mirror.sample(bilinear,flat).w;
-        float parallax = distance>0 ? saturate(1-z/distance) : 1;
-        float2 warped = mix(flat,tilted,parallax);
-        float4 sample = mirror.sample(bilinear,warped);
-        float2 edge = min(warped,1-warped);
-        float confidence = smoothstep(0.f,.035f,min(edge.x,edge.y))*
-                           smoothstep(z*.93f,z*1.01f,sample.w);
-        hit = float4(sample.xyz,confidence);
-    } else if (z<240.f) {
+    if (m!=Water && z<240.f) {
         hit = traceReflection(p,n,r,z,rough,v,depth,light,surface);
     }
     if (!dark && (v.pad0&4u) && (m==Paint || m==Glass || m==Facade || m==Chrome) && hit.w<1.f) {
@@ -1448,17 +1425,17 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
     if (m!=Water && z<64.f && hit.w<.98f)
         environment=localEnvironment(environment,p,n,r,v,overhead,localColour);
     float3 radiance = mix(environment,hit.xyz,hit.w);
-    if (dark && m==Water) {
-        // Keep the clipped quay and its lights, even at a high viewing angle.
-        // Off the reflected geometry, dark water sees only the night dome.
-        radiance*=mix(float3(.42f,.53f,.67f),float3(.89f,.88f,.86f),hit.w);
-    } else if (m==Water) {
-        float calm=1-smoothstep(.052f,.136f,rough);
-        radiance *= mix(float3(.645f,.779f,.848f),float3(.41f,.579f,.524f),calm);
+    if (m==Water) {
+        // The footprint is premultiplied. Open taps see the sky, never the
+        // generic brown lower hemisphere used by non-water materials.
+        float3 dome=dark ? sky*float3(.42f,.53f,.67f) : min(sky,float3(3.2f));
+        float3 tint=dark ? float3(.89f,.88f,.86f) :
+            mix(float3(.57f,.71f,.69f),float3(.74f,.84f,.9f),smoothstep(.05f,.14f,rough));
+        radiance=hit.xyz*tint+(1.f-hit.w)*dome*(dark ? float3(1) : tint);
     }
     if(!dark && (m==Glass || m==Facade)) radiance= min(radiance,float3(.865f,.982f,1.116f))*float3(.80f,.92f,.99f);
     float3 f = fresnel(reflectance(m,base),nv);
-    if (dark && m==Water) f=max(f,float3(.125f));
+    if (m==Water) f=water::fresnel(nv);
     if (m==Paint) f = coatReflection(nv);
     if (m==Glass || m==Facade) {
         float coating=(m==Facade ? 1.f : smoothstep(.048f,.176f,base.g));
@@ -1501,6 +1478,7 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
         uint m = gMaterial(paint.a);
         if (m==Water || m==Glass || m==Facade || m==Metal || m==Chrome || m==Paint) {
             float4 s = surface.read(px);
+            if (m==Water) s.xyz=water::unpack(s.xyz);
             float3 n = decodeNormal(s.xy);
             float z = eyeDepth(raw,v);
             float2 offset = s.w<.5f ? v.jitter.xy*v.viewport.zw : float2(0);
