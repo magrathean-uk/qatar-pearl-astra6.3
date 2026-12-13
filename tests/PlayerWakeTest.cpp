@@ -5,6 +5,9 @@
 //   playerwake trace      the same, plus the Cruiser once a second from 10 s (odometer, speed, wait)
 // Built with -DPEARL_PLAYERWAKE_OFF the same program measures the stock rule (side by side; the phantom stop must
 // still be there, else the witness is lost).
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wsubobject-linkage"
+#endif
 #define EXITRELEASE_LIBRARY
 #include "Motion.cpp"
 #include "ExitReleaseTest.cpp"
