@@ -304,6 +304,7 @@ struct Cover {
 #include "BoulevardShoulder.hpp"
 #include "SlipLawn.hpp"
 #include "SlipParapet.hpp"
+#include "CanalPiers.hpp"
 #include "BoulevardMerge.hpp"
 #include "TeatroApron.hpp"
 
@@ -316,6 +317,7 @@ struct Builder {
   HayrTaper hayrTaper;
   BoulevardMerge boulevardMerge;
   SlipParapet slipParapet;
+  CanalPiers canalPiers;
   TeatroApron teatroApron;  // Corso Venezia garage apron at Teatro Palazzo 4 (TeatroApron.hpp)
   RoadFaces faces;
   marsa_span::Span span;
@@ -1668,6 +1670,8 @@ struct Builder {
         std::vector<std::vector<Vertex>> rail; Color white{0.95f, 0.95f, 0.93f};
         float lastPost = -1e9f;
         if (crest) {  // two round white tubes 0.87 and 1.02 m above the pavement on posts, panel joints every 3 m (Q_0906)
+          CanalPiers::Cuts cuts;
+          if (rows[i].n.x<0) cuts=canalPiers.build(detail,faces,byId(CanalPiers::bridge),R);
           for (float off : {0.17f, 0.32f}) {
             std::vector<std::vector<Vertex>> tube;
             for (size_t k = i; k <= j; k++) {
@@ -1677,13 +1681,14 @@ struct Builder {
                 ring.push_back(VX(c + d * 0.024f, d, rows[k].along, float(q) / 6, white, Metal)); }
               tube.push_back(std::move(ring));
             }
-            strip(detail, tube, std::vector<char>(6, 1));
+            CanalPiers::tubes(detail,tube,cuts);
           }
           float lastJoint = rows[i].along;
           for (size_t k = i; k <= j; k++) {
             const auto& rw = R[k - i]; float wh = rw[7].p.y - rw[6].p.y; Vec3 n = rows[k].n, X = n, Z = perpR(n);
             if (wh < 0.69f || rows[k].along - lastJoint < 3.f) continue;
             lastJoint = rows[k].along; Vec3 top = (rw[7].p + rw[9].p) * 0.5f;
+            if (std::any_of(cuts.begin(),cuts.end(),[&](auto g){return lastJoint>=g.start && lastJoint<=g.end;})) continue;
             box(detail.at(top), top + kUp * 0.17f, X, Z, {0.025f, 0.17f, 0.025f}, white, Metal);
             box(detail.at(top), lerp(rw[6].p, rw[7].p, 0.5f) - n * 0.004f, X, Z, {0.006f, wh * 0.5f - 0.01f, 0.007f}, cream * 0.86f, Stucco);
           }
@@ -3654,6 +3659,7 @@ struct Builder {
     };
     place(veneziarail::pierMesh(), venPiers, veneziarail::kPierFar, false);
     place(veneziarail::bayMesh(), venBays, veneziarail::kBayFar, true);
+    if (!canalPiers.crowns.empty()) place(CanalPiers::crown(),canalPiers.crowns,kDetailFar,false);
     out(detail, st.bytesSurface); out(marks, st.bytesMarkings); out(decals, dec); st.bytesMarkings += dec; out(far, st.bytesFar);
   }
 
