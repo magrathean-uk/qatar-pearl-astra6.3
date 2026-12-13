@@ -2319,6 +2319,7 @@ struct Motion::Impl {
     const Path& C = paths[conn];
     float myEta = std::max(0.1f, dStopLane / std::max(d.speed, 1.5f));
     for (int c2 : C.conflicts) if (occupiedConn(c2, B, d.self)) { whyDbg = 100000 + c2; return true; }
+    if (circleEntryBlocked(d, conn)) return true;
     if (loopFull(d, C)) { whyDbg = 7; return true; }
     if (d.self < int(cars.size()) && deadEndFull(d.self, conn)) { whyDbg = 4; return true; }
     int follow = d.self == int(cars.size()) ? ap.follow : cars[d.self].follow;
@@ -2869,7 +2870,9 @@ struct Motion::Impl {
     if (stopConn >= 0 && dStop >= -0.5f && dStop < 50.0f) {
       const float brake = u * u / (2 * 5.5f);
       bool committed = (dStop - d.hl) < brake && u > 2.0f;
+      if (committed && circleEntryMustStop(d, stopConn, dStop)) committed = false;
       bool yield = !committed && mustYield(d, stopConn, std::max(0.0f, dStop), B);
+      if (yield) circleEntryHold(d, stopConn, brake, dStop);
       if (!committed && (circleMeter(d, stopConn, brake, dStop) || yield)) {
         o.yielding = true; o.dStop = dStop;
         acc = std::min(acc, idm((std::max(0.0f, dStop) - d.hl) + 1.2f, 0));
@@ -3169,6 +3172,7 @@ struct Motion::Impl {
   }
 
 #include "TurnClash.inl"
+#include "CircleEntry.inl"
 
   // On a short link a turn can be inside stopping distance at the
   // instant the route becomes known. If that turn would put the car
