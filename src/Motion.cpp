@@ -5,6 +5,7 @@
 #include "RubbiPlots.hpp"
 #include "BarrierContact.hpp"
 #include "ArrivalParking.hpp"
+#include "ParkingSupport.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -1079,7 +1080,165 @@ struct Motion::Impl {
     p.roll = std::atan2(0.5f * (y[0] + y[2] - y[1] - y[3]), 2 * wl);
     return true;
   }
-  bool addParked(V2 c, float yaw, uint32_t style, bool lot = false, const std::vector<V2>* bay = nullptr, bool isBay = false) {
+  // Parking-only geometry, discarded after placement. The upper tower can
+  // overlap the garage. Only its recessed ground-floor walls occupy bays.
+  struct BayEdges {
+    std::vector<Obb> walls;
+    std::vector<std::vector<V2>> raised;
+    Grid grid{12};
+    void strip(std::vector<V2> p) {
+      addBox(grid, int(raised.size()), p);
+      raised.push_back(std::move(p));
+    }
+    void wall(V2 a, V2 b, V2 depth) {
+      walls.push_back({(a + b + depth) * .5f, norm(b - a), norm(depth), len(b - a) * .5f, len(depth) * .5f + .01f});
+    }
+    void groundEdges(const MapData& map) {
+      for (const Way& w : map.ways) {
+        // Roads follows the unsmoothed survey through bends. Motion rounds
+        // these nodes for traffic, which can expose the outside of the bend.
+        if (w.get("service") == "parking_aisle" && trafficgraph::laneWay(w) && !isBridge(w) && !isTunnel(w)) {
+          for (size_t j = 1; j + 1 < w.pts.size(); ++j) {
+            V2 a = xz(w.pts[j-1]), b = xz(w.pts[j]), c = xz(w.pts[j+1]);
+            V2 u = norm(b - a), v = norm(c - b);
+            if (dot(u, v) > std::cos(.12f)) continue; // same cut as smoothLine
+            float cut = std::min({.4f * len(b - a), .4f * len(c - b), 4.f});
+            float side = (cross(u, v) > 0 ? -1.f : 1.f) * (roadHalfWidth(w) + kKerbW);
+            V2 p = perp(u) * side, q = perp(v) * side;
+            strip({b, b - u * cut + p, b + p, b + perp(norm(u + v)) * side, b + q, b + v * cut + q});
+          }
+        }
+        if (!w.closed || w.pts.size() < 3) continue;
+        // Districts::marinaBase at the overlap with garage 155286893.
+        bool tower = w.id == 1053404362;
+        bool pool = w.get("pearl") == "water" && (w.get("leisure") == "swimming_pool" || w.get("water") == "pool");
+        if (!tower && !pool) continue;
+        std::vector<V2> ring;
+        for (Vec3 v : w.pts) ring.push_back(xz(v));
+        float sign = polyArea(ring) > 0 ? 1.f : -1.f;
+        for (size_t j = 0; j < ring.size(); ++j) {
+          V2 a = ring[j], b = ring[(j + 1) % ring.size()];
+          if (len(b - a) < .05f) continue;
+          V2 in = perp(norm(b - a)) * sign;
+          if (tower) wall(a, b, in * 1.76f);
+          // Terrain draws a 30 cm coping outwards even for a level 2
+          // pool. Its interior leaves the garage floor unobstructed.
+          if (pool) strip({a, b, b - in * .30f, a - in * .30f});
+        }
+      }
+    }
+    struct Arm {
+      V2 d; float half, band, limit, trim; bool aisle;
+      const Way* way;
+      int start, step;
+      // The cut can fall on the next segment of a bending approach.
+      std::pair<V2,V2> mouth(float side) const {
+        float s = std::min(trim, limit);
+        auto& points = way->pts;
+        V2 p = xz(points[start]), dir = d;
+        for (int i = start + step; i >= 0 && i < int(points.size()); i += step) {
+          V2 q = xz(points[i]);
+          float distance = len(q - p);
+          if (distance < 1e-4f) continue;
+          dir = (q - p) / distance;
+          if (distance >= s) break;
+          s -= distance; p = q;
+        }
+        return {p + dir * s + perp(dir) * (side * half), dir};
+      }
+    };
+    BayEdges(const MapData& map, const std::vector<Edge>& roads, const std::vector<V2>& nodes) {
+      groundEdges(map);
+      std::vector<std::vector<Arm>> arms(nodes.size());
+      for (int i = 0; i < int(roads.size()); ++i) {
+        const Edge& e = roads[i];
+        if (e.way < 0 || (e.rev >= 0 && i > e.rev)) continue;
+        const Way& w = map.ways[e.way];
+        float band = kKerbW + paveFor(w);
+        if (isQanatCrest(w)) for (size_t j = 1; j < e.pts.size(); ++j) {
+          // The west parapet projects beyond the kerb and footway.
+          if (std::max(e.h[j-1], e.h[j]) <= .12f) continue;
+          V2 n = perp(norm(e.pts[j] - e.pts[j-1]));
+          if (n.x > 0) n = -n;
+          V2 offset = n * (e.half + band);
+          wall(e.pts[j-1] + offset, e.pts[j] + offset, n * .32f);
+        }
+        if (w.get("highway") != "service" || e.bridge || isTunnel(w)) continue;
+        auto arm = [&](int node, int step) {
+          for (int j = 0; j < int(w.pts.size()); ++j) {
+            if (j + step < 0 || j + step >= int(w.pts.size()) || nodeKey(xz(w.pts[j])) != nodeKey(nodes[node])) continue;
+            V2 dir = norm(xz(w.pts[j + step]) - nodes[node]);
+            arms[node].push_back({dir, e.half, band, .45f * e.len, .5f, e.aisle, &w, j, step});
+            break;
+          }
+        };
+        arm(e.from, 1);
+        arm(e.to, -1);
+      }
+      // At an aisle junction the kerb cuts across the space between the
+      // straight arms. Match Roads' 3 m service return and shared trim at
+      // each mouth. Only the tyre patches need to avoid this low strip.
+      for (size_t node = 0; node < arms.size(); ++node) {
+        auto& ends = arms[node];
+        if (ends.size() < 3 || std::none_of(ends.begin(), ends.end(), [](auto& a) { return a.aisle; })) continue;
+        std::sort(ends.begin(), ends.end(), [](const Arm& a, const Arm& b) { return yawOf(a.d) < yawOf(b.d); });
+        for (size_t k = 0; k < ends.size(); ++k) {
+          Arm& a = ends[k]; Arm& b = ends[(k + 1) % ends.size()];
+          float s = cross(a.d, b.d), c = dot(a.d, b.d);
+          if (s <= .001f || c < -.995f) continue;
+          float t = 3.f * (1 + c) / s;
+          a.trim = std::max(a.trim, (b.half + c * a.half) / s + t);
+          b.trim = std::max(b.trim, (a.half + c * b.half) / s + t);
+        }
+        for (size_t k = 0; k < ends.size(); ++k) {
+          const Arm& a = ends[k]; const Arm& b = ends[(k + 1) % ends.size()];
+          if (cross(a.d, b.d) <= .001f || dot(a.d, b.d) < -.995f) continue;
+          V2 origin = nodes[node];
+          auto [p, u] = a.mouth(1);
+          auto [q, v] = b.mouth(-1);
+          float s = cross(u,v);
+          if (s <= .001f) continue;
+          V2 mid = p + u * (cross(q-p,v) / s);
+          if (dot(p - mid, u) <= 0 || dot(q - mid, v) <= 0) continue;
+          // The footway splays between the two approach widths. Using
+          // the wider band throughout would cut into adjacent aisle bays.
+          V2 start = p + perp(u) * a.band, span = q - perp(v) * b.band - start;
+          std::vector<V2> apron{origin};
+          for (int j = 0; j <= 8; ++j) {
+            float t = j / 8.f;
+            V2 x = p * ((1-t)*(1-t)) + mid * (2*t*(1-t)) + q * (t*t);
+            V2 tangent = (mid - p) * (1-t) + (q - mid) * t;
+            V2 n = -perp(norm(tangent));
+            float det = cross(n, span);
+            float w = std::fabs(det) > 1e-4f ? cross(start - x, span) / det : a.band;
+            apron.push_back(x + n * clampf(w, kKerbW, std::max(a.band, b.band)));
+          }
+          strip(std::move(apron));
+        }
+      }
+    }
+  };
+  bool supported(const BayEdges& extra, const Obb& o, const TrafficCar& car) const {
+    for (const Obb& wall : extra.walls) {
+      V2 n; float depth;
+      if (satObb(o, wall, n, depth)) return false;
+    }
+    const float sr = std::sin(car.pose.roll), cr = std::cos(car.pose.roll);
+    const float sp = std::sin(car.pose.pitch), cp = std::cos(car.pose.pitch);
+    for (int i = 0; i < 4; ++i) {
+      Vec3 w = parking::patch(car.style, i);
+      V2 q = o.c + o.r * (w.x * cr) + o.f * (w.x * sr * sp - w.z * cp);
+      float h; bool aisle;
+      int surface = surfaceAt(q, &h, &aisle);
+      float y = car.pose.p.y - w.z * sp - w.x * sr * cp;
+      if (surface == 1 || surface == 3 || (surface == 0 && !aisle) ||
+          std::fabs(h - y) > .02f || (surface != 0 && inAny(extra.raised, extra.grid, q))) return false;
+    }
+    return true;
+  }
+  bool addParked(V2 c, float yaw, uint32_t style, bool lot = false, const std::vector<V2>* bay = nullptr,
+                 const BayEdges* check = nullptr, int replace = -1) {
+    bool isBay = bay != nullptr;
     CarDims d = kDims[style % kCarStyles];
     Obb o = mkObb(c, yaw, d.length * 0.5f, d.width * 0.5f);
     V2 cs[4]; corners(o, cs);
@@ -1093,13 +1252,82 @@ struct Motion::Impl {
     for (int i : qp) { V2 n; float dp; if (satObb(isBay ? og : o, parkedObb[i], n, dp)) { if (isBay) bayStats.gap++; return false; } }
     TrafficCar t; t.pose.p = {c.x, 0, c.z}; t.pose.yaw = yaw; t.style = style;
     if (isBay && !bayFooting(o, bay, t.pose)) return false;
-    int id = int(parkedPub.size());
-    parkedPub.push_back(t); parkedObb.push_back(o); parkGrid.add(id, c);
-    parkGrid.add(id, c + o.f * o.hl); parkGrid.add(id, c - o.f * o.hl);
+    if (check && !supported(*check, o, t)) return false;
+    int id = replace < 0 ? int(parkedPub.size()) : replace;
+    if (replace < 0) { parkedPub.push_back(t); parkedObb.push_back(o); }
+    else { parkedPub[id] = t; parkedObb[id] = o; }
+    indexParked(id);
     return true;
+  }
+  void indexParked(int id) {
+    const Obb& o = parkedObb[id]; V2 c = o.c;
+    parkGrid.add(id, c);
+    parkGrid.add(id, c + o.f * o.hl); parkGrid.add(id, c - o.f * o.hl);
+  }
+  static bool nearBay(V2 q, const std::vector<V2>& poly) {
+    if (pointInPoly(q, poly)) return true;
+    for (size_t i = 0; i < poly.size(); i++) if (segDist(q, poly[i], poly[(i + 1) % poly.size()]) < kBayOverhang) return true;
+    return false;
+  }
+  struct Retry { int id; const Way* way; V2 centre, axis; };
+  void refitBays(const std::vector<Retry>& retries, const BayEdges& extra) {
+    if (retries.empty()) return;
+    // Reserve all good bookings before trying alternatives, including cars
+    // later in the row. Keep each successful refit in its original slot.
+    std::vector<bool> vacant(parkedPub.size());
+    for (const Retry& r : retries) vacant[r.id] = true;
+    parkGrid.clear();
+    for (int i = 0; i < int(parkedPub.size()); ++i) if (!vacant[i]) indexParked(i);
+    // Search from the chosen position in 5 cm steps. Cover both ends of
+    // the original ±1.20 m search plus 12 cm slack. The narrowest hatch
+    // (1.70 m) has at most 45 cm either side in its 2.60 m bay.
+    constexpr float step = .05f, longitudinal = 1.32f, halfBay = 1.30f;
+    std::vector<V2> shifts;
+    for (int i = -52; i <= 52; ++i) for (int j = -9; j <= 9; ++j) shifts.push_back({i * step, j * step});
+    std::stable_sort(shifts.begin(), shifts.end(), [](V2 a, V2 b) { return dot(a,a) < dot(b,b); });
+    for (const Retry& r : retries) {
+      const TrafficCar original = parkedPub[r.id];
+      const Obb o = parkedObb[r.id];
+      std::vector<V2> poly;
+      for (Vec3 v : r.way->pts) poly.push_back(xz(v));
+      bool lot = r.way->get("amenity") == "parking";
+      std::vector<uint32_t> order{original.style};
+      for (uint32_t s = 0; s < kCarStyles; ++s) if (kDims[s].length < kDims[original.style].length) order.push_back(s);
+      std::stable_sort(order.begin(), order.end(), [](uint32_t a, uint32_t b) { return kDims[a].length > kDims[b].length; });
+      for (uint32_t style : order) {
+        auto d = kDims[style];
+        V2 across = perp(r.axis);
+        float half = .5f * (d.width * std::fabs(dot(o.r, across)) + d.length * std::fabs(dot(o.f, across)));
+        for (V2 shift : shifts) {
+          V2 q = o.c + r.axis * shift.x + across * shift.z;
+          if (std::fabs(dot(q - r.centre, r.axis)) > longitudinal || std::fabs(shift.z) + half > halfBay || !pointInPoly(q, poly)) continue;
+          V2 cs[4]; corners({q, o.f, o.r, d.length * .5f, d.width * .5f}, cs);
+          if (!std::all_of(cs, cs + 4, [&](V2 v) { return nearBay(v, poly); })) continue;
+          if (!addParked(q, original.pose.yaw, style, lot, &poly, &extra, r.id)) continue;
+          if (style == original.style) parkedPub[r.id].id = original.id;
+          vacant[r.id] = false;
+          break;
+        }
+        if (!vacant[r.id]) break;
+      }
+    }
+    if (std::none_of(vacant.begin(), vacant.end(), [](bool v) { return v; })) return;
+    parkGrid.clear();
+    int count = 0;
+    for (int i = 0; i < int(parkedPub.size()); ++i) if (!vacant[i]) {
+      parkedPub[count] = parkedPub[i]; parkedObb[count] = parkedObb[i];
+      indexParked(count++);
+    }
+    parkedPub.resize(count); parkedObb.resize(count);
   }
   void buildParked(const MapData& map) {
     buildBayLayers(map);
+    BayEdges extra(map, edges, nodePos);
+    std::vector<Retry> retries;
+    auto check = [&](const Way& way, V2 centre, V2 axis) {
+      if (!supported(extra, parkedObb.back(), parkedPub.back()))
+        retries.push_back({int(parkedPub.size()) - 1, &way, centre, axis});
+    };
     for (int wi = 0; wi < int(map.ways.size()); wi++) {
       const Way& w = map.ways[wi];
       if (trafficgraph::laneWay(w) && !isBridge(w) && !isTunnel(w)) {
@@ -1134,7 +1362,8 @@ struct Motion::Impl {
         for (size_t i = 0; i < poly.size(); i++) { V2 d = poly[(i + 1) % poly.size()] - poly[i]; if (len(d) > bl) { bl = len(d); best = norm(d); } }
         uint32_t h = hash32(uint64_t(w.id), 77);
         if ((h & 1023) / 1024.0f > 0.6f) continue;
-        addParked(c, yawOf(best) + ((h >> 20) % 10 < 3 ? PI : 0.f), (h >> 12) % kCarStyles, false, &poly, true);
+        if (addParked(c, yawOf(best) + ((h >> 20) % 10 < 3 ? PI : 0.f), (h >> 12) % kCarStyles, false, &poly))
+          check(w, c, best);
       } else if (w.get("amenity") == "parking" && w.closed && w.pts.size() >= 3) {
         // Qanat courtyards cover basement decks. Only explicit surface bays belong above them.
         if (w.get("parking") == "underground" || w.get("location") == "underground") continue;
@@ -1147,11 +1376,6 @@ struct Motion::Impl {
         const float yaw = yawOf(pr);
         // A body may reach kBayOverhang past a mapped outline (outlines sit up to a metre off the survey), never further:
         // the old 1 m let cars nose into the hedge and planter strip along Street 201 (first4k/k1) and onto lawns.
-        auto nearPoly = [&](V2 q) {
-          if (pointInPoly(q, poly)) return true;
-          for (size_t i = 0; i < poly.size(); i++) if (segDist(q, poly[i], poly[(i + 1) % poly.size()]) < kBayOverhang) return true;
-          return false;
-        };
         // Bays 2.6 m wide in rows 5.6 m deep (2.5 x 5.5 m painted bay plus tolerance), so the longest style (5.3 m) keeps
         // 0.3 m off the car behind; the old 5.2 m rows put 5.3 m cars nose to tail.
         for (float a = minA + 1.3f; a < maxA; a += 2.6f) for (float b = minB + 2.8f; b < maxB; b += 5.6f) {
@@ -1197,22 +1421,23 @@ struct Motion::Impl {
               V2 cc = c + pr * sh; if (!pointInPoly(cc, poly)) continue;
               Obb o = mkObb(cc, cyaw, 0.5f * cd.length, 0.5f * cd.width); V2 cs[4]; corners(o, cs);
               bool ok = true; float clr = std::min(0.5f, roadClear(cc, true));
-              for (V2 q : cs) { if (!nearPoly(q)) ok = false; clr = std::min(clr, roadClear(q, true)); }
+              for (V2 q : cs) { if (!nearBay(q, poly)) ok = false; clr = std::min(clr, roadClear(q, true)); }
               if (surveyed) {
                 // Try the actual wheel contact at 5 cm intervals before
                 // giving up on the van and substituting a shorter car.
-                if (ok && clr >= -.1f && addParked(cc, cyaw, style, true, &poly, true)) { placed = true; break; }
+                if (ok && clr >= -.1f && addParked(cc, cyaw, style, true, &poly)) { placed = true; break; }
                 continue;
               }
               if (ok && clr > bestClr + 1e-3f) { bestClr = clr; bestC = cc; }
             }
             if (surveyed) continue;
-            if (bestClr > -1e8f) placed = addParked(bestC, cyaw, style, true, &poly, true); else bayStats.outline++;
+            if (bestClr > -1e8f) placed = addParked(bestC, cyaw, style, true, &poly); else bayStats.outline++;
           }
           // Video 01 Q_0866 shows the ivory and navy saloons backed up to
           // the grass before the vans. Keep fallbacks on ordinary paint.
           if (placed && (bay == 0 || bay == 1 || bay == 2 || bay == 8) && parkedPub.back().style == first)
             parkedPub.back().id = 20100u + uint32_t(bay);
+          if (placed) check(w, c, pr);
         }
       }
     }
@@ -1224,6 +1449,7 @@ struct Motion::Impl {
         court->bays.push_back(parkedObb.back());
       }
     }
+    refitBays(retries, extra);
   }
   bool cnt_isJunction(V2 a, V2 b, float s, float l) {  // is either end of the segment a junction (near another road)?
     V2 d = norm(b - a); V2 pt = (s < 9) ? a : b; (void)d; (void)l;
