@@ -6,13 +6,20 @@ work="$CLEAN_DEV_BUILDS/pearl-driverinput"
 mkdir -p "$work"
 out="${PEARL_OUT:-$work/build}"
 res="$out/The Pearl Qatar.app/Contents/Resources"
-if [[ -z ${PEARL_OUT:-} ]]; then
-  # Reuse only this checkout's native world objects while iterating on App.mm.
-  stamp="$work/world-built"
-  if [[ ! -e "$stamp" || ! -e "$res/Pearl.metallib" ||
-        -n $(find src assets tools/build.sh ! -name App.mm ! -name CaptureOptions.hpp -newer "$stamp" -print -quit) ]]; then
+if [[ -n ${PEARL_OUT:-} ]]; then
+  # A supplied build must be complete and from these sources (tools/native-fixtures.sh).
+  bash tools/native-fixtures.sh --verify-build "$PEARL_OUT"
+else
+  # Reuse this routed build only while every source it compiled is byte-identical.
+  # App.mm is compiled into the test itself, so editing it needs no rebuild.
+  stamp="$work/world-source.sha256"
+  want=$(bash tools/native-fixtures.sh --fingerprint --except src/App.mm)
+  if [[ ! -s "$stamp" || $(cat "$stamp") != "$want" || ! -e "$res/Pearl.metallib" ]]; then
+    printf 'building\n' > "$stamp"
     PEARL_OUT="$out" bash tools/build.sh
-    touch "$stamp"
+    [[ $(bash tools/native-fixtures.sh --fingerprint --except src/App.mm) == "$want" ]] ||
+      { echo 'Sources changed during the build' >&2; exit 1; }
+    printf '%s\n' "$want" > "$stamp"
   fi
 fi
 objects=()

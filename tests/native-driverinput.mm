@@ -152,6 +152,125 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     check(e.haze == before && e.sunSlot == slot && !e.frame().haze, "H restores clear light");
   }
 
+  // J (St Regis drive) and N (night) through the same keyDown path as H and L.
+  // J starts or restarts the hands-free route, any driving key takes over in
+  // place, P, T, I and Delete replace it; N is light only and never touches
+  // the drive. Neither changes haze, mute, camera or the L sun slot.
+  {
+    const Key regisKey{38, @"j"}, nightKey{45, @"n"}, sunKey{37, @"l"};
+    const bool night0 = e.night, haze0 = e.haze, muted0 = output->muted;
+    const int slot0 = e.sunSlot, view0 = e.camera;
+    tap(w, resetKey);
+    const Pose parked = e.motion.player();
+    auto same = [](const Pose &a, const Pose &b) {
+      return length(a.p - b.p) < .0001f && a.yaw == b.yaw && a.speed == b.speed;
+    };
+    auto unchanged = [&](const char *label) {
+      check(e.haze == haze0 && e.sunSlot == slot0 && e.camera == view0 &&
+                output->muted == muted0 && e.frame().haze == haze0, label);
+    };
+    check(e.regisDrive.ready(), "St Regis route loaded");
+    [w sendEvent:event(w, regisKey, NSEventTypeKeyDown, false, NSEventModifierFlagCommand)];
+    check(!e.opt.arrival && !e.opt.demo && !e.keys[38] && same(e.motion.player(), parked),
+          "Command-J is not a game key");
+    press(w, regisKey);
+    const Pose gate = e.motion.player();
+    [w sendEvent:event(w, regisKey, NSEventTypeKeyDown, true)];
+    release(w, regisKey);
+    check(e.opt.arrival && e.opt.demo && !e.opt.tour && !e.opt.causeway && !e.director.active() &&
+              e.regisLook.enabled && !gate.speed && !e.lookYaw &&
+              std::hypot(gate.p.x + 1134.6f, gate.p.z + 93.1f) < 1.f && same(e.motion.player(), gate),
+          "J starts the St Regis drive on Street 110, repeat ignored");
+    unchanged("J keeps haze, sun slot, camera and mute");
+    for (int i = 0; i < 600; ++i) e.step();
+    const Pose rolling = e.motion.player();
+    fprintf(stderr, "J after 5 s: x=%.3f z=%.3f speed=%.3f m/s moved=%.3f m\n", rolling.p.x,
+            rolling.p.z, rolling.speed, length(rolling.p - gate.p));
+    check(e.opt.arrival && e.opt.demo && e.regisLook.enabled && length(rolling.p - gate.p) > 1.f,
+          "J drives hands-free");
+    [w sendEvent:event(w, regisKey, NSEventTypeKeyDown, true)];
+    check(e.opt.arrival && same(e.motion.player(), rolling), "held J repeat does not restart the drive");
+
+    // N during the drive: light only, one toggle per fresh press.
+    [w sendEvent:event(w, nightKey, NSEventTypeKeyDown, false, NSEventModifierFlagCommand)];
+    check(e.night == night0 && !e.keys[45], "Command-N is not a game key");
+    press(w, nightKey);
+    [w sendEvent:event(w, nightKey, NSEventTypeKeyDown, true)];
+    release(w, nightKey);
+    check(e.night != night0 && e.frame().night == e.night, "N toggles night once");
+    check(e.opt.arrival && e.opt.demo && e.regisLook.enabled && same(e.motion.player(), rolling),
+          "N keeps the St Regis drive in place");
+    unchanged("N keeps haze, sun slot, camera and mute");
+    for (int i = 0; i < 120; ++i) e.step();
+    check(e.opt.arrival && e.night != night0 && e.frame().night == e.night, "night persists while J drives");
+
+    // A second J restarts at the same pose and keeps the night setting.
+    tap(w, regisKey);
+    check(e.opt.arrival && e.opt.demo && same(e.motion.player(), gate) && e.night != night0,
+          "second J restarts the route and keeps night");
+
+    // Transfer to manual: W takes over between ticks, in place, no reset.
+    for (int i = 0; i < 600; ++i) e.step();
+    const Pose handover = e.motion.player();
+    press(w, wKey);
+    check(!e.opt.arrival && !e.opt.demo && e.keys[13] && same(e.motion.player(), handover),
+          "W takes over J between ticks without a reset");
+    e.step();
+    check(!e.opt.arrival && !e.opt.demo && !e.regisLook.enabled && e.controls.throttle == 1 &&
+              length(e.motion.player().p - handover.p) < 1.f && e.night != night0,
+          "manual throttle continues from the St Regis route");
+    release(w, wKey);
+    e.step();
+    check(!tour::takeover(e.controls) && !e.opt.demo, "key-up after J leaves manual control");
+    tap(w, regisKey);
+    check(e.opt.arrival && same(e.motion.player(), gate), "J after manual takeover restarts the route");
+    for (int i = 0; i < 240; ++i) e.step();
+    const Pose braking = e.motion.player();
+    tap(w, sKey);
+    check(!e.opt.arrival && !e.opt.demo && same(e.motion.player(), braking),
+          "brief brake tap takes over J between ticks");
+
+    // Autopilot selection: J and P, T, I replace each other; Delete parks.
+    tap(w, regisKey);
+    for (int i = 0; i < 240; ++i) e.step();
+    const Pose cruising = e.motion.player();
+    tap(w, demo);
+    check(!e.opt.demo && !e.opt.arrival && same(e.motion.player(), cruising), "P during J stops hands-free in place");
+    tap(w, demo);
+    check(e.opt.demo && !e.opt.arrival, "P selects the plain autopilot");
+    tap(w, regisKey);
+    check(e.opt.demo && e.opt.arrival && same(e.motion.player(), gate), "J replaces P");
+    tap(w, tourKey);
+    check(e.opt.tour && e.director.active() && !e.opt.arrival, "T replaces J");
+    tap(w, regisKey);
+    check(e.opt.arrival && !e.opt.tour && !e.director.active() && same(e.motion.player(), gate), "J replaces T");
+    tap(w, causewayKey);
+    check(e.opt.causeway && !e.opt.arrival, "I replaces J");
+    tap(w, regisKey);
+    check(e.opt.arrival && !e.opt.causeway && same(e.motion.player(), gate), "J replaces I");
+    tap(w, resetKey);
+    check(!e.opt.arrival && !e.opt.demo && e.holdAtStart && length(e.motion.player().p - parked.p) < .02f,
+          "Delete ends J at the default start");
+    e.step();
+    check(!e.regisLook.enabled && !e.regisLook.yaw && !e.regisLook.pitch, "St Regis glance cleared");
+
+    // A second N restores the daylight setting; L after N selects daylight.
+    tap(w, nightKey);
+    check(e.night == night0 && e.sunSlot == slot0 && e.frame().night == night0, "second N restores daylight");
+    tap(w, sunKey);
+    tap(w, nightKey);
+    tap(w, nightKey);
+    check(e.night == night0 && e.sunSlot == (slot0 + 1) % film::sunPresets, "N keeps the selected L sun");
+    tap(w, nightKey);
+    tap(w, sunKey);
+    check(!e.night && e.sunSlot == (slot0 + 2) % film::sunPresets, "L after N selects daylight");
+    for (int i = 2; i < film::sunPresets; ++i) tap(w, sunKey);
+    check(e.night == night0, "night restored");
+    unchanged("J and N leave haze, sun slot, camera and mute as found");
+    check(!e.opt.demo && !e.opt.arrival && !e.director.active() && length(e.motion.player().p - parked.p) < .02f,
+          "J and N checks end parked at the default start");
+  }
+
   press(w, aKey);
   [w makeFirstResponder:nil];
   check(!e.keys[0], "resigning keyboard focus releases steering");

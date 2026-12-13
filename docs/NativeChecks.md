@@ -1,0 +1,35 @@
+# Native checks (Mac)
+
+The Mac lane has two entry points. Both need `CLEAN_DEV_BUILDS`; every build output and log stays under it.
+
+| Command | What it runs | When |
+| --- | --- | --- |
+| `bash tools/native-test.sh` | App.mm syntax against stub headers, `bash -n` of every native script, the audio generator check, `tests/native-capture.sh` | quick lane, unchanged default |
+| `bash tools/native-test.sh --all` | the quick checks, then every `tests/native-*.sh` through `tools/native-fixtures.sh` | release gate |
+| `bash tools/native-fixtures.sh night driverinput` | only the named fixtures (`native-<name>.sh`) | focused reruns |
+
+## Release gate (`--all`)
+
+- One xcode hostload slot for the whole run (`--wait` 1800 s, `PEARL_NATIVE_WAIT` overrides). Fixtures that wrap themselves in hostload see `PLAN_XCODE_HELD` and run in place, so nothing nests. Started inside an existing xcode slot it does not take another.
+- The fixture set is `tests/native-*.sh` at run time: new fixtures join automatically; an empty set fails.
+- Every fixture runs even after a failure. Each prints `PASS name (s)` or `FAIL name exit N (s) log PATH` with the log tail; the summary names every failure and the run exits 1.
+- `RECESS_VALIDATION` is cleared so Metal validation stays on.
+- The source fingerprint (SHA-256 over `src/`, `assets/`, `tools/build.sh`) is taken at the start and again at the end; a change in between fails the run.
+
+## One app build (PEARL_OUT)
+
+Fixtures that read `PEARL_OUT` (today `native-driverinput.sh`) share one `tools/build.sh` output.
+
+- No `PEARL_OUT`: the runner builds once into its run directory, refuses if sources changed during the build, and stamps `pearl-source.sha256` in the output.
+- Supplied `PEARL_OUT` (a staged build): `tools/native-fixtures.sh --verify-build DIR` must pass first. It requires the executable, `Pearl.metallib`, `pearl.map` and an object for every `src/*.cpp` and `src/*.mm`. A stamped build must match the current fingerprint exactly. An unstamped build must have every artefact newer than every file in `src/` and `tools/build.sh` (fails safe: rebuild or unset `PEARL_OUT`). In both cases the bundle resources must equal `assets/` byte for byte; only build products may be extra.
+- `tests/native-driverinput.sh` run alone applies the same check to a supplied `PEARL_OUT`. Its own cached build is reused only while the content fingerprint (except `src/App.mm`, which the test compiles itself) is unchanged; file times no longer decide.
+
+## Driver input (J and N)
+
+`tests/native-driverinput.mm` sends real `NSEvent` key events through `PearlView keyDown`, as for H and L, and reads Engine state:
+
+- J (kVK 38): Command-J ignored; first press starts the St Regis route on Street 110 (about -1134.6, -93.1) with the glance on, held repeat ignored at the start and mid-drive, the route drives itself, a second J restarts at the identical pose.
+- Transfer to manual: W between ticks ends J in place (no reset), the next tick drives on manual throttle with the glance off; a brief S tap also takes over in place; J after manual restarts the route.
+- Selection: P during J stops hands-free in place; P, T and I each replace J and J replaces each of them; Delete ends J at the default start and clears the glance.
+- N (kVK 45): Command-N ignored; one toggle per fresh press (repeat ignored), the drive, pose, haze, sun slot, camera and mute stay as they were, night persists while J drives and across a J restart; a second N restores day and keeps the L sun; L after N selects daylight.
+- The block ends parked at the default start with haze, sun slot, camera and mute as found, so later checks are unaffected.
