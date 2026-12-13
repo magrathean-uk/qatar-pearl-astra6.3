@@ -1,5 +1,6 @@
 #pragma once
 #include "NightTypes.h"
+#include "RegisGlow.metal.h"
 
 // Private to Pearl.metal. All inputs to the light grid are absolute metres.
 // The sky, geometry, reflected waterfront and rear views share one exposure.
@@ -56,6 +57,7 @@ inline uint paneKey(uint flags, uint m, float3 p, float3 n, float2 uv, float3 ti
     if (!(flags&flag) || fixed<.5f || (m!=Facade && m!=Glass)) return 0;
     if (m==Glass && (uv.x>=1024 || abs(n.y)>.22f || p.y<3.15f ||
                      tint.g<.024f || tint.g>.49f)) return 0;
+    if (m==Glass && regisGlow::lobbyGlass(p,n)) return 0;
     int3 a = int3(floor(p*2.f+.371f));
     return 1u | (uint(a.x)*0x8da6b343u ^ uint(a.z)*0xd8163841u ^ uint(a.y)*0xcb1ab31fu);
 }
@@ -262,6 +264,7 @@ inline float3 shade(thread const Lights& lights, uint flags, uint m, float3 base
         pool.diffuse*=.33f;
     } else if (m==Stucco || m==Concrete || m==Stone || m==Pavers) direct*=.67f;
     float3 light=albedo*(ambient+pool.diffuse*direct)+pool.glint*direct+pool.cover;
+    light+=regisGlow::illuminate(world,n,-ray,base,m,rough,dist)*mix(.42f,1.f,ao)*mix(.65f,1.f,shelter);
     if (m==Interior) {
         // The LC300's leather has very little diffuse reflectance. A low,
         // broad sheen keeps the cowl profile visible against the windscreen.
