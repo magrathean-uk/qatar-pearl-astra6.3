@@ -118,8 +118,8 @@ def label(ax, az, lx, lz, name, anchor):
 
 
 label(-1350, -904, -1210, -1620, "GEWAN ISLAND", "start")
-label(2871, 603, 2370, 300, "ISOLA DANA", "end")
-label(-602, 75, -1045, 1010, "MARSA ARABIA", "end")
+label(2871, 603, 2370, 300, "ISOLA DANA   /   I", "end")
+label(-602, 75, -1045, 1010, "MARSA ARABIA   /   J", "end")
 label(-37, -710, 625, -1580, "MARSA MALAZ", "start")
 for key, (x, z, yaw, name) in enumerate(starts, 1):
     a, b = at(float(x), float(z))
@@ -167,13 +167,15 @@ for n, (k, v) in enumerate(
         ("C / drag", "Switch view / look around"),
         ("P", "Hands-free driving"),
         ("T / I", "Canal tour / Isola Dana"),
+        ("J", "St Regis arrival"),
         ("Delete", "Reset car"),
         ("L", "Morning / dawn / afternoon"),
+        ("N", "Switch night on or off"),
         ("H", "Toggle marine haze"),
         ("M", "Mute sound"),
     ]
 ):
-    y = 828 + n * 30
+    y = 827 + n * 25.5
     txt(a, y, k, 20, aqua, w=650)
     txt(a + 154, y, v, 20, white, w=450)
 out.append("</svg>")

@@ -16,8 +16,10 @@ The Land Cruiser waits with the parking brake on. Accelerate to move away, or pr
 | Look around or centre the view | Drag or right-click |
 | Cockpit, chase or bonnet view | C |
 | Morning, dawn or late afternoon | L |
+| Night or return to the previous daylight | N |
 | Switch marine haze on or off | H |
 | Canal tour or Isola Dana drive | T or I |
+| St Regis arrival on Marsa Arabia | J |
 | Toggle hands-free driving | P |
 | Recover the car | Delete |
 | Sound | M |
@@ -29,6 +31,8 @@ The [driving map](assets/guide/Map.pdf) shows the ten starts. Select **1** for Q
 ## Driving to the eastern islands
 
 Press **I** for the [guided 2.06 km drive](docs/Causeway.md). It crosses the bridge, follows Ras Saihan and stops just before the tip. Press **I** again to start over.
+
+Press **J** for the [598 m hotel approach](docs/ArrivalDrive.md). The Cruiser passes through the arch at Street 110, crosses the bridge and climbs to the St Regis entrance. Allow about two minutes. Press **N** during any drive for [night lighting](docs/Night.md). Press it again to restore daylight, or choose a different sun position with **L**.
 
 To drive there yourself, choose **8** for Fasht Al Heraif. Head east over the Ras Saihan bridge. The causeway continues for about 1.93 kilometres beyond the far abutment. Follow the main road by hand past the private islets to the turning circle. See the [extended chart](assets/guide/Map.pdf).
 
