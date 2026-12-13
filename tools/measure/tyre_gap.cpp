@@ -5,6 +5,7 @@
 #include "CaptureOptions.hpp"
 #include "DriveStarts.hpp"
 #include "Motion.hpp"
+#include "RenderScene.hpp"
 #include "Vehicles.hpp"
 #include "World.hpp"
 #include <algorithm>
@@ -13,18 +14,25 @@
 #include <map>
 #include <unordered_map>
 using namespace pearl;
-struct Tri { Vec3 a, b, c; };
+struct Tri { Vec3 a, b, c; uint32_t band; };
 struct Ground {  // fine 4 m cells; triangles wider than 128 m go to a coarse 128 m grid
+  struct Band { Vec3 centre; float start2, end2; };
+  std::vector<Band> bands;
   std::vector<Tri> t; std::unordered_map<int64_t, std::vector<uint32_t>> fine, coarse;
   static int64_t key(int x, int z) { return (int64_t(x) << 32) ^ uint32_t(z); }
   void add(const Scene& s) {
+    std::vector<render::Bounds> bounds;
+    for (const Mesh& m : s.meshes) bounds.push_back(render::bounds(m));
     for (const Instance& in : s.objects) {
+      auto p = render::place(in, bounds[in.mesh]);
+      uint32_t band = uint32_t(bands.size());
+      bands.push_back({p.world.centre, p.start2, p.end2});
       const Mesh& m = s.meshes[in.mesh]; Pose q; q.p = in.p; q.yaw = in.yaw; q.pitch = in.pitch; q.roll = in.roll;
       auto w = [&](Vec3 v) { return vehicles::carToWorld(q, {v.x * in.scale.x, v.y * in.scale.y, v.z * in.scale.z}); };
       for (size_t i = 0; i + 2 < m.i.size(); i += 3) {
         const Vertex& v0 = m.v[m.i[i]];
         if (v0.mat == Water || v0.mat == Leaves || v0.mat == Glass) continue;
-        Tri tr{w(v0.p), w(m.v[m.i[i + 1]].p), w(m.v[m.i[i + 2]].p)};
+        Tri tr{w(v0.p), w(m.v[m.i[i + 1]].p), w(m.v[m.i[i + 2]].p), band};
         Vec3 n = cross(tr.b - tr.a, tr.c - tr.a); float l = length(n);
         if (l < 1e-8f || std::fabs(n.y) / l < .3f) continue;  // walls and kerb faces cannot carry a tyre
         float x0 = std::min({tr.a.x, tr.b.x, tr.c.x}), x1 = std::max({tr.a.x, tr.b.x, tr.c.x});
@@ -37,8 +45,8 @@ struct Ground {  // fine 4 m cells; triangles wider than 128 m go to a coarse 12
     }
   }
   // Topmost surface at (x,z) no higher than ref+0.6 m: what the eye sees under a tyre, decks overhead excluded.
-  bool height(float x, float z, float ref, float& out) const {
-    bool hit = false; out = -1e9f;
+  bool height(float x, float z, float ref, Vec3 eye, float& out, float& all) const {
+    bool hit = false; out = all = -1e9f;
     auto scan = [&](const auto& g, float c) {
       auto it = g.find(key(int(std::floor(x / c)), int(std::floor(z / c)))); if (it == g.end()) return;
       for (uint32_t id : it->second) {
@@ -48,7 +56,12 @@ struct Ground {  // fine 4 m cells; triangles wider than 128 m go to a coarse 12
         float v = ((r.b.x - r.a.x) * (z - r.a.z) - (x - r.a.x) * (r.b.z - r.a.z)) / d;
         if (u < -1e-5f || v < -1e-5f || u + v > 1 + 1e-5f) continue;
         float h = r.a.y + u * (r.b.y - r.a.y) + v * (r.c.y - r.a.y);
-        if (h <= ref + .6f && h > out) { out = h; hit = true; }
+        if (h > ref + .6f) continue;
+        all = std::max(all, h);  // Original all-LOD ray, including hidden coarse chords.
+        const Band& band = bands[r.band];
+        Vec3 delta = band.centre - eye;
+        float d2 = dot(delta, delta);
+        if (d2 >= band.start2 && d2 < band.end2 && h > out) { out = h; hit = true; }
       }
     };
     scan(fine, 4.f); scan(coarse, 128.f); return hit;
@@ -70,7 +83,7 @@ struct Series {  // per = samples per frame, so the longest run reads in seconds
   }
 };
 // One draw's wheel residuals. "shipped" = pearl::drawVehicles, "seated" = vehicles::drawVehicles with groundOf(Motion).
-struct Stats { Series pm, pr, clean, tm, tr, tbody, first; Stats() { tbody.per = 1; } };
+struct Stats { Series pm, pr, all, preHit, clean, tm, tr, tbody, first; Stats() { tbody.per = 1; } };
 int main() {
   auto map = loadMap("assets/pearl.map");
   Scene world; buildTerrain(world, map); buildRoads(world, map);
@@ -118,7 +131,13 @@ int main() {
           for (auto& v : cars.meshes[in.mesh].v) low = std::min(low, vehicles::carToWorld(q, v.p).y);
           low += in.p.y; float hm = m.groundHeight(in.p, hintY), hg;
           (player ? S.pm : S.tm).add(low - hm, t, in.p); if (player && clean) S.clean.add(low - hm, t, in.p);
-          if (g.height(in.p.x, in.p.z, low, hg)) { (player ? S.pr : S.tr).add(low - hg, t, in.p); if (player && !path) gdiff.add(hg - hm, t, in.p); }
+          float all;
+          if (g.height(in.p.x, in.p.z, low, f.camera.p, hg, all)) {
+            (player ? S.pr : S.tr).add(low - hg, t, in.p);
+            if (player && !path) gdiff.add(hg - hm, t, in.p);
+            if (player && !hits) S.preHit.add(low - hg, t, in.p);
+          }
+          if (player && all > -1e9f) S.all.add(low - all, t, in.p);
           bool fresh = !player && std::find(atStart.begin(), atStart.end(), car->id) == atStart.end();
           if (!player && fresh && !firstId) { firstId = car->id; firstT = t; }
           if (!player && car->id == firstId) S.first.add(low - hm, t, in.p);
@@ -135,6 +154,7 @@ int main() {
     for (int path = 0; path < 2; path++) {
       const Stats& S = st[path]; std::printf(" %s\n", path ? "seated" : "shipped");
       S.pm.print("player motion"); S.clean.print("player clean"); S.pr.print("player mesh");
+      S.all.print("mesh all LODs"); S.preHit.print("mesh pre-hit");
       S.tm.print("traffic motion"); S.tr.print("traffic mesh"); S.tbody.print("traffic p*hb"); S.first.print("first passing");
     }
   }
