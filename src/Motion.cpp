@@ -240,7 +240,7 @@ struct Motion::Impl {
   std::vector<SegRef> segRefs; Grid pathGrid{24};
   struct RSeg { V2 a, b; float ha, hb, half; int edge; };
   std::vector<RSeg> rsegs; Grid roadGrid{24};
-  bool hasRasSaihanHead = false;
+  bool hasRasSaihanHead = false, hasRegisDrive = false;
   std::vector<Solid> solids; Grid solidGrid{32};
   std::vector<TrafficCar> parkedPub; std::vector<Obb> parkedObb; Grid parkGrid{24};
   std::vector<int> lanePaths;
@@ -348,6 +348,7 @@ struct Motion::Impl {
   // ===========================================================================================
   void init(const MapData& map) {
     hasRasSaihanHead = turning::matches(map);
+    hasRegisDrive = regis::matches(map);
     edges.clear(); paths.clear(); segRefs.clear(); pathGrid.clear(); rsegs.clear(); roadGrid.clear(); solids.clear(); solidGrid.clear();
     parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear();
     laneFits = connFits = 0;
@@ -400,14 +401,19 @@ struct Motion::Impl {
         for (size_t c = 0; c + 1 < cuts.size(); c++) runs.emplace_back(r.pts.begin() + cuts[c], r.pts.begin() + cuts[c + 1] + 1);
       }
       float total = wayLength(w), sAcc = 0;
-      bool elev = !w.closed && (wayHasExplicitHeight(w) || isBridge(w) || isTunnel(w));
+      bool arrival = hasRegisDrive && regis::graded(w.id);
+      bool fine = arrival || w.id == marsa_span::inbound || w.id == marsa_span::outbound;
+      bool elev = arrival || (!w.closed && (wayHasExplicitHeight(w) || isBridge(w) || isTunnel(w)));
       for (auto& run : runs) {
         float runLen = 0; for (size_t i = 1; i < run.size(); i++) runLen += len(run[i] - run[i - 1]);
         if (runLen < 0.3f) continue;
-        std::vector<V2> g = smoothLine(run); g = subdivide(g, elev ? 8.0f : 12.0f);
+        std::vector<V2> g = smoothLine(run); g = subdivide(g, fine ? 2.0f : elev ? 8.0f : 12.0f);
         std::vector<float> gc(g.size(), 0); for (size_t i = 1; i < g.size(); i++) gc[i] = gc[i - 1] + len(g[i] - g[i - 1]);
         std::vector<float> hh(g.size(), 0);
-        if (elev) for (size_t i = 0; i < g.size(); i++) hh[i] = wayHeight(w, sAcc + gc[i] / std::max(gc.back(), 1e-3f) * runLen, total);
+        // A ring can start at any cut. Sample the actual smoothed position on the shared apron.
+        if (elev) for (size_t i = 0; i < g.size(); i++)
+          hh[i] = arrival ? regis::height({g[i].x, 0, g[i].z})
+                          : wayHeight(w, sAcc + gc[i] / std::max(gc.back(), 1e-3f) * runLen, total);
         sAcc += runLen;
         int fa = nodeOf(run.front()), fb = nodeOf(run.back());
         bool one = isOneway(w);
@@ -1132,6 +1138,7 @@ struct Motion::Impl {
   // ===========================================================================================
   // surface queries
   bool onRoadXZ(V2 q) {
+    if (hasRegisDrive && regis::contains({q.x, 0, q.z})) return true;
     roadGrid.query(q, 0, qbuf);
     for (int i : qbuf) if (segDist(q, rsegs[i].a, rsegs[i].b) <= rsegs[i].half + 0.25f) return true;
     // The end of the mapped line lies inside the flared turning head.
@@ -1143,6 +1150,8 @@ struct Motion::Impl {
   // range (0.27 m on the Gewan ramp). kOverrun must exceed any grade; deck separations (>5 m) still win on height.
   static constexpr float kOverrun = 0.5f;
   float groundH(V2 q, float hint) {
+    float deck;
+    if (hasRegisDrive && regis::sample({q.x, 0, q.z}, deck)) return deck;
     roadGrid.query(q, 0, qbuf);
     float best = 0, bc = 1e9f; bool found = false;
     for (int i : qbuf) {
