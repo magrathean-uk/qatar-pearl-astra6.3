@@ -1,5 +1,6 @@
 #include "Motion.hpp"
 #include "MedinaCycle.hpp"
+#include "CanalDeck.hpp"
 #include "LaneSupply.hpp"
 #include "PilotTravel.hpp"
 #include "RouteClearance.hpp"
@@ -154,7 +155,7 @@ inline bool satSeg(const Obb& o, const Solid& s, V2& n, float& depth) {
 struct Edge {
   int way = -1; std::vector<V2> pts; std::vector<float> h, cum; float len = 0;
   int from = -1, to = -1, rev = -1, nLanes = 1; float lw = 3, half = 3, speed = 10; int rank = 5; bool ring = false, oneway = false, aisle = false;
-  bool bridge = false;
+  bool bridge = false, canal = false;
   int8_t medina = -1;  // incoming way at the Street 181 signals
   int loopSlots = 0;  // public one-way turning loop split by driveways, shared across its links
   int minor = 0;  // 0 public road, 1 private or plain service, 2 driveway / parking aisle / track
@@ -256,6 +257,7 @@ struct Motion::Impl {
   std::vector<SegRef> segRefs; Grid pathGrid{24};
   struct RSeg { V2 a, b; float ha, hb, half; int edge; };
   std::vector<RSeg> rsegs; Grid roadGrid{24};
+  canaldeck::Surface canal;
   bool hasRasSaihanHead = false, hasRegisDrive = false, hasMedina = false;
   std::vector<Solid> solids; Grid solidGrid{32};
   std::vector<TrafficCar> parkedPub; std::vector<Obb> parkedObb; Grid parkGrid{24};
@@ -478,6 +480,7 @@ struct Motion::Impl {
   }
 
   void buildRoads(const MapData& map) {
+    canal = {};
     struct W { const Way* w; std::vector<V2> pts; bool closed; };
     std::vector<W> roads;
     std::unordered_map<int64_t, int> cnt;
@@ -497,6 +500,7 @@ struct Motion::Impl {
     }
     for (const W& r : roads) {
       const Way& w = *r.w;
+      canal.add(w);
       const size_t n = r.pts.size();
       auto isJ = [&](size_t i) { if (!r.closed && (i == 0 || i + 1 == n)) return true; return cnt[nodeKey(r.pts[i])] >= 2; };
       std::vector<size_t> cuts;
@@ -538,6 +542,7 @@ struct Motion::Impl {
           e.from = fwd ? fa : fb; e.to = fwd ? fb : fa;
           e.nLanes = lanesPerDirection(w); e.lw = laneWidth(w); e.half = roadHalfWidth(w); e.speed = speedLimit(w); e.rank = roadRank(w);
           e.ring = isRoundabout(w); e.oneway = one; e.aisle = w.get("service") == "parking_aisle"; e.minor = routeClass(w); e.bridge = isBridge(w);
+          e.canal = canaldeck::crossing(w) || canaldeck::sideRoad(w);
           if (r.closed && one && !e.ring && !e.minor && runs.size() > 1)
             e.loopSlots = std::max(1, int(total / 17.0f));
           return e;
@@ -1538,16 +1543,19 @@ struct Motion::Impl {
     if (hasRegisDrive && regis::sample({q.x, 0, q.z}, deck)) return deck;
     if (court && court->paved(q)) return regis::upper.y;
     roadGrid.query(q, 0, qbuf);
-    float best = 0, bc = 1e9f; bool found = false;
+    float best = 0, bc = 1e9f; int edge = -1;
     for (int i : qbuf) {
       float t; float d = segDist(q, rsegs[i].a, rsegs[i].b, &t);
       if (d > rsegs[i].half + 2.5f) continue;
       V2 ab = rsegs[i].b - rsegs[i].a; float l = len(ab);
       float run = l > 1e-6f ? dot(q - rsegs[i].a, ab) / l : 0, over = std::max(0.0f, std::max(-run, run - l));
       float h = rsegs[i].ha + (rsegs[i].hb - rsegs[i].ha) * t, c = std::fabs(h - hint) + d * 0.02f + over * kOverrun;
-      if (c < bc) { bc = c; best = h; found = true; }
+      if (c < bc) { bc = c; best = h; edge = rsegs[i].edge; }
     }
-    return found ? best : 0.0f;
+    // Choose the tier first. A driveway's shoulder can win on the height
+    // hint while the wheel is still on the through carriageway.
+    if (edge >= 0 && edges[edge].canal) return canal.height({q.x,0,q.z},best);
+    return best;
   }
 
   // ===========================================================================================

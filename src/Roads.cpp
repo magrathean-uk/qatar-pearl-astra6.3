@@ -4,6 +4,7 @@
 #include "Roads.hpp"
 #include "Geo.hpp"
 #include "MotionRoad.hpp"
+#include "CanalDeck.hpp"
 #include "GewanSplitter.hpp"
 #include "GewanWalls.hpp"
 #include "RoadFaces.hpp"
@@ -447,7 +448,7 @@ struct Builder {
         const Way& w = *roads[B.r].w;
         bool graded = roads[B.r].bridge || roads[B.r].tunnel || hasGradeProfile(w);
         bool fine = regis::graded(w.id) || w.id==marsa_span::inbound || w.id==marsa_span::outbound;
-        int nseg = std::max(1, int(std::ceil(d / (fine ? 2.f : graded ? 3.0f : 6.5f))));
+        int nseg = graded && !fine ? canaldeck::panels(d) : std::max(1, int(std::ceil(d / (fine ? 2.f : 6.5f))));
         float sA = A.s; if (A.r != B.r) sA = B.fwd ? B.s - d : B.s + d;  // piece boundary
         for (int j = 0; j < nseg; j++) {
           float f = float(j) / nseg; CV q; q.p = lerp(A.p, B.p, f); q.r = B.r; q.fwd = B.fwd; q.s = sA + (B.s - sA) * f;
@@ -2905,11 +2906,36 @@ struct Builder {
   }
 
   // ---------- junction emission: surface patches, corner kerbs, give-way markings ----------
+  // At the two sloping T junctions an ear from the lower driveway can
+  // cut across the uphill lane. Fan from the through road's edge stripe
+  // at the surveyed station, keeping the kerbs and all three cuts intact.
+  bool canalFan(const Junction& j, Vec3& centre) const {
+    if (j.ends.size()!=3) return false;
+    for (int i=0; i<3; ++i) {
+      if (!canaldeck::driveway(*roads[j.ends[i].road].w)) continue;
+      const End& a=j.ends[(i+2)%3], &b=j.ends[(i+1)%3];
+      if (!isQanatCrest(*roads[a.road].w) || !isQanatCrest(*roads[b.road].w)) continue;
+      centre=nodeP[j.node]+perpR(unit2(a.d-b.d))*(a.hw-canaldeck::edgeStrip);
+      centre.y=j.y;
+      // Only use a fan if the whole perimeter is visible from its hub.
+      for (size_t k=0;k<j.ring.size();++k)
+        if (cross(j.ring[k]-centre,j.ring[(k+1)%j.ring.size()]-centre).y>=0) return false;
+      return true;
+    }
+    return false;
+  }
   void emitJunctions() {
     for (size_t ji = 0; ji < junctions.size(); ji++) {
       Junction& J = junctions[ji];
       const auto& ring = J.ring; if (ring.size() < 3) continue;
+      Vec3 hub;
+      bool canal=canalFan(J,hub);
       auto tr = J.node==abrajSlip.node ? abrajSlip.triangles : Geo::triangulate(ring);
+      if (canal) {
+        tr.clear();
+        uint32_t n=uint32_t(ring.size());
+        for (uint32_t k=0;k<n;++k) tr.insert(tr.end(),{n,(k+1)%n,k});
+      }
       if (J.fork) {
         // Continue the actual soffit across the fork, including the
         // westbound First Street tunnel roof beneath the surface street.
@@ -2957,6 +2983,7 @@ struct Builder {
           }
           V(m, p, kUp, p.x * 0.25f, p.z * 0.25f, asphaltTint(p.x, p.z, tint, fans), Asphalt);
         }
+        if (canal) V(m,hub,kUp,hub.x*.25f,hub.z*.25f,asphaltTint(hub.x,hub.z,1.f,fans),Asphalt);
         for (size_t k = 0; k + 2 < tr.size(); k += 3) T(m, b + tr[k], b + tr[k + 1], b + tr[k + 2]);
       }
       // corner kerbs: ring runs counter-clockwise by angle, outward is the left of travel
