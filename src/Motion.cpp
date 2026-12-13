@@ -2022,6 +2022,15 @@ struct Motion::Impl {
       if (waitsOn(int(i), d.self == int(cars.size()) ? -1 : d.self)) continue;
       if (std::find(C.conflicts.begin(), C.conflicts.end(), o.nextConn) == C.conflicts.end()) continue;
       float dB = OP.len - paths[o.nextConn].inTrim - o.s; if (dB < -0.5f || dB > 45) continue;
+      // waitsOn stops at the Cruiser. Its stationary follower cannot take
+      // the gap while the pilot is stopped for us. Recheck both bodies
+      // along our chosen turn until we enter it, even as we start moving.
+      if (d.self < int(cars.size()) && ap.waitingFor == d.id && ap.gapDbg <= kStandstillGap &&
+          !pilotSweep.empty() && ap.held >= 2 && std::fabs(P.u) < 0.1f &&
+          o.path == ap.path && o.s < ap.s && o.waitingFor == kPlayerPass && o.gapDbg <= kStandstillGap &&
+          o.idle >= 2 && o.speed < 0.1f && o.backLeft <= 0 && cars[d.self].nextConn == conn &&
+          sweepClear(d.self, P.p, P.yaw, HL, HW, 0.45f, 0.125f) &&
+          sweepClear(d.self, o.p, o.yaw, o.hl, o.hw, 0.4f, 0.125f)) continue;
       float eta = std::max(0.1f, dB / std::max(o.speed, 1.5f)); float pB = paths[o.nextConn].prio, pM = C.prio;
       if (pB < pM - 0.2f) { if (eta < 6.5f) { whyDbg = 300000 + int(i); return true; } }
       else if (pB < pM + 0.2f) { if (eta < myEta - 0.3f || (std::fabs(eta - myEta) <= 0.3f && o.id < d.id)) { whyDbg = 200000 + int(i); return true; } }
