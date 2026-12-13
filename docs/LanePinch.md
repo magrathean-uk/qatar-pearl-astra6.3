@@ -76,3 +76,64 @@ A separate issue remains on G 3201. At 145.267 s car 329 on lane 395
 dropped from 2.141 m/s to rest in one step behind car 323. This happened
 in the same frame on stock and with the hook. The full instrumented logs
 matched. This change leaves that incident alone.
+
+## Diverge look-ahead (key 6, seed 3201)
+
+On release candidate 023728e (Linux `-O3`, 120 Hz, density 1) two cars
+froze at the gateway diverge near -1265,-175 at 1,250.35 s and held the
+Cruiser from 1,256.3 s to the end of the drive. Car 1390 left lane 4557
+over connector 8259, bearing right across lane 4558 onto the single exit
+lane 1179. Car 1257 ran 3 m behind it on 4558 towards 8263 at 8.6 m/s.
+Neither connector is tight or on a ring.
+
+Every moving car above 2 m/s also publishes a look-ahead ghost body 0.6 s
+ahead. That ghost was projected straight along the present heading. On a
+bend it pointed past the lane being crossed, so 1257 saw nothing of 1390
+until 1,249.45 s, when 1390's real body was already in its corridor.
+Meanwhile 1390 found 1257's ghost (straight lane, projected correctly) in
+its own corridor at 1,249.325 s and braked at 9.5 m/s² on the bend. Both
+stopped across each other, 1390 at s 4.38 on 8259 and 1257 at s 2.6 on
+8263, each waiting for the other.
+
+The earliest wrong decision is 1257 not yielding at 1,249.1 s. The fix
+places the ghost of a car on a non-ring, non-tight connector 0.6 s ahead
+along that connector and its exit lane, at the car's lateral offset and
+the path tangent. The straight projection stays for lanes, roundabout
+connectors and tight doglegs, so the G 7 case above is unchanged by
+construction. It changes no route, priority, pass, clearance, collision
+check or random draw, and the real bodies stay leaders as before.
+
+### Hook
+
+One line in `buildBodies`, replacing the inline straight ghost:
+
+```cpp
+for (size_t i = 0; i < nc; i++) { const Car& c = cars[i]; if (c.speed > 2.0f) B.push_back(pinchGhostBody(c, int(i))); }
+```
+
+### Replay
+
+`bash tests/check-pinchbend.sh` builds `LanePinchTest.cpp` twice: against
+`src/Motion.cpp` with the straight ghost (`-DLP_BASELINE`) and with the hook
+(added to a temporary copy if the tree lacks it). The diverge replay
+starts the seven recorded cars at 1,248 s on the real map with the
+Cruiser on autopilot from its recorded pose.
+
+| Build | Mutual hold (s) | 1390 exit (s) | 1257 exit (s) | Pass or withdrawal | Overlap (m) |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Straight ghost | 7.35 | 16.57 | 11.49 | yes | 0 |
+| Path ghost | 0 | 2.24 | 5.04 | no | 0 |
+
+With the hook 1257 brakes from 1,249.1 s, stops at s 5.6 on 4558 and
+resumes at 1,250.35 s once 1390 has turned. Peak braking stays at the
+9.5 m/s² pair limit, peak gain 2.2 m/s² and no step exceeds its speed.
+Nine variations shift 1257 by -1.5, -0.75 and +0.75 m along its lane at
+-1, 0 and +1 m/s: none hold, overlap or need a pass. In the sandbox the
+baseline hold ends by withdrawal after 7.35 s because the Cruiser takes
+another line; in the recorded drive it stood behind the pair and the hold
+lasted until 1,860 s. The G 7 dogleg replay is identical in both builds
+(4.700 s, 0.2959 m gap).
+
+With the hook the TurnFork, EntryRace, InsideTurn, TurnClash, ForkHold,
+ForkReserve, OpposingTurns, TurnStand and LanePinch checks all pass on
+Linux.
