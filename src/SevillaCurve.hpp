@@ -370,9 +370,11 @@ bool build(Scene& scene,const Way& w,const Ring& ring,Store store) {
         Vec3 t=unit(b-a);
         facing(g,a+up*y0,b+up*y0,b+up*y1,a+up*y1,{-t.z,0,t.x},ochre*.96f);
     };
-    plain(survey[1],Q,0,loggiaEave);
-    plain(Q,survey[2],0,deck);
-    for (int j=2;j<17;++j) plain(survey[j],survey[j+1],0,deck);
+    // Match the quarter-metre foundation used by the surrounding plots.
+    constexpr float footing=-.25f;
+    plain(survey[1],Q,footing,loggiaEave);
+    plain(Q,survey[2],footing,deck);
+    for (int j=2;j<17;++j) plain(survey[j],survey[j+1],footing,deck);
     plain(S,Q,loggiaEave-.4f,deck);
     Ring main{Q};
     for (int j=2;j<=28;++j) main.push_back(survey[j]);
