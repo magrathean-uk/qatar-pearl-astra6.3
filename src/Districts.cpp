@@ -1,6 +1,7 @@
 #include "World.hpp"
 #include "DistrictReuse.hpp"
 #include "AbrajPodium.hpp"
+#include "AndaluciaHomes.hpp"
 #include "DistrictsPalazzi.hpp"
 #include "CanalColours.hpp"
 #include "EntranceMosque.hpp"
@@ -1136,7 +1137,8 @@ bool underRoof(const Ring& ring,const Ring& outer) {
     return true;
 }
 
-void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,bool primary) {
+void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,bool primary,
+          const andalucia::Wing& homes) {
     Geo& g=lib.block(centre);
     if (s.gate() && ring.size()==4) {
         // These two hips have pale salmon barrel tiles, including the
@@ -1200,7 +1202,8 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
             int n=std::max(1,int(e.length/(s.street201()?13.5f:26.f)));
             for (int j=0;j<n;++j) {
                 Vec3 p=e.at(e.length*(j+.5f)/n,s.top,-1.67f);
-                if (pointInRing(ring,p.x,p.z)) lib.cap(Head::Flue,p,e.yaw,1,1.35f);
+                if (pointInRing(ring,p.x,p.z) && !andalucia::obstructed(homes,p))
+                    lib.cap(Head::Flue,p,e.yaw,1,1.35f);
             }
         }
     }
@@ -1210,6 +1213,7 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
 
 void populate(Scene& scene,const MapData& map) {
     Library lib(scene);
+    andalucia::Kit homes{scene,storeVariants<3>};
     const marsa::Plan passage(map);
     const galleries::Plan medinaGalleries(map);
     // Map extraction splits courtyard rings along a common cut. Suppress
@@ -1345,7 +1349,14 @@ void populate(Scene& scene,const MapData& map) {
         if (!covered && site.residence) {
             roofSlab(lib.block(centre),ring,podiumTop(site),limestone,Stone);
             if (group.largest==&w) marinaTower(lib,site,ring,centre,group.count>1);
-        } else if (!covered) roof(lib,site,upper,centre,group.count>1,group.largest==&w);
+        } else if (!covered) {
+            andalucia::Wing wing;
+            if (group.count==1 && site.style==Style::Medina && site.tiled && andalucia::fits(w,upper)) {
+                wing=w.id==andalucia::north?andalucia::northWing():andalucia::southWing();
+                andalucia::build(homes,wing,w.id==andalucia::north);
+            }
+            roof(lib,site,upper,centre,group.count>1,group.largest==&w,wing);
+        }
     }
     lib.flush();
     medinaGalleries.build(scene,storeVariants<2>);
