@@ -1,10 +1,11 @@
 #pragma once
 // Private to Landmarks. St Regis crossing of Via Marsa Arabia: seven pairs of
 // stepped cream pavilions, black lanterns, bollards, bowed balustrades and the
-// two keep-right discs. Survey marsa-span17 and stregis17. See docs/MarsaPavilions.md.
+// west keep-right disc and east landing. See docs/MarsaPavilions.md and docs/RegisLanding.md.
 #include "LandmarksKit.hpp"
 #include "MotionRoad.hpp"
 #include "MarsaGrade.hpp"
+#include "RegisLanding.hpp"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -31,7 +32,7 @@ constexpr float kKioskD = 7.94f, kLampD = 6.04f, kBollardD = 5.80f, kRailD = 9.6
 // flanked at about 7.3 m, which keeps the measured 11 to 15 m rhythm.
 constexpr float kLamps[] = {6.9f, 25.13f, 40.59f, 59.24f, 70.5f, 85.1f, 94.7f, 109.3f,
                             124.6f, 139.2f, 154.65f, 169.25f};
-constexpr float kSigns[] = {marsa_span::nose + .58f, marsa_span::tail - 1.2f};
+constexpr float kWestSign = marsa_span::nose + .58f;
 constexpr float kRailGap = 1.13f;                       // end post centre from a pavilion's station
 
 inline bool present(const MapData& map) {
@@ -354,8 +355,13 @@ inline void build(Scene& scene, const MapData& map) {
         for (size_t j = 1; j < anchors.size(); ++j) {
             float a = anchors[j - 1], b = anchors[j];
             int n = std::max(1, int(std::lround((b - a) / 2.4f)));
-            for (int k = 0; k < n; ++k)
-                put2(scene, bollardM, onWalk(a + (k + .5f) * (b - a) / n, sg * kBollardD), yaw, 0, white, 55, 260);
+            for (int k = 0; k < n; ++k) {
+                // Keep the original rhythm up to the tubs. The last three
+                // positions would run through them, the cabinets and past the drain.
+                float s = a + (k + .5f) * (b - a) / n;
+                if (s < regislanding::tubStation)
+                    put2(scene, bollardM, onWalk(s, sg * kBollardD), yaw, 0, white, 55, 260);
+            }
         }
         // Balustrade runs between the pavilions, interrupted at each one.
         std::vector<std::pair<float, float>> runs;
@@ -375,8 +381,7 @@ inline void build(Scene& scene, const MapData& map) {
             }
         }
     }
-    // Keep-right discs on the median noses, each facing its arriving traffic.
-    scene.objects.push_back({signM, plan(kSigns[0], 0) + Vec3{0, deckY(kSigns[0]) + kPavement, 0}, kYaw, white, white, 0, 700, 0, 0});
-    scene.objects.push_back({signM, plan(kSigns[1], 0) + Vec3{0, deckY(kSigns[1]) + kPavement, 0}, kYaw + pi, white, white, 0, 700, 0, 0});
+    put(scene, signM, onWalk(kWestSign, 0), kYaw, 700);
+    regislanding::build(scene, kYaw);
 }
 } // namespace pearl::landmarks::marsaspan

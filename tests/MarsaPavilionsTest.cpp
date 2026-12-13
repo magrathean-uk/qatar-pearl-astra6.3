@@ -151,12 +151,14 @@ int main(int argc, char** argv) {
     Scene s; s.add({});
     const uint32_t base = uint32_t(s.meshes.size());
     ms::build(s, map);
-    enum { KioskN, KioskF, Floor, LampN, LampF, BollardN, BollardF, BayN, BayF, PostN, PostF, SignM, Total };
-    check(s.meshes.size() == base + Total, "eleven shared meshes plus the sign (" + std::to_string(s.meshes.size() - base) + ")");
+    enum { KioskN, KioskF, Floor, LampN, LampF, BollardN, BollardF, BayN, BayF, PostN, PostF, SignM,
+           Median, Terminal, TubN, TubF, Total };
+    check(s.meshes.size() == base + Total, "crossing kit including the landing (" + std::to_string(s.meshes.size() - base) + ")");
     if (s.meshes.size() != base + Total) return 1;
     auto mesh = [&](int k) -> const Mesh& { return s.meshes[base + k]; };
     const char* names[] = {"kiosk", "kiosk far", "kiosk floor", "lamp", "lamp far", "bollard", "bollard far",
-                           "rail bay", "rail bay far", "rail post", "rail post far", "keep-right"};
+                           "rail bay", "rail bay far", "rail post", "rail post far", "keep-right",
+                           "median", "terminal", "tub", "tub far"};
     size_t tris = 0;
     for (int k = 0; k < Total; ++k) {
         const Mesh& m = mesh(k);
@@ -165,7 +167,8 @@ int main(int argc, char** argv) {
         checkFaces(m, names[k]);
         bool mats = true;
         for (const Vertex& v : m.v) {
-            mats = mats && v.mat < Count && v.mat != Leaves && v.mat != Facade &&
+            mats = mats && v.mat < Count && v.mat != Facade &&
+                   (v.mat != Leaves || ((k == TubN || k == TubF) && v.u >= 0 && v.u <= 1)) &&
                    std::min({v.c.x, v.c.y, v.c.z}) >= 0 && std::max({v.c.x, v.c.y, v.c.z}) <= 1;
             if (v.mat == Sign) mats = mats && v.u >= 0 && v.u <= 1 && v.v >= 0 && v.v <= 1;
         }
@@ -277,7 +280,7 @@ int main(int argc, char** argv) {
         for (float z = -.05f; z > -1.95f; z -= .037f, ++rays) seen += !blocked(mesh(BayN), {-1, y, z}, {1, y, z});
     check(seen > rays * 2 / 3, "rail bay open, not a filled panel (" + std::to_string(100 * seen / rays) + " % see-through)");
 
-    // Nothing intrudes on the carriageways or median except the median discs.
+    // Only the west disc and the slim landing assembly stand on the median.
     bool road = true, median = true;
     for (int k = 0; k < Total; ++k)
         for (const Instance* i : by[k]) {
@@ -286,22 +289,44 @@ int main(int argc, char** argv) {
                 Vec3 w = xf(*i, v.p);
                 float d = std::abs(ms::offset(w));
                 if (k == SignM) median = median && d < .36f;
+                else if (k == Median) median = median && d < .29f && ms::station(w) > 182.7f &&
+                                                ms::station(w) < marsa_span::tail && w.y < 1.92f && v.mat != Sign;
                 else road = road && (d >= 5.5f || w.y > ms::deckY(ms::station(w)) + 4.9f);
             }
         }
     check(road, "kit stays outside the 5.5 m road edges");
-    check(median && by[SignM].size() == 2, "keep-right discs within the .78 m median");
-    // Each disc faces its arriving traffic, arrow to the driver's right.
+    check(median && by[SignM].size() == 1 && by[Median].size() == 1, "one west disc and one east assembly inside the median");
+    for (const Instance* i : by[Median]) {
+        int glass = 0;
+        bool facing = true;
+        for (const Vertex& v : mesh(Median).v) if (v.mat == Glass) {
+            Vec3 w = xf(*i, v.p);
+            ++glass;
+            facing = facing && std::abs(ms::station(w) - 182.85f) < .02f && std::abs(ms::offset(w) + .045f) < .029f &&
+                     std::abs(w.y - 1.79f) < .029f && dot(xf(*i, v.n) - i->p, ms::kAxis) < -.6f;
+        }
+        check(facing && glass >= 16, "small glass lens faces arriving traffic below the top of the post");
+    }
+    // Check the actual blue face and white arrow vertices at the west nose.
     for (const Instance* i : by[SignM]) {
         float st = ms::station(i->p);
-        Vec3 n = xf(*i, {0, 0, 1}) - i->p, tip = xf(*i, {.18f, 1.17f, .016f}), centre = xf(*i, {0, 1.35f, .016f});
-        bool inward = st < ms::kLength / 2;
-        if (inward) check(std::abs(st-9.58f)<.01f && std::abs(centre.y-1.49f)<.01f, "Q_5067 through Q_5082 measured disc centre");
+        Vec3 centre = xf(*i, {0, 1.35f, .016f});
+        check(std::abs(st-9.58f)<.01f && std::abs(centre.y-1.49f)<.01f, "Q_5067 through Q_5082 measured disc centre");
         check(st >= marsa_span::nose && st <= marsa_span::tail &&
               std::abs(i->p.y - ms::walkY(st)) < .001f, "sign base rests on the raised median");
-        float toward = dot(n, ms::kAxis), side = ms::offset(tip) - ms::offset(centre);
-        check(inward ? toward < -.99f && side > 0 : toward > .99f && side < 0,
-              std::string("keep-right disc at ") + std::to_string(st) + " faces and points correctly");
+        int blue = 0, arrow = 0;
+        bool tip = false, tail = false, facing = true;
+        for (const Vertex& v : mesh(SignM).v) if (v.mat == Sign) {
+            Vec3 p = xf(*i, v.p);
+            facing = facing && dot(xf(*i, v.n) - i->p, ms::kAxis) < -.99f;
+            if (length(v.c-ms::signBlue)<.001f && std::abs(length(p-centre)-.325f)<.001f) ++blue;
+            if (v.p.z > .015f && length(v.c-ms::signWhite)<.001f) {
+                ++arrow;
+                tip |= ms::offset(p) > .18f && p.y < 1.31f;
+                tail |= ms::offset(p) < -.13f && p.y > 1.62f;
+            }
+        }
+        check(facing && blue >= 32 && arrow == 7 && tip && tail, "west blue face and down-right white arrow");
     }
     // Wired into buildLandmarks.
     Scene all; all.add({});
