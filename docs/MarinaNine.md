@@ -91,3 +91,13 @@ triangles at G, 686,685 at Qanat Quartier plus 225° and 692,852 at
 Corso Venezia reversed. The 80-view district pass peaks at 692,852
 triangles and 819 batches. The 24 Street 201 views peak at 624,787
 triangles.
+
+## Finishing the stonework in daylight
+
+I used 18 registered views of the slip road under the measured afternoon light, with the same camera for each paint trial. The views in drive 23 were Q_7953, 7956, 7962, 7974, 7980, 7995, 7998, 8001, 8004, 8007, 8010, 8016, 8019, 8022, 8025, 8031, 8037 and 8043. The native 1664 × 936 renders had the old indirect recess cache disabled throughout.
+
+I tried nine finishes. A dark control isolated the four changed stone colours by their effect on each pixel. I required a change above 16 code values in all RGB channels against the first finish, discarded one pixel around the boundary and sampled the corresponding warm, unsaturated surfaces in the drive. A bright sky, moving foliage and dark glass in either shot can bias a direct comparison. To reduce their effect I compared the 15th, 35th, 50th, 65th and 85th percentiles of each CIELAB channel and averaged the five Euclidean distances within each view. All 18 views have equal weight.
+
+The mean distance fell from 11.22 to 3.56. The median across frames fell from 11.09 to 2.97. The average of the median Lab colours was (41.5, 4.2, 4.3) in the drive, (36.9, 12.6, 9.7) at first and (41.0, 4.3, 4.2) with the new finish. These are fit measurements on this drive. The rectangular openings and the darker edge of the stonework still show a narrower brightness range than the film. The ray test checks the stone colours at each of the four supported stack tint scales.
+
+I ran the seven Linux checks for Towers 8, 9 and 12, the marina, trim, reuse and the combined districts. The peak over 80 measured district views stayed at 692,852 triangles. The local build records are fitRose25, fitRose25b, towerProof25 and towerSuffix25. The first three geometry checks ran before a misspelt fourth script name stopped that command. The second command ran all four remaining checks.

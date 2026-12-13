@@ -123,7 +123,16 @@ struct Faces {
 };
 
 bool pale(Hit h) {return h.mat==Stone && h.tint.y>.79f;}
-bool rose(Hit h) {return h.mat==Stone && h.tint.y<.64f && h.tint.x-h.tint.z>.18f;}
+bool rose(Hit h) {
+    if (h.mat!=Stone) return false;
+    // The repeated window stacks have four subtly different stone tints.
+    auto matches=[&](float x,float y,float z,float t) {
+        return std::fabs(h.tint.x-x*t)<.001f && std::fabs(h.tint.y-y*t)<.001f && std::fabs(h.tint.z-z*t)<.001f;
+    };
+    for (float t:{.973f,.982f,.991f,1.f})
+        if (matches(.731f,.649f,.638f,t) || matches(.637f,.571f,.568f,t)) return true;
+    return false;
+}
 
 void budget(const Scene& s) {
     std::vector<r::Bounds> models;

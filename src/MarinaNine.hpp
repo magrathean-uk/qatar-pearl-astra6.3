@@ -21,8 +21,8 @@ inline bool fits(const Way& w,const Ring& ring) {
     return false;
 }
 
-constexpr Color rose{.761f,.559f,.524f}, clay{.69f,.486f,.458f}, chalk{.929f,.814f,.735f},
-                shell{.821f,.65f,.594f}, shadow{.352f,.237f,.213f}, deep{.122f,.092f,.098f},
+constexpr Color rose{.731f,.649f,.638f}, clay{.637f,.571f,.568f}, chalk{.943f,.884f,.820f},
+                shell{.806f,.726f,.709f}, shadow{.352f,.237f,.213f}, deep{.122f,.092f,.098f},
                 marine{.138f,.511f,.569f}, ink{.104f,.182f,.218f}, milk{.993f,.927f,.833f};
 template<size_t N> using Models=std::array<uint32_t,N>;
 template<size_t N> using Save=Models<N>(*)(Scene&,std::array<Geo,N>);
