@@ -14,6 +14,7 @@
 #include "NobiliCourtFit.hpp"
 #include "ShortCrossing.hpp"
 #include "TurnStand.hpp"
+#include "ShoulderLock.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -2482,6 +2483,7 @@ struct Motion::Impl {
 #include "ExitOverlap.inl"
 #include "FacingArcs.inl"
 #include "MergePocket.inl"
+#include "ShoulderLock.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
@@ -3352,7 +3354,8 @@ struct Motion::Impl {
         float mv = std::min(c.backLeft, 1.0f * dt);
         // Another car can move into the space after the manoeuvre was planned.
         auto [next, yaw, h] = backPose(c, mv);
-        if ((!reverseClear(int(i), mkObb(next, yaw, c.hl + 0.1f, c.hw + 0.1f), h) && !exitBackStep(int(i), next, yaw, h)) ||
+        if ((!reverseClear(int(i), mkObb(next, yaw, c.hl + 0.1f, c.hw + 0.1f), h) && !exitBackStep(int(i), next, yaw, h) &&
+             !shoulderBackStep(int(i), next, yaw, h)) ||
             sweptBlocker(int(i), next, yaw, h, B, grid) >= 0) {
           c.backLeft = 0; c.braking = true; c.decT = 0;
           continue;
