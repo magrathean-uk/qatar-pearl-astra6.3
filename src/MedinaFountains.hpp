@@ -2,6 +2,7 @@
 // Terrain's three Medina Centrale pools. Local +z follows the runnel to the Souq.
 // Dimensions and views in docs/MedinaFountains.md.
 #include "Geo.hpp"
+#include "MedinaSpray.metal.h"
 #include <array>
 #include <numbers>
 
@@ -34,16 +35,6 @@ struct Place {
   }
 };
 
-// Only for the falling water and its impact spray. Paint is an opaque glossy
-// dielectric here. Water would force the normals upwards and add the sea tint.
-constexpr float sprayU = 3296, sprayV = -3296;
-inline void spray(Geo& g, Geo::Mark mark) {
-  for (size_t k=mark.v; k<g.m.v.size(); ++k) {
-    auto& v=g.m.v[k];
-    v.u=sprayU; v.v=sprayV;
-  }
-}
-
 struct Flight {
   static constexpr float gravity = 9.81f;
   Vec3 from, to;
@@ -66,7 +57,11 @@ inline void jet(Geo& g, const Flight& f, float radius, int seed, int steps=24) {
   constexpr int sides=5;
   const Vec3 across=unit(cross(f.to-f.from,up));
   const float initial=length(f.velocity(0));
-  auto mark=g.mark();
+  auto vertex=[&](Vec3 p, Vec3 n, Color c, float t) {
+    auto index=g.vtx(p,n,0,0,c,Paint);
+    medinaSpray::mark(g.m.v[index],medinaSpray::Jet,t*f.duration,seed,t);
+    return index;
+  };
   auto ring=[&](float t, float factor, int i) {
     Vec3 p=f.point(t), v=f.velocity(t), b=cross(unit(v),across);
     float r=radius*factor*std::min(1.28f,std::sqrt(initial/length(v)));
@@ -75,13 +70,13 @@ inline void jet(Geo& g, const Flight& f, float radius, int seed, int steps=24) {
       float a=2*pi*j/sides+.29f*noise(seed+79*i);
       Vec3 n=across*std::cos(a)+b*std::sin(a);
       float value=.57f+.29f*noise(seed+191*i+7*j)+.14f*noise(53*i+seed);
-      g.vtx(p+n*r,n,0,0,Color{.90f,.964f,1}*value,Paint);
+      vertex(p+n*r,n,Color{.90f,.964f,1}*value,t);
     }
     return start;
   };
   auto cap=[&](uint32_t base,float t,bool start) {
     Vec3 n=unit(f.velocity(t))*(start ? -1.f : 1.f);
-    uint32_t centre=g.vtx(f.point(t),n,0,0,{.79f,.88f,.94f},Paint);
+    uint32_t centre=vertex(f.point(t),n,{.79f,.88f,.94f},t);
     for (int j=0;j<sides;++j) {
       uint32_t a=base+j, b=base+(j+1)%sides;
       if (start) g.tri3(centre,b,a); else g.tri3(centre,a,b);
@@ -99,8 +94,11 @@ inline void jet(Geo& g, const Flight& f, float radius, int seed, int steps=24) {
       // An isolated drop in the longer breaks, stretched along the fall.
       if (phase<.32f) {
         float mid=(end+begin)*.5f;
+        auto drop=g.mark();
         g.lathe(f.point(mid),f.velocity(mid),{{0,-radius*1.4f},{radius*.68f,0},{0,radius*1.4f}},
                 {.91f,.967f,1},Paint,4,false,90);
+        for (size_t k=drop.v;k<g.m.v.size();++k)
+          medinaSpray::mark(g.m.v[k],medinaSpray::Drop,mid*f.duration,seed,mid);
       }
       last=ring(begin,.43f+.37f*phase,i);
       cap(last,begin,true);
@@ -115,34 +113,44 @@ inline void jet(Geo& g, const Flight& f, float radius, int seed, int steps=24) {
     last=next;
   }
   cap(last,1,false);
-  spray(g,mark);
 }
 
 // Broken glints round the impact, a pale aerated core and separate thrown beads.
-inline void impact(Geo& g, Vec3 p, float r, int seed) {
-  auto mark=g.mark();
+inline void impact(Geo& g, Vec3 p, float r, int seed, float arrival, int source) {
   for (int i=0;i<12;++i) {
     Vec3 d=right(i*2.4f+seed);
     float h=noise(seed+41*i);
     Vec3 q=p+d*(r*(.08f+.9f*h));
     float w=r*(.067f+.245f*(1-h));
     Color c=Color{.82f,.927f,1}*(1-.42f*h);
-    auto tip=g.vtx(q+up*(w*(.18f+.65f*noise(seed+i)))+d*(w*.29f),up,0,0,c,Paint);
+    float height=w*(.18f+.65f*noise(seed+i));
+    float delay=arrival+length(q-p)/.72f;
+    auto tip=g.vtx(q+up*height+d*(w*.29f),up,0,0,c,Paint);
+    medinaSpray::mark(g.m.v[tip],medinaSpray::Foam,delay,source,.48f*height);
     for (int k=0;k<5;++k) {
       Vec3 out=right(2*pi*k/5+i);
-      g.vtx(q+out*w-up*.001f,unit(out+up),0,0,c*.71f,Paint);
+      auto base=g.vtx(q+out*w-up*.001f,unit(out+up),0,0,c*.71f,Paint);
+      medinaSpray::mark(g.m.v[base],medinaSpray::Foam,delay,source);
     }
     for (int k=0;k<5;++k) g.tri3(tip+1+k,tip,tip+1+(k+1)%5);
-    if (i%3==0) g.sphere(q+up*(r*(.15f+.4f*h)),{.004f,.008f,.004f},{.92f,.976f,1},Paint,4,2);
+    if (i%3==0) {
+      auto bead=g.mark();
+      float lift=r*(.15f+.4f*h);
+      g.sphere(q+up*lift,{.004f,.008f,.004f},{.92f,.976f,1},Paint,4,2);
+      for (size_t k=bead.v;k<g.m.v.size();++k)
+        medinaSpray::mark(g.m.v[k],medinaSpray::Fleck,delay,source,lift);
+    }
   }
-  spray(g,mark);
   for (int i=0;i<26;++i) {
     if (noise(seed+i)<.32f) continue;
     float a=2*pi*i/26, d=r*(1.21f+.21f*noise(seed+23*i));
     Vec3 u=right(a), v=right(a+.19f);
     Vec3 q=p+up*.003f;
+    auto arc=g.mark();
     g.quad(q+u*d,q+u*(d-.009f)+up*.004f,q+v*(d-.002f)+up*.001f,q+v*d,
            Color{.177f,.352f,.623f}*(.73f+.25f*noise(seed+i)),Paint);
+    for (size_t k=arc.v;k<g.m.v.size();++k)
+      medinaSpray::ripple(g.m.v[k],q,arrival,source);
   }
 }
 
@@ -310,7 +318,7 @@ inline void runnel(Place place, bool joined) {
     float h=.8f*d, rise=h*h/(4*(h+mouth.y-channelLevel));
     Flight f(mouth,mouth+Vec3{d,channelLevel-mouth.y,0},rise);
     jet(g,f,.0068f,113+i,29);
-    impact(g,f.to,.139f,50+i);
+    impact(g,f.to,.139f,50+i,f.duration,113+i);
     jets[i]=g.finish(place.scene);
   }
   for (int j=0;j<8;++j) for (int side : {-1,1}) {
@@ -342,7 +350,7 @@ inline void cascade(Geo& g) {
     }
   }
   g.box({0,crest-.014f,taper(crest)+.007f},{.63f,.036f,.033f},black,Metal);
-  auto mark=g.mark();
+  constexpr float speed=2.1f;
   for (int j=0;j<32;++j) {
     float x=-.30f+.60f*noise(7*j+13);
     for (int k=0;k<9;++k) {
@@ -353,11 +361,15 @@ inline void cascade(Geo& g) {
       auto a=g.vtx(p,unit({-.21f,.11f,1}),0,0,{.34f,.35f,.36f},Paint);
       g.vtx(p+Vec3{w,0,.0008f},unit({.43f,.05f,1}),0,0,{.695f,.718f,.73f},Paint);
       g.vtx(q,unit({0,.43f,1}),0,0,{.29f,.30f,.31f},Paint);
+      for (auto id:{a,a+1,a+2}) {
+        auto& v=g.m.v[id];
+        medinaSpray::mark(v,medinaSpray::Sheet,(crest-v.p.y)/speed,j);
+      }
       g.tri3(a,a+1,a+2);
     }
   }
-  spray(g,mark);
-  for (int i=-1;i<=1;++i) impact(g,{i*.193f,columnLevel,.753f},.085f,97+i);
+  for (int i=-1;i<=1;++i)
+    impact(g,{i*.193f,columnLevel,.753f},.085f,97+i,(crest-columnLevel)/speed,97+i);
 }
 
 inline void column(Place place) {
@@ -526,7 +538,7 @@ inline void swan(Geo& g) {
   Flight f(bill,{1.48f,islandLevel,0},.181f);
   g.cone(bill-unit(f.velocity(0))*.085f,bill,.028f,.013f,bronze,Metal,9);
   jet(g,f,.0069f,77);
-  impact(g,f.to,.112f,55);
+  impact(g,f.to,.112f,55,f.duration,77);
 }
 
 // Short overflowing strands, with irregular weak and strong gaps in the
@@ -538,8 +550,9 @@ inline void spills(Geo& g, int seed) {
     bool high=k==1 || k==4;
     Vec3 start=high ? d*.643f+up*3.059f : d*2.023f+up*1.835f;
     Vec3 end=high ? d*.872f+up*lower : d*(2.203f+.103f*noise(k*9+seed))+up*islandLevel;
-    jet(g,Flight(start,end,.001f),high ? .0049f : .0073f,seed+19*k,14);
-    if (!high && k==2) impact(g,end,.108f,seed);
+    Flight f(start,end,.001f);
+    jet(g,f,high ? .0049f : .0073f,seed+19*k,14);
+    if (!high && k==2) impact(g,end,.108f,seed,f.duration,seed+19*k);
   }
 }
 
@@ -556,7 +569,7 @@ inline void rosette(Geo& g) {
   Flight f(p+axis*.09f,{4.03f,islandLevel,0},.025f);
   outlet(g,f.from,unit(f.velocity(0)),.022f);
   jet(g,f,.009f,177,28);
-  impact(g,f.to,.128f,178);
+  impact(g,f.to,.128f,178,f.duration,177);
 }
 
 inline void topiary(Geo& g) {
@@ -595,7 +608,7 @@ inline void islandJet(Geo& g, int i) {
   Flight f(mouth,{mouth.x+d,islandLevel,0},h*h/(4*(h+mouth.y-islandLevel)));
   outlet(g,mouth,axis,.025f);
   jet(g,f,.0095f,141+i,32);
-  impact(g,f.to,.136f,i+29);
+  impact(g,f.to,.136f,i+29,f.duration,141+i);
 }
 
 inline void centrepiece(Place place) {

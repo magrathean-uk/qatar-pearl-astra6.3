@@ -216,6 +216,45 @@ std::multiset<Triangle> skin(const Faces& scene,uint32_t mat,float h) {
     }
     return result;
 }
+// Recover each station from the actual pipe, independently of the packed
+// clock. The cap fans share the first and last stations with the side wall.
+void streamClock(const Mesh& m,const Instance& o) {
+    float high=0;
+    for (auto& v:m.v) high=std::max(high,v.p.y);
+    int tier=int(std::round((high-.692f)/.205f));
+    require(tier>=0 && tier<=2 && o.farD==45,"gallery stream tier or range");
+    float drop=.692f+tier*.205f, duration=std::sqrt(2*drop/9.81f), reach=.48f+.16f*drop;
+    std::array<int,10> stations{};
+    int source=-1,ripples=0;
+    for (auto& v:m.v) {
+        if (v.mat==Water) {
+            require(v.u<3296,"gallery impact cap re-tagged");
+            continue;
+        }
+        Vec3 p=o.p+geo_detail::Rot(o.yaw,0,0)(v.p);
+        require(p.y>.26f && p.y<1.55f && ((p.x>97 && p.x<104 && p.z>180 && p.z<197) ||
+                (p.x>137 && p.x<143 && p.z>187 && p.z<204)),"outside gallery spray bounds");
+        require(v.mat==Paint && v.u>=3296 && v.u<=3297.5f && v.v<=-3300 && v.v>-3492,"gallery tag");
+        int code=int(-v.v-3300);
+        if (source<0) source=code%32;
+        require(source==code%32,"phase changes at station or landing");
+        if (code/32==5) {
+            require(v.u-3296>duration && std::abs(p.y-.368f)<.0001f,"ripple delay or height");
+            ++ripples;
+            continue;
+        }
+        int j=int(std::round((-v.p.z-.17f)*9/reach));
+        require(code/32==0 && j>=0 && j<=9,"gallery flight tag");
+        float t=j/9.f;
+        Vec3 centre{0,drop*(1-t*t)-.005f*t,-.17f-reach*t};
+        require(length(v.p-centre)<.009f && std::abs((v.u-3296)-duration*t)<.00015f &&
+                std::abs(2*(-v.v-std::floor(-v.v))-t)<.0003f,"gallery station or flight time");
+        ++stations[j];
+    }
+    for (int n:stations) require(n>=5,"incomplete gallery stream");
+    require(ripples==3*7*2,"gallery ripple count");
+}
+
 void waterMatch(const MapData& map,const Scene& local,const Faces& all,const Scene& ground) {
     auto terrain=skin(faces(ground),Water,.34f);
     require(terrain.size()==14 && terrain==skin(all,Paint,.365f),"bed does not match actual Terrain tessellation");
@@ -240,6 +279,7 @@ void waterMatch(const MapData& map,const Scene& local,const Faces& all,const Sce
             return std::any_of(m.v.begin(),m.v.end(),[&](auto& v){return v.mat==material;});
         };
         if (has(Water)) {
+            streamClock(m,o);
             bool touches=false;
             for (auto& v:m.v) if (v.mat==Water) {
                 Vec3 p=o.p+geo_detail::Rot(o.yaw,0,0)(v.p);
@@ -250,7 +290,11 @@ void waterMatch(const MapData& map,const Scene& local,const Faces& all,const Sce
             }
             require(touches,"splash floats");
             jets.push_back(o.p);
-        } else if (has(Metal) && has(Stone) && o.p.y>1) masks.push_back(o.p);
+        } else {
+            for (auto& v:m.v)
+                require(v.u<3296 || v.u>3297.5f || v.v>-3300 || v.v<=-3492,"spray on gallery fitting");
+            if (has(Metal) && has(Stone) && o.p.y>1) masks.push_back(o.p);
+        }
         if (has(Leaves) && o.p.y>1) {
             ++wallPots;
             require(std::abs(floorAt(all,o.p,o.p.y+.003f)-o.p.y)<.002f,"planter above coping");
