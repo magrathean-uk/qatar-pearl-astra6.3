@@ -399,6 +399,7 @@ struct TileData { float4 means[Count+2], modulation[Count+2]; }; // + Merchants,
 #include "MarsaStone.metal.h"
 #include "AlhambraStone.metal.h"
 #include "MarkWear.metal.h"
+#include "VergeWater.metal.h"
 #include "Aggregate.metal.h"
 #if PEARL_AGGREGATE
 // The ordinary material pipeline (including standalone probes) needs no
@@ -708,6 +709,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
 #endif
     marsaStone::apply(i,view,coarse,fine,base,cavity,n,rough);
     alhambraStone::apply(i,view,coarse,fine,base,cavity,n,rough);
+    vergeWater::apply(i,view,p,fine,base,n,rough);
     // One spare code in the two-bit alpha distinguishes static reflectors
     // from the car. Both stay below the existing .5 temporal exclusion.
     float motionClass=i.dynamicObject ? 0.f : 1.f;
@@ -1705,6 +1707,11 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
     if (raw>0) {
         float4 paint = colour.read(px);
         uint m = gMaterial(paint.a);
+        if (vergeWater::road(m) && vergeWater::nearby(v)) {
+            float z=eyeDepth(raw,v);
+            if (vergeWater::inDepthRange(z,v))
+                vergeWater::reflectFilm(scene,rayAt(uv,v)*z,z,px,v,depth,light,surface,skySpec,golden);
+        }
         if (m==Water || m==Glass || m==Facade || m==Metal || m==Chrome || m==Paint) {
             float4 s = surface.read(px);
             if (m==Water) s.xyz=water::unpack(s.xyz);
