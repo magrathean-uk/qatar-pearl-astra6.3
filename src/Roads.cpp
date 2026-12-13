@@ -2763,6 +2763,61 @@ struct Builder {
   }
   Vec3 roundCentre(int ri) { auto it = roundCentres.find(ri); return it == roundCentres.end() ? Vec3{} : it->second; }
   marsa::Site marsaSite;
+  bool paintVivaRing(const Road& r) {
+    const Way& w = *r.w;
+    if (w.id != 151530026 || !w.closed || w.pts.size() != 25 || w.get("pearl") != "road" ||
+        w.get("highway") != "secondary" || w.get("surface") != "asphalt" || !r.one || r.bridge || r.tunnel ||
+        r.lanes != 3 || std::abs(r.lw - 3.4f) > .01f || std::abs(r.hw - 5.1f) > .01f) return false;
+    // Circle fit to the 25 road nodes. Their uneven spacing biases the island's vertex mean by 1.6 m.
+    constexpr Vec3 centre{723.945f, 0, -215.842f};
+    constexpr float radius = 29.93f;
+    uint32_t shape = 2166136261u;
+    for (Vec3 p : w.pts) {
+      if (p.y != 0 || !(std::abs(dist2d(p, centre) - radius) < .1f)) return false;
+      for (float u : {p.x, p.z}) shape = (shape ^ uint32_t(std::lround(u * 100))) * 16777619u;
+    }
+    if (shape != 0x3cb8a544) return false;  // ordered centimetres, same trace as EastLawn
+
+    // The chain pass leaves short pieces of generic skips between junction pads.
+    // Retire only white ribbon triangles wholly in either divider band, before draping.
+    constexpr Color white{.93f, .93f, .90f};
+    for (auto& [key, m] : marks.chunks) {
+      Vec3 mid{(key.first + .5f) * marks.size, 0, (key.second + .5f) * marks.size};
+      if (dist2d(mid, centre) > marks.size * .71f + 33) continue;
+      auto oldSkip = [&](uint32_t id) {
+        const Vertex& v = m.v[id];
+        return v.mat == RoadMark && v.p.y == kMarkY && (v.u == 0 || v.u == 1) && length(v.c - white) < .001f &&
+               std::abs(std::abs(dist2d(v.p, centre) - radius) - r.lw * .5f) < .4f;
+      };
+      size_t keep = 0;
+      for (size_t j = 0; j < m.i.size(); j += 3) {
+        if (oldSkip(m.i[j]) && oldSkip(m.i[j+1]) && oldSkip(m.i[j+2])) continue;
+        for (int k = 0; k < 3; ++k) m.i[keep++] = m.i[j+k];
+      }
+      m.i.resize(keep);
+    }
+
+    // Q_8928..8988 and vivaBend26: short skips at roughly 2 m pitch through all four mouths.
+    // Close each row on a whole number of repeats. U spans the paint, V is arc length in metres.
+    auto arc = [&](float rad, float width, float start, float span, int steps, bool loop = false) {
+      std::vector<std::vector<Vertex>> rows;
+      for (int j = 0; j <= steps; ++j) {
+        float s = start + span * j / steps;
+        Vec3 n = right(loop && j == steps ? 0.f : -s / rad);
+        Vec3 p = centre + n * rad + kUp * kMarkY, d = n * (width * .5f);
+        rows.push_back({VX(p-d,kUp,0,s,white,RoadMark), VX(p+d,kUp,1,s,white,RoadMark)});
+      }
+      strip(marks, rows, {1});
+    };
+    float edge = radius - r.hw + .55f;
+    arc(edge, .17f, 0, 2*kPi*edge, 240, true);
+    for (float rad : {radius - r.lw*.5f, radius + r.lw*.5f}) {
+      int count = int(std::lround(kPi * rad));
+      float pitch = 2*kPi*rad / count;
+      for (int j = 0; j < count; ++j) arc(rad, .14f, j*pitch, 1.16f, 2);
+    }
+    return true;
+  }
   void buildIslands() {
     for (auto& lst : roundGroups) {
       if (regisDrive && regis::graded(roads[lst.front()].w->id)) { ++st.roundabouts; continue; }
@@ -2807,7 +2862,9 @@ struct Builder {
         flatPoly(marks.at(c), [&] { std::vector<Vec3> r; for (Vec3 p : ring) r.push_back(Vec3{p.x, kMarkY, p.z}); return r; }(), kUp, {0.92f, 0.92f, 0.9f}, RoadMark);
         continue;
       }
-      // black and white island kerb, cobble apron, raised grass
+      // Viva Bahriya has unpainted sandstone and turf flush with the back of the apron.
+      const bool viva = lst.size() == 1 && paintVivaRing(roads[lst.front()]);
+      const Material kerb = viva ? Stone : Paint;
       size_t N = ring.size();
       float along = 0;
       for (size_t k = 0; k < N; k++) {
@@ -2819,8 +2876,10 @@ struct Builder {
           Color col = (int(along + u) & 1) ? Color{0.07f, 0.07f, 0.075f} : Color{0.92f, 0.92f, 0.9f};
           std::vector<std::vector<Vertex>> blk;
           for (int z = 0; z < 2; z++) { Vec3 p = z ? p1 : p0, nn = z ? n1 : n0;
-            blk.push_back({VX(p, nn, 0, 0, col, Paint), VX(p - nn * 0.015f + kUp * 0.15f, nn, 0, 0.15f, col, Paint),
-                           VX(p - nn * 0.015f + kUp * 0.15f, kUp, 0, 0, col, Paint), VX(p - nn * 0.25f + kUp * 0.155f, kUp, 0, 0.25f, col, Paint)}); }
+            float s = viva ? along + (z ? t1 : t0) * L : 0;
+            if (viva) col = Color{.84f,.78f,.69f} * (.95f + .08f * vnoise(p.x/3, p.z/3));
+            blk.push_back({VX(p, nn, s, 0, col, kerb), VX(p - nn * 0.015f + kUp * 0.15f, nn, s, 0.15f, col, kerb),
+                           VX(p - nn * 0.015f + kUp * 0.15f, kUp, s, 0, col, kerb), VX(p - nn * 0.25f + kUp * 0.155f, kUp, s, 0.25f, col, kerb)}); }
           strip(detail, blk, {1, 0, 1});
         }
         along += L;
@@ -2831,12 +2890,13 @@ struct Builder {
       std::vector<std::vector<Vertex>> ap;
       for (size_t k = 0; k < N; k++) ap.push_back({VX(apron[k], kUp, apron[k].x * 0.5f, apron[k].z * 0.5f, cobble, Pavers), VX(top[k], kUp, top[k].x * 0.5f, top[k].z * 0.5f, cobble, Pavers)});
       strip(detail, ap, {1}, true);
-      std::vector<Vec3> g2; for (Vec3 p : top) g2.push_back(p + Vec3{0, 0.03f, 0});
+      std::vector<Vec3> g2; for (Vec3 p : top) g2.push_back(p + Vec3{0, viva ? 0.f : 0.03f, 0});
       Mesh& m = detail.at(c); uint32_t b = uint32_t(m.v.size());
       auto tr = Geo::triangulate(g2);
       for (Vec3 p : g2) V(m, p, kUp, p.x * 0.5f, p.z * 0.5f, grass, Grass);
       for (size_t k = 0; k + 2 < tr.size(); k += 3) T(m, b + tr[k], b + tr[k + 1], b + tr[k + 2]);
       // grass edge drop to apron
+      if (viva) continue;
       std::vector<std::vector<Vertex>> lip;
       for (size_t k = 0; k < N; k++) { Vec3 n = unit2(top[k] - c); lip.push_back({VX(g2[k], n, 0, 0, grass, Grass), VX(top[k], n, 0, 0.03f, grass, Grass)}); }
       strip(detail, lip, {1}, true);
