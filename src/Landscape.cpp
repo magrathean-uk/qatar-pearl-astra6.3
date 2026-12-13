@@ -136,7 +136,10 @@ vergeclear::Stats g_vc;      // lane clearance counters (VergeClear.hpp)
 struct Taken { V2 p; float r; uint8_t kind; };   // 0 tree 1 palm 2 lamp 3 bench 4 shrub-ish (low)
 
 enum Kind : uint8_t { KTree, KPalm, KHedge, KShrub, KBed, KTuft, KLamp, KBench, KAbraj };
-struct Plc { Kind kind; uint8_t variant; Vec3 p; float yaw; Vec3 scale; Color tint; float roll = 0; };
+struct Plc {
+  Kind kind; uint8_t variant; Vec3 p; float yaw; Vec3 scale; Color tint; float roll = 0;
+  float detail = 1; // scale the two crown LOD transitions, keeping the far chunk handover
+};
 
 struct Kit {
   static constexpr int kTreeV = 14, kPalmV = 7, kHedgeV = 6, kShrubV = 8, kBedV = 4, kTuftV = 5, kLampV = 5;
@@ -1270,8 +1273,9 @@ void seatGarden(Ctx& c, const Scene& sc, const verge201::Grade& g) {
   }
 }
 
+#include "MarsaPalms.hpp"
+
 void emit(Ctx& c, Scene& sc, bool westGarden) {
-  thin(c);
   // Keep reservations and thinning identical elsewhere on the island.
   if (westGarden) {
     size_t removed = std::erase_if(c.out, [](const Plc& p) {
@@ -1289,7 +1293,9 @@ void emit(Ctx& c, Scene& sc, bool westGarden) {
   for (const Plc& p : c.out) {
     switch (p.kind) {
       case KTree: {
-        inst(k.tree[p.variant][0], p, p.scale, 0, 58); inst(k.tree[p.variant][1], p, p.scale, 52, 195); inst(k.tree[p.variant][2], p, p.scale, 185, 730);
+        inst(k.tree[p.variant][0], p, p.scale, 0, 58 * p.detail);
+        inst(k.tree[p.variant][1], p, p.scale, 52 * p.detail, 195 * p.detail);
+        inst(k.tree[p.variant][2], p, p.scale, 185 * p.detail, 730);
         int ix = int(std::floor(p.p.x / cs)), iz = int(std::floor(p.p.z / cs)); int64_t key = (int64_t(ix) + 10000) * 100003 + iz;
         Cell& cell = chunks[key]; cell.centre = {(float(ix) + 0.5f) * cs, (float(iz) + 0.5f) * cs};
         const TreeSpec& s = k.treeSpec[p.variant];
@@ -1297,7 +1303,9 @@ void emit(Ctx& c, Scene& sc, bool westGarden) {
         break;
       }
       case KPalm: {
-        inst(k.palm[p.variant][0], p, p.scale, 0, 52); inst(k.palm[p.variant][1], p, p.scale, 46, 175); inst(k.palm[p.variant][2], p, p.scale, 165, 680);
+        inst(k.palm[p.variant][0], p, p.scale, 0, 52 * p.detail);
+        inst(k.palm[p.variant][1], p, p.scale, 46 * p.detail, 175 * p.detail);
+        inst(k.palm[p.variant][2], p, p.scale, 165 * p.detail, 680);
         int ix = int(std::floor(p.p.x / cs)), iz = int(std::floor(p.p.z / cs)); int64_t key = (int64_t(ix) + 10000) * 100003 + iz;
         Cell& cell = chunks[key]; cell.centre = {(float(ix) + 0.5f) * cs, (float(iz) + 0.5f) * cs};
         appendFarPalm(cell.m, {p.p.x - cell.centre.x, p.p.y, p.p.z - cell.centre.z}, k.palmSpec[p.variant].height * p.scale.y, p.yaw, p.tint);
@@ -1355,10 +1363,13 @@ void buildLandscape(Scene& scene, const MapData& map) {
   placeAreas(c);
   seatGarden(c,scene,verge201::Grade(map));
   bool westGarden = westgarden::present(map);
+  thin(c);
+  auto uprights = marsa_palms::place(c, scene);
   emit(c, scene, westGarden);
   isolagarden::build(scene, map, c.kit, c.solids);   // Isola Dana islets (x > 2300), appended after the older placement
   if (westGarden)
     westgarden::build(scene, c.kit, c.solids, c.st, [&](Vec3 p) { return c.carNear(xz(p)); });
+  marsa_palms::finish(scene, uprights);
   LandscapeStats st = c.st;
   st.meshes = scene.meshes.size() - m0; st.instances = scene.objects.size() - o0;
   for (size_t i = m0; i < scene.meshes.size(); i++) { st.vertices += scene.meshes[i].v.size(); st.triangles += scene.meshes[i].i.size() / 3; st.meshBytes += scene.meshes[i].v.size() * sizeof(Vertex) + scene.meshes[i].i.size() * 4; }
