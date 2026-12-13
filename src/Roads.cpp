@@ -308,6 +308,7 @@ struct Cover {
 #include "BoulevardMerge.hpp"
 #include "TeatroApron.hpp"
 #include "MedinaBox.hpp"
+#include "MedinaClear.hpp"
 #include "EastPaint.hpp"
 
 struct Builder {
@@ -3648,6 +3649,7 @@ struct Builder {
       sk.chunks.clear();
     };
     if (!goreLog.empty()) { std::string s = "merge gores (way pair, edge m):"; for (auto& [k, m] : goreLog) if (m >= 15) s += " " + std::to_string(k.first) + "|" + std::to_string(k.second) + " " + std::to_string(int(m)); st.notes.push_back(s); }
+    medinaclear::clear(*this);
     medinabox::paint(*this);
     drapePaint();
     size_t dec = 0;
