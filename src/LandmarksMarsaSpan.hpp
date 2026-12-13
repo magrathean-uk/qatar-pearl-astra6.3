@@ -31,7 +31,7 @@ constexpr float kKioskD = 7.94f, kLampD = 6.04f, kBollardD = 5.80f, kRailD = 9.6
 // flanked at about 7.3 m, which keeps the measured 11 to 15 m rhythm.
 constexpr float kLamps[] = {6.9f, 25.13f, 40.59f, 59.24f, 70.5f, 85.1f, 94.7f, 109.3f,
                             124.6f, 139.2f, 154.65f, 169.25f};
-constexpr float kSigns[] = {marsa_span::nose + 1.2f, marsa_span::tail - 1.2f};
+constexpr float kSigns[] = {marsa_span::nose + .58f, marsa_span::tail - 1.2f};
 constexpr float kRailGap = 1.13f;                       // end post centre from a pavilion's station
 
 inline bool present(const MapData& map) {
@@ -278,8 +278,11 @@ inline Mesh railPost(bool far) {
 // Blue keep-right disc on a black post; the face looks along local +z.
 inline Mesh keepRight() {
     Geo g;
-    g.lathe({}, up, {{0, -.2f}, {.07f, -.2f}, {.07f, .05f}, {.045f, .1f}, {.04f, 1.62f}, {0, 1.62f}}, iron, Metal, 12);
-    const float cy = 1.92f, r = .32f;
+    const float cy = 1.35f, r = .35f;
+    g.lathe({0, 0, -.046f}, up, {{0, -.06f}, {.138f, -.06f}, {.138f, .04f},
+        {.118f, .052f}, {.118f, .075f}, {.082f, .105f}, {.060f, .146f}, {.060f, .275f},
+        {.077f, .297f}, {.077f, .325f}, {.048f, .344f}, {.042f, 1.70f},
+        {.053f, 1.735f}, {.028f, 1.81f}, {0, 1.835f}}, iron, Metal, 12);
     const int seg = 32;
     auto ring = [&](float rad, float z, Color c, Material m, Vec3 n) {
         uint32_t o = g.vtx({0, cy, z}, n, .5f, .5f, c, m);
@@ -305,9 +308,9 @@ inline Mesh keepRight() {
     auto mark = [&](Vec3 p) { return g.vtx(p, {0, 0, 1}, .5f, .5f, signWhite, Sign); };
     auto arrow = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d) { g.quad4(mark(a), mark(b), mark(c), mark(d)); };
     Vec3 dir = unit(Vec3{1, -1, 0}), side{-dir.y, dir.x, 0}, c0{0, cy, .016f};
-    Vec3 tail = c0 - dir * .17f, neck = c0 + dir * .04f, tip = c0 + dir * .19f;
-    arrow(tail - side * .042f, neck - side * .042f, neck + side * .042f, tail + side * .042f);
-    g.tri3(mark(neck - side * .115f), mark(tip), mark(neck + side * .115f));
+    Vec3 tail = c0 - dir * .248f, neck = c0 + dir * .056f, tip = c0 + dir * .26f;
+    arrow(tail - side * .05f, neck - side * .05f, neck + side * .05f, tail + side * .05f);
+    g.tri3(mark(neck - side * .154f), mark(tip), mark(neck + side * .154f));
     return std::move(g.m);
 }
 

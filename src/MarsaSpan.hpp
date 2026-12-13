@@ -43,7 +43,7 @@ struct Section {
 
 // Keep the inlaid dark cross courses flush. Both their edges are deck
 // samples, so no decal can float above the brick or disappear on a crest.
-inline constexpr float joints[]={14.5f,30.5f,46.f,62.f,77.8f,90.f,102.f,117.2f,132.1f,147.2f,162.1f,177.2f};
+inline constexpr float joints[]={13.45f,31.5f,46.f,62.f,77.8f,90.f,102.f,117.2f,132.1f,147.2f,162.1f,177.2f};
 inline bool jointAt(float a,float b) {
     return std::any_of(std::begin(joints),std::end(joints),[=](float j){return a<j && j<b;});
 }

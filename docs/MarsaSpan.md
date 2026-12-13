@@ -34,7 +34,7 @@ The paired road chains keep their normal junctions. During `buildRoads` the brid
 | Part | Position and finish |
 | --- | --- |
 | Running surface | Red clay pavers between offsets 0.72 and 4.53 m on each side. Dark transverse joints are flush with the running surface. The hotel apron changes to asphalt at 178.6 m. |
-| Divider | Centred, 0.78 m across, from −1 to 172 m. Cream top, stone bevels and inset drain covers. |
+| Divider | Centred, 0.78 m across, from 9 to 172 m. Cream top, stone bevels and inset drain covers. |
 | Outer edges | Stone drainage to ±5.42 m, then a 0.24 m kerb and pale brick walk. The low coping and fascia behind the fence carry the contact faces. |
 | Structure | The soffit follows the grade 0.94 m below the road. Paired piers at 17.8, 47.8, 77.8, 101.7, 132, 162.1 and 184.1 m extend below water level. |
 

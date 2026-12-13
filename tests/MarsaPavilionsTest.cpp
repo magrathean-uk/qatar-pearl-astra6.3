@@ -290,12 +290,13 @@ int main(int argc, char** argv) {
             }
         }
     check(road, "kit stays outside the 5.5 m road edges");
-    check(median && by[SignM].size() == 2, "keep-right discs within the .75 m median");
+    check(median && by[SignM].size() == 2, "keep-right discs within the .78 m median");
     // Each disc faces its arriving traffic, arrow to the driver's right.
     for (const Instance* i : by[SignM]) {
         float st = ms::station(i->p);
-        Vec3 n = xf(*i, {0, 0, 1}) - i->p, tip = xf(*i, {.13f, 1.79f, .016f}), centre = xf(*i, {0, 1.92f, .016f});
+        Vec3 n = xf(*i, {0, 0, 1}) - i->p, tip = xf(*i, {.18f, 1.17f, .016f}), centre = xf(*i, {0, 1.35f, .016f});
         bool inward = st < ms::kLength / 2;
+        if (inward) check(std::abs(st-9.58f)<.01f && std::abs(centre.y-1.49f)<.01f, "Q_5067 through Q_5082 measured disc centre");
         check(st >= marsa_span::nose && st <= marsa_span::tail &&
               std::abs(i->p.y - ms::walkY(st)) < .001f, "sign base rests on the raised median");
         float toward = dot(n, ms::kAxis), side = ms::offset(tip) - ms::offset(centre);

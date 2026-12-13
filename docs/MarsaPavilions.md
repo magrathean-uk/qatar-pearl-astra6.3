@@ -28,7 +28,9 @@ Everything is placed in the station frame of the shared centreline: station 0 at
 | Lanterns | Stations 6.9, 25.13, 40.59, 59.24 (measured), then 70.5, 85.1, 94.7, 109.3, 124.6, 139.2, 154.65, 169.25 at d = ±6.04 | Belled cast base, fluted shaft, collars, globe centre about 5.35 m above the walk, ribbed globe with clear bowl and Lamp upper body (lit at night), cap and finial to 5.95 m |
 | Bollards | d = ±5.80, evenly 2.1 to 2.8 m between successive lamps and the span ends, so each lamp sits midway between two bollards | Black cast, collar rings, ball head, 1.13 m |
 | Balustrade | d = ±9.68 from 0.45 m to 188.15 m, broken 1.13 m either side of every pavilion | Square posts with bronze collars and round bronze finials. Bays about 2 m, pitched and stretched per instance between posts on the walk. Bottom, frieze and capping rails, 17 open bowed balusters per bay bellying 78 mm away from the road with square bronze shoes, round frieze rings with bronze bosses. No infill; 82 % see-through between 0.2 and 0.85 m in the test |
-| Keep-right discs | Median noses at 0.2 m (facing inward traffic) and 170.8 m (facing traffic leaving St Regis) | 0.64 m blue disc, white border and down-right arrow on a black post, grey back and rolled rim; Sign material with UVs in [0,1] |
+| Keep-right discs | Posts at 9.58 m (facing inward traffic) and 170.8 m (facing traffic leaving St Regis) | 0.70 m blue disc, white border and down-right arrow on a black post, grey back and rolled rim; Sign material with UVs in [0,1] |
+
+The blue disc above the west divider measures 0.70 m across using the filmed focal length and distance. Triangulation of 14 views between frames 5067 and 5082 puts its centre 9.58 m into the crossing and 1.49 m high, with a median residual of 0.24 px. The post is centred across the kerb, within 14 cm of the reconstructed lateral coordinate.
 
 The lamp rhythm continues the measured pattern: each pavilion is flanked by a lamp about 7.3 m either side, giving 11 to 15 m spacing. East and west sets use the same unscaled meshes, rotated 180 degrees for the -d side so the outward faces and the rail belly face away from the road.
 
