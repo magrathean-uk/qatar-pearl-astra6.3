@@ -14,8 +14,63 @@ static float smoothstep(float a,float b,float x) {
     return t*t*(3.f-2.f*t);
 }
 #include "Aggregate.metal.h"
+#include "AggregateRange.hpp"
 
 using namespace aggregate;
+static void ranges() {
+    using namespace pearl;
+    using namespace pearl::render;
+    Mesh mesh;
+    mesh.v.resize(3);
+    mesh.i={0,1,2};
+    assert(!hasAsphalt(mesh));
+    mesh.v.back().mat=Asphalt;
+    assert(hasAsphalt(mesh)); // a mixed mesh, even with a non-road first vertex
+
+    // A distant origin with a rotated, mirrored mesh reaching inside 14 m.
+    const Bounds local{{10,0,0},2};
+    Instance i{1,{0,0,-49},-1.57079633f,{-3,1,1}};
+    auto near=place(i,local).data;
+    auto moving=near, far=near;
+    moving.tint.w=0;
+    far.z.w-=5;
+    DrawList list;
+    list.add(0,near);
+    list.add(1,far);
+    list.add(1,moving);
+    assert(!nearAsphalt(list,list.batches.back(),local));
+    near.tint.w=17; // a static shop bank in a mixed mesh
+    list.add(1,near);
+    assert(nearAsphalt(list,list.batches.back(),local));
+
+    // Multi-instance batches remain intact. Adjacent candidates share one bind.
+    list.add(2,near);
+    list.add(3,near);
+    AggregateRuns runs;
+    runs.add(list.batches[1]);
+    runs.add(list.batches[2]);
+    assert(runs.change(list.batches[0])==AggregateRuns::Keep);
+    assert(runs.change(list.batches[1])==AggregateRuns::Road);
+    assert(runs.change(list.batches[2])==AggregateRuns::Keep);
+    assert(runs.change(list.batches[3])==AggregateRuns::Plain);
+
+    // A pathological alternating catalogue must retain every road, restore
+    // plain shading after the final road and bound the number of changes.
+    AggregateRuns alternating;
+    for (uint32_t j=0;j<100;j+=2) alternating.add({j,j,1});
+    bool road=false;
+    int switches=0;
+    for (uint32_t j=0;j<100;++j) {
+        auto change=alternating.change({j,j,1});
+        if (change!=AggregateRuns::Keep) {
+            road=change==AggregateRuns::Road;
+            ++switches;
+        }
+        if (j%2==0) assert(road);
+    }
+    assert(!road && switches<=16);
+}
+
 static void eligibility() {
     assert(!enabled(true,false,1024) && !enabled(false,true,1024));
     assert(!enabled(false,false,1) && !enabled(false,false,0));
@@ -165,6 +220,7 @@ static void material() {
 
 int main() {
     std::setvbuf(stdout,nullptr,_IONBF,0);
+    ranges();
     eligibility();
 #ifdef EXPECT_OFF
     assert(!enabled(false,false,1024));

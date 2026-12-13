@@ -1,5 +1,6 @@
 #include "Renderer.hpp"
 #include "RenderScene.hpp"
+#include "AggregateRange.hpp"
 #include "GeometryPack.hpp"
 #include "NightMetal.hpp"
 #include "DrivingLights.hpp"
@@ -317,6 +318,10 @@ id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t&
     return result;
 }
 
+bool hasAggregateConstant(id<MTLLibrary> library) {
+    return [library newFunctionWithName:@"material"].functionConstantsDictionary[@"roadAggregate"]!=nil;
+}
+
 id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> library,
                                     NSString* vertex, NSString* fragment, MTLPixelFormat colour,
                                     MTLPixelFormat depth = MTLPixelFormatInvalid,
@@ -327,6 +332,10 @@ id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> library
     d.label = fragment ?: vertex;
     d.vertexFunction = [library newFunctionWithName:vertex];
     NSError* error = nil;
+    // Even an optional constant requires a specialised MTLFunction.
+    // An empty set selects ordinary material, including for direct probes.
+    if (!constants && [fragment isEqualToString:@"material"] && hasAggregateConstant(library))
+        constants=[MTLFunctionConstantValues new];
     if (constants) d.fragmentFunction=[library newFunctionWithName:fragment constantValues:constants error:&error];
     else if (fragment) d.fragmentFunction = [library newFunctionWithName:fragment];
     if (!d.vertexFunction || (fragment && !d.fragmentFunction)) {
@@ -418,6 +427,7 @@ uint32_t shopBank(const Instance& i, ShopLayout layout) {
 
 struct Range : geometry::Range {
     ShopLayout shops;
+    bool asphalt;
 };
 constexpr uint32_t mirrorPass = ShadowCount, opaquePass = ShadowCount+1, rearPass=opaquePass+1;
 constexpr NSUInteger rearWidth=256, rearHeight=128;
@@ -463,6 +473,7 @@ struct Renderer::Impl {
     // opaque G-buffer pipeline with one visibility byte per uploaded vertex at
     // vertex buffer 3. It is used only while recess holds a byte for every vertex.
     id<MTLRenderPipelineState> recessGeometry;
+    id<MTLRenderPipelineState> aggregateGeometry, aggregateRecessGeometry;
     id<MTLBuffer> recess;
     const char* recessOff=nullptr;
     bool recessReported=false;
@@ -681,6 +692,20 @@ struct Renderer::Impl {
             field.storageMode = MTLStorageModePrivate;
             aggregateField = [device newTextureWithDescriptor:field] ?: fallback;
         }
+        // Older libraries may have the kernel but no material specialisation.
+        // Leave their existing material and texture bindings alone.
+        if (aggregateField.width>1 && hasAggregateConstant(lib)) {
+            auto values=[MTLFunctionConstantValues new];
+            bool enabled=true;
+            [values setConstantValue:&enabled type:MTLDataTypeBool withName:@"roadAggregate"];
+            auto road=[&](NSString* vertex) {
+                return pipeline(device,lib,vertex,@"material",albedoFormat,depthFormat,surfaceFormat,
+                                values,@", using plain material");
+            };
+            aggregateGeometry=road(@"packedSceneVertex");
+            if (recessGeometry) aggregateRecessGeometry=road(@"packedRecessVertex");
+            if (!aggregateGeometry && !aggregateRecessGeometry) aggregateField=fallback;
+        }
         id<MTLCommandBuffer> cmd = [queue commandBuffer];
         id<MTLComputeCommandEncoder> compute = [cmd computeCommandEncoder];
         [compute setComputePipelineState:seed];
@@ -748,6 +773,7 @@ struct Renderer::Impl {
             }
             const bool valid=r.count!=0;
             r.shops=valid && (albedoMask&(1u<<merchants)) ? shopLayout(mesh) : ShopLayout::None;
+            r.asphalt=valid && (aggregateGeometry || aggregateRecessGeometry) && hasAsphalt(mesh);
             models.push_back(valid ? bounds(mesh) : Bounds{});
             mirrorModels.push_back(valid ? mirrorGeometry(mesh) : std::array<MirrorLocal,3>{});
             mirrorOccluders.emplace_back();
@@ -857,13 +883,20 @@ struct Renderer::Impl {
     }
 
     void drawMeshes(id<MTLRenderCommandEncoder> e, const Slot& slot, const ViewData& view,
-                    const DrawList& list, uint32_t passIndex) {
+                    const DrawList& list, uint32_t passIndex, id<MTLRenderPipelineState> state=nil,
+                    id<MTLRenderPipelineState> road=nil) {
         if (list.batches.empty() || !vertices || !attributes || !indices) return;
         [e setVertexBuffer:vertices offset:0 atIndex:0];
         [e setVertexBuffer:slot.instances offset:slot.offsets[passIndex] atIndex:1];
         [e setVertexBytes:&view length:sizeof(view) atIndex:2];
         [e setVertexBuffer:attributes offset:0 atIndex:4];
+        AggregateRuns runs;
+        if (road) for (const auto& b:list.batches)
+            if (ranges[b.mesh].asphalt && nearAsphalt(list,b,models[b.mesh])) runs.add(b);
         for (const auto& batch : list.batches) {
+            const auto change=runs.change(batch);
+            if (change!=AggregateRuns::Keep)
+                [e setRenderPipelineState:change==AggregateRuns::Road ? road : state];
             const auto& r = ranges[batch.mesh];
             if (!r.count) continue;
             const auto type=r.wide ? MTLIndexTypeUInt32 : MTLIndexTypeUInt16;
@@ -930,7 +963,10 @@ struct Renderer::Impl {
             [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
         }
         if (recessLit) [e setVertexBuffer:recess offset:0 atIndex:3];
-        drawMeshes(e,slot,view,list,passIndex);
+        id<MTLRenderPipelineState> road=nil;
+        if (passIndex==opaquePass && !(view.pad0&nightFlag))
+            road=recessLit ? aggregateRecessGeometry : aggregateGeometry;
+        drawMeshes(e,slot,view,list,passIndex,state,road);
         [e endEncoding];
     }
 
