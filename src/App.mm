@@ -386,14 +386,15 @@ struct Engine {
     vehicles::setPlayerBraking(controls.brake > .05f || controls.handbrake);
     if ((opt.eye || filmed) && opt.showCar)
       // Frame the real player at its pose from the independent eye.
-      drawVehicles(f, fleet, p, motion.traffic(), false);
+      vehicles::drawVehicles(f, fleet, p, motion.traffic(), false, vehicles::groundOf(motion));
     else if (opt.eye || filmed) {
       // Request the fleet with an out-of-sight player while retaining traffic.
       Pose hidden = p;
       hidden.p = {1e8f, 1e8f, 1e8f};
-      drawVehicles(f, fleet, hidden, motion.traffic(), false);
+      vehicles::drawVehicles(f, fleet, hidden, motion.traffic(), false, vehicles::groundOf(motion));
     } else
-      drawVehicles(f, fleet, p, motion.traffic(), camera == 0);
+      // Wheels sit on Motion's ground for this draw only (docs/TyreGap.md).
+      vehicles::drawVehicles(f, fleet, p, motion.traffic(), camera == 0, vehicles::groundOf(motion));
     animateStreetLife(f, f.camera, time);
     return f;
   }

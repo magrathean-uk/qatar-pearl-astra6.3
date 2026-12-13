@@ -1,7 +1,7 @@
 # Tyre gap measurement
 
 Question: do the white Cruiser's tyres (and traffic tyres) visibly hover over or sink into the road, especially on steep streets?
-Tool: `tools/measure/tyre_gap.sh` (portable C++20, Linux, about 2.5 min on a Hostman box). Measurement only; nothing in the runtime changed.
+Tool: `tools/measure/tyre_gap.sh` (portable C++20, Linux, about 3.5 min on a Hostman box). It measures the shipped rigid wheels and the opt-in seated path (below) from the same frames.
 
 ## Method
 - Real `Motion` (init on assets/pearl.map, road barriers from `buildRoads`), fixed 120 Hz step, autopilot steering.
@@ -24,3 +24,22 @@ Tool: `tools/measure/tyre_gap.sh` (portable C++20, Linux, about 2.5 min on a Hos
 Visibility (inference): chase camera at 8.7 m, 54 degree vertical FOV, 1080 rows gives about 8 mm per pixel, so 0.10 m is about 12 px. Own tyres are not visible from the cockpit.
 
 Full numbers and positions: job result `result.md` for the tyregap worker.
+
+## Seated path (pearl/tyreseat, 13 December 2026)
+Opt-in, per draw: `vehicles::drawVehicles(frame, fleet, player, traffic, cockpit, vehicles::groundOf(motion))` (src/Vehicles.hpp). The callback and its context live for that one call; no global. A null callback, or the shipped `pearl::drawVehicles`, gives byte-identical output.
+- Exterior player: body pose (pitch, roll, trim, brake, lights, camera) unchanged; each wheel's y = `groundHeight(wheel, pose y)` + tyre radius, clamped to +/-0.12 m of its rigid (sprung) position. Spin, steer and x/z unchanged.
+- Full-detail traffic within 60 m of the camera (and never past the LOD start): body pitch = Motion's acceleration pitch + atan2(front axle ground - rear axle ground, wheelbase), clamped to 0.35 rad; roll kept; wheels seated as above. Night drive lights follow the graded pitch. LOD and far bands make no queries.
+- Rejected per wheel (stays rigid): non-finite height, |rigid contact - ground| >= 0.5 m (other bridge tier). Player stays rigid when its centre is over 0.15 m above ground (airborne). Hidden player and cockpit make no queries. Static parked cars are untouched.
+- Caveat: if Motion later adds grade to traffic pitch, drop `gradeBody` or it double counts.
+
+Linux run (Hostman, tool now prints shipped and seated side by side, 3 min 24 s), |r| p95 / max in metres against `groundHeight`:
+| run | player shipped | player seated | traffic shipped | traffic seated |
+|---|---|---|---|---|
+| V start | 0.034 / 0.071 | 0.000 / 0.001 | 0.065 / 0.117 | 0.002 / 0.004 |
+| G start | 0.031 / 0.088 | 0.000 / 0.001 | 0.093 / 0.133 | 0.002 / 0.003 |
+| Street 201 Qanat deck | 0.058 / 0.296 | 0.000 / 0.176 | 0.088 / 0.099 | 0.001 / 0.010 |
+| Brake from 90 Pearl Blvd | 0.070 / 0.103 | 0.000 / 0.001 | 0.039 / 0.085 | 0.001 / 0.002 |
+| Flat Al Safliya | 0.030 / 0.054 | 0.000 / 0.001 | 0.068 / 0.083 | 0.001 / 0.002 |
+
+Against the rendered mesh, seated player p95 is 0.000-0.007 m except V start 0.043 (Corso Venezia bridge, where the deck and `groundHeight` disagree); the Street 201 seated max (-0.176 query, -0.312 mesh, 0.1 s at x -366 z -820) is the deck-foot step clamped by the 0.12 m travel. Both are the deck discrepancy, left to the Roads/Motion owner. Traffic "p*hb" after seating still shows the kept acceleration pitch (p95 0.025-0.053 m), by design; the wheels stay on the ground.
+Tests: `tests/check-tyreseat.sh` (null callback identity, braking, 8 % grade, NaN, upper tier, air, travel clamp, far car, hidden and cockpit query counts).
