@@ -2526,6 +2526,7 @@ struct Motion::Impl {
 #include "CrossWait.inl"
 #include "PassCreep.inl"
 #include "BrakeWatch.inl"
+#include "ClosedSpur.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
@@ -3063,6 +3064,8 @@ struct Motion::Impl {
       bool terminal = o.yielding && whyDbg == 2 && roomDbg >= 0 && c.nextConn >= 0 &&
                       cars[roomDbg].path == paths[c.nextConn].to &&
                       paths[cars[roomDbg].path].nexts.empty() && cars[roomDbg].idle >= 3;
+      // One lane deeper: a spur whose every way on is a full dead end, all of it standing (ClosedSpur.inl).
+      if (!terminal && o.yielding && whyDbg == 2) terminal = closedSpurStalled(c, roomDbg);
       if (!terminal && cycleLength(c.id) < 3 && !inPilotWaitCycle(c.id)) return;
     }
     int reason = whyDbg, room = roomDbg;
