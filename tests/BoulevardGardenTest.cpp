@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <set>
 #include <string>
@@ -25,6 +26,11 @@ static Vec3 world(const Instance& o, Vec3 v) {
   return {o.p.x + x * c - z * s, o.p.y + y, o.p.z + x * s + z * c};
 }
 static bool hasMat(const Mesh& m, uint32_t mat) { for (const Vertex& v : m.v) if (v.mat == mat) return true; return false; }
+// Exact content identity: every vertex byte (Vertex is 48 packed bytes, Pearl.hpp) and every index.
+static bool same(const Mesh& a, const Mesh& b) {
+  return a.i == b.i && a.v.size() == b.v.size() && (a.v.empty() || std::memcmp(a.v.data(), b.v.data(), a.v.size() * sizeof(Vertex)) == 0);
+}
+static size_t bytes(const Mesh& m) { return m.v.size() * sizeof(Vertex) + m.i.size() * 4; }
 static MapData mutate(const MapData& m, int64_t id, auto&& f) { MapData c = m; for (Way& w : c.ways) if (w.id == id) f(w); return c; }
 
 struct Build { Scene scene; std::vector<LandscapeSolid> solids; LandscapeStats stats; };
@@ -90,29 +96,68 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < A.scene.objects.size(); ++i)
       if (key(A.scene.objects[i], A.scene.objects[i].mesh) != key(A2.scene.objects[i], A2.scene.objects[i].mesh)) { CHECK(false, "repeat differs at %zu", i); break; }
 
-  // Two private templates, appended last; every shared mesh id is unchanged.
-  const size_t base = C.scene.meshes.size();
-  CHECK(A.scene.meshes.size() == base + 2, "mesh count %zu vs %zu", A.scene.meshes.size(), base);
+#ifdef GARDENPROOF_PERTURB   // negative controls for tests/check-gardenproof.sh; each must fail the checks below
+  {
+    auto& M = A.scene.meshes; auto& O = A.scene.objects;
+    const uint32_t last = uint32_t(M.size() - 1);
+    if (GARDENPROOF_PERTURB == 1) std::swap(M[last], M[last - 1]);              // shared meshes after the insert reordered
+    if (GARDENPROOF_PERTURB == 2) M[last].v[0].p.y += .01f;                    // one shared vertex after the insert moved
+    if (GARDENPROOF_PERTURB == 3) for (auto it = O.rbegin(); it != O.rend(); ++it)   // one placement outside the site moved
+      if (it->mesh == last) { it->p.x += .5f; break; }
+    if (GARDENPROOF_PERTURB == 4) M.push_back(bg::bedCap());                    // a third private template
+    if (GARDENPROOF_PERTURB == 5) M[last - 1].i.pop_back();                     // a shared mesh after the insert cropped
+  }
+#endif
+
+  // Two private templates, found by exact identity with bg::bedBody() and bg::bedCap(); they are inserted as one adjacent
+  // pair, wherever later passes append their own meshes. Every shared mesh keeps its content and order on both sides of the
+  // insert: C mesh i is A mesh map(i). Unaccounted edits (a third new mesh, a missing one, a reorder) fail here.
+  const size_t nA = A.scene.meshes.size(), nC = C.scene.meshes.size();
+  const Mesh bodyRef = bg::bedBody(), capRef = bg::bedCap();
+  std::vector<uint32_t> bodyIds, capIds;
+  for (size_t i = 0; i < nA; ++i) {
+    if (same(A.scene.meshes[i], bodyRef)) bodyIds.push_back(uint32_t(i));
+    if (same(A.scene.meshes[i], capRef)) capIds.push_back(uint32_t(i));
+  }
+  size_t inControl = 0;
+  for (const Mesh& m : C.scene.meshes) if (same(m, bodyRef) || same(m, capRef)) ++inControl;
+  CHECK(nA == nC + 2, "mesh count %zu vs %zu: the site must add exactly two meshes", nA, nC);
+  CHECK(bodyIds.size() == 1 && capIds.size() == 1, "private templates: %zu bed bodies, %zu caps", bodyIds.size(), capIds.size());
+  CHECK(inControl == 0, "control holds %zu bed templates", inControl);
+  const bool located = bodyIds.size() == 1 && capIds.size() == 1 && capIds[0] == bodyIds[0] + 1 && nA == nC + 2;
+  if (bodyIds.size() == 1 && capIds.size() == 1)
+    CHECK(capIds[0] == bodyIds[0] + 1, "bed body %u and cap %u are not one adjacent pair", bodyIds[0], capIds[0]);
+  const uint32_t body = located ? bodyIds[0] : UINT32_MAX, cap = located ? capIds[0] : UINT32_MAX;
+  const size_t at = located ? body : nC;   // insert position; with no pair located, every remaining check still runs on map(i) = i
+  auto mapped = [&](uint32_t i) { return i < at ? i : (located ? i + 2 : i); };
+  auto isPrivate = [&](uint32_t id) { return located && (id == body || id == cap); };
+  // Independent cross-check from the sequences alone: the insert lies between the longest common prefix and suffix.
+  size_t prefix = 0, suffix = 0;
+  while (prefix < nC && prefix < nA && same(A.scene.meshes[prefix], C.scene.meshes[prefix])) ++prefix;
+  while (suffix < nC && suffix < nA && same(A.scene.meshes[nA - 1 - suffix], C.scene.meshes[nC - 1 - suffix])) ++suffix;
+  if (located) CHECK(at >= prefix && at + 2 + suffix >= nA, "insert at %zu outside the unmatched middle (prefix %zu, suffix %zu of %zu)", at, prefix, suffix, nA);
   // Only the far skyline chunks over the site can change, where palms and trees were added or removed.
-  std::set<uint32_t> chunkIds;
+  std::set<uint32_t> chunkIds, chunkIdsC;
   for (const auto& o : A.scene.objects) if (o.nearD >= 640) chunkIds.insert(o.mesh);
+  for (const auto& o : C.scene.objects) if (o.nearD >= 640) chunkIdsC.insert(o.mesh);
   size_t changed = 0;
-  for (size_t i = 0; i < std::min(base, A.scene.meshes.size()); ++i)
-    if (A.scene.meshes[i].v.size() != C.scene.meshes[i].v.size() || A.scene.meshes[i].i != C.scene.meshes[i].i) {
-      ++changed;
-      CHECK(chunkIds.count(uint32_t(i)), "shared mesh %zu changed", i);
-    }
+  for (uint32_t i = 0; i < nC; ++i) {
+    const uint32_t j = mapped(i);
+    if (j < nA && same(A.scene.meshes[j], C.scene.meshes[i])) continue;
+    ++changed;
+    CHECK(j < nA && chunkIds.count(j) && chunkIdsC.count(i), "shared mesh %u (control %u) changed or moved", j, i);
+  }
   CHECK(changed <= 8, "skyline chunks changed: %zu", changed);
 
   // ---- locality: removals are generic placements in the two zones; additions stay inside the site
   auto chunk = [](const Instance& o) { return o.nearD >= 640; };
   std::multiset<Key> ka, kc;
   for (const auto& o : A.scene.objects) if (!chunk(o)) ka.insert(key(o, o.mesh));
-  for (const auto& o : C.scene.objects) if (!chunk(o)) kc.insert(key(o, o.mesh));
+  for (const auto& o : C.scene.objects) if (!chunk(o)) kc.insert(key(o, mapped(o.mesh)));   // control ids in A's numbering
   std::vector<const Instance*> added;
   size_t removed = 0, removedTall = 0;
   for (const auto& o : C.scene.objects) {
-    if (chunk(o) || ka.count(key(o, o.mesh))) continue;
+    if (chunk(o) || ka.count(key(o, mapped(o.mesh)))) continue;
     ++removed;
     CHECK(bg::replaced(o.p), "removed outside the zones at %.2f %.2f %.2f", o.p.x, o.p.y, o.p.z);
     const Mesh& m = C.scene.meshes[o.mesh];
@@ -137,8 +182,8 @@ int main(int argc, char** argv) {
     const bg::Frame f = bg::frame(o->p);
     CHECK(f.s >= bg::kLawnFrom - 1 && f.s < bg::slipLength() && f.d > -12.f && f.d < 17.5f, "added outside the site %.1f %.1f", o->p.x, o->p.z);
     if (o->nearD > 0) continue;   // later bands repeat the same foot
-    const bool bed = o->mesh >= base, tall = hasMat(m, Bark);
-    if (bed) { o->mesh == base ? ++bodies : ++caps; }
+    const bool bed = isPrivate(o->mesh), tall = hasMat(m, Bark);
+    if (bed) { o->mesh == body ? ++bodies : ++caps; }
     else if (!tall) { ++lowPieces; if (o->scale.z > 1.4f && o->scale.z < 1.5f) ++ribbons; }
     for (const Vertex& v : m.v) {
       const Vec3 w = world(*o, v.p);
@@ -158,7 +203,7 @@ int main(int argc, char** argv) {
   // Hedge count: the clipped hedge leaves carry V = -65536 per CONTRACT.md.
   for (const Instance* o : added) if (o->nearD == 0) {
     const Mesh& m = A.scene.meshes[o->mesh];
-    if (o->mesh < base && !hasMat(m, Bark) && std::any_of(m.v.begin(), m.v.end(), [](const Vertex& v) { return v.mat == Leaves && v.v == -65536.f; })) ++hedges;
+    if (!isPrivate(o->mesh) && !hasMat(m, Bark) && std::any_of(m.v.begin(), m.v.end(), [](const Vertex& v) { return v.mat == Leaves && v.v == -65536.f; })) ++hedges;
   }
   CHECK(maxX < bg::kBridgeX, "geometry at or past the bridge: %.2f", maxX);
   CHECK(lowEdge > 1.0f, "low planting or kerb within %.2f m of a lane edge", lowEdge);
@@ -192,7 +237,8 @@ int main(int argc, char** argv) {
   // ---- budget: two small private meshes, the rest shared; total additional mesh data well under 600 KiB
   const long extra = long(A.stats.meshBytes) - long(C.stats.meshBytes);
   size_t privateBytes = 0;
-  for (size_t i = base; i < A.scene.meshes.size(); ++i) privateBytes += A.scene.meshes[i].v.size() * sizeof(Vertex) + A.scene.meshes[i].i.size() * 4;
+  if (located) privateBytes = bytes(A.scene.meshes[body]) + bytes(A.scene.meshes[cap]);
+  CHECK(located && privateBytes > 0, "private templates not located, private bytes unmeasured");
   CHECK(extra < 600 * 1024 && privateBytes < 64 * 1024, "mesh bytes +%ld (private %zu)", extra, privateBytes);
   const long instances = long(A.scene.objects.size()) - long(C.scene.objects.size());
   CHECK(instances > 0 && instances < 420, "instances +%ld", instances);
