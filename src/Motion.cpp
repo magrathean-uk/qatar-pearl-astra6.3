@@ -2158,6 +2158,7 @@ struct Motion::Impl {
     return false;
   }
   mutable int roomDbg = -1;
+  mutable int meterDbg = -2;  // car a full two-way turning loop waits on when why == 7, -1 the Cruiser, -2 none
   mutable int whyDbg = 0;  // 2 no room, 3 ring full, 4 dead end full, 5 exit swept, 6 meeting, 7 loop full, 100000+conn occupied, 200000/300000+car gap
   // Don't block the box. A car queued at the give-way line of a short link whose tail still stands in the junction
   // behind it, across the path of a stopped car bound elsewhere, closes a loop: the five links of the gyratory at
@@ -2187,6 +2188,7 @@ struct Motion::Impl {
   // Reserve the approach until its previous turn has finished and keep
   // headway for the opposite stream to negotiate the inside of the bend.
   bool loopFull(const Drv& d, const Path& turn) const {
+    meterDbg = -2;
     // On a split loop, a merging driver's tail can still occupy the
     // shared space at the next stop line. Reserve space around the
     // whole loop, including entrants already turning and the Cruiser.
@@ -2205,16 +2207,34 @@ struct Motion::Impl {
       return count >= exit.loopSlots;
     }
     if (turn.from == turn.to || !returnLane(turn.to)) return false;
-    int load = 0;
-    for (const Car& q : cars) {
+    // Record whom the meter waits on: the entrant still turning, else the
+    // occupant nearest the end of the loop lane, whose departure frees a
+    // place. Without this edge a queue held here and the loop's own exit
+    // queue can wait on each other unseen by the cycle checks (key 7 on
+    // 3201 at -2026,441: the outbound lane beside the metered queue could
+    // not turn, so the loop could not empty).
+    int load = 0, first = -2;
+    float ahead = -1e9f;
+    for (int i = 0; i < int(cars.size()); ++i) {
+      const Car& q = cars[i];
       if (q.id == d.id) continue;
       const Path& p = paths[q.path];
-      if (p.conn && p.from == turn.from) return true;
-      if (q.path == turn.to || (p.conn && p.to == turn.to)) ++load;
+      if (p.conn && p.from == turn.from) { meterDbg = i; return true; }
+      if (q.path == turn.to || (p.conn && p.to == turn.to)) {
+        ++load;
+        float s = p.conn ? q.s - p.len : q.s;
+        if (s > ahead) { ahead = s; first = i; }
+      }
     }
     if (d.id != kPlayerPass && !pilotSweep.empty() && ap.path >= 0 && (ap.path == turn.to ||
-        (paths[ap.path].conn && paths[ap.path].to == turn.to))) ++load;
-    return load >= std::max(1, int(paths[turn.to].len / 17.0f));
+        (paths[ap.path].conn && paths[ap.path].to == turn.to))) {
+      ++load;
+      float s = paths[ap.path].conn ? ap.s - paths[ap.path].len : ap.s;
+      if (s > ahead) { ahead = s; first = -1; }
+    }
+    if (load < std::max(1, int(paths[turn.to].len / 17.0f))) return false;
+    meterDbg = first;
+    return true;
   }
   // The player isn't in the fleet's list of planned turns. A left turn
   // must still give a through driver on a priority road the normal gap.
@@ -2364,6 +2384,7 @@ struct Motion::Impl {
     if (o.yielding && o.gap > 2.1f) {
       if (whyDbg == 2 || whyDbg == 5 || (whyDbg >= 100000 && whyDbg < 200000)) k = roomDbg;
       else if (whyDbg >= 200000) k = whyDbg % 100000;
+      else if (whyDbg == 7 && meterDbg != -2) k = meterDbg;
       else if (whyDbg != 6) return 0;
     }
     if (k == -1) return kPlayerPass;
