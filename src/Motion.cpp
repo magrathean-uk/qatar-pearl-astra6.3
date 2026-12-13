@@ -1,5 +1,6 @@
 #include "Motion.hpp"
 #include "RouteClearance.hpp"
+#include "TrafficGraph.hpp"
 #include "TurningCircle.hpp"
 #include "RubbiPlots.hpp"
 #include "BarrierContact.hpp"
@@ -350,7 +351,7 @@ struct Motion::Impl {
     hasRasSaihanHead = turning::matches(map);
     edges.clear(); paths.clear(); segRefs.clear(); pathGrid.clear(); rsegs.clear(); roadGrid.clear(); solids.clear(); solidGrid.clear();
     parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear();
-    laneFits = connFits = 0;
+    laneFits = connFits = islandCuts = 0;
     buildRoads(map); buildSolids(map); finishRoutes(); buildParked(map);
     fixtures.clear(); fixGrid.clear(); fixMaxR = 0; fixStats = FixtureStats();
     walls.clear(); wallGrid.clear();
@@ -370,7 +371,7 @@ struct Motion::Impl {
     gates.clear();
     for (const Way& w : map.ways) if (closedGate(w)) { gates.push_back(xz(w.pts[0])); cnt[nodeKey(gates.back())] += 2; }  // split the road there
     for (const Way& w : map.ways) {
-      if (!isDrivable(w)) continue;
+      if (!trafficgraph::laneWay(w)) continue;
       W r{&w, {}, w.closed && w.pts.size() > 2};
       for (Vec3 p : w.pts) { V2 q = xz(p); if (r.pts.empty() || len(q - r.pts.back()) > 0.05f) r.pts.push_back(q); }
       if (r.pts.size() < 2) continue;
@@ -528,10 +529,25 @@ struct Motion::Impl {
     std::vector<std::vector<int>> nodeConns(nodePos.size());
     std::vector<uint8_t> shut(nodePos.size(), 0);
     for (V2 g : gates) { auto it = nodeId.find(nodeKey(g)); if (it != nodeId.end()) shut[it->second] = 1; }
+    auto edgeTurn = [&](int ei, int eo) {
+      const Path& pa = paths[edges[ei].lane[0]];
+      return wrap(yawOf(sampleAt(paths[edges[eo].lane[0]], 0).t) - yawOf(sampleAt(pa, pa.len).t));
+    };
+    // Reversal round a central island (TrafficGraph.hpp): dropped only where the inbound carriageway keeps another
+    // way on and the outbound one another feeder, so every connected part of the network stays connected.
+    auto islandTip = [&](int nd, int ei, int eo) {
+      const Edge& A = edges[ei]; const Edge& B = edges[eo];
+      if (!trafficgraph::islandReversal(A.oneway, A.ring, B.oneway, B.ring, edgeTurn(ei, eo))) return false;
+      bool on = false, fed = false;
+      for (int o : outE[nd]) on |= o != eo && o != A.rev && std::fabs(edgeTurn(ei, o)) <= trafficgraph::kIslandTurn;
+      for (int i : inE[nd]) fed |= i != ei && edges[i].rev != eo && std::fabs(edgeTurn(i, eo)) <= trafficgraph::kIslandTurn;
+      return on && fed;
+    };
     for (int nd = 0; nd < int(nodePos.size()); nd++) {
       if (shut[nd]) continue;  // closed gate: its lanes end at the boom, for traffic and the autopilot alike
       for (int ei : inE[nd]) for (int eo : outE[nd]) {
         if (edges[ei].rev == eo) continue;
+        if (islandTip(nd, ei, eo)) { islandCuts++; continue; }
         Edge& A = edges[ei]; Edge& B = edges[eo];
         for (int i = 0; i < A.nLanes; i++) {
           // lane mapping (i counted from the left)
@@ -718,6 +734,7 @@ struct Motion::Impl {
 
   static constexpr float kInside = 0.5f;  // connector centreline at least this far inside a carriageway edge
   int laneFits = 0, connFits = 0;          // diagnostics: lanes shifted off walls, connectors reshaped
+  int islandCuts = 0;                      // diagnostics: reversals round an island nose left out (TrafficGraph.hpp)
   void makeConnector(int nd, int pin, int pout, float turn, std::vector<int>& list) {
     Path& A = paths[pin]; Path& B = paths[pout];
     float T = std::fabs(turn) < 0.1f ? 0.8f : 2.0f + 7.0f * std::sin(std::min(std::fabs(turn), 0.75f * PI) * 0.5f);
@@ -1007,7 +1024,7 @@ struct Motion::Impl {
     buildBayLayers(map);
     for (int wi = 0; wi < int(map.ways.size()); wi++) {
       const Way& w = map.ways[wi];
-      if (isDrivable(w) && !isBridge(w) && !isTunnel(w)) {
+      if (trafficgraph::laneWay(w) && !isBridge(w) && !isTunnel(w)) {
         bool R = false, L = false;
         for (const char* k : {"parking:lane:right", "parking:both", "parking:right"}) { std::string v = w.get(k); if (!v.empty() && v != "no" && v != "no_parking" && v != "no_stopping" && v != "separate") R = true; }
         for (const char* k : {"parking:lane:left", "parking:both", "parking:left"}) { std::string v = w.get(k); if (!v.empty() && v != "no" && v != "no_parking" && v != "no_stopping" && v != "separate") L = true; }
@@ -2870,7 +2887,7 @@ std::string Motion::debugState() const {
     }
     if (a.path >= 0) {
       const auto& pp = m->paths[a.path];
-      std::snprintf(b, sizeof b, "route %s from=%d to=%d len=%.1f fits lanes=%d conns=%d off=%.2f\n", pp.conn ? "conn" : "lane", pp.from, pp.to, pp.len, m->laneFits, m->connFits, m->onPath(a.path, m->P.p).dist);
+      std::snprintf(b, sizeof b, "route %s from=%d to=%d len=%.1f fits lanes=%d conns=%d island=%d off=%.2f\n", pp.conn ? "conn" : "lane", pp.from, pp.to, pp.len, m->laneFits, m->connFits, m->islandCuts, m->onPath(a.path, m->P.p).dist);
       out += b;
     }
   }
