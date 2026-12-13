@@ -20,6 +20,7 @@ enum Material : uint {
 };
 #include "DayMaterials.metal.h"
 #include "RoadIron.metal.h"
+#include "DateTrunk.metal.h"
 
 struct Vertex {
     packed_float3 p, n;
@@ -391,8 +392,9 @@ struct TileData { float4 means[Count+2], modulation[Count+2]; }; // + Merchants,
 #include "MarsaStone.metal.h"
 #include "AlhambraStone.metal.h"
 // Carriageway UVs repeat every four metres. The survey tile spans 2.35 m.
+// Tagged date palm trunks (DateTrunk.metal.h) sample the standard bark mapping.
 inline float2 surfaceUV(uint m,float2 uv) {
-    return m==Asphalt ? uv*1.702128f : uv;
+    return m==Asphalt ? uv*1.702128f : (m==Bark ? dateTrunk::plain(uv) : uv);
 }
 fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer(0)]],
                           texture2d<float> noise [[texture(0)]],
@@ -427,6 +429,8 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
     float3 base = float3(i.colour);
     float rough = .75f, cavity = 1;
     float3 bump = 0;
+    bool trunk = false;          // tagged Phoenix trunk band (docs/DateTrunk.md)
+    float3 trunkTint = 1;
     // All fields are in metres. The larger patch and the aggregate use
     // different projections, keeping a repeated tile out of long sightlines.
     float2 rotated = float2(.823f*st.x-.568f*st.y,.568f*st.x+.823f*st.y);
@@ -495,6 +499,13 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             break;
         case Wood:
         case Bark: {
+            if (m==Bark && dateTrunk::tagged(i.uv)) {
+                // Staggered cut leaf bases on the trunk's own U round and V up, in
+                // place of the world-planar streaks below.
+                dateTrunk::Surface s=dateTrunk::surface(i.uv,float3(i.colour),n,i.p);
+                trunk=true; trunkTint=s.tint; rough=s.rough; bump=s.bump;
+                break;
+            }
             float4 fibres = noise.sample(tiled,st*float2(.82f,.093f)+coarse.ra*.049f);
             float rib = fibres.a-.5f;
             base *= 1+.32f*stain+rib*(m==Bark ? .85f : .43f)+grain*.12f;
@@ -583,7 +594,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                                              float3(i.colour),p,n,length(i.p));
         base=clipped.albedo;n=clipped.n;rough=clipped.rough;bump=0;
     }
-    if (view.normals & (1u<<m)) bump *= .25f;
+    if ((view.normals & (1u<<m)) && !trunk) bump *= .25f;
     n = tangentBump(n,bump);
     uint bit = 1u<<m;
     bool atlasLeaf = branchAtlas(m,i.uv,view.albedos);
@@ -633,7 +644,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         uint layer = popcount(view.albedos&(bit-1));
         float3 ratio = albedos.sample(tiled,surfaceUV(m,i.uv),layer).rgb/max(stats.means[m].rgb,float3(.001f));
         // Centred variation preserves the artist's tint under linear lighting.
-        base = mix(float3(i.colour),base,m==Asphalt ? .86f : (m==Stucco ? .67f : (m==Pavers ? .83f:.52f)))*mix(float3(1),clamp(ratio,float3(.35f),float3(2.f)),m==Asphalt ? .73f : .56f)
+        base = mix(float3(i.colour),base,m==Asphalt ? .86f : (m==Stucco ? .67f : (m==Pavers ? .83f:.52f)))*mix(float3(1),clamp(ratio,float3(.35f),float3(2.f)),m==Asphalt ? .73f : (trunk ? .3f : .56f))
              /max(stats.modulation[m].rgb,float3(.01f));
         if(m==Grass){
             // Break up the grass tile in world space where the irrigation varies.
@@ -665,13 +676,14 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         float3 bitangent = (gy*a.x-gx*b.x)*sign(det);
         uint layer = popcount(view.normals&(bit-1));
         float3 ts = normals.sample(tiled,surfaceUV(m,i.uv),layer).xyz*2-1;
-        ts.xy *= m==Asphalt ? .2f : .26f;
+        ts.xy *= m==Asphalt ? .2f : (trunk ? .11f : .26f);
         if (abs(det)>1.e-14f) {
             float3 t = safeUnit(tangent-n*dot(tangent,n));
             float3 bdir = cross(n,t)*sign(dot(cross(n,t),bitangent));
             n = safeUnit(t*ts.x+bdir*ts.y+n*max(ts.z,.03f));
         }
     }
+    if (trunk) base *= trunkTint;
     marsaStone::apply(i,view,coarse,fine,base,cavity,n,rough);
     alhambraStone::apply(i,view,coarse,fine,base,cavity,n,rough);
     // One spare code in the two-bit alpha distinguishes static reflectors

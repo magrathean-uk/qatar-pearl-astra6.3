@@ -1,6 +1,7 @@
 // Landscape templates: spreading trees, date palms and far crowns. See docs/Landscape.md.
 #include "LandscapeKit.hpp"
 #include "Washingtonia.hpp"
+#include "DateTrunk.metal.h"
 namespace pearl::landscape {
 using namespace kit;
 namespace {
@@ -195,6 +196,7 @@ Mesh makePalm(const PalmSpec& s, int lod) {
   int sides = lod == 0 ? 12 : lod == 1 ? 8 : 5;
   float nsc = lod == 0 ? 1.f : 0.f;
   float bootFrom = 1 - std::min(0.45f, 2.6f / std::max(H, 1.f));   // date palms: the top ~2.6 m keeps its cut leaf bases
+  const size_t trunk0 = g.m.v.size();
   taper(g, P, R, sides, Color{0.54f, 0.47f, 0.37f}, Bark, 2.0f, 1.0f, [&](int i, int k) {
     float t = float(i) / float(nr), th = 2 * PI * k / sides;
     float ring = (i % 2 == 0) ? 1.06f : 0.965f;                                    // leaf-base scar rings
@@ -203,6 +205,10 @@ Mesh makePalm(const PalmSpec& s, int lod) {
     float knob = boot * 0.11f * std::max(0.f, std::cos(3.f * th + float(i) * 1.5708f));
     return 1 + nsc * ((ring - 1 + scale) * (1 - 0.5f * boot) + knob);
   });
+  {  // tag this trunk band only (docs/DateTrunk.md): staggered cut bases in the shader, same U round and V up
+    const int slot = datetrunk::slotFor(s.baseR * 0.85f, s.seed);
+    for (size_t k = trunk0; k < g.m.v.size(); k++) g.m.v[k].u = datetrunk::tagU(g.m.v[k].u, slot);
+  }
   // ---- date palm (Phoenix dactylifera): dense dark olive crown of arching feather fronds, Q_12848 and Q_12816.
   // Layout is drawn once from its own generator so every LOD shows the same crown; lower LODs keep a stride of it.
   Rng rf(s.seed * 0x2545F491ull + 77);
