@@ -42,8 +42,8 @@ inline int fit(const Way& w,const Ring& ring) {
 // Elevations face +z. Positive depth is towards the observer. Walls
 // terminate on the jambs, with the glass *behind* the cut in the plaster.
 struct Panel : Geo {
-    bool fine;
-    explicit Panel(bool close):fine(close) {}
+    bool fine,far;
+    explicit Panel(Lod lod):fine(lod==Lod::Near),far(lod==Lod::Far) {}
     void face(float l,float r,float y,float h,float d,Color c,Material mat=Stone) {
         quad({l,y,d},{r,y,d},{r,h,d},{l,h,d},c,mat);
     }
@@ -55,12 +55,33 @@ struct Panel : Geo {
     void recess(float l,float r,float y,float h,float d,float back,Color c) {
         quad({l,y,d},{l,y,back},{l,h,back},{l,h,d},c);
         quad({r,y,back},{r,y,d},{r,h,d},{r,h,back},c);
-        quad({l,y,d},{r,y,d},{r,y,back},{l,y,back},c*.84f);
+        // At the landing one uninterrupted stone slab already closes
+        // the projecting portico from the wall plane out to its lip.
+        float sill=y==landing?0:d;
+        if (sill>back) quad({l,y,sill},{r,y,sill},{r,y,back},{l,y,back},c*.84f);
+    }
+    // Beyond the range of a visible reveal, keep the curved silhouette
+    // with one fan from the lower left corner.
+    void light(float x,float r,float y,float spring,float rise,float d,Color c,Material m,int n=4) {
+        auto v=[&](float u,float h){return vtx({u,h,d},{0,0,1},u,h,c,m);};
+        uint32_t first=v(x-r,y),last=v(x+r,y);
+        for (int i=0;i<=n;++i) {
+            float a=pi*i/n;
+            uint32_t k=v(x+r*std::cos(a),spring+rise*std::sin(a));
+            tri3(first,last,k);
+            last=k;
+        }
     }
     // One bay from the sill to a horizontal head. Indexed strips share
     // springers and fan vertices. Keep the masonry around the dark vault.
     void arch(float x,float half,float y,float head,float spring,float radius,float rise,
               float trim,float d,float back,Color wall,Color fill,Material mat,int n) {
+        if (!fine) {
+            face(x-half,x+half,y,head,d,wall);
+            if (trim>.15f) light(x,radius+trim,y,spring,rise+trim,d+.04f,ivory,Stone,n);
+            light(x,radius,y,spring,rise,d+.085f,fill,mat,n);
+            return;
+        }
         float l=x-radius,r=x+radius;
         face(x-half,l-trim,y,head,d,wall);
         face(r+trim,x+half,y,head,d,wall);
@@ -73,7 +94,6 @@ struct Panel : Geo {
         };
         uint32_t centre=vertex(x,spring,back,fill,mat);
         uint32_t j=0;
-        Vec3 prev{};
         for (int i=0;i<=n;++i) {
             float a=pi*i/n, s=i==n?0.f:std::sin(a), t=-std::cos(a);
             float u=x+radius*t, v=spring+rise*s, ux=u+trim*t, vy=v+trim*s;
@@ -82,29 +102,41 @@ struct Panel : Geo {
             vertex(ux,vy,d,ivory,Stone);
             vertex(ux,vy,d,wall,Stone);
             vertex(ux,head,d,wall,Stone);
-            Vec3 cur{u,v,d}, offset{0,0,back-d};
+            Vec3 soffit=unit(Vec3{-rise*t,-radius*s,0});
+            vtx({u,v,back},soffit,radius*a,back,reveal*.88f,Stone);
+            vtx({u,v,d},soffit,radius*a,d,reveal*.88f,Stone);
             if (i) {
-                // Independent soffit normals split each strip station.
                 tri3(centre,k,j);
                 quad4(j+1,k+1,k+2,j+2);
                 quad4(j+3,k+3,k+4,j+4);
-                quad(prev+offset,cur+offset,cur,prev,reveal*.88f);
+                quad4(j+5,k+5,k+6,j+6);
             }
             j=k;
-            prev=cur;
         }
     }
     // Shallow segmental coping above the four high arches and again
     // above the entrance. The two ends and upper bed close the silhouette.
     void bow(float w,float base,float rise,float d,float back,Color wall) {
-        auto curve=archCurve(w,rise,ArchShape::Segmental,fine?16:8);
+        auto curve=archCurve(w,rise,ArchShape::Segmental,fine?16:far?4:8);
         auto at=[&](GeoPt p,float y,float z){return Vec3{p.x,base+p.y+y,z};};
         for (size_t i=1;i<curve.size();++i) {
             auto a=curve[i-1],b=curve[i];
+            if (far) {
+                quad({a.x,base,d},{b.x,base,d},at(b,.69f,d),at(a,.69f,d),wall);
+                quad(at(a,.69f,d),at(b,.69f,d),at(b,.69f,back),at(a,.69f,back),ivory);
+                quad(at(a,.69f,back),at(b,.69f,back),{b.x,base,back},{a.x,base,back},cream);
+                continue;
+            }
             quad({a.x,base,d},{b.x,base,d},at(b,.31f,d),at(a,.31f,d),wall);
             quad(at(a,.31f,d),at(b,.31f,d),at(b,.69f,d+.23f),at(a,.69f,d+.23f),chalk,Stone);
             quad(at(a,.69f,d+.23f),at(b,.69f,d+.23f),at(b,.69f,back),at(a,.69f,back),ivory,Stone);
             quad(at(a,.69f,back),at(b,.69f,back),{b.x,base,back},{a.x,base,back},cream);
+        }
+        for (float x:{-w,w}) {
+            float a=x>0?d:back, b=x>0?back:d;
+            float y=base+(far?0:.31f),lip=far?0:.23f;
+            if (!far) quad({x,base,a},{x,base,b},{x,y,b},{x,y,a},wall);
+            quad({x,y,a},{x,y,b},{x,base+.69f,b+(x<0?lip:0)},{x,base+.69f,a+(x>0?lip:0)},ivory);
         }
     }
     void twins(float x,float half,float y,float h,float d,Color wall) {
@@ -114,18 +146,18 @@ struct Panel : Geo {
         face(x+1.19f,x+half,sill,h,d,wall);
         for (float sign:{-1.f,1.f})
             arch(x+sign*.595f,.595f,sill,h,sill+1.12f,.43f,.51f,.125f,d,d-.38f,
-                 wall,shadow,Stucco,fine?6:4);
+                 wall,shadow,Stucco,fine?5:4);
         if (fine) ledge(x-1.22f,x+1.22f,sill-.13f,sill+.025f,d+.14f,d,ivory);
     }
 };
 
-enum class Part { Entrance, Arcade, Gallery, Casements, Slots, Head, Drum, Dome };
+enum class Part { Entrance, Parapet, Arcade, Gallery, Casements, ShortRun, Slots, Head, Drum, Dome };
 
 // Repeated round-headed lights and the larger flanking arches, approx.
 // 5.3 m on centre. The two bays against the great arch share its impost.
 inline void porch(Panel& p,float x,float width,float d,float high,Color wall) {
     float half=width*.5f;
-    p.arch(x,half,landing,12,9.34f,1.37f,1.48f,.27f,d,d-.81f,wall,waterGlass,Glass,p.fine?10:4);
+    p.arch(x,half,landing,12,9.34f,1.37f,1.48f,.27f,d,d-.81f,wall,waterGlass,Glass,p.fine?8:4);
     p.twins(x,half,12,high,d,wall);
     p.ledge(x-half,x+half,11.7f,12.08f,d+.21f,d,ivory);
     if (p.fine) {
@@ -139,13 +171,38 @@ inline void porch(Panel& p,float x,float width,float d,float high,Color wall) {
     }
 }
 
+// The parapet above the entrance also turns up on the side elevations.
+// Keep its blind rear and ends where it rises clear of the terrace.
+inline void parapet(Panel& p) {
+    constexpr float y=15.55f,top=18.33f;
+    if (p.far) p.face(-8.7f,8.7f,y,top,0,portico);
+    for (float x:{-6.525f,-2.175f,2.175f,6.525f}) {
+        if (p.far) p.face(x-1,x+1,15.93f,17.54f,.11f,shadow,Stucco);
+        else p.twins(x,2.175f,y,top,0,portico);
+    }
+    p.bow(8.7f,top,1.30f,0,-.92f,portico);
+    p.face(8.7f,-8.7f,y,top,-.92f,cream);
+    for (float x:{-8.7f,8.7f}) {
+        float a=x>0?0:-.92f,b=x>0?-.92f:0;
+        p.quad({x,y,a},{x,y,b},{x,top,b},{x,top,a},ivory);
+    }
+}
+
 inline void entrance(Panel& p) {
-    constexpr float front=.92f, back=-.94f, h=15.55f;
+    constexpr float front=.92f, h=15.55f;
+    float back=p.fine?-.94f:front+.09f;
+    if (p.far) {
+        p.face(-8.7f,8.7f,landing,h,front,portico);
+        p.light(0,3.44f,landing,11.85f,3.50f,front+.055f,ivory,Stone,6);
+        p.light(0,2.87f,landing,11.85f,2.93f,front+.12f,waterGlass,Glass,6);
+        p.face(-2.84f,2.84f,7.88f,8.32f,front+.24f,bronze,Metal);
+        for (float s:{-1.f,1.f})
+            p.light(6.13f*s,1.37f,landing,9.34f,1.48f,front+.11f,waterGlass,Glass);
+        return;
+    }
     p.arch(0,3.56f,landing,h,11.85f,2.87f,2.93f,.57f,front,back,portico,waterGlass,Glass,p.fine?20:10);
     for (float s:{-1.f,1.f}) {
         porch(p,s*6.13f,5.14f,front,h,portico);
-        // Paired clerestories set into the continuous rose head.
-        for (float x:{2.175f,6.525f}) p.twins(s*x,2.175f,h,18.33f,front,portico);
         float j=3.15f*s;
         p.ledge(j-.42f,j+.42f,11.66f,12.10f,front+.28f,front,chalk);
         p.ledge(j-.40f,j+.40f,landing,6.13f,front+.18f,front,ivory);
@@ -164,31 +221,46 @@ inline void entrance(Panel& p) {
     for (float y:{9.37f,11.69f,12.27f})
         p.face(-2.81f,2.81f,y,y+.125f,back+.15f,ivory,Metal);
     p.ledge(-2.82f,2.82f,7.88f,8.32f,front+.49f,back,bronze,Metal);
+    for (float x:{-2.82f,2.82f}) {
+        float a=x>0?front+.49f:back,b=x>0?back:front+.49f;
+        p.quad({x,7.88f,a},{x,7.88f,b},{x,8.32f,b},{x,8.32f,a},bronze,Metal);
+    }
     p.face(-2.82f,2.82f,8.20f,8.28f,front+.51f,brass,Metal);
-    p.bow(8.7f,18.33f,1.30f,front,-.03f,portico);
     p.quad({-8.7f,landing,0},{8.7f,landing,0},{8.7f,landing,front},{-8.7f,landing,front},ivory);
+    // End both courses at the outer posts. The last seventh of the
+    // frontage (x > 15.36) opens into the west drive at VB12 and 13.
+    p.ledge(-15,15,2.19f,2.47f,.12f,0,limestone);
+    p.ledge(-15,15,4.72f,4.96f,.15f,0,cream);
+    for (float x:{-13.85f,-5.25f,5.25f,13.85f}) {
+        p.face(x-.97f,x+.97f,1.97f,5.05f,.17f,cream);
+        p.face(x-.65f,x+.65f,2.82f,4.22f,.20f,portico);
+        if (p.fine) p.ledge(x-1.15f,x+1.15f,4.80f,5.17f,.25f,.17f,ivory);
+    }
 }
 
 // A shallow bow, four openings and three intermediate piers. The outer
 // casements sit forward of the shadowed central loggias.
 inline void gallery(Panel& p) {
     constexpr float half=2.175f;
+    constexpr Color stone{.936f,.824f,.738f};
+    if (!p.fine) p.face(-8.7f,8.7f,0,pitch,.07f,stone);
     for (int k=0;k<4;++k) {
         bool middle=k==1 || k==2;
         float x=(k-1.5f)*2*half, d=middle?.32f:.07f;
         float l=x-1.59f,r=x+1.59f, back=d-(middle?1.78f:.64f);
         if (!p.fine) {
-            p.face(x-half,x+half,0,pitch,d,shell);
-            p.face(l,r,.54f,2.94f,d+.058f,middle?shadow:casement,middle?Stucco:Glass);
+            p.face(l,r,.54f,2.94f,.15f,middle?shadow:casement,middle?Stucco:Glass);
+            if (!p.far) p.face(l,r,.54f,.69f,.19f,ivory);
             continue;
         }
-        p.face(x-half,l,0,pitch,d,shell);
-        p.face(r,x+half,0,pitch,d,shell);
-        p.face(l,r,0,.54f,d,shell);
-        p.face(l,r,2.94f,pitch,d,shell);
+        p.face(x-half,l,0,pitch,d,stone);
+        p.face(r,x+half,0,pitch,d,stone);
+        p.face(l,r,0,.54f,d,stone);
+        p.face(l,r,2.94f,pitch,d,stone);
         p.recess(l,r,.54f,2.94f,d,back,reveal);
         p.quad({l,2.94f,back},{r,2.94f,back},{r,2.94f,d},{l,2.94f,d},reveal*.66f);
-        p.face(l,r,.54f,2.94f,back,middle?casement:waterGlass,Glass);
+        Color pane=middle?(k==1?casement*.68f:waterGlass*.62f):(k==0?waterGlass:casement);
+        p.face(l,r,.54f,2.94f,back,pane,Glass);
         p.face(x-.052f,x+.052f,.54f,2.94f,back+.053f,middle?bronze:ivory,Metal);
         p.face(l,r,2.37f,2.47f,back+.06f,bronze,Metal);
         p.face(l,r,.54f,.88f,d-.11f,middle?shadow:casement,Glass);
@@ -196,25 +268,29 @@ inline void gallery(Panel& p) {
         for (float u:{-.91f,0.f,.91f}) p.face(x+u-.026f,x+u+.026f,.54f,1.16f,d-.08f,iron,Metal);
         p.ledge(l-.11f,r+.11f,.41f,.55f,d+.09f,d,ivory);
     }
-    for (float s:{-1.f,1.f})
-        p.quad({4.35f*s,0,.07f},{4.35f*s,0,.32f},{4.35f*s,pitch,.32f},{4.35f*s,pitch,.07f},reveal);
+    if (p.fine) for (float s:{-1.f,1.f}) {
+        float x=4.35f*s, a=s<0?.07f:.32f, b=s<0?.32f:.07f;
+        p.quad({x,0,a},{x,0,b},{x,pitch,b},{x,pitch,a},reveal);
+    }
 }
 
-// The white casements are grouped in runs of five floors. Sparse pairs
+// The white casements are grouped in runs of ten floors. Sparse pairs
 // leave broad uninterrupted fields of cream on the flank walls.
-inline void windows(Panel& p) {
-    for (int k=0;k<5;++k) {
+inline void windows(Panel& p,int rows) {
+    if (p.fine) {
+        p.face(-1.5f,-.76f,0,rows*pitch,0,cream);
+        p.face(.76f,1.5f,0,rows*pitch,0,cream);
+        p.face(-.76f,.76f,rows*pitch-.67f,rows*pitch,0,cream);
+    } else p.face(-1.5f,1.5f,0,rows*pitch,0,cream);
+    for (int k=0;k<rows;++k) {
         float y=k*pitch;
         Color glass=k%3==0?casement:k%3==1?waterGlass:Color{.208f,.249f,.272f};
         if (!p.fine) {
-            p.face(-1.5f,1.5f,y,y+pitch,0,cream);
-            p.face(-.76f,.76f,y+.58f,y+2.83f,.045f,glass,Glass);
+            p.face(-.76f,.76f,y+.58f,y+2.83f,.08f,glass,Glass);
+            if (!p.far) p.face(-.065f,.065f,y+.58f,y+2.83f,.13f,chalk,Metal);
             continue;
         }
-        p.face(-1.5f,-.76f,y,y+pitch,0,cream);
-        p.face(.76f,1.5f,y,y+pitch,0,cream);
-        p.face(-.76f,.76f,y,y+.58f,0,cream);
-        p.face(-.76f,.76f,y+2.83f,y+pitch,0,cream);
+        p.face(-.76f,.76f,k?y-.67f:0,y+.58f,0,cream);
         p.recess(-.76f,.76f,y+.58f,y+2.83f,0,-.19f,limestone);
         p.quad({-.76f,y+2.83f,-.19f},{.76f,y+2.83f,-.19f},{.76f,y+2.83f,0},{-.76f,y+2.83f,0},limestone);
         p.face(-.76f,.76f,y+.58f,y+2.83f,-.19f,glass,Glass);
@@ -224,36 +300,60 @@ inline void windows(Panel& p) {
     }
 }
 
+// Two eleven-storey units carry the paired slots right up to the coping.
 inline void slots(Panel& p) {
-    for (int k=0;k<2;++k) {
+    constexpr float h=11*pitch;
+    if (p.far) {
+        p.face(-2.5f,2.5f,0,h,0,shell);
+        for (float s:{-1.f,1.f}) p.face(s*.615f-.40f,s*.615f+.40f,.36f,h-.48f,.11f,shadow,Stucco);
+        for (int k:{2,4,7,9}) p.face(-1.1f,1.1f,k*pitch-.42f,k*pitch+.35f,.19f,shell);
+        return;
+    }
+    if (p.fine) {
+        // The three piers continue through the eleven floors. Each cut
+        // gets a real soffit and one flat dark wall at the back of the bay.
+        p.face(-2.5f,-1.08f,0,h,0,shell);
+        p.face(1.08f,2.5f,0,h,0,shell);
+        p.face(-.15f,.15f,0,h,0,cream);
+        for (float s:{-1.f,1.f}) p.face(s*1.14f-.06f,s*1.14f+.06f,0,h,.04f,cream);
+    } else p.face(-2.5f,2.5f,0,h,0,shell);
+    auto arc=Geo::archCurve(.465f,.55f,ArchShape::Round,4);
+    for (int k=0;k<11;++k) {
         float y=k*pitch;
         if (p.fine) {
-            p.face(-2.5f,2.5f,y,y+.37f,0,shell);
             for (float s:{-1.f,1.f}) {
-                float x=s*.615f;
-                p.arch(x,.615f,y+.37f,y+pitch,y+2.56f,.465f,.55f,.092f,0,-.89f,
-                       shell,shadow,Stucco,6);
-                p.face(x-.46f,x+.46f,y+.37f,y+.94f,-.18f,casement,Glass);
-                p.face(x-.46f,x+.46f,y+.99f,y+1.07f,-.15f,bronze,Metal);
+                float x=s*.615f,l=x-.465f,r=x+.465f;
+                p.face(l,r,y,y+.37f,0,shell);
+                p.face(l,r,y+.37f,y+3.11f,-.89f,shadow,Stucco);
+                p.recess(l,r,y+.37f,y+2.56f,0,-.89f,reveal);
+                for (size_t i=1;i<arc.size();++i) {
+                    Vec3 a{x+arc[i-1].x,y+2.56f+arc[i-1].y,0},b{x+arc[i].x,y+2.56f+arc[i].y,0};
+                    p.quad(a,b,{b.x,y+pitch,0},{a.x,y+pitch,0},shell,Stone);
+                    p.quad(a-Vec3{0,0,.89f},b-Vec3{0,0,.89f},b,a,reveal);
+                }
+                p.face(l,r,y+.37f,y+.94f,-.18f,casement,Glass);
+                p.face(l,r,y+.99f,y+1.07f,-.15f,bronze,Metal);
             }
-            p.face(-2.5f,-1.23f,y+.37f,y+pitch,0,shell);
-            p.face(1.23f,2.5f,y+.37f,y+pitch,0,shell);
             p.ledge(-1.38f,1.38f,y+.24f,y+.37f,.16f,0,ivory);
         } else {
-            p.face(-2.5f,2.5f,y,y+pitch,0,shell);
             for (float s:{-1.f,1.f})
-                p.face(s*.615f-.46f,s*.615f+.46f,y+.38f,y+2.98f,.062f,shadow);
+                p.light(s*.615f,.46f,y+.38f,y+2.56f,.55f,.062f,shadow,Stucco,3);
         }
     }
-    for (float s:{-1.f,1.f}) p.face(2.04f*s-.14f,2.04f*s+.14f,0,7,.065f,cream);
+    for (float s:{-1.f,1.f}) p.face(2.04f*s-.14f,2.04f*s+.14f,0,h,.065f,cream);
 }
 
 // High screen on the crescent face. The middle lights are much deeper
 // than the two gridded outer ones. Keep this distinction at distance.
 inline void head(Panel& p) {
+    if (p.far) p.face(-8.7f,8.7f,roof,93.08f,.07f,shell);
     for (int k=0;k<4;++k) {
         float x=(k-1.5f)*4.35f;
         bool middle=k==1 || k==2;
+        if (p.far) {
+            p.light(x,1.5f,roof,90.37f,1.77f,.17f,middle?shadow:casement,middle?Stucco:Glass);
+            continue;
+        }
         p.arch(x,2.175f,roof,93.08f,90.37f,1.50f,1.77f,.18f,.07f,middle?-3.72f:-.74f,
                shell,middle?shadow:casement,middle?Stucco:Glass,p.fine?12:6);
         if (!middle && p.fine) {
@@ -267,8 +367,8 @@ inline void head(Panel& p) {
     p.bow(8.7f,93.08f,1.78f,.07f,-4.86f,shell);
     p.face(8.7f,-8.7f,roof,93.08f,-4.86f,cream);
     for (float s:{-1.f,1.f}) {
-        float x=8.7f*s;
-        p.quad({x,roof,.07f},{x,roof,-4.86f},{x,93.4f,-4.86f},{x,93.4f,.07f},cream);
+        float x=8.7f*s,a=s<0?-4.86f:.07f,b=s<0?.07f:-4.86f;
+        p.quad({x,roof,a},{x,roof,b},{x,93.08f,b},{x,93.08f,a},cream);
     }
 }
 
@@ -281,11 +381,17 @@ inline void drum(Panel& p) {
         float d=top?8.24f:11.35f, w=d*tangent, lip=d+.27f;
         float sill=top?96.02f:88.37f, spring=top?97.74f:90.03f;
         float r=top?2.01f:3.47f, rise=top?1.97f:3.73f;
+        float inner=top?6.65f:8.24f;
+        if (p.far) {
+            p.face(-w,w,base,h,d,cream);
+            p.light(0,r,sill,spring,rise,d+.13f,shadow,Stucco);
+            p.quad({-w,h,d},{w,h,d},{inner*tangent,h,inner},{-inner*tangent,h,inner},ivory);
+            continue;
+        }
         p.face(-w,w,base,sill,d,cream);
         p.arch(0,w,sill,h-.47f,spring,r,rise,.33f,d,d-2.62f,cream,shadow,Stucco,p.fine?10:5);
         p.quad({-w,h-.47f,d},{w,h-.47f,d},{lip*tangent,h-.27f,lip},{-lip*tangent,h-.27f,lip},limestone);
         p.face(-lip*tangent,lip*tangent,h-.27f,h,lip,chalk);
-        float inner=top?6.65f:8.24f;
         p.quad({-lip*tangent,h,lip},{lip*tangent,h,lip},{inner*tangent,h,inner},{-inner*tangent,h,inner},ivory);
         if (p.fine) {
             p.ledge(-r-.19f,r+.19f,sill-.29f,sill,d+.22f,d,ivory);
@@ -295,23 +401,34 @@ inline void drum(Panel& p) {
     }
 }
 
-inline Geo make(Part part,bool fine) {
-    Panel p(fine);
+inline Geo make(Part part,Lod lod) {
+    Panel p(lod);
     switch (part) {
         case Part::Entrance: entrance(p); break;
+        case Part::Parapet: parapet(p); break;
         case Part::Arcade:
+            if (p.far) {
+                p.face(-2.625f,2.625f,landing,podium,0,shell);
+                p.light(0,1.37f,landing,9.34f,1.48f,.12f,waterGlass,Glass,3);
+                p.face(-1,1,12.38f,14.01f,.12f,shadow,Stucco);
+                break;
+            }
             porch(p,0,5.25f,0,podium,shell);
             p.ledge(-2.625f,2.625f,podium-.36f,podium,.24f,0,ivory);
             break;
         case Part::Gallery: gallery(p); break;
-        case Part::Casements: windows(p); break;
+        case Part::Casements: windows(p,10); break;
+        case Part::ShortRun: windows(p,5); break;
         case Part::Slots: slots(p); break;
         case Part::Head: head(p); break;
         case Part::Drum: drum(p); break;
         case Part::Dome:
-            p.dome({0,100.68f,0},{7.83f,7.62f,7.83f},cupola,Stucco,fine?32:16,fine?8:5);
-            p.cone({0,108.23f,0},{0,109.7f,0},.32f,.13f,ivory,Stone,fine?10:5);
-            p.cone({0,109.7f,0},{0,110,0},.39f,.06f,brass,Metal,fine?10:5);
+            p.dome({0,100.68f,0},{7.83f,7.62f,7.83f},cupola,Stucco,p.fine?32:p.far?12:20,p.fine?8:p.far?4:6);
+            if (p.far) p.cone({0,108.23f,0},{0,110,0},.37f,.04f,ivory,Stone,4);
+            else {
+                p.cone({0,108.23f,0},{0,109.7f,0},.32f,.13f,ivory,Stone,p.fine?10:5);
+                p.cone({0,109.7f,0},{0,110,0},.39f,.06f,brass,Metal,p.fine?10:5);
+            }
             break;
     }
     return p;
@@ -327,21 +444,22 @@ struct Wall {
 };
 
 struct Kit {
-    using Pair=std::array<uint32_t,2>;
-    using Store=Pair (*)(Scene&,std::array<Geo,2>);
+    using Models=std::array<uint32_t,3>;
+    using Store=Models (*)(Scene&,std::array<Geo,3>);
     Scene& scene;
     Store store;
-    std::map<Part,Pair> models;
+    std::map<Part,Models> models;
     Kit(Scene& s,Store save):scene(s),store(save) {}
 
     void put(Part part,Vec3 origin,float yaw,float scale=1,float tint=1) {
         auto [it,newPart]=models.try_emplace(part);
-        if (newPart) it->second=store(scene,{make(part,true),make(part,false)});
-        float change=part==Part::Slots?245.f:part==Part::Casements?212.f:
+        if (newPart) it->second=store(scene,{make(part,Lod::Near),make(part,Lod::Middle),make(part,Lod::Far)});
+        float change=part==Part::Slots?268.f:(part==Part::Casements || part==Part::ShortRun)?235.f:
                      part==Part::Arcade?190.f:part==Part::Gallery?308.f:365.f;
         Vec3 size{scale,1,1},wash{tint,tint,tint};
         scene.objects.push_back({it->second[0],origin,yaw,size,wash,0,change});
-        scene.objects.push_back({it->second[1],origin,yaw,size,wash,change,horizon});
+        scene.objects.push_back({it->second[1],origin,yaw,size,wash,change,755});
+        scene.objects.push_back({it->second[2],origin,yaw,size,wash,755,horizon});
     }
 
     void row(Part part,const Wall& wall,float width,int count,float bottom,float step,int seed=0) {
@@ -357,32 +475,61 @@ struct Kit {
     }
     // Insert cut bays between broad unbroken cheeks. No interior backing
     // wall behind the casements, including the two short rear returns.
-    void cheek(Geo& g,const Wall& w,int count) {
+    void cheek(Geo& g,const Wall& w,int count,float base=podium,float top=roof) {
         float stride=w.span/count, half=std::min(1.5f,stride*.47f), last=0;
         for (int j=0;j<count;++j) {
             float mid=stride*(j+.5f);
-            g.walls({w.at(last),w.at(mid-half)},podium,roof,cream,Stucco,false);
-            row(Part::Casements,w.slice(mid-half,mid+half),3,4,podium,5*pitch,j);
+            g.walls({w.at(last),w.at(mid-half)},base,top,cream,Stucco,false);
+            int floors=int(std::round((top-base)/pitch));
+            auto bay=w.slice(mid-half,mid+half);
+            row(Part::Casements,bay,3,floors/10,base,10*pitch,j);
+            if (floors%10) row(Part::ShortRun,bay,3,1,top-5*pitch,5*pitch,j);
             last=mid+half;
         }
-        g.walls({w.at(last),w.b},podium,roof,cream,Stucco,false);
+        g.walls({w.at(last),w.b},base,top,cream,Stucco,false);
     }
-    void flank(Geo& g,const Wall& w,bool west) {
-        float cut=west?w.span-5:5;
-        row(Part::Slots,west?w.slice(cut,w.span):w.slice(0,cut),5,10,podium,2*pitch);
-        cheek(g,west?w.slice(0,cut):w.slice(cut,w.span),3);
+    // The west study shows a five-floor return below a terrace. Above it
+    // the casements turn inwards, then step out to the second slot tower.
+    // Measure depths along each site's own long side, from the north.
+    void flank(Geo& g,const Wall& edge,Vec3 tip,Vec3 inward,bool west,Ring& top) {
+        auto wall=[&](Vec3 a,Vec3 b){return west?Wall(a,b):Wall(b,a);};
+        Vec3 a=tip+inward*5,b=tip+inward*13.5f,c=tip+inward*17.5f;
+        Vec3 lower=edge.at(13.5f),upper=edge.at(17.5f);
+        constexpr float terrace=podium+5*pitch;
+        cheek(g,wall(a,b),1);
+        cheek(g,wall(b,lower),1,podium,terrace);
+        cheek(g,wall(lower,upper),1,podium,terrace);
+        cheek(g,wall(b,c),1,terrace,roof);
+        cheek(g,wall(c,upper),1,terrace,roof);
+        roofSlab(g,{b,lower,upper,c},terrace,limestone,Stone);
+        for (Wall w:{wall(b,lower),wall(lower,upper)}) {
+            auto l=w.at(0,.27f),r=w.at(w.span,.27f);
+            g.walls({l,r},terrace-.4f,terrace,ivory,Stone,false);
+            roofSlab(g,{w.a,w.b,r,l},terrace,ivory,Stone);
+            roofSlab(g,{w.a,w.b,r,l},terrace-.4f,limestone,Stone,true);
+        }
+        roofSlab(g,{tip,edge.a,lower,b},podium,limestone,Stone);
+        Vec3 l=edge.at(22.5f),r=edge.at(27.5f);
+        cheek(g,wall(upper,l),1);
+        Wall slots=wall(l,r);
+        row(Part::Slots,slots,5,2,podium,11*pitch);
+        Vec3 u=slots.a-slots.out*4.35f,v=slots.b-slots.out*4.35f;
+        g.walls({slots.b,v,u,slots.a},roof,93.03f,shell,Stone,false);
+        g.walls({slots.a,slots.b},92.25f,93.03f,shell,Stone,false);
+        g.walls({slots.a,slots.b,v,u},93.03f,93.46f,chalk,Stone);
+        roofSlab(g,{slots.a,slots.b,v,u},93.46f,cream,Stone);
+        g.walls(west?Ring{r,edge.b}:Ring{edge.b,r},podium,roof,cream,Stucco,false);
+        if (west) top.insert(top.end(),{c,upper});
+        else top.insert(top.end(),{upper,c});
     }
     // Keep the actual north corners on the podium. Above, the twin
     // balcony stacks turn through 90 degrees before the wall steps out.
-    void corner(Geo& g,const Wall& face,const Wall& side,Vec3 shoulder,bool west) {
-        row(Part::Slots,face,5,11,podium,2*pitch);
-        row(Part::Slots,side,5,11,podium,2*pitch);
+    void corner(Geo& g,const Wall& face,const Wall& side,bool west) {
+        row(Part::Slots,face,5,2,podium,11*pitch);
+        row(Part::Slots,side,5,2,podium,11*pitch);
         Vec3 a=face.a,b=face.b,c=b-face.out*5,d=a-face.out*5;
-        Vec3 foot=west?c:d;
-        Wall step=west?Wall(foot,shoulder):Wall(shoulder,foot);
-        cheek(g,step,1);
-        g.walls(west?Ring{c,d,a}:Ring{b,c,d},roof,92.25f,shell,Stone,false);
-        g.walls({a,b,c,d},92.25f,93.03f,shell,Stone);
+        g.walls(west?Ring{c,d,a}:Ring{b,c,d},roof,93.03f,shell,Stone,false);
+        g.walls(west?Ring{a,b,c}:Ring{d,a,b},92.25f,93.03f,shell,Stone,false);
         g.walls({a,b,c,d},93.03f,93.46f,chalk,Stone);
         roofSlab(g,{a,b,c,d},93.46f,cream,Stone);
     }
@@ -391,9 +538,10 @@ struct Kit {
         auto at=[&](float x,float z=0){return north.at((21.5f+x)*scale,z);};
         auto strip=[&](float x,float end){return Wall(at(x),at(end));};
         put(Part::Entrance,at(0),north.yaw,scale);
+        put(Part::Parapet,at(0,.92f),north.yaw,scale);
         row(Part::Gallery,strip(-8.7f,8.7f),17.4f,19,podium+pitch,pitch);
         put(Part::Head,at(0),north.yaw,scale);
-        Vec3 west=Wall(p[1],p[2]).at(5),east=Wall(p[0],p[7]).at(5);
+        Ring top{at(-17),at(17)};
         for (bool left:{true,false}) {
             float s=left?1.f:-1.f;
             auto portion=[&](float l,float r){return left?strip(l,r):strip(-r,-l);};
@@ -401,22 +549,20 @@ struct Kit {
             Wall joint=portion(8.7f,10.7f);
             g.walls({joint.a,joint.b},landing,podium,ivory,Stone,false);
             Wall window=portion(8.7f,12);
-            row(Part::Casements,window,3,4,podium,5*pitch);
-            g.walls({at(8.7f*s,0),at(8.7f*s,.92f)},landing,18.75f,ivory,Stone,false);
+            row(Part::Casements,window,3,2,podium,10*pitch);
+            g.walls({at(8.7f*s,0),at(8.7f*s,.92f)},landing,15.55f,ivory,Stone,false,left);
             // Close the narrow change in plane at the ends of the gallery.
-            g.walls({at(8.7f*s),at(8.7f*s,.07f)},18.75f,roof,ivory,Stone,false);
-            Vec3 tip=at(17*s),back=at(17*s,-5),shoulder=left?west:east;
+            g.walls({at(8.7f*s),at(8.7f*s,.07f)},18.75f,roof,ivory,Stone,false,left);
+            Vec3 tip=at(17*s),back=at(17*s,-5);
             Wall side=left?Wall(tip,back):Wall(back,tip);
-            corner(g,portion(12,17),side,shoulder,left);
-            roofSlab(g,{tip,at(s*21.5f),shoulder,back},podium,limestone,Stone);
+            corner(g,portion(12,17),side,left);
+            flank(g,left?Wall(p[1],p[2]):Wall(p[0],p[7]),tip,-north.out,left,top);
+            if (left) top.insert(top.end(),p.begin()+2,p.begin()+8);
         }
-        flank(g,Wall(west,p[2]),true);
-        flank(g,Wall(p[7],east),false);
         for (int k=2;k<=6;++k) {
             Wall w(p[k],p[k+1]);
-            cheek(g,w,k==4?6:2);
+            cheek(g,w,k==4?3:1);
         }
-        Ring top{at(-17),at(17),at(17,-5),west,p[2],p[3],p[4],p[5],p[6],p[7],east,at(-17,-5)};
         roofSlab(g,top,roof,limestone,Concrete);
         Vec3 centre=at(0,-20.2f);
         for (int i=0;i<8;++i) put(Part::Drum,centre,north.yaw+i*pi/4);
@@ -440,6 +586,8 @@ struct Kit {
                 g.walls({wall.a,wall.b},4.82f,landing,ivory,Stone,false);
             }
             if (j) arcade(wall,std::max(1,int(std::round(wall.span/5.4f))));
+            if (j==1 || j==7)
+                put(Part::Parapet,wall.at(wall.span*.5f,.24f)-up*.3f,wall.yaw,wall.span/34);
         }
         front(g,Wall(p[0],p[1]),p);
         return true;
