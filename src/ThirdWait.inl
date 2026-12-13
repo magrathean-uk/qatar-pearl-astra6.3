@@ -11,19 +11,35 @@
 // Only in that proven state the Cruiser stops counting as the exit's
 // occupant: the Cruiser has stood still for the recovery delay, the turning
 // car stands at its own line waiting on the Cruiser and belongs to the
-// Cruiser's stopped wait cycle (seen again after every member has made a
-// fresh decision, 0.25 s, so a stale wait edge never triggers it), the Cruiser faces against the exit lane
-// and stands outside it (2 m lateral, the traffic test), and the turn's
-// whole swept path plus standing room keeps the 0.4 m pass clearance from
-// the Cruiser's body at 0.125 m steps. Every other room, conflict, exit
-// sweep and following check still applies. The release holds while the
-// same car finishes its approach to the line on the same turn, the
-// Cruiser stays put and the geometry stays clear, so its own movement does
-// not re-close the cycle half a metre later.
+// Cruiser's stopped wait cycle, the Cruiser faces against the exit lane and
+// stands outside it (2 m lateral, the traffic test), and the turn's whole
+// swept path plus standing room keeps the 0.4 m pass clearance from the
+// Cruiser's body at 0.125 m steps. Every other room, conflict, exit sweep
+// and following check still applies.
+//
+// The allowance is one continuous episode: one car, one turn, one Cruiser
+// standstill (same pose, hold time only growing), asked again at least every
+// kThirdWaitGap. The proof must hold on every ask for kThirdWaitConfirm
+// before it opens; once open it lasts while the same car finishes its
+// approach and the geometry stays clear. Any gap, withdrawal, leaving the
+// approach, another turn, a moved or re-held Cruiser, a removed car or a
+// reset ends it, and a reused id starts from nothing. One episode at a time:
+// a second car waits for the first episode to end (never more permissive).
 static constexpr float kThirdWaitConfirm = 0.25f;  // s, longer than the slowest decision interval (0.09 s)
-mutable uint32_t thirdWaitId = 0, thirdWaitSeen = 0;
-mutable int thirdWaitConn = -1;
-mutable float thirdWaitSince = 0;
+static constexpr float kThirdWaitGap = 0.2f;       // s, longest silence an episode survives
+struct ThirdWaitEpisode {
+  uint32_t car = 0; int conn = -1; V2 pilot{}; float pilotYaw = 0, held = 0, since = 0, at = 0; bool open = false;
+};
+mutable ThirdWaitEpisode thirdWait;
+void thirdWaitReset() const { thirdWait = {}; }
+
+// The stored episode still describes this car, this turn and this standstill.
+bool thirdWaitLive(uint32_t id, int conn) const {
+  const ThirdWaitEpisode& e = thirdWait;
+  return e.car != 0 && e.car == id && e.conn == conn && simTime >= e.at && simTime - e.at <= kThirdWaitGap &&
+         ap.held + 1e-4f >= e.held && len(P.p - e.pilot) < 0.05f && std::fabs(wrap(P.yaw - e.pilotYaw)) < 0.01f &&
+         std::any_of(cars.begin(), cars.end(), [&](const Car& o) { return o.id == id; });
+}
 
 bool thirdWaitClear(const Car& c, int conn, const Smp& es, const Body& b) const {
   if (b.owner != -1 || b.ghost || len(b.v) > 0.05f || std::fabs(P.u) > 0.05f || pilotSweep.empty()) return false;
@@ -46,29 +62,23 @@ bool thirdWaitClear(const Car& c, int conn, const Smp& es, const Body& b) const 
 bool thirdWaitRoom(const Drv& d, int conn, const Smp& es, const Body& b) const {
   if (d.self < 0 || d.self >= int(cars.size())) return false;
   const Car& c = cars[d.self];
-  const Path& here = paths[c.path];
-  const bool approach = !here.conn && c.nextConn == conn && d.nextConn == conn && paths[conn].from == c.path &&
+  // An episode nobody renewed in time is over, whoever asks.
+  if (thirdWait.car && !thirdWaitLive(thirdWait.car, thirdWait.conn)) thirdWaitReset();
+  const bool mine = thirdWait.car == c.id;
+  const auto end = [&] { if (mine) thirdWaitReset(); return false; };
+  if (thirdWait.car && !mine) return false;  // another car's episode runs
+  const bool approach = !paths[c.path].conn && c.nextConn == conn && d.nextConn == conn && paths[conn].from == c.path &&
                         c.backLeft <= 0 && c.giveWay <= 0 && !paths[conn].ring;
-  if (!approach) {
-    if (thirdWaitId == c.id) thirdWaitId = 0, thirdWaitConn = -1;
-    return false;
-  }
-  const bool held = thirdWaitId == c.id && thirdWaitConn == conn;
-  if (!held && (ap.held < kRecoveryDelay || c.speed > 0.1f || c.waitingFor != kPlayerPass || c.stoppedFor < 1.5f ||
-                !inPilotWaitCycle(c.id) || !thirdWaitClear(c, conn, es, b))) {
-    if (thirdWaitSeen == c.id) thirdWaitSeen = 0;
-    return false;
-  }
-  if (!held) {
-    // The cycle must survive a full round of fresh decisions first.
-    if (thirdWaitSeen != c.id) { thirdWaitSeen = c.id; thirdWaitSince = simTime; return false; }
-    if (simTime - thirdWaitSince < kThirdWaitConfirm) return false;
-  } else if (!thirdWaitClear(c, conn, es, b)) {
-    thirdWaitId = 0, thirdWaitConn = -1;
-    return false;
-  }
-  thirdWaitSeen = 0;
-  thirdWaitId = c.id;
-  thirdWaitConn = conn;
+  if (!approach || (mine && thirdWait.conn != conn) || !thirdWaitClear(c, conn, es, b)) return end();
+  const bool open = mine && thirdWait.open;
+  if (!open && (ap.held < kRecoveryDelay || c.speed > 0.1f || c.waitingFor != kPlayerPass || c.stoppedFor < 1.5f ||
+                !inPilotWaitCycle(c.id)))
+    return end();
+  if (!mine) thirdWait = {c.id, conn, P.p, P.yaw, ap.held, simTime, simTime, false};
+  thirdWait.at = simTime;
+  thirdWait.held = ap.held;
+  // The cycle must survive a full round of fresh decisions first.
+  if (!open && simTime - thirdWait.since < kThirdWaitConfirm) return false;
+  thirdWait.open = true;
   return true;
 }
