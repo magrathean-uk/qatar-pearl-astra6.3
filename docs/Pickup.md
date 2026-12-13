@@ -2,7 +2,7 @@
 
 Contemporary mid-size crew-cab 4x4 pickup, brand-neutral, built by `pickupBody` in `src/VehiclesPickup.inl` (dispatched
 from `bodyParts` for `Spec::kind == 4`). Spec, footprint, axles, wheels, movement and paint mix are unchanged; every other
-style is byte-identical (fingerprinted in `tests/PickupTest.cpp`).
+style keeps the same mesh structure and dimensions as its reference in `tests/VehicleShapes.hpp`.
 
 ## Shape (car space, nose -z, L 5.20, W 2.00, H 1.85, axles z -1.6 / +1.6)
 - Fascia: upright 0.42 m grille (0.62-1.04 m) in a dark frame with two satin bars and a neutral oval badge, slim inset

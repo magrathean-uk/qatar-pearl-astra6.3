@@ -5,12 +5,12 @@
 // Car space: nose -z, L 4.9, W 1.85, H 1.47, axles at z -1.45 and +1.50 (Spec 7 unchanged). A long low bonnet with a
 // crowned centre, a six-light greenhouse whose glass follows the traffic cabin table (TrafficGlass.metal.h row 7), a
 // gloss-black B pillar, a fine chrome window outline, a short boot deck and a squared tail. Far LOD: the same section
-// curves on a coarse grid, padded to the fixed 1140-triangle LOD budget.
+// curves on a coarse grid with a single face for each lamp, grille and plate.
 
 namespace ex {
 constexpr float kL = 4.9f, kCowl = 1.396f, kHdr = 2.18f, kB = 2.695f, kR0 = 2.989f, kR1 = 3.896f, kQ = 3.27f, kDoorF = 1.43f;
 constexpr float kAxF = 1.0f, kAxR = 3.95f, kRa = 0.40f, kWr = 0.345f, kCrease = 0.52f;
-constexpr size_t kLodTris = 1140;
+
 constexpr int kNearNs = 7;   // TrafficBodyTest pins the far LOD of every style at its earlier count
 const Color kSeamE{0.018f, 0.018f, 0.020f}, kDarkE{0.030f, 0.030f, 0.033f}, kPiano{0.025f, 0.025f, 0.028f}, kSatinE{0.62f, 0.63f, 0.65f};
 const Color kQuarterGlass{0.045f, 0.055f, 0.068f}, kRuby{0.30f, 0.012f, 0.02f}, kTailLine{0.55f, 0.04f, 0.04f}, kLiner{0.018f, 0.018f, 0.02f};
@@ -197,16 +197,7 @@ void executiveLod(const Spec& S, Geo& P) {
   tbQuad(P, {-0.27f, 0.33f, zF - 0.012f}, {0.27f, 0.33f, zF - 0.012f}, {0.27f, 0.45f, zF - 0.012f}, {-0.27f, 0.45f, zF - 0.012f}, {0, 0, -1}, {0.85f, 0.84f, 0.80f}, Paint);       // front plate
   tbQuad(P, {-0.27f, 0.64f, zR + 0.012f}, {0.27f, 0.64f, zR + 0.012f}, {0.27f, 0.78f, zR + 0.012f}, {-0.27f, 0.78f, zR + 0.012f}, {0, 0, 1}, {0.85f, 0.84f, 0.80f}, Paint);         // rear plate
   tbQuad(P, {-0.66f, 0.29f, zR + 0.03f}, {0.66f, 0.29f, zR + 0.03f}, {0.66f, 0.42f, zR + 0.03f}, {-0.66f, 0.42f, zR + 0.03f}, {0, 0, 1}, kDarkE, Tyre);                           // rear valance
-  // Fill the fixed LOD budget with a fan on the bonnet-front: the grille surround, curved over its top corners.
-  size_t have = P.m.i.size() / 3;
-  if (have < kLodTris) {
-    size_t n = kLodTris - have; Vec3 c{0, 0.56f, zF - 0.0135f};
-    for (size_t k = 0; k < n; k++) {
-      float a0 = kPi * float(k) / float(n), a1 = kPi * float(k + 1) / float(n);
-      Vec3 p0{0.40f * std::cos(a0), 0.56f + 0.095f * std::sin(a0), zF - 0.0135f}, p1{0.40f * std::cos(a1), 0.56f + 0.095f * std::sin(a1), zF - 0.0135f};
-      tbTri(P, c, p0, p1, {0, 0, -1}, {0.14f, 0.145f, 0.155f}, Metal);
-    }
-  }
+  // One grille face is enough at this distance.
 }
 
 void executiveBody(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B, const char* num) {

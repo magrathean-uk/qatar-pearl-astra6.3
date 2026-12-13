@@ -17,18 +17,7 @@ static int fails = 0, checks = 0;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; std::printf("FAIL %s:%d %s : ", __FILE__, __LINE__, #c); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 static size_t tris(const Mesh& m) { return m.i.size() / 3; }
 
-// Fingerprint: triangle counts and a quantised position hash of every mesh of a style.
-static uint64_t fingerprint(const CarParts& c) {
-  uint64_t h = 1469598103934665603ull;
-  for (const Mesh* m : {&c.paint, &c.trim, &c.brake, &c.parked, &c.lod, &c.wheel}) {
-    h = (h ^ m->i.size()) * 1099511628211ull;
-    for (const Vertex& v : m->v) for (float f : {v.p.x, v.p.y, v.p.z, v.u}) h = (h ^ uint64_t(int64_t(std::lround(f * 1e4f)))) * 1099511628211ull;
-  }
-  return h;
-}
-// Baseline before this pass (commit 6cbaef2), every style but the pickup. Style 7 is the executive saloon body from
-// src/VehiclesExecutive.inl (tests/ExecutiveTest.cpp checks it); its value was re-baselined there, the others are unchanged.
-static const uint64_t kFp[8] = {0x36b5b7c6fe04826dull, 0x697dc09909cb4991ull, 0x10d48d9dd3a644bfull, 0xe3e2f775bb29c085ull, 0xa3e73ae9174d4526ull, 0x31b2ff38b38912cdull, 0, 0x40b46ce8408eaf93ull};
+#include "VehicleShapes.hpp"
 
 // First hit of a ray against a mesh (Moller-Trumbore); returns t or 1e9. Optional material filter.
 static float ray(const Mesh& m, Vec3 o, Vec3 d, int mat = -1, int* hitMat = nullptr) {

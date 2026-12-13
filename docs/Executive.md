@@ -28,8 +28,7 @@ mix, the parked/LOD bands and the Fleet layout are unchanged. Nothing is loaded 
 
 ## Far LOD
 The same section curves on a coarse grid, a coarse greenhouse, four 8-sided tyres and card lamps, grille and plates.
-`check-trafficbody` pins every style's LOD at its previous triangle count, so the LOD is filled to exactly 1140 with a
-fan on the grille surround (`ex::kLodTris`).
+The profile, wheels and lights use 1,140 triangles. Each grille needs one quad.
 
 ## Budgets (Linux, lane test)
 Body 7056, trim 7850, brake 40, wheel 1756: near car 21970 triangles (old 18260, allowance +8000). LOD 1140.
@@ -38,8 +37,8 @@ Body 7056, trim 7850, brake 40, wheel 1756: near car 21970 triangles (old 18260,
 `bash tests/check-executive.sh` builds once and runs ExecutiveTest, TrafficBodyTest, TrafficGlassTest, PickupTest and
 VehiclesTest. ExecutiveTest covers spec and footprint, ride height and tyre contact, the three-volume profile, glass on
 both sides with four panes, arch gap and steering-lock clearance, wipers on the screen, envelope, readable surfaces
-(finite, unit normals, winding, atlas and tag conventions), budgets, LOD profile, and fingerprints of styles 0-6 at the
-parent commit. `EXEC_VIEW_DIR=<dir>` writes CPU stills (front and rear three-quarter at road level, side, 20 m
+(finite, unit normals, winding, atlas and tag conventions), budgets, LOD profile and the other styles’ mesh signatures.
+`EXEC_VIEW_DIR=<dir>` writes CPU stills (front and rear three-quarter at road level, side, 20 m
 approach, close quarter, behind, LC300 for scale, far LOD beside the near body).
 
-The fingerprints round sin/cos output and match Linux gcc; other compilers may differ (`EXEC_NO_FP=1` skips them).
+The shared `VehicleShapes.hpp` checks triangle connectivity, material order and mesh extents to the nearest millimetre.

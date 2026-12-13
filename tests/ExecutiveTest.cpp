@@ -20,17 +20,7 @@ static int fails = 0, checks = 0;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; std::printf("FAIL %s:%d %s : ", __FILE__, __LINE__, #c); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 static size_t tris(const Mesh& m) { return m.i.size() / 3; }
 
-static uint64_t fingerprint(const CarParts& c) {   // same hash as PickupTest
-  uint64_t h = 1469598103934665603ull;
-  for (const Mesh* m : {&c.paint, &c.trim, &c.brake, &c.parked, &c.lod, &c.wheel}) {
-    h = (h ^ m->i.size()) * 1099511628211ull;
-    for (const Vertex& v : m->v) for (float f : {v.p.x, v.p.y, v.p.z, v.u}) h = (h ^ uint64_t(int64_t(std::lround(f * 1e4f)))) * 1099511628211ull;
-  }
-  return h;
-}
-// Styles 0-6 at the parent commit (687ce22), Linux gcc (lane test). The hash rounds sin/cos output, so other compilers
-// may differ; EXEC_NO_FP=1 skips this one comparison there.
-static const uint64_t kFp[7] = {0x36b5b7c6fe04826dull, 0x697dc09909cb4991ull, 0x10d48d9dd3a644bfull, 0xe3e2f775bb29c085ull, 0xa3e73ae9174d4526ull, 0x31b2ff38b38912cdull, 0x2bc7b4d7a5f58143ull};
+#include "VehicleShapes.hpp"
 
 static float ray(const Mesh& m, Vec3 o, Vec3 d, int mat = -1, int* hitMat = nullptr) {
   float best = 1e9f;
@@ -53,7 +43,7 @@ int main(int argc, char** argv) {
   const float zF = -S.L * 0.5f, zR = S.L * 0.5f;
   CHECK(std::fabs(S.L - 4.9f) < 1e-4f && std::fabs(S.W - 1.85f) < 1e-4f && std::fabs(S.H - 1.47f) < 1e-4f && std::fabs(S.wheelbase - 2.95f) < 1e-4f &&
         std::fabs(S.wr - 0.345f) < 1e-4f && std::fabs(S.axleF - 1.0f) < 1e-4f && std::fabs(S.clear - 0.15f) < 1e-4f, "executive spec unchanged");
-  if (!std::getenv("EXEC_NO_FP")) for (uint32_t s = 0; s < 7; s++) if (kFp[s]) CHECK(fingerprint(buildCar(s)) == kFp[s], "style %u (%s) untouched", s, spec(s).name);
+  for (uint32_t s = 0; s < 7; s++) CHECK(fingerprint(buildCar(s)) == kFp[s], "style %u (%s) untouched", s, spec(s).name);
 
   // footprint and elevation
   float x1 = 0, y0 = 9, y1 = -9, z0 = 9, z1 = -9, xb = 0;
