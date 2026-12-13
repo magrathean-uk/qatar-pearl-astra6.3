@@ -273,6 +273,8 @@ struct Cover {
 };
 
 // ---------- builder ----------
+#include "MarsaPlaza.hpp"  // Street 110 throughabout at Porto Arabia (namespace marsa)
+
 struct Builder {
   const MapData& map;
   RoadFaces faces;
@@ -2196,6 +2198,7 @@ struct Builder {
     }
   }
   Vec3 roundCentre(int ri) { auto it = roundCentres.find(ri); return it == roundCentres.end() ? Vec3{} : it->second; }
+  marsa::Site marsaSite;
   void buildIslands() {
     for (auto& lst : roundGroups) {
       Vec3 c = roundCentres[lst[0]];
@@ -2218,6 +2221,11 @@ struct Builder {
       std::vector<Vec3> ring; for (auto& q : pr) ring.push_back(c + Vec3{std::cos(q.first), 0, std::sin(q.first)} * q.second);
       std::vector<Vec3> dedup; for (Vec3 p : ring) if (dedup.empty() || dist2d(p, dedup.back()) > 0.6f) dedup.push_back(p);
       ring = dedup; if (ring.size() < 6) continue;
+      // Marsa Arabia plaza: Street 110 runs straight through, so two crescents and a divider replace the disc
+      if (std::any_of(lst.begin(), lst.end(), [&](int ri) { return roads[ri].w->id == marsa::kRing; })) {
+        marsaSite = marsa::site(roads, c);
+        if (marsaSite.ok) { marsa::islands(detail, marsaSite, ring); continue; }
+      }
       Color grass{0.42f, 0.55f, 0.27f}, cobble{0.66f, 0.63f, 0.58f};
       if (rmin < 3.0f) {  // mini roundabout: domed white paint disc
         flatPoly(marks.at(c), [&] { std::vector<Vec3> r; for (Vec3 p : ring) r.push_back(Vec3{p.x, kMarkY, p.z}); return r; }(), kUp, {0.92f, 0.92f, 0.9f}, RoadMark);
@@ -3035,6 +3043,7 @@ struct Builder {
     buildIslands();
     lanesFromTags();
     bumps();
+    if (marsaSite.ok) marsa::pave(detail, far, marsaSite);
     if (lawnM > 0) {
       char b[128]; std::snprintf(b, sizeof b, "street 201 verge: lawn %.1f m, cross band %.1f m, bank toe max %.2f m", lawnM, dustM, toeMax);
       st.notes.push_back(b);
