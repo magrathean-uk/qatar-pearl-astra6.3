@@ -5,6 +5,7 @@
 #include "EastLawn.hpp"
 #include "FarCoast.hpp"
 #include "Geo.hpp"
+#include "LawnFringe.hpp"
 #include "Map.hpp"
 #include "MarinaCourtSurface.hpp"
 #include "MedinaFountains.hpp"
@@ -1220,6 +1221,7 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   marinacourt::build(scene, map);
   eastlawn::build(scene, eastlawn::Surface(w));
   vivawall::build(scene, w);
+  lawnfringe::build(scene, map);  // LawnFringe hook: Street 201 kerbed grass tips
   b.finish(m0);
   b.st.instances = scene.objects.size() - o0;
   return b.st;
