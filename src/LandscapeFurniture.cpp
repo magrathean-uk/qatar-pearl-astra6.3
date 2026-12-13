@@ -250,6 +250,12 @@ namespace {
 const Color kAbBody{0.15f, 0.29f, 0.062f}, kAbTop{0.23f, 0.39f, 0.075f};          // warm box green, sunlit top
 const Color kAbNew{0.31f, 0.47f, 0.10f}, kAbOld{0.095f, 0.20f, 0.045f};           // new growth and shaded older leaves
 const Color kAbSprig{0.50f, 0.66f, 0.27f};                                         // atlas tint: texture x tint ~ top
+// Clipped bodies and their flush solid leaves (docs/Hedge.md): u stays in [0,1], v = kClippedV on every vertex, so the
+// renderer applies the world-space clipped leaf tile and the breeze leaves them still. Atlas sprigs are untouched.
+constexpr float kClippedV = -65536.f;
+void clipLeaves(Mesh& m, size_t from) {
+  for (size_t k = from; k < m.v.size(); k++) if (m.v[k].mat == Leaves && m.v[k].u >= 0.f && m.v[k].u <= 1.f) m.v[k].v = kClippedV;
+}
 // One small solid leaf lying on a clipped face (normal n, pointing along t), its tip softly curled off the surface.
 void abLeaf(Geo& g, Vec3 c, Vec3 n, Vec3 t, float len, float wid, float curl, Color col) {
   t = unit(t - n * dot(t, n)); Vec3 s = cross(n, t);
@@ -263,7 +269,8 @@ void abLeaf(Geo& g, Vec3 c, Vec3 n, Vec3 t, float len, float wid, float curl, Co
 }
 Color abGrain(Rng& r, Color body) {   // most flecks a shade lighter (new growth catching the light), some darker
   float k = r.f();
-  return k < 0.62f ? mulc(lerpc(body, kAbNew, r.r(0.45f, 0.9f)), r.r(0.92f, 1.08f)) : mulc(lerpc(body, kAbOld, r.r(0.3f, 0.8f)), r.r(0.9f, 1.05f));
+  Color c = k < 0.62f ? mulc(lerpc(body, kAbNew, r.r(0.45f, 0.9f)), r.r(0.92f, 1.08f)) : mulc(lerpc(body, kAbOld, r.r(0.3f, 0.8f)), r.r(0.9f, 1.05f));
+  return lerpc(body, c, 0.45f);   // the leaf tile carries the fine contrast; flecks only lift the relief, never read as dots
 }
 }  // namespace
 
@@ -330,6 +337,7 @@ Mesh makeAbrajHedge(float L, float H, float W, uint64_t seed, int lod) {
     Vec3 up = unit(Vec3{r.s() * 0.3f, 0.6f, s * 0.8f});   // leaning out over the shoulder, tip no higher than the clipped top
     card(g, Vec3{x, H - 0.07f, s * (hw - rs * 0.6f)}, up, {1, 0, 0}, sz, sz * 0.8f, Leaf::Hedge, mulc(kAbSprig, r.r(0.9f, 1.08f)), {0, 1, 0}, 0.7f, 0.14f, r.f() < 0.5f, 1);
   }
+  clipLeaves(g.m, b0);
   return std::move(g.m);
 }
 
@@ -370,6 +378,7 @@ Mesh makeAbrajCone(float H, float R, uint64_t seed, int lod) {
     Vec3 up = unit(Vec3{0, H - y0, 0} - d * R + out * 0.25f), side = cross(out, up);
     card(g, Vec3{d.x * rr, y, d.z * rr} - up * 0.05f, up, side, 0.15f, 0.15f, Leaf::Hedge, mulc(kAbSprig, r.r(0.9f, 1.06f)), out, 0.7f, 0.14f, r.f() < 0.5f, 1);
   }
+  clipLeaves(g.m, base);
   return std::move(g.m);
 }
 
