@@ -11,6 +11,7 @@
 #include "TeatroSite.hpp"
 #include "NobiliCourtFit.hpp"
 #include "ShortCrossing.hpp"
+#include "TurnStand.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -293,6 +294,7 @@ struct Motion::Impl {
   struct Ap { float goal = 0; int lastPath = -1; int ringCount = 0; int ringEdge = -1; int next = -1; uint32_t passId = 0;
               uint32_t waitingFor = 0; float held = 0; int follow = -1;
               uint32_t crossingPass = 0;  // car the standing Cruiser was released past
+              uint32_t turnStandCar = 0;  // car that handed its connector to the standing Cruiser
               int path = -1, leaderDbg = -99, why = 0, roomDbg = -1; float s = 0, gapDbg = 0; bool yielding = false; } ap;  // *Dbg: debugState
   std::vector<uint8_t> mainNet;  // from this path the car can keep driving through the network (no dead-end trap)
   std::vector<uint8_t> gentleNet;  // ditto without taking a tight connector
@@ -2026,6 +2028,7 @@ struct Motion::Impl {
   }
 
 #include "ShortCrossing.inl"
+#include "TurnStand.inl"
 
   void brakeForTraffic(DrvOut& o) const {
     if (pilotSweep.empty()) return;
@@ -2063,7 +2066,8 @@ struct Motion::Impl {
   }
   // a connector is occupied by cars that are on it (state based) and by the player when physically on it
   bool occupiedConn(int ci, const std::vector<Body>& B, int selfOwner) const {
-    for (size_t i = 0; i < cars.size(); i++) if (int(i) != selfOwner && cars[i].path == ci && !waitsOn(int(i), selfOwner)) {
+    for (size_t i = 0; i < cars.size(); i++) if (int(i) != selfOwner && cars[i].path == ci && !waitsOn(int(i), selfOwner) &&
+        !turnStandYields(int(i), selfOwner)) {
       roomDbg = int(i); return true;
     }
     const Path& C = paths[ci];
@@ -3474,6 +3478,7 @@ struct Motion::Impl {
         o = evalDrv(d, B, true, ap.goal, ap.ringCount);
       }
     }
+    if (turnStandPilot(o)) o = evalDrv(d, B, true, ap.goal, ap.ringCount);
     brakeForTraffic(o);
     // A car granted the pass past the standing Cruiser (sideLockCheck) loses it as soon as the Cruiser moves, and it
     // would stop alongside again (key 7, car 1077). Let a pass under way finish before moving off.
