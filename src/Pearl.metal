@@ -400,6 +400,7 @@ struct TileData { float4 means[Count+2], modulation[Count+2]; }; // + Merchants,
 #include "AlhambraStone.metal.h"
 #include "MarkWear.metal.h"
 #include "VergeWater.metal.h"
+#include "ParkApron.metal.h"
 #include "Aggregate.metal.h"
 #if PEARL_AGGREGATE
 // The ordinary material pipeline (including standalone probes) needs no
@@ -709,6 +710,7 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
 #endif
     marsaStone::apply(i,view,coarse,fine,base,cavity,n,rough);
     alhambraStone::apply(i,view,coarse,fine,base,cavity,n,rough);
+    parkApron::apply(i,view,p,coarse,fine,base,n,rough);
     vergeWater::apply(i,view,p,fine,base,n,rough);
     // One spare code in the two-bit alpha distinguishes static reflectors
     // from the car. Both stay below the existing .5 temporal exclusion.
