@@ -44423,7 +44423,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	27.5
 pearl:min_height	0.0
 W 1430847212 1 4 6
 P 842.73 -234.81 861.33 -227.24 873.72 -257.34 855.14 -264.9
@@ -44431,7 +44431,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	29.0
 pearl:min_height	0.0
 W 1430847213 1 4 6
 P 873.89 -226.02 927.93 -208.94 934.42 -229.24 880.37 -246.32
@@ -44439,7 +44439,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	26.3
 pearl:min_height	0.0
 W 1430847214 1 4 6
 P 936.52 -204.22 959.26 -194.6 971.42 -223.07 948.68 -232.68
@@ -44447,7 +44447,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	25.9
 pearl:min_height	0.0
 W 1430847215 1 4 6
 P 966.2 -189.63 985.45 -179.98 996.66 -202.13 977.4 -211.78
@@ -44455,7 +44455,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	26.4
 pearl:min_height	0.0
 W 1430847216 1 4 6
 P 995.72 -176.96 1007.5 -169.93 1026.41 -201.34 1014.62 -208.35
@@ -44463,7 +44463,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	26.5
 pearl:min_height	0.0
 W 1430847217 1 5 6
 P 745.37 -294.16 766.8 -266.44 794.44 -245.98 813.32 -265 764.24 -313.17

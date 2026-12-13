@@ -379,6 +379,9 @@ def main(src, dst, report=None):
         912649423: (-4.90, -0.55, 21.8), 912649422: (-4.80, -0.50, 21.8),
         539858476: (0., 0., 201.), 548147178: (0., 0., 201.)
     }
+    # EastFaces26, including the upper bands and roofs. See docs/GiardinoRow.md.
+    giardino_roofs = {1430847211: 27.5, 1430847212: 29.0, 1430847213: 26.3,
+                      1430847214: 25.9, 1430847215: 26.4, 1430847216: 26.5}
     def register(i, pts, tags):
         # Video 03 and the CGIS plan, docs/GewanFork.md. Replace only the
         # surveyed approach. Keep the through node, last six points and deck.
@@ -414,6 +417,11 @@ def main(src, dst, report=None):
                 and tags.get('pearl:height') == '120.0' and tags.get('pearl:min_height') == '0.0'
                 and not (tags.get('height') or tags.get('building:height'))):
             tags = dict(tags, **{'pearl:height': '30.0'})
+        if (i in giardino_roofs and tags.get('osm') == 'way' and tags.get('pearl') == 'building'
+                and tags.get('building') == 'yes' and tags.get('height') == '35'
+                and tags.get('pearl:height') == '35.0' and tags.get('pearl:min_height') == '0.0'
+                and not (tags.get('building:height') or tags.get('building:levels'))):
+            tags = dict(tags, **{'pearl:height': str(giardino_roofs[i])})
         return pts, tags
     with open(dst, 'w', encoding='utf-8', newline='\n') as f:
         f.write('PEARLMAP 1\n')

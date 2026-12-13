@@ -8,6 +8,7 @@
 #include "CanalColours.hpp"
 #include "EntranceMosque.hpp"
 #include "GiardinoCourt.hpp"
+#include "GiardinoRow.hpp"
 #include "MalazLodge.hpp"
 #include "MarinaEight.hpp"
 #include "MarinaNine.hpp"
@@ -1306,6 +1307,7 @@ void populate(Scene& scene,const MapData& map) {
         }
     }
     garages::Kit garages(scene,map,storeVariants<2>);
+    giardinorow::Kit giardinoRow(scene,storeVariants<2>);
     const driveways::Kit<Segment> drives(lib,map,storeVariants<2>);
     arrivals::Kit<Segment> viva(scene,storeVariants<2>);
     for (const Way& w:map.ways) if (owned(w)) {
@@ -1315,6 +1317,7 @@ void populate(Scene& scene,const MapData& map) {
         if (ring.size()<3 || !groups.contains(w.id) || buildingHeight(w)<=buildingMinHeight(w)) continue;
         if (groups.at(w.id).count==1 && garages.build(w,ring)) continue;
         if (groups.at(w.id).count==1 && giardino::build(scene,w,ring,storeVariants<2>)) continue;
+        if (groups.at(w.id).count==1 && giardinoRow.build(w,ring)) continue;
         if (groups.at(w.id).count==1 && souq::fits(w,ring)) {
             souq::build(scene,ring,storeVariants<2>);
             continue;
