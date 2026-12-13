@@ -1,7 +1,7 @@
 #pragma once
 // Pearl Boulevard west slip 162348033, from the Porto Arabia welcome garden to the bridge at x = -884.
 // Drive 23 / boulevardRoll22 Q_7944..Q_8094. Raised, kerbed divider bed beside Pearl Boulevard 151542337 west of the
-// painted taper, and grouped date palms, low box hedge and flower beds on the right-hand lawn (garden 1036003536).
+// painted taper, and grouped date and fan palms, shade trees, box hedge and flowers on the right-hand lawn (1036003536).
 // The first section is portable and private to Landscape.cpp and tests/BoulevardGardenTest.cpp. The second section
 // is compiled only inside Landscape.cpp, which defines PEARL_BOULEVARDGARDEN_PLACE. See docs/BoulevardGarden.md.
 #include "Pearl.hpp"
@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iterator>
+#include <optional>
 #include <vector>
 namespace pearl::boulevardgarden {
 // The two-limit disc stands on mulch. The bed and its marker share a survey anchor.
@@ -124,23 +125,37 @@ inline std::vector<Piece> bedPieces() {
   return v;
 }
 
-// Divider tree, shaped shrubs and the right-hand lawn, in slip stations and offsets from drive 23 and the two
-// north-up survey shots. Plantings change across dates; the stills fix grouping and spacing, not individual stems.
-struct Palm { float s, d, peak, yaw, width; uint8_t stock; };   // stock 1 and 4: feather dates that keep leaf boots
+// Drive 23, registered foliage clusters and visible stems (docs/VergeGroups.md). Peaks above the road,
+// including the tips above the measured 90th percentile. Stocks 1/4 are feather dates, 2/3 Washingtonia.
+struct Palm { float s, d, peak, yaw, width; uint8_t stock; };
 inline constexpr Palm kPalms[] = {
-  {66.0f, 8.2f, 10.8f, 1.2f, .95f, 4}, {70.5f, 10.6f, 9.4f, 4.1f, .90f, 1}, {75.0f, 8.0f, 11.6f, 2.6f, 1.0f, 4},          // Q_7944
-  {108.f, 8.4f, 9.9f, .4f, .92f, 1}, {112.5f, 11.2f, 11.2f, 3.3f, .98f, 4}, {117.f, 8.1f, 10.4f, 5.1f, .94f, 4},
-  {121.5f, 10.4f, 8.9f, 1.9f, .90f, 1},                                                                                  // Q_7956
-  {212.f, 8.6f, 10.6f, .9f, .96f, 4}, {216.5f, 11.4f, 11.4f, 3.7f, 1.0f, 4}, {221.f, 8.2f, 9.6f, 5.6f, .92f, 1},
-  {226.f, 10.6f, 10.9f, 2.2f, .97f, 4},                                                                                  // Q_8004
-  {258.f, 8.2f, 11.8f, 4.4f, 1.0f, 4}, {263.f, 11.0f, 10.2f, 1.3f, .94f, 1}, {268.f, 8.4f, 9.2f, 3.0f, .90f, 1},          // Q_8022
-  {352.f, 9.5f, 10.4f, .7f, .95f, 4}, {357.f, 12.0f, 9.8f, 4.9f, .92f, 1},                                              // between the towers
-  {422.f, 7.6f, 11.2f, 1.1f, .96f, 4}, {429.f, 7.8f, 11.8f, 3.9f, 1.0f, 4}, {436.f, 7.5f, 10.6f, 5.5f, .94f, 4},
-  {443.f, 7.9f, 11.5f, 2.4f, .98f, 4}, {450.f, 7.6f, 10.9f, .3f, .95f, 4}};                                             // Q_8094
-struct Tree { float s, d, scale, yaw; uint8_t family; };   // Landscape.cpp tree families: 11 pruned small, 12 irregular
+  // Q_7944: four stems, the first just behind the hedge and the shorter, partly hidden second set back.
+  {75.5f, 7.8f, 13.1f, 5.5f, 1.04f, 4}, {83.6f, 10.5f, 10.6f, 4.1f, .97f, 1},
+  {91.2f, 10.8f, 12.7f, .5f, 1.f, 4}, {98.3f, 8.1f, 13.4f, 5.1f, .96f, 4},
+  // Q_7959..7980: behind two lower green crowns. The first of the four stays west of the s149.36 bend.
+  {123.f, 12.9f, 12.1f, 3.3f, 1.08f, 4},
+  {148.8f, 15.8f, 12.3f, 1.9f, .98f, 4}, {155.5f, 13.9f, 13.05f, .8f, 1.04f, 4},
+  {161.9f, 13.5f, 12.9f, 4.6f, 1.f, 1}, {171.5f, 12.8f, 12.65f, 2.3f, 1.01f, 4},
+  // Q_8004..8034: three after the clear lawn, then four with the last leaning out towards the slip.
+  {225.9f, 11.4f, 11.85f, 2.2f, 1.09f, 4}, {232.4f, 10.6f, 11.65f, 3.7f, 1.03f, 1},
+  {240.1f, 9.2f, 11.55f, 5.6f, 1.f, 4},
+  {261.5f, 9.9f, 10.95f, 4.4f, 1.04f, 1}, {270.2f, 11.4f, 11.2f, 1.3f, .93f, 4},
+  {279.f, 11.8f, 9.95f, 3.f, .92f, 1}, {285.5f, 6.1f, 11.8f, .7f, .96f, 4},
+  // Q_8091..8109: last date, then two ranks of much narrower fan palms either side of the s445.45 bend.
+  {420.5f, 8.6f, 10.15f, 4.9f, .92f, 1},
+  {439.2f, 6.6f, 9.45f, 1.1f, .70f, 2}, {439.f, 10.9f, 10.85f, 3.9f, .63f, 3},
+  {447.4f, 6.5f, 11.25f, 5.5f, .66f, 3}, {447.5f, 11.1f, 11.95f, 2.4f, .71f, 2},
+  {455.f, 6.5f, 10.05f, .3f, .73f, 2}, {454.1f, 11.7f, 8.4f, 3.2f, .61f, 2}};
+// Q_8079: refit an existing lawn palm only. No new footings in the gap between the towers.
+inline constexpr Palm kTowerPalm{397.9f, 8.5f, 11.1f, 3.15f, 1.02f, 4};
+struct Tree { float s, d, scale, yaw; uint8_t family; };
 inline constexpr Tree kTrees[] = {
   {197.f, -5.9f, .70f, 2.2f, 11}, {252.f, -5.8f, .66f, 4.0f, 11},           // frangipani-like crowns in the bed
-  {160.f, 7.8f, .78f, 1.1f, 11}, {292.f, 8.8f, .84f, 2.0f, 12}, {301.f, 11.4f, .80f, 4.4f, 12}};   // Q_7980, Q_8040
+  {95.5f, 16.7f, .79f, 1.6f, 13}, {154.6f, 8.f, .73f, 1.1f, 11}, {162.8f, 8.5f, .68f, 4.9f, 13},
+  // Q_8037..8058: spreading ficus shade by the taper, then a single small, staked tree by the works.
+  {295.1f, 9.8f, 1.03f, 2.7f, 4}, {302.1f, 7.2f, .96f, 5.3f, 12}, {316.f, 7.1f, 1.02f, .6f, 13},
+  {319.6f, 12.f, 1.01f, 5.4f, 12}, {343.8f, 8.2f, .56f, 3.1f, 11},
+  {374.1f, 8.f, .72f, .3f, 13}, {380.6f, 7.8f, .96f, 3.4f, 6}};
 // Low clipped box hedge on the lawn (Abraj island hedge template, 2 m pieces): from, to, offset.
 struct Run { float s0, s1, d; };
 inline constexpr Run kLawnHedges[] = {{58.f, 100.f, 6.2f}, {104.f, 146.f, 6.4f}, {190.f, 250.f, 6.0f}, {254.f, 284.f, 6.2f}};
@@ -161,6 +176,8 @@ inline float middle(float s) {
 
 // Generic placements that give way. Divider: everything except lamps and benches between the two kerbs from the
 // bed start to the taper. Lawn: the area planting datum (y -0.04) and any generic stem within 12 m of the slip.
+// The service road also generates broadleaves on the back of this same lawn. Those would fill the open
+// frontage in Q_7986 and Q_8058, double the shade by the taper and hide the fan palms in Q_8094.
 inline bool inLawn(float x, float z) {
   bool in = false; constexpr size_t n = std::size(kLawnPts);
   for (size_t i = 0, j = n - 1; i < n; j = i++)
@@ -172,12 +189,13 @@ inline bool divider(Vec3 p) {
   const Frame f = frame(p);
   return f.s > kBedFrom - 2 && f.s < bedTo() + 2 && f.d < -kSlipHalf && f.d > -(boulevardGap(f.s) - kBoulevardHalf);
 }
-inline bool lawn(Vec3 p) {
+inline bool lawn(Vec3 p, bool broadleaf = true) {
   const Frame f = frame(p);
   if (f.s < kLawnFrom || p.x > kBridgeX || f.d < kSlipHalf || f.d > 17.f || !inLawn(p.x, p.z)) return false;
-  return f.d < 12.f || std::fabs(p.y + .04f) < 1e-4f;
+  const bool back = broadleaf && p.y == .10f && ((f.s >= 174 && f.s < 224) || (f.s >= 290 && f.s <= 457));
+  return back || f.d < 12.f || std::fabs(p.y + .04f) < 1e-4f;
 }
-inline bool replaced(Vec3 p) { return divider(p) || lawn(p); }
+inline bool replaced(Vec3 p, bool broadleaf = true) { return divider(p) || lawn(p, broadleaf); }
 
 // Every way the site depends on, with its exact mapped geometry and the tags it reads. A missing, duplicated,
 // moved or retagged way disables the whole site and leaves the generic placement untouched.
@@ -256,8 +274,18 @@ inline constexpr uint32_t kBody = ~0u, kCap = ~0u - 1;   // placeholders until f
 std::vector<Instance> place(Ctx& c, const Scene& sc) {
   std::vector<Instance> beds;
   if (!bg::present(c.w.map)) return beds;
+  const Vec3 tower = bg::point(bg::kTowerPalm.s, bg::kTowerPalm.d, bg::kLawnY);
+  std::optional<Vec3> towerFoot;
+  float closest = 5.5f;
   std::erase_if(c.out, [&](const Plc& p) {
-    if (p.kind == KLamp || p.kind == KBench || p.kind == KAbraj || !bg::replaced(p.p)) return false;
+    if (p.kind == KLamp || p.kind == KBench || p.kind == KAbraj || !bg::replaced(p.p, p.kind == KTree)) return false;
+    if (p.kind == KPalm) {
+      const float distance = len2(xz(p.p) - xz(tower));
+      if (distance < closest) {
+        closest = distance;
+        towerFoot = Vec3{p.p.x, bg::kLawnY, p.p.z};
+      }
+    }
     drop(c, p); return true;
   });
   // Ground clear of carriageways, paths, buildings, parked cars and kept trunks or poles.
@@ -318,13 +346,17 @@ std::vector<Instance> place(Ctx& c, const Scene& sc) {
     }
   }
 
-  // Trees: the bed's two small crowns and the lawn's few broadleaf trees, turned until no low foliage overhangs a lane.
+  // Trees: the bed's two small crowns and the lawn broadleaves, turned until no low foliage overhangs a lane.
   for (const auto& t : bg::kTrees) {
     const bool bed = t.d < 0;
     const Vec3 q = bed ? bg::point(t.s, bg::middle(t.s), seat) : bg::point(t.s, t.d, bg::kLawnY);
+    if (!bed && (!bg::inLawn(q.x, q.z) || c.w.crossDist(xz(q)) < 7.5f)) continue;
     if (!clear(q, bed ? 1.4f : 3.f, 1.5f)) continue;
     float yaw = t.yaw; bool ok = c.treeReach.empty();
-    for (int k = 0; k < 8 && !ok; ++k, yaw += PI / 4) ok = c.canopyClear(c.treeReach[t.family], xz(q), yaw, t.scale, t.scale);
+    for (int k = 0; k < 8 && !ok; ++k) {
+      ok = c.canopyClear(c.treeReach[t.family], xz(q), yaw, t.scale, t.scale);
+      if (!ok || bed) yaw += PI / 4;  // keep the divider's original turn, use the checked bearing on the lawn
+    }
     if (!ok) continue;
     const TreeSpec& spec = c.kit.treeSpec[t.family];
     c.out.push_back({KTree, t.family, q, yaw, {t.scale, t.scale, t.scale}, {.96f, 1.f, .93f}, 0, .5f});
@@ -333,15 +365,13 @@ std::vector<Instance> place(Ctx& c, const Scene& sc) {
     ++c.st.trees;
   }
 
-  // Grouped tall date palms on the lawn; textured, booted trunks come with stocks 1 and 4. Like the Porto
-  // fans they use the three shared bands only, with no additional skyline chunk geometry.
-  for (const auto& t : bg::kPalms) {
-    const Vec3 q = bg::point(t.s, t.d, bg::kLawnY);
-    if (!bg::inLawn(q.x, q.z) || !clear(q, 3.f, 1.6f)) continue;
+  // Use the three shared palm bands only, with no additional skyline chunk geometry.
+  auto palm = [&](const bg::Palm& t, Vec3 q) {
+    if (!bg::inLawn(q.x, q.z) || c.w.crossDist(xz(q)) < 6.f || !clear(q, 3.f, 1.6f)) return;
     Vec3 lo, hi;
     Geo::bounds(sc.meshes[c.kit.palm[t.stock][0]], lo, hi);
     const float sy = (t.peak - q.y) / hi.y;
-    if (!c.palmReach.empty() && !c.canopyClear(c.palmReach[t.stock], xz(q), t.yaw, t.width, sy)) continue;
+    if (!c.palmReach.empty() && !c.canopyClear(c.palmReach[t.stock], xz(q), t.yaw, t.width, sy)) return;
     const auto& ids = c.kit.palm[t.stock];
     const Vec3 scale{t.width, sy, t.width}; const Color tint{1.02f, 1.f, .93f};
     beds.push_back({ids[0], q, t.yaw, scale, tint, 0, 26});
@@ -350,7 +380,9 @@ std::vector<Instance> place(Ctx& c, const Scene& sc) {
     c.solids.push_back({q, .33f * t.width, LandscapeSolidKind::PalmTrunk});
     c.take(xz(q), 2.2f, 1);
     ++c.st.palms;
-  }
+  };
+  for (const auto& t : bg::kPalms) palm(t, bg::point(t.s, t.d, bg::kLawnY));
+  if (towerFoot) palm(bg::kTowerPalm, *towerFoot);
 
   // Low box hedge with gaps around every trunk, and the bedding in front of it.
   for (const auto& r : bg::kLawnHedges) {
