@@ -278,11 +278,13 @@ struct Cover {
 
 // ---------- builder ----------
 #include "MarsaPlaza.hpp"  // Street 110 throughabout at Porto Arabia (namespace marsa)
+#include "MarsaPaving.hpp"
 
 struct Builder {
   const MapData& map;
   RoadFaces faces;
   marsa_span::Span span;
+  marsa::passage::Opening gate;
   const bool regisDrive = regis::matches(map);
   std::vector<Road> roads;
   std::vector<Chain> chains;
@@ -495,6 +497,7 @@ struct Builder {
     return false;
   }
   void buildJunctions() {
+    gate.locate(span, chains, roads);
     std::unordered_map<int, std::vector<std::pair<int, bool>>> at;
     for (int ci = 0; ci < int(chains.size()); ci++) {
       if (chains[ci].nodeA >= 0) at[chains[ci].nodeA].push_back({ci, true});
@@ -591,6 +594,7 @@ struct Builder {
         minusC[k] = Pc - pr * hw;
         tang[k] = T;
         plusC[k].y = minusC[k].y = Pc.y;
+        gate.mouth(e.chain, J.node, minusC[k], plusC[k], tang[k]);
       }
       std::vector<Vec3> ring; std::vector<char> kerbSide;  // kerbSide: segment from ring[i] to ring[i+1] is a kerbed corner
       std::vector<int> from;
@@ -602,6 +606,7 @@ struct Builder {
         for (int j = 0; j <= 6; j++) { float f = j / 6.f; ring.push_back(lerp(minusC[k], plusC[k], f)); kerbSide.push_back(0); }
         float gap = J.ends[m].ang - e.ang; if (gap <= 0) gap += 2 * kPi;
         Vec3 a = plusC[k], b = minusC[m];
+        if (gate.openCorner(e.chain, J.ends[m].chain, a, b)) continue;
         if (J.fork) {
           // Directly join the two separated inner edges. The backwards
           // Bezier fillet at this angle otherwise doubles back into traffic.
@@ -640,6 +645,7 @@ struct Builder {
       J.from = from; J.ring = ring; cornerKerbs.push_back({&J - junctions.data(), kerbSide});
       cover.addPoly(ring, J.y);
     }
+    gate.addCover(cover);
     st.junctions = junctions.size();
     if (clampedEnds) st.notes.push_back(std::to_string(clampedEnds) + " junction arms shorter than their corner radius (acute merges, short links); arms clamped to 45-80% of length");
   }
@@ -1974,6 +1980,7 @@ struct Builder {
     const Chain& c = chains[ci];
     std::vector<TV> tv = trimmed(c);
     span.trim(ci,tv);
+    if (gate.arm(ci)) return; // trim still records the hotel's two ends
     if (tv.size() < 2) return;
     if (regisDrive) for (auto& tie:regis::detail::ties) {
       for (TV* v:{&tv.front(),&tv.back()}) if (dist2d(v->p,tie.p)<.002f) {
@@ -2054,7 +2061,7 @@ struct Builder {
         bool kerb = true; int gseg = -1; float gy = 0, gap = 0;
         // Street 201 crest: cream wall on the west verge between the crossings; park side stays open (q294, q310)
         if (kind == 0 && isQanatCrest(*r.w) && v.p.y > 0.12f && n.x < 0) kind = 1;  // footway kept (Q_0882)
-        if (r.round) { Vec3 cen = roundCentre(v.road); if (dot(n, flat(cen - v.p)) > 0) kind = 3; }
+        if (r.round) { Vec3 cen = roundCentre(v.road); if (ci == gate.arc || dot(n, flat(cen - v.p)) > 0) kind = 3; }
         if (kind == 0) { gap = goreGap(ci, v, e, n, r, gseg, gy); if (gap > 0) { kerb = false; pave = 0; } }
         if (kind == 0 && kerb) {
           Vec3 probe = e + n * 0.12f + kUp * 0.0f;
@@ -2618,6 +2625,7 @@ struct Builder {
       for (auto& e : J.ends) {
         const Road& r = roads[e.road];
         if (r.w->id==1043268024 && span.paired()) continue; // unmarked hotel landing (Q_5190)
+        if (gate.atMouth(e.chain, J.node)) continue; // the ramp carries the only paint
         int ei = int(&e - J.ends.data()); if (goreCorner(J, ei) || goreCorner(J, ei - 1)) continue;  // merges carry no give-way line
         bool gw = (rounds >= 1 && !r.round) || (r.rank > best && r.rank >= 4 && J.ends.size() >= 3);
         if (!gw) continue;
@@ -2684,6 +2692,10 @@ struct Builder {
     }
     bool blvd = std::min(roads[J.ends[fA].road].rank, roads[J.ends[fB].road].rank) <= 3;
     EdgeRow row{e, n, pave, kerb, kind, along, 0.f, blvd};
+    if (gate.atCorner(e)) {
+      row.n = marsa_span::across * (marsa_span::lateral(e)>0 ? 1.f : -1.f);
+      row.pave = 2.f;
+    }
     if (J.boxed()) { row.kind = 2; row.hTop = -.5f; }
     if (J.y > 0 && std::any_of(J.ends.begin(),J.ends.end(),[&](const End& en) {
       return roads[en.road].w->id == lusail::trunkIn;
@@ -3336,9 +3348,10 @@ struct Builder {
     for (int ci = 0; ci < int(chains.size()); ci++)
       if (!regisDrive || keepOutsideDrive(ci)) emitChain(ci);
     if (regisDrive) {
-      span.in.east={}; // the paired west apron remains, the east joins our first section
+      span.in.east={}; // the east joins our first section
       emitRegis();
     }
+    if (gate.active()) span.in.west={}; // one floor goes right to the west deck joint
     span.build(detail,far,faces);
     rasSaihan();
     headEmit();
@@ -3356,6 +3369,7 @@ struct Builder {
     lanesFromTags();
     bumps();
     if (marsaSite.ok) marsa::pave(detail, far, marsaSite);
+    if (gate.active()) gate.build(detail, far, marks);
     if (lawnM > 0) {
       char b[128]; std::snprintf(b, sizeof b, "street 201 verge: lawn %.1f m, cross band %.1f m, bank toe max %.2f m", lawnM, dustM, toeMax);
       st.notes.push_back(b);
