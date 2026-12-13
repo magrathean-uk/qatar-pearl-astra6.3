@@ -44471,7 +44471,7 @@ building	yes
 building:levels	35
 osm	way
 pearl	building
-pearl:height	120.0
+pearl:height	30.0
 pearl:min_height	0.0
 W 1430847218 1 4 7
 P 1103.67 -99.38 1124.41 -81.72 1141.87 -102.02 1121.13 -119.66

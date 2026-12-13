@@ -407,6 +407,13 @@ def main(src, dst, report=None):
             dx, dz, h = corrections[i]
             pts = [(round(x, 2) + dx, round(z, 2) + dz) for x, z in pts]
             tags = dict(tags, **{'pearl:height':str(h)})
+        # Giardino, docs/GiardinoCourt.md. The two street elevations put
+        # the crown near 30 m. Keep the source levels and any future survey.
+        if (i == 1430847217 and tags.get('osm') == 'way' and tags.get('pearl') == 'building'
+                and tags.get('building') == 'yes' and tags.get('building:levels') == '35'
+                and tags.get('pearl:height') == '120.0' and tags.get('pearl:min_height') == '0.0'
+                and not (tags.get('height') or tags.get('building:height'))):
+            tags = dict(tags, **{'pearl:height': '30.0'})
         return pts, tags
     with open(dst, 'w', encoding='utf-8', newline='\n') as f:
         f.write('PEARLMAP 1\n')

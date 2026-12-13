@@ -7,6 +7,7 @@
 #include "DistrictsPalazzi.hpp"
 #include "CanalColours.hpp"
 #include "EntranceMosque.hpp"
+#include "GiardinoCourt.hpp"
 #include "MalazLodge.hpp"
 #include "MarinaEight.hpp"
 #include "MarinaNine.hpp"
@@ -104,6 +105,7 @@ struct Site {
         // Register the canal skyline in the map so its light bake and visible eaves agree.
         float span=top-base;
         levels=std::clamp(int(tagFloat(w,"building:levels",std::round(span/3.54f))),1,86);
+        if (giardino::surveyed(w)) levels=giardino::storeys;
         if (span>52) {
             if (p.x>=319 && p.x<1260 && p.z>=-79 && p.z<821) {
                 style=Style::Viva;
@@ -1312,6 +1314,7 @@ void populate(Scene& scene,const MapData& map) {
         passage.join(w.id,ring);
         if (ring.size()<3 || !groups.contains(w.id) || buildingHeight(w)<=buildingMinHeight(w)) continue;
         if (groups.at(w.id).count==1 && garages.build(w,ring)) continue;
+        if (groups.at(w.id).count==1 && giardino::build(scene,w,ring,storeVariants<2>)) continue;
         if (groups.at(w.id).count==1 && souq::fits(w,ring)) {
             souq::build(scene,ring,storeVariants<2>);
             continue;
