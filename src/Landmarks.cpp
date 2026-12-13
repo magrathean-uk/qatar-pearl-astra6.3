@@ -10,6 +10,7 @@
 #include "NobiliLink.hpp"
 #include "PortoWelcome.hpp"
 #include "VivaBasin.hpp"
+#include "PoolPanels.hpp"
 #include "PoolSlides.hpp"
 #include "PoolClub.hpp"
 #include "PoolFence.hpp"
@@ -55,6 +56,7 @@ void buildLandmarks(Scene& scene,const MapData& map) {
     avenue::build(scene,map);
     veneziasun::build(scene,map);
     poolslides::build(scene,map);
+    poolpanels::build(scene,map);
     poolclub::build(scene,map);
     poolfence::build(scene,map);
 }
