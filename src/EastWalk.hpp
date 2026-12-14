@@ -5,9 +5,11 @@
 // teal-green lane behind it. Private to Terrain. See docs/EastWalk.md.
 #include "EastLawn.hpp"
 #include "ParkPetals.hpp"  // flower ribbon on the soil strips
+#include "WalkEnd.hpp"    // the end section to the Floresta sign
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -26,60 +28,120 @@ constexpr float laneLead=1.5f, laneEase=2.5f, bedInset=.3f;
 
 inline float smooth(float t) { t=std::clamp(t,0.f,1.f); return t*t*(3-2*t); }
 
+// Layout plans, tried in order: the end section to the Floresta sign
+// (Q_9156..Q_9186), a short one that stops before the transverse park path
+// 911504879 at s 2699, and the original s 2302..2638 layer.
+struct Plan {
+    float end;                 // paver extension end, 4 m taper
+    std::vector<Run> beds;     // planted strips (inset by bedInset)
+    std::vector<Run> lanes;    // lane spans with quarter-round ends
+    bool bend=false;           // lane leaves the pavers along park path 911504874
+    const char* name="";
+};
+constexpr float bendA=2690, bendLen=10;          // lane eases off the pavers here
+constexpr float laneEnd=2730, endFull=2734, endShort=2696;
+constexpr float laneHalf=1.4f;                   // 2.8 m behind the sign, d 15.3..18.1
+constexpr float signS=2717.6f, signClear=15.3f;  // arch d 9.85..14.7, feet kept on old ground
+inline Plan original() {
+    Plan p{end,{},{},false,"s 2302..2638"};
+    for (auto r:runs) { p.beds.push_back(r); p.lanes.push_back({r.a-laneLead,r.b+laneLead}); }
+    return p;
+}
+inline Plan extended(bool full) {
+    Plan p=original();
+    p.end=full?endFull:endShort;
+    p.beds.push_back({2627,2678});          // white and fuchsia bed beyond the 2627 joint
+    p.lanes.back().b=full?laneEnd:endShort-2;
+    p.bend=full;
+    p.name=full?"s 2302..2734 to the Floresta sign":"s 2302..2696 short of path 911504879";
+    return p;
+}
+
 struct Row {
     float s;
     Vec3 c, n;        // axis point at grade 0 and right normal
     float e0, outer;  // inner (on the walk) and outer edge, signed d
     bool bed;         // planted strip between this row and the previous one
+    float li=bedOut, lo=bedOut;  // a lane clear of the pavers (bend only)
 };
+// An interval whose lane has left the pavers: pavers end at min(outer, bedOut)
+// and the lane is its own band between li and lo.
+inline bool split(const Row& a,const Row& b) { return a.li>bedOut+1e-4f || b.li>bedOut+1e-4f; }
+inline bool laneBand(const Row& a,const Row& b) { return std::max(a.lo-a.li,b.lo-b.li)>1e-4f; }
 
 // Outer edge before clipping: the pavers taper in at both ends, each lane
 // has quarter-round ends that run back into the paver edge.
-inline float outerAt(float s,float e0) {
-    float paver=e0+(7.95f-e0+.01f)*smooth((s-start)/ease)*smooth((end-s)/ease);
+inline float paverAt(const Plan& plan,float s,float e0) {
+    return e0+(7.95f-e0+.01f)*smooth((s-start)/ease)*smooth((plan.end-s)/ease);
+}
+inline float outerAt(const Plan& plan,float s,float e0) {
+    float paver=paverAt(plan,s,e0);
     float lane=0;
-    for (auto r:runs) {
-        float a=r.a-laneLead, b=r.b+laneLead;
+    for (auto r:plan.lanes) {
+        float a=r.a, b=r.b;
         if (s<a || s>b) continue;
         float t=std::clamp(std::min(s-a,b-s)/laneEase,0.f,1.f);
         lane=std::max(lane,bedIn+(laneOut-bedIn)*std::sqrt(1-(1-t)*(1-t)));
     }
     return std::max(paver,lane);
 }
-inline bool flowerRun(float s) {
-    for (auto r:runs) if (s>=r.a+bedInset && s<=r.b-bedInset) return true;
+inline bool flowerRun(const Plan& plan,float s) {
+    for (auto r:plan.beds) if (s>=r.a+bedInset && s<=r.b-bedInset) return true;
     return false;
 }
 // Row stations: about 2.5 m on the plain runs, finer where an edge moves.
-inline std::vector<float> stations() {
-    std::vector<float> v;
-    auto moving=[](float s) {
-        if (s<start+ease || s>end-ease) return true;
-        for (auto r:runs)
-            for (float k:{r.a-laneLead,r.b+laneLead,r.a+bedInset,r.b-bedInset})
-                if (std::abs(s-k)<laneEase+.05f) return true;
+inline std::vector<float> knots(const Plan& plan) {
+    std::vector<float> k;
+    for (auto r:plan.lanes) { k.push_back(r.a); k.push_back(r.b); }
+    for (auto r:plan.beds) { k.push_back(r.a+bedInset); k.push_back(r.b-bedInset); }
+    if (plan.bend) for (float x:{bendA,bendA+bendLen,laneEnd-laneEase}) k.push_back(x);
+    return k;
+}
+inline std::vector<float> stations(const Plan& plan) {
+    std::vector<float> v, ks=knots(plan);
+    auto moving=[&](float s) {
+        if (s<start+ease || s>plan.end-ease) return true;
+        for (float k:ks) if (std::abs(s-k)<laneEase+.05f) return true;
         return false;
     };
-    for (float s=start;s<end;) {
+    for (float s=start;s<plan.end;) {
         v.push_back(s);
-        float step=moving(s)?.5f:2.5f;
+        float step=moving(s)?.5f:plan.bend && s>=bendA && s<laneEnd?1.f:2.5f;
         float next=s+step;
-        for (auto r:runs) for (float k:{r.a-laneLead,r.b+laneLead,r.a+bedInset,r.b-bedInset})
-            if (k>s+.01f && k<next-.01f) next=k;
+        for (float k:ks) if (k>s+.01f && k<next-.01f) next=k;
         s=next;
     }
-    v.push_back(end);
+    v.push_back(plan.end);
     return v;
 }
 
 struct Surface {
     std::vector<Row> rows;
     float minX=0,maxX=0,minZ=0,maxZ=0;
-    std::vector<std::string> notes;
+    std::vector<std::string> notes;   // non-empty: no layer at all
+    std::vector<std::string> skipped; // plans given up for the next one
+    const char* plan="";
 
     template<class World> explicit Surface(const World& world) {
         eastlawn::Axis axis;
         if (!axis.load(world.map)) { notes.push_back("eastwalk: control roads changed"); return; }
+        walkend::Axis ext;
+        ext.load(world.map,axis);
+        if (!ext.why.empty()) skipped.push_back("eastwalk: "+ext.why);
+        std::vector<Plan> plans;
+        if (ext.road && ext.path) plans.push_back(extended(true));
+        if (ext.road) plans.push_back(extended(false));
+        plans.push_back(original());
+        for (size_t k=0;k<plans.size();++k) {
+            notes.clear(); rows.clear();
+            layout(world,ext,plans[k]);
+            if (notes.empty()) { plan=plans[k].name; break; }
+            if (k+1<plans.size()) for (auto& n:notes) skipped.push_back(n+" ("+plans[k].name+")");
+        }
+        if (!notes.empty()) rows.clear();
+        bounds();
+    }
+    template<class World> void layout(const World& world,const walkend::Axis& axis,const Plan& plan) {
         auto obstructed=[&](Vec3 q) {
             if (world.buildings.inside(q.x,q.z) || world.roads.onCarriageway(q.x,q.z) ||
                 world.roads.inTrench(q.x,q.z) || !world.isLand(q.x,q.z)) return true;
@@ -87,7 +149,7 @@ struct Surface {
             if (world.waterB.which(q.x,q.z)>=0) return true;
             return false;
         };
-        for (float s:stations()) {
+        for (float s:stations(plan)) {
             Vec3 c=axis.at(s), f=unit(axis.at(s+3)-axis.at(s-3)), n{-f.z,0,f.x};
             // Asphalt edge on the right normal, as RoadFootprint models it.
             auto asphalt=[&](float d){Vec3 q=c+n*d;return world.roads.onCarriageway(q.x,q.z);};
@@ -97,10 +159,29 @@ struct Surface {
             while (d<6 && asphalt(d+step)) d+=step;
             for (int i=0;i<12;++i) { step*=.5f; if (asphalt(d+step)) d+=step; }
             if (d<3.25f || d>3.55f) { rows.clear(); notes.push_back("eastwalk: kerb moved at s="+std::to_string(s)); return; }
-            float e0=d+walkReach-overlap, outer=outerAt(s,e0);
-            for (float t=e0+.05f;t<=outer;t+=.25f)
+            float e0=d+walkReach-overlap, outer=outerAt(plan,s,e0);
+            Row row{s,c,n,e0,outer,false};
+            row.lo=std::max(outer,bedOut);  // an attached lane ends at the outer edge
+            if (plan.bend && s>bendA) {
+                // Ease off the pavers onto the park path, 2.8 m wide over its
+                // 2 m centreline, and clear of the sign feet at d 9.85 and 14.7.
+                float path=axis.pathAt(c,n);
+                if (std::isnan(path)) { rows.clear(); notes.push_back("eastwalk: park path lost at s="+std::to_string(s)); return; }
+                float near=std::clamp(1-(std::abs(s-signS)-3)/4,0.f,1.f);
+                float centre=path+std::max(0.f,signClear+laneHalf-path)*smooth(near);
+                float k=smooth((s-bendA)/bendLen);
+                centre=(bedOut+laneOut)*.5f+(centre-(bedOut+laneOut)*.5f)*k;
+                float half=(laneOut-bedOut)*.5f+(laneHalf-(laneOut-bedOut)*.5f)*k;
+                float t=std::clamp((laneEnd-s)/laneEase,0.f,1.f);
+                row.li=std::max(bedOut,centre-half);
+                row.lo=s>=laneEnd?row.li:std::max(row.li,centre+half)-(1-std::sqrt(1-(1-t)*(1-t)))*(std::max(row.li,centre+half)-row.li);
+                row.outer=std::min(paverAt(plan,s,e0),bedOut-(bedOut-bedIn)*k);
+                for (float t2=row.li;t2<=row.lo;t2+=.25f)
+                    if (obstructed(c+n*t2)) { rows.clear(); notes.push_back("eastwalk: lane obstruction at s="+std::to_string(s)); return; }
+            }
+            for (float t=e0+.05f;t<=row.outer;t+=.25f)
                 if (obstructed(c+n*t)) { rows.clear(); notes.push_back("eastwalk: obstruction at s="+std::to_string(s)); return; }
-            rows.push_back({s,c,n,e0,outer,false});
+            rows.push_back(row);
         }
         // A planted strip only where the lane backs it, and opened wherever a
         // mapped path crosses the strip (more than 35 degrees off the road).
@@ -108,7 +189,7 @@ struct Surface {
             Row& r=rows[i];
             const Row& p=rows[i-1];
             float mid=(r.s+p.s)*.5f;
-            bool bed=flowerRun(mid) && std::min(r.outer,p.outer)>bedOut+.5f;
+            bool bed=flowerRun(plan,mid) && std::min(r.outer,p.outer)>bedOut+.5f && !split(p,r);
             if (bed) {
                 Vec3 c=(r.c+p.c)*.5f, n=unit(r.n+p.n), f{n.z,0,-n.x};
                 for (float t:{bedIn,(bedIn+bedOut)*.5f,bedOut}) {
@@ -119,8 +200,10 @@ struct Surface {
             }
             r.bed=bed;
         }
+    }
+    void bounds() {
         minX=minZ=1e9f; maxX=maxZ=-1e9f;
-        for (auto& r:rows) for (float t:{r.e0,r.outer}) {
+        for (auto& r:rows) for (float t:{r.e0,r.outer,r.lo}) {
             Vec3 q=r.c+r.n*t;
             minX=std::min(minX,q.x); maxX=std::max(maxX,q.x); minZ=std::min(minZ,q.z); maxZ=std::max(maxZ,q.z);
         }
@@ -132,7 +215,14 @@ struct Surface {
         return walkTop+lip+(top-walkTop-lip)*std::clamp((d-e0)/(bedIn-e0),0.f,1.f);
     }
     // Mesh corner on a row. Edges: 0 inner, 1 bed in, 2 bed out, 3 outer.
+    // Split intervals: 6 paver edge, 4 lane inner, 5 lane outer.
     static Vec3 corner(const Row& r,int edge) {
+        if (edge>=4) {
+            float d=edge==4?r.li:edge==5?r.lo:std::clamp(std::min(r.outer,bedOut),r.e0,r.outer);
+            Vec3 p=r.c+r.n*d;
+            p.y=grade(d,r.e0);
+            return p;
+        }
         float d=edge==0?r.e0:edge==1?bedIn:edge==2?bedOut:r.outer;
         d=std::clamp(d,r.e0,r.outer);
         Vec3 p=r.c+r.n*d;
@@ -155,12 +245,15 @@ struct Surface {
         };
         for (size_t i=1;i<rows.size();++i) {
             const Row& a=rows[i-1]; const Row& b=rows[i];
-            if (length(Vec3{x-b.c.x,0,z-b.c.z})>length(b.c-a.c)+laneOut+1) continue;
-            for (int j=0;j<3;++j) {
-                Vec3 a0=corner(a,j),a1=corner(a,j+1),b0=corner(b,j),b1=corner(b,j+1);
+            if (length(Vec3{x-b.c.x,0,z-b.c.z})>length(b.c-a.c)+std::max({laneOut,a.lo,b.lo})+1) continue;
+            bool cut=split(a,b);
+            for (int j=0;j<4;++j) {
+                if (j==3 && !(cut && laneBand(a,b))) continue;
+                int lo=j==3?4:j, hi=j==3?5:j==2 && cut?6:j+1;
+                Vec3 a0=corner(a,lo),a1=corner(a,hi),b0=corner(b,lo),b1=corner(b,hi);
                 float h;
                 if (inTri(a0,b0,b1,h) || inTri(a0,b1,a1,h)) {
-                    kind=j==1 && b.bed ? Ground::Land : Ground::Paved;
+                    kind=j==1 && b.bed ? Ground::Land : Ground::Paved;  // lane and pavers
                     y=h;
                     return true;
                 }
@@ -210,14 +303,32 @@ inline size_t build(Scene& scene,const Surface& surface) {
         };
         for (size_t i=first+1;i<=last;++i) {
             const Row& r=rows[i];
+            bool cut=split(rows[i-1],r);
             band(i,0,1,Pavers);
-            band(i,1,2,r.bed?Sand:Pavers);
-            band(i,2,3,Concrete);
+            band(i,1,cut?6:2,r.bed?Sand:Pavers);
+            if (!cut) band(i,2,3,Concrete);
+            else if (laneBand(rows[i-1],r)) band(i,4,5,Concrete);
         }
         // Outer return: a vertical face down below the old land.
         // Flat-shaded per interval: the quarter-round lane ends turn fast.
+        auto skirt=[&](const Row& a,const Row& b,int edge,bool inward) {
+            Vec3 pa=Surface::corner(a,edge), pb=Surface::corner(b,edge);
+            if (length(Vec3{pb.x-pa.x,0,pb.z-pa.z})<1e-4f) return;
+            Vec3 along=unit(Vec3{pb.x-pa.x,0,pb.z-pa.z}), out{-along.z,0,along.x};
+            if ((dot(out,a.n+b.n)<0)!=inward) out=-out;
+            float ha=pa.y, hb=pb.y;
+            Color c{.50f,.43f,.39f};
+            uint32_t ah=g.vtx(pa,out,a.s*.5f,ha*.5f,c,Concrete), al=g.vtx({pa.x,foot,pa.z},out,a.s*.5f,foot*.5f,c,Concrete);
+            uint32_t bh=g.vtx(pb,out,b.s*.5f,hb*.5f,c,Concrete), bl=g.vtx({pb.x,foot,pb.z},out,b.s*.5f,foot*.5f,c,Concrete);
+            tri(ah,al,bl,out); tri(ah,bl,bh,out);
+        };
         for (size_t i=first+1;i<=last;++i) {
             const Row& a=rows[i-1]; const Row& b=rows[i];
+            if (split(a,b)) {
+                if (b.outer-b.e0>=.02f || a.outer-a.e0>=.02f) skirt(a,b,6,false);
+                if (laneBand(a,b)) { skirt(a,b,4,true); skirt(a,b,5,false); }
+                continue;
+            }
             if (b.outer-b.e0<.02f && a.outer-a.e0<.02f) continue;
             Vec3 pa=a.c+a.n*a.outer, pb=b.c+b.n*b.outer;
             Vec3 along=unit(Vec3{pb.x-pa.x,0,pb.z-pa.z}), out{-along.z,0,along.x};
