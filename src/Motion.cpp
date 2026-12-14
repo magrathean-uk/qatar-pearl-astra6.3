@@ -287,6 +287,7 @@ struct Motion::Impl {
     uint32_t waitingFor = 0;
     int follow = -1;
     float backLeft = 0;  // metres still to back off a nose-to-nose lock (unlockBack)
+    float creepLeft = 0;  // metres still to crawl forward out of a waiting driver's turn (BendRelief.inl)
     float giveWay = 0;
     float stoppedFor = 0;
     uint32_t yieldTo = 0;  // driver using this gap while we remain stopped
@@ -3217,6 +3218,7 @@ struct Motion::Impl {
 #include "TurnFork.inl"
 #include "BendMeet.inl"
 #include "PartnerGap.inl"
+#include "BendRelief.inl"
 #include "PassHold.inl"
 #include "ParallelPinch.inl"
 #include "MergeGrid.inl"
@@ -3431,9 +3433,11 @@ struct Motion::Impl {
         turnPromiseKeep(c);  // TurnPromise.inl: a reversing car takes no pass over its retreat partner
         if (c.giveWay <= 0) unlockBack(c, o);
         easeBack(int(i));
+        bendReliefPlan(int(i));
         if (c.speed < 0.2f && (o.yielding || o.gap < 4.0f || (c.nextConn < 0))) c.idle += 0.05f; else c.idle = 0;
       }
       if (c.stun > 0) { c.stun -= dt; c.acc = -8.0f; c.braking = true; }
+      if (bendReliefStep(int(i), dt, B, grid)) continue;
       if (c.backLeft > 0) {  // creep back along its own path at 1 m/s, then stand; the lock partner goes past
         c.speed = 0; c.acc = 0; c.braking = false;
         float mv = std::min(c.backLeft, 1.0f * dt);
