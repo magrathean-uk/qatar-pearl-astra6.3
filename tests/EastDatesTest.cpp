@@ -5,6 +5,7 @@
 #include "EastDates.hpp"
 #include "EastBaskets.hpp"
 #include "SevillaLamp.hpp"
+#include "SignVerge.hpp"
 #include "Landscape.hpp"
 #include "Signs.hpp"
 #include "Terrain.hpp"
@@ -303,8 +304,18 @@ int main(int argc, char** argv) {
   check(et.registered && !et.last && et.unreached == reachLamps + reachPalms && et.vetoedPalms.empty() && et.vetoedLamps.empty(),
         "tail control: prior rows all placed, reach rows skipped", double(et.unreached));
   check(et.palms + reachPalms == es.palms && et.lamps + reachLamps == es.lamps, "tail control row counts", double(et.palms), double(et.lamps));
-  std::vector<Instance> keepA, keepB;
-  for (const auto& o : planted.objects) if (!reach(o.p)) keepA.push_back(o);
+  // The tail surface now disables SignVerge too. Isolate that independent right-hand
+  // pass with the same inert tag as SignVergeTest, then compare both sides separately.
+  MapData vergeCtl = map;
+  way(vergeCtl, signverge::kGuards[2].id)->tags["note"] = "control";
+  check(signverge::present(map) && !signverge::present(tc) && !signverge::present(vergeCtl)
+        && ed::frame(vergeCtl).ok && ed::frame(vergeCtl).last, "independent verge and median controls");
+  Scene withTail; buildLandscape(withTail, vergeCtl);
+  std::vector<Instance> keepA, keepB, reachA, reachB;
+  for (const auto& o : planted.objects) if (reach(o.p)) reachA.push_back(o);
+  for (const auto& o : withTail.objects) (reach(o.p) ? reachB : keepA).push_back(o);
+  check(!reachA.empty() && reachA.size() == reachB.size() && std::equal(reachA.begin(), reachA.end(), reachB.begin(), same),
+        "the right verge changed the median reach", double(reachA.size()), double(reachB.size()));
   for (const auto& o : tailCtl.objects) if (!reach(o.p)) keepB.push_back(o); else reachOther += 1;
   check(keepA.size() == keepB.size() && std::equal(keepA.begin(), keepA.end(), keepB.begin(), same), "tail loss changed anything outside the reach",
         double(keepA.size()), double(keepB.size()));
