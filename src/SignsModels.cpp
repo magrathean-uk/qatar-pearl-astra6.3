@@ -8,6 +8,7 @@
 #include "ParkMarker.hpp"
 #include "ParkTow.hpp"
 #include "FashtPanel.hpp"
+#include "SafliyaArch.hpp"
 #include "Signs.hpp"
 #include "SignsAtlas.hpp"
 #include "TeatroPosts.hpp"
@@ -891,6 +892,7 @@ Mesh makeTemplate(const std::string& key) {
   else if (eastspeed::owns(key)) east::model(g,key);
   else if (parktow::owns(key)) tow::model(g);
   else if (fashtpanel::owns(key)) return fashtpanel::model();
+  else if (safliyaarch::owns(key)) return safliyaarch::model(key);
   else if (medinaheads::owns(std::string_view(key))) return medinaheads::mastMesh(key);
   else if (has("teatro_")) teatroposts::model(g,key);
   else if (key == "park_round_100") park::countdown(g);

@@ -11,6 +11,7 @@
 #include "ParkMarker.hpp"
 #include "ParkTow.hpp"
 #include "Roads.hpp"
+#include "SafliyaArch.hpp"
 #include "TeatroPosts.hpp"
 #include "VivaPointers.hpp"
 #include <algorithm>
@@ -437,6 +438,7 @@ std::vector<Placement> planSigns(const MapData& map) {
   boulevardsigns::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   teatroposts::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   fashtpanel::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
+  safliyaarch::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   // Before EastSpeed, whose exit disc stays the last placement (tests/EastSpeedTest.cpp).
   parktow::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   eastspeed::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
@@ -448,6 +450,7 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
   for (const Placement& p : plan) {
     auto at = [&](float lx, float lz, float r, float h) { Vec3 w = {p.p.x + lx * std::cos(p.yaw) - lz * std::sin(p.yaw), p.p.y, p.p.z + lx * std::sin(p.yaw) + lz * std::cos(p.yaw)}; o.push_back({w, r, h, p.key}); };
     if (p.key.rfind("gantry_", 0) == 0) { float hx = std::atof(p.key.c_str() + 7) / 20.f; at(-hx, 0, 0.45f, 7.4f); at(hx, 0, 0.45f, 7.4f); }
+    else if (safliyaarch::owns(p.key)) safliyaarch::contacts(p.key,at);   // before the generic gate_ branch
     else if (p.key.starts_with("teatro_")) teatroposts::contacts(p.key,at);
     else if (vivapointers::owns(p.key)) vivapointers::contacts(p.key,at);
     else if (boulevardsigns::owns(p.key)) at(0,0,boulevardsigns::foot,boulevardsigns::height(p.key));
@@ -474,7 +477,7 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
 Stats buildSignsStats(Scene& scene, const MapData& map) {
   Stats st; std::vector<Placement> plan = planSigns(map); st.placements = plan.size();
   std::unordered_map<std::string, uint32_t> ids; std::unordered_map<std::string, size_t> counts;
-  auto far = [](const std::string& k) { return fashtpanel::owns(k) ? 700.f : k.rfind("gantry_", 0) == 0 ? 900.f : k == "shelter" ? 420.f : k.rfind("booth_", 0) == 0 ? 700.f : k == "flagpole" ? 600.f : k == "pennant" ? 420.f : medinaheads::owns(std::string_view(k)) ? 520.f : 330.f; };
+  auto far = [](const std::string& k) { return fashtpanel::owns(k) || safliyaarch::owns(k) ? 700.f : k.rfind("gantry_", 0) == 0 ? 900.f : k == "shelter" ? 420.f : k.rfind("booth_", 0) == 0 ? 700.f : k == "flagpole" ? 600.f : k == "pennant" ? 420.f : medinaheads::owns(std::string_view(k)) ? 520.f : 330.f; };
   for (const Placement& p : plan) {
     auto it = ids.find(p.key);
     if (it == ids.end()) {
