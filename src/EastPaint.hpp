@@ -1,7 +1,8 @@
 #pragma once
 // Private to roads_detail. Measured eastbound paint on Pearl Boulevard from
 // the Street 181 yellow box past Giardino and the Viva Bahriya roundabout
-// (docs/EastPaint.md, Drive 23 eastCircle26 Q_8658 to Q_9149).
+// (docs/EastPaint.md, Drive 23 eastCircle26 Q_8658 to Q_9149), then the last
+// approach to the Floresta roundabout (isolaBend32 Q_9174 to Q_9208).
 namespace eastpaint {
 
 // Median edge: solid marigold, distinct from the Street 181 box gold.
@@ -23,14 +24,21 @@ inline constexpr Run kRuns[] = {
   {1028088163,{659.9f,0,-201.1f},39.5f},
   {151530016,{748.f,0,-197.9f},429.1f},
 };
+// The last approach to the Floresta roundabout (151530851), axis26 s 2688.36,
+// painted like the exit run up to the give-way. Separate guard (tailMatches),
+// so its absence or a tag change leaves the runs above as they are.
+inline constexpr Run kTail{1293795419,{1123.68f,0,-22.39f},82.7f};
+inline constexpr int64_t kFloresta = 151530851;
 // Measured from EastPlan26 (axis26 stations): pale bands across the
-// carriageway at 2086.7-2090.5, 2137.5-2140.5 and 2659.5-2663 m. Metres
+// carriageway at 2086.7-2090.5, 2137.5-2140.5 and 2659.5-2663 m, and the
+// rectified teethA33/B33 band at 2705.55-2709.4 m (apex placed 2705.8). Metres
 // from the first node of the way, in travel order: tooth apexes, then band.
 struct Teeth { int64_t id; float from; };
 inline constexpr Teeth kTeeth[] = {
   {151530856,2087.f-1644.f},
   {151530856,2137.f-1644.f},
   {151530016,2659.5f-2259.f},
+  {kTail.id,2705.8f-2688.36f},
 };
 
 // Lane arrows just past the Street 181 box (docs/SevillaArrows.md, Drive 23
@@ -63,7 +71,10 @@ inline Vec3 along(const Way& w, float d) {
 }
 
 struct Plan {
-  bool on = false;
+  bool on = false, tailOn = false;
+  // Chain range of the white kerb wedges at axis26 s 2723.15 that other
+  // paint lays on the Floresta approach (docs/EastPaint.md); the border breaks.
+  int wedgeChain = -1; float wedge0 = 0, wedge1 = 0;
   int startChain = -1; float startS = 0; bool startFwd = true;
   // Chain arc range of each tooth band; travel runs along +s when fwd.
   struct Zone { int chain; float s0, s1; bool fwd; };
@@ -72,18 +83,32 @@ struct Plan {
   std::vector<Arrow> arrows;
 
   // The same way IDs, one-way two-lane asphalt and surveyed ends, or nothing.
+  static bool fits(const Road* r, const Run& run) {
+    return r && r->one && !r->bridge && !r->tunnel && !r->round && r->lanes == 2 && std::abs(r->hw-3.4f) <= .01f &&
+           r->w->get("surface") == "asphalt" && std::abs(r->L-run.length) <= .5f && dist2d(r->w->pts.front(),run.first) <= 1.f;
+  }
   static bool matches(const auto& b) {
-    for (const Run& run : kRuns) {
-      const Road* r = b.byId(run.id);
-      if (!r || !r->one || r->bridge || r->tunnel || r->round || r->lanes != 2 || std::abs(r->hw-3.4f) > .01f ||
-          r->w->get("surface") != "asphalt" || std::abs(r->L-run.length) > .5f || dist2d(r->w->pts.front(),run.first) > 1.f)
-        return false;
-    }
+    for (const Run& run : kRuns) if (!fits(b.byId(run.id),run)) return false;
     return true;
+  }
+  // The tail also needs its true neighbours: it starts on the last node of
+  // the exit run and ends on a node of the Floresta roundabout ring.
+  static bool tailMatches(const auto& b) {
+    const Road *r = b.byId(kTail.id), *prev = b.byId(kRuns[4].id), *ring = b.byId(kFloresta);
+    if (!fits(r,kTail) || !prev || !ring || !ring->round || dist2d(prev->w->pts.back(),r->w->pts.front()) > .05f) return false;
+    for (Vec3 p : ring->w->pts) if (dist2d(p,r->w->pts.back()) < .05f) return true;
+    return false;
   }
 
   void setup(auto& b) {
     if (!(on = matches(b))) return;
+    tailOn = tailMatches(b);
+    if (!tailOn) b.st.notes.push_back("east paint: Floresta approach left generic");
+    else {
+      float sa = 0, sb = 0; const Way& w = *b.byId(kTail.id)->w;
+      int ca = b.nearestChain(along(w,2723.15f-2688.36f-.6f),sa,1.f), cb = b.nearestChain(along(w,2723.15f-2688.36f+.6f),sb,1.f);
+      if (ca >= 0 && ca == cb) { wedgeChain = ca; wedge0 = std::min(sa,sb); wedge1 = std::max(sa,sb); }
+    }
     // Start just past the gold box rim (MedinaBox.hpp, u <= 16.1 m).
     Vec3 p = medinabox::origin + medinabox::east*16.5f;
     float s = 0; int ci = b.nearestChain(p,s,2.f);
@@ -91,6 +116,7 @@ struct Plan {
       startChain = ci; startS = s; startFwd = frameAt(b.chains[ci],b.roads,s).fwd;
     } else b.st.notes.push_back("east paint: no chain past the Street 181 box");
     for (const Teeth& t : kTeeth) {
+      if (t.id == kTail.id && !tailOn) continue;
       const Road* r = b.byId(t.id);
       float sa = 0, sb = 0;
       int ca = b.nearestChain(along(*r->w,t.from),sa,1.f), cb = b.nearestChain(along(*r->w,t.from+kTeethLen+kBandLen),sb,1.f);
@@ -126,7 +152,7 @@ struct Plan {
   // The kerb zigzags of a marked crossing replace the border (no double paint).
   bool edge(auto& b, const Chain& c, int ci, int64_t id, float x0, float x1, int sd, bool travelRight, float hw, bool zigzag,
             auto&& generic) {
-    if (!on || !owned(id)) return false;
+    if (!on || !(owned(id) || (tailOn && id == kTail.id))) return false;
     if (id == kRuns[0].id) {  // only past the box rim
       if (ci != startChain) return false;
       if (startFwd) { if (startS > x0) generic(x0,std::min(x1,startS)); x0 = std::max(x0,startS); }
@@ -134,6 +160,17 @@ struct Plan {
       if (x1-x0 < .05f) return true;
     }
     if (zigzag) return true;
+    if (id == kTail.id && ci == wedgeChain && x0 < wedge1 && x1 > wedge0) {
+      if (wedge0 > x0) edge(b,c,ci,id,x0,wedge0,sd,travelRight,hw,false,generic);
+      if (x1 > wedge1) edge(b,c,ci,id,wedge1,x1,sd,travelRight,hw,false,generic);
+      return true;
+    }
+    // Floresta approach: stop 0.6 m short of the crossing zigzags, whose
+    // first stroke reaches the border line (Roads.cpp zigzag, kZZ1).
+    if (id == kTail.id) for (const auto& x : b.crossings) if (x.chain == ci) {
+      if (std::abs(x1-(x.s-kZZ1)) < .05f) x1 -= .6f;
+      if (std::abs(x0-(x.s+kZZ1)) < .05f) x0 += .6f;
+    }
     // Stop clear of the give-way blocks at a trimmed chain end (Roads.cpp
     // junction emission reaches 1.3 m back from the trim).
     x0 = std::max(x0,c.trimA+1.5f); x1 = std::min(x1,c.len-c.trimB-1.5f);

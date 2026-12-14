@@ -35,3 +35,25 @@ The borders sit 0.62 m in from the kerb face because the existing kerb grates re
 - No overlap of a border or tooth with other paint, grates or covers along the route (620 triangles). Paint is 4 to 16 mm above the detail asphalt in each zone and along the borders.
 - Negative controls at 1990, 2110, 2160, 2190, 2330 and 2600 m have no transverse paint. In the renamed-way control there is no marigold, the generic white median line returns and there are no teeth.
 - `check-medinabox`, `check-boulevardmerge`, `check-boulevardshoulder`, `check-boulevardmedian` and `check-roadpaint` pass. `check-exitrelease` exits 1 with the same output before and after this change.
+
+## Floresta approach (way 1293795419)
+
+The last 82.7 m of eastbound Pearl Boulevard into the Floresta roundabout (151530851), axis26 station 0 at 2688.36 m (first node, the last node of 151530016). Evidence: isolaBend32 Q_9174, Q_9186, Q_9208 and the rectified road plates teethA33/teethB33 (22 px/m, station ticks every metre, d -6.5 to +6.5).
+
+- Borders as on 151530016: marigold median border, solid white right border, 0.62 m in from the kerb, broken over generic lane covers. They stop 0.6 m short of the zigzags of the marked crossing (zigzags from 2741.1 m), so the median border ends at 2740.5 m; the crossing, its give-way bars and the roundabout give-way stay generic.
+- Teeth: one set of the same 3 m teeth and 0.5 m band, apex 2705.8 m, band end 2709.3 m (measured apex 2705.55, end 2709.4; the brief allows 2705.8 ± 0.35). Centre skips stop 0.4 m clear. The 2659.5 m set on 151530016 is the neighbour 46 m back and is unchanged.
+- Separate guard (`Plan::tailMatches`): the tail must pass the same way checks (one-way, two lanes, 6.8 m asphalt, length 82.7 ± 0.5 m, first node within 1 m) and its true neighbours: it starts within 5 cm of the last node of 151530016 and ends on a node of the roundabout ring 151530851 (`round`). If not, it is left generic with a note and the earlier runs keep their paint.
+- Another module lays symmetric white kerb wedges on this approach at 2723.15 m and 2757.15 m (present whenever 151530856 matches and the way exists, absent in the renamed control; source not identified). The borders break over 2722.55 to 2723.75 m so nothing is painted twice; 2757.15 m is past the border end.
+
+Omitted: the optional two inverted give-way strokes at 2752 to 2755.6 m, d ±1.7. Generic crossing paint covers d ±1.7 continuously from 2742.4 to 2759.4 m (zigzags, crossing give-way bars, zebra bars to about 2753.2 m, the roundabout give-way at about 2757 m), so any stroke there would overlap. A free range would have to be found after the zebra (about 2753.3 to 2756.5 m) and shortened to clear the roundabout give-way; not added.
+
+### Linux check (hostman, 14 December 2026)
+
+`bash tests/check-eastpaint.sh` with `check-roads` and `check-roadpaint`, HOSTMAN_JOBS=3, ulimit -v 2800000, timeout 200: all pass.
+
+- Roads 102,238,380 bytes (97.502 MiB); 332 marigold triangles, none off the median borders.
+- Floresta approach: marigold on 192 and white on 194 of 196 quarter-metre stations from 2689 to 2738 m (the gaps are the wedge break). Stations 2695, 2720 and 2740 m: one marigold, one white, nothing across the running lanes.
+- Teeth 2705.8: band solid across ±2.55 m, middle row 49% painted, apex row 7%, no overlaps, 4 to 16 mm lift. Negative controls at 2690 and 2730 m clear.
+- Route overlap check over all three axes: 668 border triangles, 0 overlaps.
+- Guard controls: with 1293795419 removed, or its surface tag changed, the tail has no teeth, the exit run band at 2659.5 m and its borders are intact, and the marigold count more than 10 m before the tail is 307 / 308 against 309 shipped. The difference is generic: removing or re-tagging a way renumbers chains, which moves the hashed lane covers the borders break over. The renamed-151530856 control still has no marigold and no teeth, including the Floresta set.
+- Test fix: the Sevilla Street gore island (3904faf, `SevillaIsland.hpp`) paints yellow chevrons in the same colour beyond the right border at 1690 to 1760 m. The test now treats those as the island's, not this paint's; without that the HEAD test already failed (48 stray vertices, 8 overlaps).
