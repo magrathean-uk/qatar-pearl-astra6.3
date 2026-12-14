@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <set>
+#include <string>
 
 using namespace pearl;
 using namespace pearl::signs;
@@ -175,6 +176,11 @@ void templates(const Mesh& m) {
   check(std::abs(fp::height-5.97f)<.01f && std::abs(2*fp::halfW-4.63f)<.01f,"triangulated 4.63 x 5.97 m");
   check(hi.x<=fp::postX+fp::capHX+1e-4f && lo.x>=-fp::postX-fp::capHX-1e-4f && hi.z<=fp::capHZ+1e-4f && lo.z>=-fp::capHZ-1e-4f,"footprint");
   check(z==0,"coplanar overlap");
+  // Byte-identical vertices shared once, first-seen order, none unreferenced (stock 2546 vertices, 1996 distinct).
+  { std::set<std::string> distinct; uint32_t next=0; bool order=true;
+    for (uint32_t i:m.i) { if (i>next) order=false; if (i==next) ++next; }
+    for (const Vertex& v:m.v) distinct.emplace(reinterpret_cast<const char*>(&v),sizeof v);
+    check(order && next==m.v.size() && distinct.size()==m.v.size() && m.v.size()==1996,"vertex sharing"); }
   const AtlasPanel* a=panel("fasht_legend");
   float u0=2+a->x/float(kAtlasSize), u1=2+(a->x+a->w)/float(kAtlasSize), v0=a->y/float(kAtlasSize), v1=(a->y+a->h)/float(kAtlasSize);
   size_t atlasTris=0; double whiteArea=0, blueArea=0, ivoryArea=0; size_t gradBad=0;
