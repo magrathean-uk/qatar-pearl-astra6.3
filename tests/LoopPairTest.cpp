@@ -167,6 +167,47 @@ int main() {
     check("refused: partner ahead, driving on closes the gap", !s.loopPairOpens(find(s, 998), b));
   }
 
+  // Geometry scope (additive): the recorded bodies and timings, only the lanes changed. The grant and the keep hold
+  // only for the two opposing lanes of one self-returning service way, or the passer's exit connector off it.
+  {
+    place(m);
+    const int a = find(s, 998), b = find(s, 911);
+    check("scope: 998 on 2340 and 911 on 2341 are one loop's opposing return lanes",
+          s.loopPairLanes(a, s.cars[b], false) && s.loopPairLanes(b, s.cars[a], false));
+    // An ordinary two-way road: opposing lanes of a way whose ends differ.
+    int road = -1, roadRev = -1, loopOther = -1;
+    for (size_t e = 0; e < s.edges.size(); ++e) {
+      const auto& E = s.edges[e];
+      if (road < 0 && !E.ring && E.from != E.to && E.rev >= 0 && !E.lane.empty() && !s.edges[E.rev].lane.empty()) {
+        road = E.lane[0]; roadRev = s.edges[E.rev].lane[0];
+      }
+      if (loopOther < 0 && !E.ring && E.from == E.to && !E.lane.empty() && E.lane[0] != 2340 && E.lane[0] != 2341 &&
+          int(e) != s.paths[2340].edge && int(e) != s.paths[2341].edge)
+        loopOther = E.lane[0];
+    }
+    std::printf("  scope lanes: road %d/%d, other loop lane %d\n", road, roadRev, loopOther);
+    check("scope: an ordinary road and another loop exist on the map", road >= 0 && roadRev >= 0 && loopOther >= 0);
+    s.cars[a].path = road; s.cars[b].path = roadRev;
+    check("refused: same scene on an ordinary road's opposing lanes", road >= 0 && !grant(s, 911, 998) && !grant(s, 998, 911));
+    s.cars[a].passId = 911;
+    check("not kept: a pass on an ordinary road", road >= 0 && !s.loopPairKeep(a, s.cars[b]));
+    place(m);
+    s.cars[find(s, 911)].path = loopOther;
+    check("refused: partner on a different loop's return lane", loopOther >= 0 && !grant(s, 911, 998) && !grant(s, 998, 911));
+    s.cars[find(s, 998)].passId = 911;
+    check("not kept: partner on a different loop's return lane", !s.loopPairKeep(find(s, 998), s.cars[find(s, 911)]));
+    place(m);
+    s.cars[find(s, 911)].path = 2340;
+    check("refused: both on the same loop lane (same direction)", !grant(s, 911, 998) && !grant(s, 998, 911));
+    place(m);
+    s.cars[find(s, 998)].path = 10733;  // 998's exit connector off 2340
+    check("departure: 998 on its exit connector off 2340 keeps the scope for 911 on 2341",
+          s.paths[10733].conn && s.paths[10733].from == 2340 && s.loopPairLanes(find(s, 998), s.cars[find(s, 911)], true));
+    check("refused: a fresh grant from a connector", !grant(s, 998, 911));
+    s.cars[find(s, 911)].path = loopOther;
+    check("departure: not kept when the partner is on another loop", !s.loopPairLanes(find(s, 998), s.cars[find(s, 911)], true));
+  }
+
   // Ablation: the recorded standoff stays exactly as it was.
   Outcome off = run(m, false, 60);
   bool offOk = off.moved998 < 0.01f && off.moved911 < 0.01f && !off.left998 && off.hits == 0 && off.minGap > 0;
