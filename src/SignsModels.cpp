@@ -595,7 +595,10 @@ void unitBack(Geo& g) {
 // the right support. Nothing between the posts is lower than kLow - 0.08 m. Thin members are two-sided strips.
 namespace truss {
 const Color kSteel{0.64f, 0.66f, 0.68f}, kDark{0.07f, 0.075f, 0.08f}, kLens{0.17f, 0.17f, 0.15f}, kPlinth{0.62f, 0.60f, 0.56f};
-constexpr float kPZ = .45f, kPR = .17f, kLow = 5.75f, kTop = 6.9f, kMid = 6.3f;   // all templates stay under 8.6 m
+constexpr float kPZ = .45f, kPR = .17f, kLow = 5.75f, kTop = 6.9f, kMid = 6.3f;   // stock templates stay under 8.6 m
+// Surveyed truss (portalFid36): steel underside 8.05 m, top 10.22 m; prints {centre x, width, height}, left then right.
+constexpr float kSurveyLow = 8.05f, kSurveyTop = 10.22f;
+constexpr float kSurveyPrint[2][3] = {{-.85f, 5.5f, 3.4f}, {5.15f, 3.8f, 3.5f}};
 void strip(Geo& g, Vec3 p0, Vec3 p1, Vec3 n, float w, Color col = kSteel, Material m = Metal) {   // band p0 -> p1 facing n
   Vec3 s = unit(cross(p1 - p0, n)) * (w * .5f); g.quad(p0 - s, p0 + s, p1 + s, p1 - s, col, m);
 }
@@ -616,21 +619,41 @@ void gantry(Geo& g, float span) {
   using namespace truss;
   const AtlasPanel& pl = *findPanel("gantry_pearl"); const AtlasPanel& pr = *findPanel("gantry_porto");
   const float hx = span * 0.5f;
+  // The surveyed span (gantry_233, docs/PortalTruss.md) is the taller filmed truss: steel from 8.05 m to 10.22 m, three
+  // full-height lane indicators, a plated underside and the two prints at their measured sizes. Every other span is the
+  // stock template, unchanged and under 8.6 m.
+  const bool surveyed = std::fabs(span - 23.3f) < .01f;
+  const float ch = surveyed ? .2f : .16f;                                   // chord section
+  const float yB = surveyed ? kSurveyLow + ch * .5f : kLow, yT = surveyed ? kSurveyTop - ch * .5f : kTop;   // chord centres
+  const float seat = surveyed ? kSurveyTop : kTop + .08f;                  // where posts and rails above the frame start
   for (float s : {-1.f, 1.f}) {
     const float x = s * hx; const Vec3 out{s, 0, 0};
     g.box({x, -0.02f, 0}, {1.5f, 0.3f, 1.8f}, kPlinth, Concrete);
-    for (float z : {-kPZ, kPZ}) pipe(g, x, z, 0.f, kTop + .1f, kPR);
-    g.box({x, kTop + .14f, 0}, {.5f, .08f, 2 * kPZ + .3f}, kSteel, Metal);                    // cap plate over the pair
+    for (float z : {-kPZ, kPZ}) pipe(g, x, z, 0.f, yT + .1f, kPR);
+    g.box({x, yT + .14f, 0}, {.5f, .08f, 2 * kPZ + .3f}, kSteel, Metal);                      // cap plate over the pair
     for (float y : {2.2f, 4.4f}) strip(g, {x, y, -kPZ}, {x, y, kPZ}, out, .1f);                // ties between the twin posts
-    strip(g, {x, 2.2f, -kPZ}, {x, 4.4f, kPZ}, out, .07f); strip(g, {x, 4.4f, kPZ}, {x, kLow, -kPZ}, out, .07f);
+    strip(g, {x, 2.2f, -kPZ}, {x, 4.4f, kPZ}, out, .07f); strip(g, {x, 4.4f, kPZ}, {x, yB, -kPZ}, out, .07f);
   }
-  for (float y : {kLow, kTop}) for (float z : {-kPZ, kPZ}) g.beam({-hx - .3f, y, z}, {hx + .3f, y, z}, .16f, .16f, kSteel);   // chords
+  for (float y : {yB, yT}) for (float z : {-kPZ, kPZ}) g.beam({-hx - .3f, y, z}, {hx + .3f, y, z}, ch, ch, kSteel);   // chords
   const int bays = std::max(3, int(std::lround(span / 1.17f)));
-  for (int k = 1; k < bays; k++) { float x = -hx + span * float(k) / float(bays); both(g, {x, kLow + .08f, 0}, {x, kTop - .08f, 0}, .08f); }
-  both(g, {-hx, kMid, 0}, {hx, kMid, 0}, .06f);                                                // mid rail over the signal bay
-  const float pw = 4.9f, ph = pw * float(pl.h) / float(pl.w), cy = kTop + .2f + ph * .5f;
-  const float cx[2] = {-std::max(2.6f, .446f * hx), std::max(2.6f, .258f * hx)};
-  {   // up to seven lane-signal boxes in the bays nearest the middle of the two prints
+  const float vw = surveyed ? .13f : .08f;                                  // verticals read as steel sections on the survey
+  for (int k = 1; k < bays; k++) { float x = -hx + span * float(k) / float(bays); both(g, {x, yB + ch * .5f, 0}, {x, yT - ch * .5f, 0}, vw); }
+  const float pw[2] = {surveyed ? kSurveyPrint[0][1] : 4.9f, surveyed ? kSurveyPrint[1][1] : 4.9f};
+  const float ph[2] = {surveyed ? kSurveyPrint[0][2] : pw[0] * float(pl.h) / float(pl.w), surveyed ? kSurveyPrint[1][2] : pw[1] * float(pr.h) / float(pr.w)};
+  const float cx[2] = {surveyed ? kSurveyPrint[0][0] : -std::max(2.6f, .446f * hx), surveyed ? kSurveyPrint[1][0] : std::max(2.6f, .258f * hx)};
+  const float base = (surveyed ? kSurveyTop : kTop) + .2f;                  // bottom edge of both prints
+  if (surveyed) {
+    // Plated underside a hair above the chord soffit, dark under the frame, and three square lane indicators filling the
+    // frame between the chords, one over each 3.4 m lane of the 10.2 m carriageway (centre d 0 is local x -0.97).
+    g.box({0, kSurveyLow + .035f, 0}, {span - 1.8f, .05f, 2 * kPZ + .1f}, Color{0.33f, 0.34f, 0.36f}, Metal);
+    const float yc = (kSurveyLow + kSurveyTop) * .5f, sq = (kSurveyTop - kSurveyLow) - 2 * ch - .06f;
+    for (float x : {-4.37f, -.97f, 2.43f}) {
+      g.box({x, yc, 0}, {sq, sq, .7f}, kDark, Paint);
+      g.quad({x - .55f, yc - .55f, .356f}, {x + .55f, yc - .55f, .356f}, {x + .55f, yc + .55f, .356f}, {x - .55f, yc + .55f, .356f}, kLens, Paint);
+    }
+  } else {
+    both(g, {-hx, kMid, 0}, {hx, kMid, 0}, .06f);                                              // mid rail over the signal bay
+    // up to seven lane-signal boxes in the bays nearest the middle of the two prints
     const float xm = (cx[0] + cx[1]) * .5f; std::vector<std::pair<float, float>> bay;
     for (int k = 1; k + 1 < bays; k++) { float x = -hx + span * (float(k) + .5f) / float(bays); bay.push_back({std::fabs(x - xm), x}); }
     std::sort(bay.begin(), bay.end()); bay.resize(std::min<size_t>(bay.size(), 7));
@@ -644,25 +667,26 @@ void gantry(Geo& g, float span) {
   }
   const AtlasPanel* ps[2] = {&pl, &pr};
   for (int i = 0; i < 2; i++) {   // the two existing prints, upright, frontmost, on two posts each above the top chord
-    g.box({cx[i], cy, .58f}, {pw + .1f, ph + .1f, .07f}, Color{0.55f, 0.35f, 0.18f}, Metal);
-    texQuad(g, {cx[i], cy, .6165f}, {1, 0, 0}, {0, 1, 0}, pw, ph, *ps[i], false, 3.f);
-    for (float o : {-pw * .4f, pw * .4f}) strip(g, {cx[i] + o, kTop + .08f, .5f}, {cx[i] + o, cy + ph * .5f - .05f, .5f}, {0, 0, 1}, .09f);
+    const float cy = base + ph[i] * .5f;
+    g.box({cx[i], cy, .58f}, {pw[i] + .1f, ph[i] + .1f, .07f}, Color{0.55f, 0.35f, 0.18f}, Metal);
+    texQuad(g, {cx[i], cy, .6165f}, {1, 0, 0}, {0, 1, 0}, pw[i], ph[i], *ps[i], false, 3.f);
+    for (float o : {-pw[i] * .4f, pw[i] * .4f}) strip(g, {cx[i] + o, seat, .5f}, {cx[i] + o, cy + ph[i] * .5f - .05f, .5f}, {0, 0, 1}, .09f);
   }
   {   // top rail on the walkway, right of the right print to the right support
-    const float x0 = cx[1] - pw * .5f, y0 = kTop + .08f, zr = -.2f; const int n = std::max(2, int(std::lround((hx - x0) / 1.2f)));
-    for (float y : {kTop + .55f, kTop + 1.05f}) strip(g, {x0, y, zr}, {hx, y, zr}, {0, 0, 1}, .05f);
-    for (int k = 0; k <= n; k++) { float x = x0 + (hx - x0) * float(k) / float(n); strip(g, {x, y0, zr}, {x, kTop + 1.08f, zr}, {0, 0, 1}, .045f); }
+    const float x0 = cx[1] - pw[1] * .5f, y0 = seat, top = seat - .08f; const int n = std::max(2, int(std::lround((hx - x0) / 1.2f)));
+    for (float y : {top + .55f, top + 1.05f}) strip(g, {x0, y, -.2f}, {hx, y, -.2f}, {0, 0, 1}, .05f);
+    for (int k = 0; k <= n; k++) { float x = x0 + (hx - x0) * float(k) / float(n); strip(g, {x, y0, -.2f}, {x, top + 1.08f, -.2f}, {0, 0, 1}, .045f); }
   }
   {   // caged ladder outboard of the right support (plane x = hx + .32, cage out to hx + .95)
-    const float xl = hx + .32f, xo = hx + .95f, zl = .2f, zc = .35f, yT = kTop + .1f;
-    for (float z : {-zl, zl}) strip(g, {xl, .13f, z}, {xl, yT, z}, {0, 0, 1}, .05f);
-    for (float y = .45f; y < yT - .1f; y += .45f) strip(g, {xl, y, -zl}, {xl, y, zl}, {1, 0, 0}, .035f);
-    for (float y = 2.5f; y < yT; y += 1.f) {
+    const float xl = hx + .32f, xo = hx + .95f, zl = .2f, zc = .35f, yL = yT + .1f;
+    for (float z : {-zl, zl}) strip(g, {xl, .13f, z}, {xl, yL, z}, {0, 0, 1}, .05f);
+    for (float y = .45f; y < yL - .1f; y += .45f) strip(g, {xl, y, -zl}, {xl, y, zl}, {1, 0, 0}, .035f);
+    for (float y = 2.5f; y < yL; y += 1.f) {
       strip(g, {xo, y, -zc}, {xo, y, zc}, {1, 0, 0}, .05f);
       for (float z : {-zc, zc}) strip(g, {xl, y, z}, {xo, y, z}, {0, 0, z > 0 ? 1.f : -1.f}, .05f);
     }
-    strip(g, {xo, 2.5f, 0}, {xo, yT, 0}, {1, 0, 0}, .05f);
-    for (float z : {-zc, zc}) strip(g, {xo, 2.5f, z}, {xo, yT, z}, {0, 0, z > 0 ? 1.f : -1.f}, .05f);
+    strip(g, {xo, 2.5f, 0}, {xo, yL, 0}, {1, 0, 0}, .05f);
+    for (float z : {-zc, zc}) strip(g, {xo, 2.5f, z}, {xo, yL, z}, {0, 0, z > 0 ? 1.f : -1.f}, .05f);
   }
 }
 void shelter(Geo& g) {   // bus shelter, open front towards +z (the carriageway), bench and a bilingual stop sign beside it

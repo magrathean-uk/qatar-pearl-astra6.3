@@ -20,19 +20,20 @@ Heights from the fit (0.6 m foot, 8.1 to 8.2 m tops) are biased by lens and grou
 Clearance (Linux run): left foot in the median, 5.15 m from the boulevard edge and 5.45 m from westbound Pearl Boulevard 521236368; right foot 7.10 m from the boulevard edge and 4.20 m from Al Safliya Street 618291767. No other sign contact within contact radii + 0.5 m, and no placement under the frame. The optional triple verge panels on 618291767 at s -48 belong to another worker and are about 15 m beyond the right support.
 
 ## Model
-- Twin round grey posts each side (radius 0.17 m, 0.9 m apart along travel) to 7.0 m, cap plate, two ties and two diagonals between each pair, concrete plinth 1.5 x 1.8 m.
-- Open rectangular frame: two pairs of 0.16 m chords at 5.75 m and 6.90 m, 0.9 m deep, verticals every 1.17 m on both faces, a mid rail at 6.30 m.
-- Seven dark lane-signal boxes inset in the lower bay with a dim lens, centred between the prints.
-- Both existing prints (`gantry_pearl` left, `gantry_porto` right), 4.9 m wide, upright and frontmost, raised on two posts each from 7.10 m to 8.49 m on their brown backing.
-- Top rail right of the right print; caged maintenance ladder outboard of the right support.
-- Overheight: chord underside 5.67 m, webs and boxes from 5.83 m; the stock template hung its prints to 5.39 m. Every template stays under the 8.6 m SignsTest limit.
-- `gantry_233`: 844 vertices, 458 triangles, 46,008 bytes; addition over the stock 19,872 bytes is 25.5 KiB (limit 45, target 32). No new texture, no text change.
+Remeasured (lead, `builds/scripts/portalFid36.txt`, Q_12720..12728 at 4K): the truss bottom and top were fitted separately. The earlier "8.1 to 8.2 m top" had picked out the underside of this high gantry, not its top: the bias-corrected underside is 8.05 m (first pass 8.1 m) and the top 10.22 m. Only the surveyed span 23.30 m (`gantry_233`) takes these heights; every stock span keeps the old template unchanged and under the 8.6 m SignsTest limit.
+
+- Twin round grey posts each side (radius 0.17 m, 0.9 m apart along travel) to the top chord, cap plate, ties and diagonals between each pair, concrete plinth 1.5 x 1.8 m (feet unchanged).
+- Deep frame: two pairs of 0.20 m chords, steel underside 8.05 m, top 10.22 m, 0.9 m deep, 0.13 m verticals every 1.17 m on both faces, a plated grey underside 1 cm above the chord soffit.
+- Three black square lane indicators (1.71 m, filling the frame between the chords, 8.28 to 9.99 m) over the three 3.4 m lanes of the 10.2 m carriageway (local x -4.37, -0.97, +2.43), dim inner face.
+- Both prints on their whole existing atlas rectangles (`gantry_pearl` 992 x 272, `gantry_porto` 992 x 272, no subrect), upright and frontmost on brown backing, bottoms at 10.42 m (top + 0.2): left 5.5 x 3.4 m centred x -0.85, right 3.8 x 3.5 m centred x +5.15. Both prints overlap or sit right of the centre line, so tests tell them apart by emission order and atlas U, not by the sign of x. The atlas art (aspect and text) is another worker's.
+- Top rail right of the right print; caged ladder outboard of the right support, to the top chord.
+- `gantry_233`: 888 vertices, 480 triangles, 48,384 bytes; addition over the stock 19,872 bytes is 27.8 KiB (target 32). Overall top 13.97 m (right print plus backing).
 
 ## Contacts
-Stock two 0.45 m circles at the post centres kept, plus one 0.25 m circle per post and one 0.5 m circle for the ladder cage (hx + 0.64), all 7.4 m tall. Kind stays Gantry through the `gantry_` prefix.
+Stock two 0.45 m circles at the post centres kept, plus one 0.25 m circle per post and one 0.5 m circle for the ladder cage (hx + 0.64), all 7.4 m tall (contact heights live in `src/Signs.cpp`, not changed here). Kind stays Gantry through the `gantry_` prefix.
 
 ## Checks
-`tests/check-portaltruss.sh`, `tests/check-signs.sh` and `tests/check-abraj.sh` pass on Linux with the patch (Abraj key 2 sees both prints at 120 m, 7.7 and 11.4 deg off heading, unoccluded).
+`tests/check-portalspan.sh` (Linux, 2 CPU, ulimit -v 2800000, 225 s per binary) runs check-portaltruss, check-signs and check-abraj. PortalTrussTest pins the truss underside 8.05 +/- 0.02 m, top 10.22 +/- 0.02 m, each print centre and width +/- 0.02 m, height +/- 0.02 m, bottom 10.42 +/- 0.02 m, its U range inside its own panel, three full-height indicators, overall top 13.9 to 14.0 m and the addition under 32 KiB.
 
 ## Not checked
 Landscape lamps and kit near the two feet (Landscape layer not linked in these tests); the lead's full gates and native render.
