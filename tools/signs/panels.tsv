@@ -90,3 +90,9 @@ fasht_tar	fashttitle	0	0		اللؤلؤة قطر	c,4.615	^fasht_legend
 # strip between the speed and arrow rows (one bleed of clearance; older texels win where the bleeds meet).
 safliya_pearl	pearlcrest	172	76	THE PEARL QATAR	اللؤلؤة قطر		@16,710
 safliya_fork	islandfork	144	76	The Pearl Island|Gewan Island	جزيرة اللؤلؤة|جزيرة جيوان		@220,710
+# Al Safliya Street entrance verge posts by the gate booths (Q_12728 to Q_12734): weight limit plate, no-motorcycle disc and
+# its 9PM-7AM time plate. Stored sideways in the free strip right of safliya_fork: drawn upright, turned 90 degrees clockwise,
+# so each sign's top faces +x on the sheet (tile w = sign height). See docs/EntryPrint.md.
+entry_weight	weightlimit	126	76	WEIGHT LIMIT|40T|40T|32T			@385,710
+entry_bike	nobike	76	76				@531,710
+entry_hours	nighthours	38	76	9PM-7AM			@627,710
