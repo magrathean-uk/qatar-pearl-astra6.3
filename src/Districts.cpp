@@ -37,6 +37,7 @@
 #include "VivaArcade.hpp"
 #include "VivaArrivals.hpp"
 #include "VivaCrown.hpp"
+#include "BahriyaLantern.hpp"
 #include <map>
 #include <optional>
 #include <tuple>
@@ -135,6 +136,10 @@ struct Site {
             // VB6..VB11 step their crown up from a lower shaft (VivaCrown.hpp).
             if (style==Style::Viva && vivacrown::fits(id) && top>vivacrown::shaftTop+15)
                 crownHeight=top-vivacrown::shaftTop;
+            // VB18 and VB19 step their lantern dome up from a lower shaft (BahriyaLantern.hpp).
+            if (style==Style::Viva && bahriyalantern::fits(id) && top>bahriyalantern::shaftTop+11 &&
+                top<bahriyalantern::shaftTop+18 && bahriyalantern::fit(Geo::cleanRing(w.pts)))
+                crownHeight=top-bahriyalantern::shaftTop;
             top-=crownHeight;
             if (w.get("building:levels").empty()) levels=residence?25:int(std::round((top-base)/3.904f));
             levels=std::max(penthouseRows()+4,levels);
@@ -233,7 +238,7 @@ struct Library {
     std::map<marina::Crest,std::array<uint32_t,2>> crests;
     std::map<std::pair<portico::Part,int>,std::array<uint32_t,4>> terraces;
     std::map<std::pair<int,int>,Geo> blocks, details;
-    std::optional<std::array<uint32_t,2>> vivaCrown;
+    std::optional<std::array<uint32_t,2>> vivaCrown, bahriyaLantern;
 
     explicit Library(Scene& s):scene(s) {}
 
@@ -316,6 +321,17 @@ struct Library {
         Vec3 p=fit->centre+up*top, scale{fit->scale,1,fit->scale};
         scene.objects.push_back({(*vivaCrown)[0],p,fit->yaw,scale,{1,1,1},0,vivacrown::cut});
         scene.objects.push_back({(*vivaCrown)[1],p,fit->yaw,scale,{1,1,1},vivacrown::cut,horizon});
+        return true;
+    }
+    // BahriyaLantern.hpp. One shared pair of meshes for VB18 and VB19.
+    bool bahriyaLanternCap(const Ring& ring,float top) {
+        auto fit=bahriyalantern::fit(ring);
+        if (!fit) return false;
+        if (!bahriyaLantern)
+            bahriyaLantern=storeVariants<2>(scene,{bahriyalantern::crown(true),bahriyalantern::crown(false)});
+        Vec3 p=fit->centre+up*top;
+        scene.objects.push_back({(*bahriyaLantern)[0],p,fit->yaw,{1,1,1},{1,1,1},0,bahriyalantern::cut});
+        scene.objects.push_back({(*bahriyaLantern)[1],p,fit->yaw,{1,1,1},{1,1,1},bahriyalantern::cut,horizon});
         return true;
     }
     void stack(marina::Stack kind,int rows,Vec3 p,float yaw,float width,float height,Color tint,
@@ -1250,6 +1266,8 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
         if (s.tower()) {
             float footprintScale=std::clamp(cap.radius/15.61f,.14f,1.41f);
             if (s.style==Style::Viva && vivacrown::fits(s.id) && lib.vivaCrownCap(ring,s.top)) return;
+            if (s.style==Style::Viva && bahriyalantern::fits(s.id) &&
+                std::abs(s.top-bahriyalantern::shaftTop)<.01f && lib.bahriyaLanternCap(ring,s.top)) return;
             lib.cap(s.head,p,cap.yaw,footprintScale);
             if (s.style==Style::Porto && s.head==Head::Belvedere && s.seed%2==0 && cap.radius>12.f) {
                 for (float side : {-1.f,1.f})
