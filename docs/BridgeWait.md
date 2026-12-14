@@ -55,3 +55,24 @@ The probe adds two ordinary-junction negative controls from those events (lanes 
 - check-noseclear: pass; key 4 seed 2011 6743.6 m, longest stop 3.94 s.
 
 Known, not from this change: the hook-free control build no longer reproduces the standstill on 436de0d (759, 738 and the Cruiser get out by 11.6 s), so check-bridgewait exits 1 on its control witness. The fix build's capture decisions still show the hold acting at the bridge.
+
+## Three cells after BendRelief (14 Dec 2026)
+
+BendRelief (src/BendRelief.inl) now unjams the hook-free replay by itself, so the
+old two-build control no longer failed. `tests/check-bridgewait.sh` builds three
+cells from scratch copies of src:
+
+- **control**: hook removed and `-DPEARL_BENDRELIEF_ABLATE`. The old negative,
+  unchanged: 738 keeps the blocked 7278, and 759, 738 and the Cruiser all still
+  stand after 60 s (Cruiser stand 55.75 s, no contact).
+- **relief**: hook removed, production BendRelief on. 738 still keeps 7278 and
+  stands stuck (5.70 s, at least 4 s required) until relief crawls 759 forward
+  (119 creep ticks, at least one required); 759 out 10.858 s, 738 10.217 s,
+  Cruiser 30 m 11.592 s, all required under 20 s, with the same clearance,
+  contact, step, reversal, withdrawal and 9.5 m/s^2 braking checks as the fix.
+- **fix**: production with the hook. Every decision, edge, replay and
+  ordinary-junction negative check unchanged (no creep ticks: relief takes no
+  part in the guarded run).
+
+Numbers match the lead's controlled ablation (bridgeDirect36.log: B off gives
+the 55.75 s stand, B alone 10.858 / 10.217 / 11.592).
