@@ -3,6 +3,7 @@
 #define main pearlApplicationMain
 #include "../src/App.mm"
 #undef main
+#include <cassert>
 #include <memory>
 
 namespace pearl {
@@ -39,8 +40,9 @@ void buildSigns(Scene &, const MapData &) {}
 void buildStreetLife(Scene &, const MapData &) {}
 void buildVehicles(Scene &, Fleet &) {}
 void buildParked(Scene &, const Fleet &, const std::vector<TrafficCar> &) {}
-void drawVehicles(Frame &, const Fleet &, const Pose &player,
-                  const std::vector<TrafficCar> &, bool cockpit) {
+void vehicles::drawVehicles(Frame &, const Fleet &, const Pose &player,
+                            const std::vector<TrafficCar> &, bool cockpit, const vehicles::WheelGround &ground) {
+  assert(ground.height && ground.ctx);
   std::fprintf(stderr, "mock vehicles hidden=%d cockpit=%d\n",
                player.p.x > 1e7f ? 1 : 0, cockpit ? 1 : 0);
 }
