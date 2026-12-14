@@ -5,6 +5,7 @@
 #include "EastLawn.hpp"
 #include "EastWalk.hpp"
 #include "FarCoast.hpp"
+#include "FashtBasin.hpp"
 #include "Geo.hpp"
 #include "LawnFringe.hpp"
 #include "Map.hpp"
@@ -314,6 +315,7 @@ struct World {
   verge201::Grade park{map};
   PolySet land, beach, grass, paved, beds, bare, buildings, waterA, waterB, waterC;
   medina_fountains::Sites fountains;
+  fashtbasin::Site fasht{map};  // Floresta fountain, pool 1035280668 in roundabout 151530851 (FashtBasin.hpp)
   std::vector<const Way*> landWays;
   Cutter cut;                 // tunnel corridors and sea-level / lagoon water cut out of the ground
   Cutter trench;              // tunnel corridors only (also cuts the sea)
@@ -338,6 +340,7 @@ struct World {
         else if (t == WLagoon) waterB.add(w.pts, clockPond(w));
         else {
           if (t == WFountain) fountains.record(w, waterC.rings.size());
+          if (t == WPool) fasht.record(w, waterC.rings.size());
           waterC.add(w.pts, t);
         }
       } else if (k == "area" || k == "plaza") {
@@ -890,6 +893,7 @@ struct Builder {
       const auto& r = W.waterC.rings[ri]; bool fountain = W.waterC.tag[ri] == WFountain;
       if (fountain) st.inlandWater++; else st.pools++;
       if (fountain && W.fountains.build(scene, ri)) continue;
+      if (!fountain && W.fasht.owns(ri)) { fashtbasin::build(scene, W.fasht); continue; }  // replaces the generic pool
       float wy = fountain ? 0.34f : kPool, top = fountain ? 0.44f : 0.035f;
       std::vector<uint32_t> t = Geo::triangulate(r);
       for (size_t i = 0; i + 2 < t.size(); i += 3) emitChunked(water, {r[t[i]], r[t[i + 1]], r[t[i + 2]]}, wy, fountain ? lagoon : pool);
@@ -1226,6 +1230,7 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   vivawall::build(scene, w);
   lawnfringe::build(scene, map);  // LawnFringe hook: Street 201 kerbed grass tips
   parkpool::build(scene, parkpool::Surface(map));  // ParkPool hook: Drive 23 pool in park 1033522181
+  if (!w.fasht.ok) b.st.notes.push_back(w.fasht.why);  // FashtBasin hook: generic pool kept
   b.finish(m0);
   b.st.instances = scene.objects.size() - o0;
   return b.st;
@@ -1274,7 +1279,7 @@ float TerrainField::height(float x, float z) const {
   switch (groundKind(m->w, x, z, &lagoonLevel)) {
     case Ground::Sea: case Ground::Canal: return kSea;
     case Ground::Lagoon: return lagoonLevel;
-    case Ground::Pool: return kPool;
+    case Ground::Pool: { float y; return m->w.fasht.sample(x, z, y) ? y : kPool; }  // FashtBasin: rendered top
     case Ground::Beach: return kBeach;
     case Ground::Grass: {
       const auto& park=m->w.park;
