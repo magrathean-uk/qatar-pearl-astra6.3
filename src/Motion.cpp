@@ -2527,6 +2527,7 @@ struct Motion::Impl {
 #include "TripleYield.inl"
 #include "ThirdWait.inl"
 #include "PlayerInterlock.inl"
+#include "LoopPair.inl"
 #include "CrossWait.inl"
 #include "PassCreep.inl"
 #include "BrakeWatch.inl"
@@ -2604,6 +2605,7 @@ struct Motion::Impl {
         if (transferTriplePass(self, k, q)) return;
         if (stalePassBehind(self, q, k)) break;
         if ((sideBy(c.p, c.yaw, c.hl, q.p, true) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, true)) && !facingPassVoid(self, q)) return;
+        if (loopPairKeep(self, q)) return;  // LoopPair.inl
         // After a withdrawal the waiting approach can be outside both
         // corridors. Keep a skew pass while that approach stays stopped
         // at this junction and the turn still clears it.
@@ -2665,6 +2667,7 @@ struct Motion::Impl {
         (sideBy(c.p, c.yaw, c.hl, q.p, false) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, false)) &&
         sweepClear(self, q) && (c.id < q.id || !sweepClear(k, c))) c.passId = q.id;
     else if (exitOverlapPass(self, k)) c.passId = q.id;
+    else if (loopPairPass(self, k, o)) c.passId = q.id;  // LoopPair.inl
   }
   // Nose-to-nose locks that no pass can break. Two bodies that hold each other as leader where neither swept path is
   // clear (sweepClear) cannot both go forward: overlapping lanes where a dual carriageway's one-way ways meet at a
