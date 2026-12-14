@@ -153,6 +153,30 @@ int controlled() {
   }
   std::printf("controlled: %d released claims, %d kept\n", cases, kept);
   CHECK(cases > 0 && kept > 0);
+  // A car turning through the interior of the box off the plan (the return turn) has not drawn its way out yet.
+  // It holds the planned Cruiser as well as traffic until it reaches a link (exit pair replay, docs/MedinaCapacity.md).
+  int interior = 0;
+  for (int branch : s.paths[s.paths[entry].to].nexts) {
+    const Path& b = s.paths[branch];
+    s.ap.goal = yawOf(sampleAt(b, b.len).t);
+    if (s.pickNext(b.from, true, s.ap.goal, s.ap.ringCount) != branch) continue;
+    const auto plan = s.medinaPlan(entry);
+    for (int k : full.inside) {
+      if (!s.paths[k].conn || plan.inside.contains(k) || plan.conflicts.contains(k)) continue;
+      for (float f : {.1f, .5f, .9f}) {
+        Car q = vehicle(s, k, s.paths[k].len * f);
+        q.speed = 6;
+        CHECK(held(s, pilot, q, false));
+        CHECK(held(s, pilot, q, true));
+        q.speed = 0;
+        CHECK(held(s, pilot, q, true));
+      }
+      std::printf("branch %d: car turning on %d inside the box keeps its claim\n", branch, k);
+      ++interior;
+    }
+  }
+  std::printf("controlled: %d interior turns off the plan keep the box\n", interior);
+  CHECK(interior > 0);
   return 0;
 }
 
