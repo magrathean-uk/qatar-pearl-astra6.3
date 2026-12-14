@@ -71,3 +71,54 @@
     c.yieldTo = kPlayerPass;
     c.giveWay = 4;
   }
+
+  // Second stopped two-party case (key 6, seed 3201, t748): a car turning across the Cruiser's front stopped with its
+  // body 0.305 m from the Cruiser, just outside the 0.3 m cushion; the car waits on the Cruiser (gap 0 in its
+  // corridor) and the Cruiser on the car (pass needs 0.35/0.4 m). The car cannot withdraw: its own reverse path swings
+  // its body to 0.032 m of the Cruiser within 0.33 m. The Cruiser's forward sweep instead clears the car by 0.304 m at
+  // worst and opens past 0.4 m after 1 m. openingPass grants the Cruiser the pass only while:
+  //  - both stand in the two-party wait (Cruiser held 3 s, car idle 2 s, the Cruiser's cycle is exactly 2),
+  //  - the real bodies are already at least the 0.3 m cushion apart, and
+  //  - over the Cruiser's whole planned sweep, sampled every 0.05 m between its footprints, the real gap to the
+  //    standing car never drops below 0.3 m and from 1 m on never below 0.4 m (the normal pass margin).
+  // passOpens repeats only the geometry from the Cruiser's present pose while the pass runs, so brakeForTraffic does
+  // not stop the Cruiser on the 0.55 m corner allowance for a car whose corner never comes closer.
+  static float obbGap(const Obb& a, const Obb& b) {
+    float best = -1e9f;
+    for (V2 axis : {a.f, a.r, b.f, b.r}) {
+      float ra = a.hl * std::fabs(dot(a.f, axis)) + a.hw * std::fabs(dot(a.r, axis));
+      float rb = b.hl * std::fabs(dot(b.f, axis)) + b.hw * std::fabs(dot(b.r, axis));
+      best = std::max(best, std::fabs(dot(a.c - b.c, axis)) - ra - rb);
+    }
+    return best;
+  }
+  bool passOpens(int k) const {
+    static constexpr float kCushion = 0.3f, kPass = 0.4f, kOpening = 1.0f, kSample = 0.05f;
+    if (k < 0 || k >= int(cars.size()) || pilotSweep.size() < 2) return false;
+    const Car& q = cars[k];
+    if (q.speed > 0.05f || q.backLeft > 0) return false;
+    const Obb qb = mkObb(q.p, q.yaw, q.hl, q.hw);
+    if (cruiserGap(q.p, q.yaw, q.hl, q.hw) < kCushion) return false;
+    bool opened = false;
+    for (size_t i = 0; i + 1 < pilotSweep.size(); ++i) {
+      const Footprint& a = pilotSweep[i]; const Footprint& b = pilotSweep[i + 1];
+      if (std::fabs(a.h - q.h) > 1.3f && std::fabs(b.h - q.h) > 1.3f) continue;
+      int n = std::max(1, int(std::ceil(len(b.box.c - a.box.c) / kSample)));
+      for (int j = 0; j <= n; ++j) {
+        float t = float(j) / n, d = a.d + t * (b.d - a.d);
+        V2 f = a.box.f * (1 - t) + b.box.f * t; f = f * (1.0f / std::max(1e-4f, len(f)));
+        Obb o = a.box; o.c = a.box.c * (1 - t) + b.box.c * t; o.f = f; o.r = perp(f);
+        float g = obbGap(o, qb);
+        if (g < kCushion || (d >= kOpening && g < kPass)) return false;
+        if (d >= kOpening) opened = true;
+      }
+    }
+    return opened;
+  }
+  bool openingPass(int k) const {
+    if (k < 0 || k >= int(cars.size())) return false;
+    const Car& q = cars[k];
+    if (std::fabs(P.u) > 0.05f || ap.held < 3 || ap.passId || ap.waitingFor != q.id || q.waitingFor != kPlayerPass ||
+        q.leaderDbg != -1 || q.idle < 2 || q.passId || q.giveWay > 0 || cycleLength(kPlayerPass) != 2) return false;
+    return passOpens(k);
+  }

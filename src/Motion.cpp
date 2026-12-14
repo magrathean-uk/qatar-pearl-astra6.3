@@ -2094,7 +2094,7 @@ struct Motion::Impl {
       if (pilotLeaves(c, gap)) continue;  // RingGhost.inl
       // When a waiting driver already sees the Cruiser as its obstacle,
       // leave enough space for that driver's swept corner to clear us.
-      if (c.speed < 0.5f && c.leaderDbg == -1 && c.backLeft <= 0 && gap < 6)
+      if (c.speed < 0.5f && c.leaderDbg == -1 && c.backLeft <= 0 && gap < 6 && !(ap.passId == c.id && passOpens(int(i))))
         gap = std::min(gap, pilotContact(mkObb(c.p, c.yaw, c.hl, c.hw), c.h, 0.55f));
       if (c.backLeft > 0 && std::fabs(groundAt(c.p) - c.h) <= 1.3f &&
           (ap.leaderDbg == int(i) || dot(fwd2(c.yaw), fwd2(P.yaw)) < -0.5f))
@@ -3578,6 +3578,7 @@ struct Motion::Impl {
         ap.passId = q.id; o = evalDrv(d, B, true, ap.goal, ap.ringCount);
       }
     }
+    if (!ap.passId && P.u < 0.5f && openingPass(o.leader)) { ap.passId = cars[o.leader].id; o = evalDrv(d, B, true, ap.goal, ap.ringCount); }  // PlayerInterlock.inl
     if (ap.passId && o.leader >= 0 && o.leader < int(cars.size()) && ap.waitingFor == cars[o.leader].id &&
         inPilotWaitCycle(ap.waitingFor)) {
       Car& q = cars[o.leader];
