@@ -1,5 +1,5 @@
 #pragma once
-// Four measured hands-free starts (docs/DriveStarts.md): the single source of
+// Five measured hands-free starts (docs/DriveStarts.md): the single source of
 // their keys, flags and points. CaptureOptions.hpp turns a start into exactly
 // the Options of "--pose x z yaw --demo"; App.mm binds the keys.
 #include <string_view>
@@ -24,7 +24,10 @@ inline constexpr Start gateway{2, "--gateway", "Gateway", 5, "-1264.1", "-179.92
 inline constexpr Start eastbound{3, "--eastbound", "Eastbound", 14, "39.25", "-163.41", "108"};
 // F: Street 100 east along the long park and the Floresta sign into its circle.
 inline constexpr Start floresta{4, "--floresta", "Floresta", 3, "795.37", "-200.93", "100.2"};
-inline constexpr Start all[]{venezia, gateway, eastbound, floresta};
+// K: the Al Safliya entrance as in the calibrated Q_12720 photograph, ahead
+// through the Abraj towers (0 starts past the booths, 2 is the parallel underpass).
+inline constexpr Start safliya{5, "--safliya", "Safliya", 40, "-2253.0791", "-348.2090", "99.549"};
+inline constexpr Start all[]{venezia, gateway, eastbound, floresta, safliya};
 
 inline const Start *byFlag(std::string_view flag) {
   for (const auto &s : all)
