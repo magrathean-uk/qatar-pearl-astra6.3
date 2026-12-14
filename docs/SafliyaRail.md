@@ -17,7 +17,11 @@ Frame F of way 618291767 (`src/AbrajApron.hpp`): +s along travel from node 3, +d
 - Same `ironFence(...,0,1.04f,false)` black iron.
 
 ## Contact
-One `RoadBarrier` per span (top 1.04 m above the foot), added only for this run. The nearest other contact face is
+One `RoadBarrier` per span (top 1.04 m above the foot), added only for this run. The rail's top bar cap (0.05 m wide,
+flat, `kUp` normal, iron Metal) is tessellated in two coplanar halves meeting on the longitudinal centreline at exactly
+`base + kUp * 1.04` (`ironFence(..., splitCap = true)`, this run only; V runs 0, w, 2w across), so each contact line is
+a rendered triangle edge for `tests/check-roadfaces.sh`. Contact lines are unchanged; the other iron rails keep the
+single-quad cap. The nearest other contact face is
 121.6 m away; the throat rail has none, so none was added to it.
 
 ## Guards
