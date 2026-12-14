@@ -1,5 +1,5 @@
 #pragma once
-// Three measured hands-free starts (docs/DriveStarts.md): the single source of
+// Four measured hands-free starts (docs/DriveStarts.md): the single source of
 // their keys, flags and points. CaptureOptions.hpp turns a start into exactly
 // the Options of "--pose x z yaw --demo"; App.mm binds the keys.
 #include <string_view>
@@ -22,7 +22,9 @@ inline constexpr Start gateway{2, "--gateway", "Gateway", 5, "-1264.1", "-179.92
 // E: east past the coral corner, the paired speed signs and the gardens into
 // the Viva Bahriya circle.
 inline constexpr Start eastbound{3, "--eastbound", "Eastbound", 14, "39.25", "-163.41", "108"};
-inline constexpr Start all[]{venezia, gateway, eastbound};
+// F: Street 100 east along the long park and the Floresta sign into its circle.
+inline constexpr Start floresta{4, "--floresta", "Floresta", 3, "795.37", "-200.93", "100.2"};
+inline constexpr Start all[]{venezia, gateway, eastbound, floresta};
 
 inline const Start *byFlag(std::string_view flag) {
   for (const auto &s : all)

@@ -610,6 +610,84 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
           "E leaves light, camera and mute as found");
   }
 
+  // F (docs/DriveStarts.md): key code 3, exactly "--pose 795.37 -200.93 100.2 --demo";
+  // moving within 2 s with no input, 20 s east along the long park with the normal
+  // traffic, road walls and fixtures, then S brakes and backs up.
+  {
+    const Key fKey{3, @"f"}, eastKey{14, @"e"};
+    auto same = [](const Pose &a, const Pose &b) { return std::memcmp(&a, &b, sizeof(Pose)) == 0; };
+    Options fPose, fFlag;
+    check(capture::parse({"--pose", "795.37", "-200.93", "100.2", "--demo"}, fPose) && capture::parse({"--floresta"}, fFlag),
+          "parse --floresta and its --pose --demo form");
+    e.prepare(fPose);
+    const Pose fRef = e.motion.player();
+    e.prepare(fFlag);
+    check(same(e.motion.player(), fRef) && e.opt.demo && e.opt.pose && !e.driveStart,
+          "--floresta launch places exactly the --pose 795.37 -200.93 100.2 --demo start");
+    for (int i = 0; i < 240; ++i) e.step();
+    tap(w, resetKey);
+    check(same(e.motion.player(), fRef) && e.opt.demo && !e.driveStart, "Delete in a --floresta launch restarts there");
+    e.prepare(Options{});
+    tap(w, resetKey);
+    const Pose parked = e.motion.player();
+    const bool night0 = e.night, haze0 = e.haze, blue0 = e.blueSky, muted0 = output->muted;
+    const int slot0 = e.sunSlot, view0 = e.camera;
+    auto onStart = [&](const char *label) {
+      check(e.opt.demo && same(e.motion.player(), fRef) && e.driveStart == 4 && !e.opt.tour && !e.opt.causeway &&
+                !e.opt.arrival && !e.director.active() && !e.lookYaw && !e.lookPitch && !e.orbitYaw && !e.stickYaw,
+            label);
+    };
+    [w sendEvent:event(w, fKey, NSEventTypeKeyDown, false, NSEventModifierFlagCommand)];
+    [w sendEvent:event(w, fKey, NSEventTypeKeyDown, true)];
+    check(!e.opt.demo && !e.driveStart && !e.keys[3] && same(e.motion.player(), parked),
+          "Command-F and F autorepeat are not game keys");
+    [v mouseDragged:drag()];
+    press(w, fKey);
+    onStart("F places exactly the --floresta pose before any tick, view centred");
+    [w sendEvent:event(w, fKey, NSEventTypeKeyDown, true)];
+    release(w, fKey);
+    onStart("held F repeat is ignored");
+    int offRoad = 0;
+    float early = 0;
+    for (int i = 0; i < 20 * 120; ++i) {
+      e.step();
+      offRoad += !e.motion.telemetry().onRoad;
+      if (i == 239) early = e.motion.player().speed;
+    }
+    const Pose park = e.motion.player();
+    const int fHits = e.motion.telemetry().hits;
+    fprintf(stderr, "F after 20 s: x=%.3f z=%.3f speed=%.3f m/s at 2 s %.3f hits=%d off_road_ticks=%d\n", park.p.x,
+            park.p.z, park.speed, early, fHits, offRoad);
+    check(e.opt.demo && e.driveStart == 4 && early > 2 && park.p.x - fRef.p.x > 150 && !offRoad && !fHits,
+          "F drives hands-free east along the long park with road walls and fixtures, no hits or off-road");
+    const bool moving = std::fabs(park.speed) >= reverseinput::kStill;
+    press(w, sKey);
+    check(!e.opt.demo && !e.driveStart && same(e.motion.player(), park), "S takes over F in place, no teleport");
+    e.step();
+    check(moving ? e.controls.brake == 1 && !e.controls.throttle && !e.controls.reverse
+                 : e.controls.reverse && e.controls.throttle == 1,
+          "S brakes the moving F car (or backs up at once from rest)");
+    for (int n = 0; n < 1500 && !(e.motion.player().speed < -.5f); ++n) e.step();
+    check(e.motion.player().speed < -.5f && e.motion.telemetry().gear == -1 && e.motion.telemetry().hits == fHits,
+          "held S after the F stop backs up without a hit");
+    release(w, sKey);
+    e.step();
+    check(e.holdAtStart && !e.opt.demo, "releasing S after F parks under manual control");
+    tap(w, eastKey);
+    check(e.driveStart == 3 && e.opt.demo, "E replaces F");
+    tap(w, fKey);
+    onStart("F replaces E");
+    tap(w, demo);
+    check(!e.opt.demo && !e.driveStart && same(e.motion.player(), fRef), "P during F stops hands-free in place");
+    tap(w, resetKey);
+    check(!e.opt.demo && !e.driveStart && !e.opt.pose && e.holdAtStart && length(e.motion.player().p - parked.p) < .02f,
+          "Delete ends F at the default start");
+    parkedAtStart();
+    check(e.night == night0 && e.haze == haze0 && e.blueSky == blue0 && e.sunSlot == slot0 && e.camera == view0 &&
+              output->muted == muted0,
+          "F leaves light, camera and mute as found");
+  }
+
   press(w, aKey);
   [w makeFirstResponder:nil];
   check(!e.keys[0], "resigning keyboard focus releases steering");

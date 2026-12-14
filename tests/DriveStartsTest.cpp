@@ -1,6 +1,6 @@
-// Portable checks for the three measured hands-free starts (docs/DriveStarts.md):
+// Portable checks for the four measured hands-free starts (docs/DriveStarts.md):
 // one canonical table, the exact --pose --demo equivalence of --venezia,
-// --gateway and --eastbound, conflicts, manifests, and a short autopilot run from each point.
+// --gateway, --eastbound and --floresta, conflicts, manifests, and a short autopilot run from each point.
 // Pass the seconds to drive (default 45). The lead's full-fixture proof is longer.
 #include "CaptureOptions.hpp"
 #include "DriveStarts.hpp"
@@ -47,9 +47,12 @@ int main(int argc, char **argv) {
   const int seconds = argc > 1 ? std::atoi(argv[1]) : 45;
   const std::string dir = argc > 2 ? argv[2] : ".";
   namespace ds = drivestarts;
-  // One table: ids, flags, free keys (V 9, G 5, E 14 on the ANSI layout).
+  // One table: ids, flags, free keys (V 9, G 5, E 14, F 3 on the ANSI layout).
   {
-    CHECK(std::size(ds::all) == 3 && ds::venezia.id == 1 && ds::gateway.id == 2 && ds::eastbound.id == 3);
+    CHECK(std::size(ds::all) == 4 && ds::venezia.id == 1 && ds::gateway.id == 2 && ds::eastbound.id == 3);
+    CHECK(ds::floresta.id == 4 && ds::floresta.key == 3 && std::string_view(ds::floresta.name) == "Floresta");
+    CHECK(ds::byFlag("--floresta") == &ds::all[3] && ds::byKey(3) == &ds::all[3]);
+    CHECK(!ds::byFlag("--Floresta") && !ds::byFlag("floresta") && !ds::byFlag("--floresta ") && !ds::byKey(3 + 256));
     CHECK(ds::eastbound.key == 14 && ds::byFlag("--eastbound") == &ds::all[2] && ds::byKey(14) == &ds::all[2]);
     CHECK(!ds::byFlag("--Eastbound") && !ds::byFlag("eastbound") && !ds::byFlag("--east"));
     for (const auto &a : ds::all)
@@ -90,6 +93,10 @@ int main(int argc, char **argv) {
     Options e;
     CHECK(parse({"--eastbound"}, e) && e.start.p.x == 39.25f && e.start.p.z == -163.41f &&
           e.start.yaw == 108.f * (capture::pi / 180));
+    Options f, fPose;
+    CHECK(parse({"--floresta"}, f) && f.start.p.x == 795.37f && f.start.p.z == -200.93f &&
+          f.start.yaw == 100.2f * (capture::pi / 180));
+    CHECK(parse({"--pose", "795.37", "-200.93", "100.2", "--demo"}, fPose) && sameRun(f, fPose) && f.driveStart == 4);
   }
   // Ordinary defaults and existing combinations are unchanged.
   {
@@ -203,6 +210,26 @@ int main(int argc, char **argv) {
       std::vector<Options> none;
       CHECK(!capture::manifest(dir + "/bad.txt", eastInherited, none, why) && none.empty());
     }
+    // F likewise: its own line, inherited, and against every other start.
+    { std::ofstream m(dir + "/floresta.txt"); m << "a.png --floresta --time 7\nb.png\nc.png --eastbound\n"; }
+    Options f, fBase, fInherited;
+    CHECK(parse({"--floresta"}, f) && parse({"--shots", dir + "/floresta.txt"}, fBase));
+    CHECK(capture::manifest(dir + "/floresta.txt", fBase, shots, why) && shots.size() == 3);
+    if (shots.size() == 3)
+      CHECK(same(shots[0].start, f.start) && shots[0].demo && shots[0].driveStart == 4 && shots[0].timeOffset == 7 &&
+            !shots[1].pose && !shots[1].driveStart && same(shots[2].start, e.start) && shots[2].driveStart == 3);
+    CHECK(parse({"--floresta", "--shots", dir + "/inherit.txt"}, fInherited));
+    CHECK(!capture::manifest(dir + "/inherit-e.txt", fInherited, shots, why)); // inherited F against E
+    { std::ofstream m(dir + "/inherit-f.txt"); m << "a.png\nb.png --floresta --haze\n"; }
+    CHECK(capture::manifest(dir + "/inherit-f.txt", fInherited, shots, why) && shots.size() == 2);
+    if (shots.size() == 2)
+      CHECK(same(shots[0].start, f.start) && same(shots[1].start, f.start) && shots[0].driveStart == 4 && shots[1].haze);
+    for (const char *line : {"x.png --floresta --eastbound\n", "x.png --gateway --floresta\n",
+                             "x.png --floresta --pose 1 2 3\n", "x.png --floresta --arrival\n", "x.png --floresta 1\n"}) {
+      { std::ofstream m(dir + "/bad.txt"); m << line; }
+      std::vector<Options> none;
+      CHECK(!capture::manifest(dir + "/bad.txt", base, none, why) && none.empty());
+    }
   }
   // Both points sit on a carriageway and the plain autopilot drives on from
   // there without hits or leaving the road (map, traffic and parked cars;
@@ -219,13 +246,16 @@ int main(int argc, char **argv) {
       Pose p0 = m.player();
       CHECK(length(p0.p - at.p) < .01f && std::abs(std::remainder(p0.yaw - at.yaw, 2 * capture::pi)) < 1e-4f &&
             p0.speed == 0);
-      float maxY = 0, east = 0;
+      float maxY = 0, east = 0, north = 0, early = 0;
       int offRoad = 0;
       for (int i = 0; i < seconds * 120; ++i) {
         m.step(1.f / 120, m.autopilot());
         Pose p = m.player();
         maxY = std::max(maxY, p.p.y);
         east = std::max(east, p.p.x - at.p.x);
+        north = std::max(north, p.p.z - at.p.z);
+        if (i == 239)
+          early = p.speed;
         offRoad += !m.telemetry().onRoad;
       }
       Pose end = m.player();
@@ -237,8 +267,10 @@ int main(int argc, char **argv) {
         CHECK(maxY > .8f); // over the canal bridge under the Nobili link
       else if (s.id == 2)
         CHECK(east > 40); // east along the slip
-      else
+      else if (s.id == 3)
         CHECK(east > 3.f * seconds); // east past the coral corner towards Viva Bahriya
+      else // F: moving on its own within 2 s, east along the park, round the circle by 40 s
+        CHECK((seconds < 2 || early > 2) && east > std::min(6.f * seconds, 350.f) && (seconds < 40 || north > 100));
     }
   }
   if (failures) {
