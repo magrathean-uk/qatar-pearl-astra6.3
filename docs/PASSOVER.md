@@ -2,7 +2,22 @@
 Goal: self-contained native, real-time 3D driving simulator, matching the approved view. Produce gameplay and measured 4K captures. Projectless lead workspace /Users/bolyki/.codex/noname/2026-12-12/this. Source lives under ~/dev/source/the-pearl-qatar. Only the lead merges. No external release.
 Source video, survey and output root /Volumes/4TB/dev/assets/the-pearl-qatar. Builds external. Job log root $CLEAN_DEV_WORK/jobs/the-pearl-qatar. Ledger docs/runs.tsv.
 Approval and direction in docs/DECISIONS.md, visual target in docs/ref. No human action pending.
-Current: bring up base rendering, map, simulation, geometry. No existing deploy target.
+
+## Bahriya handover · 14 December 2026
+
+The reviewed game snapshot is `956676e`, integrated as `3d74400` on local main. The game, assets, tests, measurement tools and guides match that snapshot. Only this handover and the decisions log differ. There is no Git remote or deploy target. Use the delivered game or source archive with the three baked fields. A bare build of the development checkout omits those large external fields.
+
+- Open `outputs/The-Pearl-Bahriya.app` in the lead workspace. The independent game ZIP and offline source ZIP are in the same folder. Older local builds remain available.
+- The delivered app starts in Qanat Quartier without a HUD. Hold S or Down for reverse and W or Up for forwards. Brake through a stop for 0.9 seconds to enter reverse from speed. Space holds. The eight drives are T, I, J, V, G, E, F and K. Command slash opens the driving guide.
+- Full notes and local links are in `outputs/Bahriya-build.md`. The shot comparison is `Bahriya-Qanat.jpg`. The continuous recordings are `Qanat-Bahriya-4K.mp4` and `Al-Safliya-4K.mp4`. The island fly-through is `The-Pearl-Bahriya-4K.mp4` and the chaptered gameplay film is `Eight-Drives-4K.mp4`.
+- The verified delivery mirror is `/Volumes/4TB/dev/assets/the-pearl-qatar/showcase/Bahriya`. The final game build and the measurement logs live in `builds/rc25dawn` beneath the project assets root. The source archive was extracted and rebuilt using only its contents. Six rendered views matched the release exactly. A launch through Mac Launch Services produced the same St Regis night frame.
+- The 37 native tests passed. The full Hostman CPU suite passed 368 of 370 checks. Both red scripts retain the same 900 m split on the historical modified junction layout for 7/3201, with 834.1 m recorded by 120 s. The actual shipped junction passed. The reviewer found no high issue. The generated outputs, cropped comparisons, timings and full control traces are described in the notes.
+- The 60 long runs cover 748.62 km with repeats and zero reported impacts, off-road steps or fixture contacts. The test map shows their extent. Of 159.85 km of mapped centrelines, 36.08 km lay within 10 m of those tracks in plan view. The separate I and J route tests reached their stops at 2,062.59 m and 597.70 m. Do not equate these runs with exhaustive access checks. Some parts of the island still look procedural. Horizon 4 parity remains unproved.
+- The complete worker reservation history below is historical. Preserve working directories and untracked briefs. The 487 briefs, review report, change ledger and delivery hashes are backed up in `~/dev/records/the-pearl-qatar/bahriya-20261214/`. Six old job folders without receipts date from before the Mac restarted on 13 December at 08:26 GMT. They predate the current session and are inactive.
+- Keep development paused on this handover in line with G’s 1% remaining limit. Retain the local limit log at `~/dev/records/the-pearl-qatar/stop-limit.jsonl`. No paid inference, automatic relaunch or external publication is part of the handover.
+
+## Historical worker reservations
+
 Reserved wave1/metal · codex2 · gpt-6.3-astra · xhigh · /Users/bolyki/.codex/worktrees/pearl-metal/the-pearl-qatar · /Volumes/4TB/dev/work/jobs/the-pearl-qatar/wave1-metal · ownership per docs/briefs/wave1-metal.md
 Reserved wave1/map · claude-4 · opus · high · /Users/bolyki/.codex/worktrees/pearl-map/the-pearl-qatar · /Volumes/4TB/dev/work/jobs/the-pearl-qatar/wave1-map · ownership per docs/briefs/wave1-map.md
 Reserved wave1/motion · claude-3 · sonnet · high · /Users/bolyki/.codex/worktrees/pearl-motion/the-pearl-qatar · /Volumes/4TB/dev/work/jobs/the-pearl-qatar/wave1-motion · ownership per docs/briefs/wave1-motion.md
