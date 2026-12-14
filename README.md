@@ -4,6 +4,8 @@ Drive a Land Cruiser 300 through a real-scale interpretation of The Pearl. You s
 
 [Download for Apple silicon](https://github.com/magrathean-uk/qatar-pearl-astra6.3/releases/download/bahriya/The-Pearl-Bahriya.zip) · [Download the 4K film](https://github.com/magrathean-uk/qatar-pearl-astra6.3/releases/download/bahriya/The-Pearl-Bahriya-4K.mp4) · [Driving map](assets/guide/Map.pdf)
 
+[Resume development on a fresh Mac](docs/continuation/README.md) · [Realism plan](docs/continuation/The-Pearl-realism-plan.pdf) · [Progress towards 95% road coverage](docs/continuation/Coverage.md)
+
 ![Qanat Quartier canal in the simulator](docs/views/Canal.jpg)
 
 ## First minute

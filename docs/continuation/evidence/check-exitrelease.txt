@@ -1,0 +1,41 @@
+Incident court 19 points, return joint -628.3872 -596.5676 omitted
+Barrier faces 11376
+Barrier faces 11376
+Incident geometry
+Key 9 at 75 s, 864.6 m (need 750.0)
+Key 9 seed 3201 120 s, 1153.5 m, stop 0.33 s, 0 hits, player gap 1.286 m, fleet gap 0.300 m, 0 overlapping pair samples
+Mean moving cars 50.5, largest step 0.194 m, peak braking 9.50 m/s²
+Fixtures 17451, contacts 0
+Key 9 at 75 s, 892.6 m (need 750.0)
+Key 9 seed 12345 120 s, 1238.0 m, stop 0.16 s, 0 hits, player gap 1.068 m, fleet gap 0.220 m, 0 overlapping pair samples
+Mean moving cars 49.3, largest step 0.191 m, peak braking 9.50 m/s²
+Fixtures 17451, contacts 0
+Key 7 at 75 s, 477.8 m (need 450.0)
+Key 7 seed 3201 120 s, 834.1 m, stop 1.71 s, 0 hits, player gap 0.603 m, fleet gap 0.445 m, 0 overlapping pair samples
+Mean moving cars 42.6, largest step 0.191 m, peak braking 9.50 m/s²
+Fixtures 17451, contacts 0
+car[6] id 143 v=4.6 at (-753.9,-552.4) path 9486 conn s=7.4/13.3 next=-1 yield=0 gap=1000000000.0 leader=-99 idle=0.0 pass=0 yaw=120 why=0 room=-1
+car[12] id 76 v=0.0 at (-488.7,-581.9) path 3039 lane s=48.1/52.5 next=-1 yield=0 gap=1000000000.0 leader=-99 idle=5.8 pass=0 yaw=-88 why=0 room=-1
+car[21] id 151 v=4.7 at (-443.8,-562.0) path 9636 conn s=1.2/9.4 next=-1 yield=0 gap=17.0 leader=40 idle=0.0 pass=0 yaw=75 why=0 room=-1
+wait 151 on 125 cycle=0 behind=0.00
+car[23] id 166 v=5.4 at (-588.8,-462.5) path 7224 conn s=1.6/9.8 next=-1 yield=0 gap=1000000000.0 leader=-99 idle=0.0 pass=0 yaw=-72 why=0 room=-1
+car[35] id 171 v=5.0 at (-592.6,-488.8) path 6794 conn s=5.6/13.4 next=-1 yield=0 gap=1000000000.0 leader=-99 idle=0.0 pass=0 yaw=-32 why=0 room=-1
+car[36] id 161 v=5.6 at (-463.6,-370.2) path 7181 conn s=1.5/13.2 next=-1 yield=0 gap=1000000000.0 leader=-99 idle=0.0 pass=0 yaw=99 why=0 room=-1
+car[40] id 125 v=4.0 at (-430.3,-579.5) path 11864 conn s=5.1/7.1 next=-1 yield=0 gap=11.0 leader=38 idle=0.0 pass=0 yaw=60 why=0 room=-1
+wait 125 on 153 cycle=0 behind=0.00
+player path 493 s=192.0 next=6575 yield=0 gap=1000000000.0 leader=-99 pass=0 why=0 room=-1
+wait player on 0 cycle=0 held=0.00
+route lane from=-1 to=-1 len=354.5 fits lanes=131 conns=1724 island=88 off=0.17
+Shipped world
+Key 9 at 75 s, 939.7 m (need 750.0)
+Key 9 seed 3201 120 s, 1303.0 m, stop 0.16 s, 0 hits, player gap 1.181 m, fleet gap 0.212 m, 0 overlapping pair samples
+Mean moving cars 50.0, largest step 0.194 m, peak braking 9.50 m/s²
+Fixtures 17451, contacts 0
+Key 9 at 75 s, 943.6 m (need 750.0)
+Key 9 seed 12345 120 s, 1280.9 m, stop 0.16 s, 0 hits, player gap 0.998 m, fleet gap 0.501 m, 0 overlapping pair samples
+Mean moving cars 49.9, largest step 0.190 m, peak braking 9.50 m/s²
+Fixtures 17451, contacts 0
+Key 7 at 75 s, 477.8 m (need 450.0)
+Key 7 seed 3201 120 s, 641.6 m, stop 7.93 s, 0 hits, player gap 0.260 m, fleet gap 0.431 m, 0 overlapping pair samples
+Mean moving cars 42.5, largest step 0.193 m, peak braking 9.50 m/s²
+Fixtures 17451, contacts 0
