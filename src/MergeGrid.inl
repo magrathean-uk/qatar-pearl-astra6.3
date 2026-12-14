@@ -47,7 +47,7 @@ static constexpr float kMergeGridAdjacent = 1.2f;  // of the lane spacing: adjac
 bool mergeGridEnabled = true;
 mutable int mergeGridHolds = 0;  // decisions where the hold lowered the acceleration of a moving car (diagnostics)
 struct MergeGridShape { float angle = 0, ends = 0, spacing = 0; bool crosses = false, beside = false; };
-struct MergeGridCommit { uint32_t self = 0, other = 0; int lane = -1, node = -1; float since = 0, last = -1; };
+struct MergeGridCommit { uint32_t self = 0, other = 0; int lane = -1, node = -1; float since = 0, last = -1; uint32_t ids = 0; };
 mutable std::vector<MergeGridCommit> mergeGridCommits;
 mutable std::vector<std::pair<int, bool>> mergeGridNodes;  // cache: node, converges
 
@@ -112,14 +112,13 @@ float mergeGridLimit(int self, int k, float reach) const { return mergeGridEdge(
 float mergeGridEdge(int self, int k, float reach, float margin) const {
   const Car& c = cars[self];
   const Car& q = cars[k];
-  const Path& lane = paths[c.path];
-  const float step = meetingStep(q, c);
+  const float step = meetingStep(q, c), end = paths[c.path].len;
   auto clear = [&](float d) {
-    Smp sm = sampleAt(lane, c.s + d);
+    Smp sm = sampleAt(paths[c.path], c.s + d);
     return sweepClear(k, sm.p + perp(sm.t) * c.lat, yawOf(sm.t), c.hl, c.hw, margin, step);
   };
   if (!sweepClear(k, c.p, c.yaw, c.hl, c.hw, margin, step)) return -1;  // already inside: leave it to the rest
-  for (float d = kMergeGridSample; d <= reach + 1e-4f && c.s + d <= lane.len; d += kMergeGridSample) {
+  for (float d = kMergeGridSample; d <= reach + 1e-4f && c.s + d <= end; d += kMergeGridSample) {
     if (clear(d)) continue;
     float lo = d - kMergeGridSample, hi = d;
     for (int i = 0; i < 3; ++i) { const float mid = 0.5f * (lo + hi); (clear(mid) ? lo : hi) = mid; }
@@ -135,9 +134,9 @@ bool mergeGridHold(int self, DrvOut& o) const {
 }
 bool mergeGridApply(int self, DrvOut& o, bool& held) const {
   const Car& c = cars[self];
-  // Commits: drop stale ones (not refreshed, too old, or from a reset whose clock is behind), find this car's.
+  // Commits: drop stale ones (not refreshed, too old, a clock behind, or ids restarted by a reset), find this car's.
   std::erase_if(mergeGridCommits, [&](const MergeGridCommit& r) {
-    return r.last > simTime || simTime - r.last > kMergeGridLive || simTime - r.since > kMergeGridMaxHold;
+    return r.last > simTime || simTime - r.last > kMergeGridLive || simTime - r.since > kMergeGridMaxHold || nextId < r.ids;
   });
   if (!mergeGridEnabled || paths[c.path].conn || c.nextConn < 0 || c.backLeft > 0 || c.passId || c.giveWay > 0 || c.speed < 0) return false;
   const int node = mergeGridNode(c);
@@ -183,7 +182,7 @@ bool mergeGridApply(int self, DrvOut& o, bool& held) const {
     if (mine && mine->other == other) mine->last = simTime;
     else {
       std::erase_if(mergeGridCommits, [&](const MergeGridCommit& r) { return r.self == c.id; });
-      mergeGridCommits.push_back({c.id, other, c.path, node, simTime, simTime});
+      mergeGridCommits.push_back({c.id, other, c.path, node, simTime, simTime, nextId});
     }
   }
   return lowered;
