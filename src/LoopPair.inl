@@ -20,6 +20,26 @@
 // Hook (src/Motion.cpp, sideLockCheck): the grant after exitOverlapPass, and loopPairKeep in the pass-keeping loop.
 bool loopPairOn = true;  // tests switch the rule off (ablation)
 
+// The geometry the rule is written for: q stands on a lane of a closed service way that returns to its own node
+// (returnLane: not a connector, not a ring, edge from == to), and self is on the opposing lane of that same way (the
+// reverse edge, also a return lane), or, once it has started the pass, on the connector leaving that opposing lane
+// (its actual departure by its exit). Any other pair (ordinary roads, a lane pair of two different loops, the same
+// direction, a ring) gets neither the grant nor the keep (Linux key 2 seed 12345 at t99 near -852,-468: an
+// unrelated junction pair took the pass).
+bool loopPairLanes(int self, const Car& q, bool departing) const {
+  const Car& c = cars[self];
+  if (c.path < 0 || q.path < 0 || c.path >= int(paths.size()) || q.path >= int(paths.size())) return false;
+  int lane = c.path;
+  if (paths[lane].conn) {
+    if (!departing) return false;
+    lane = paths[lane].from;
+    if (lane < 0 || lane >= int(paths.size()) || paths[c.path].to == q.path) return false;
+  }
+  if (!returnLane(lane) || !returnLane(q.path)) return false;
+  const int a = paths[lane].edge, b = paths[q.path].edge;
+  return a != b && edges[a].rev == b && edges[b].rev == a;
+}
+
 bool loopPairOpens(int self, const Car& q) const {
   const Car& c = cars[self];
   const Obb other = mkObb(q.p, q.yaw, q.hl, q.hw);
@@ -42,13 +62,14 @@ bool loopPairOpens(int self, const Car& q) const {
 // which these two never were) while the partner still stands within 8 m and the rest of the passer's sweep still
 // only opens the gap.
 bool loopPairKeep(int self, const Car& q) const {
-  return loopPairOn && q.speed <= 0.05f && q.backLeft <= 0 && q.waitingFor == cars[self].id &&
+  return loopPairOn && loopPairLanes(self, q, true) && q.speed <= 0.05f && q.backLeft <= 0 && q.waitingFor == cars[self].id &&
          len(q.p - cars[self].p) < 8 && loopPairOpens(self, q);
 }
 
 bool loopPairPass(int self, int k, const DrvOut& o) const {
   if (!loopPairOn || k < 0 || k >= int(cars.size()) || k == self) return false;
   const Car& c = cars[self]; const Car& q = cars[k];
+  if (!loopPairLanes(self, q, false)) return false;
   if (o.yielding || c.waitingFor != q.id || q.waitingFor != c.id || cycleLength(c.id) != 2) return false;
   if (c.speed > 0.05f || q.speed > 0.05f || c.idle <= 4 || q.idle <= 3 || c.passId || q.passId == c.id || c.backLeft > 0 ||
       q.backLeft > 0 || c.giveWay > 0 || q.giveWay > 0 || c.path == q.path || len(q.p - c.p) >= 8) return false;
