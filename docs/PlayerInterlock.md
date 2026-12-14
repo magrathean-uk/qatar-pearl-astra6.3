@@ -95,3 +95,23 @@ Car braking peaks at the captured -9.5 cap in every build: 974 (control) and 958
 the Cruiser (hook), ordinary car-to-car yields, not the Cruiser. Negative controls refuse the grant for a moving
 Cruiser, a hold under 3 s, a moving car, a car not waiting on the Cruiser, a withdrawing car, a car moved 0.08 m into
 the cushion, a car 1.5 m ahead in the sweep and a third party in the cycle. The original withdrawal controls stay green.
+
+## Exact replay (seed 3201, t753, unrounded)
+The two snapshots above are rounded to the log's 2 to 5 decimals. The unrounded Mac capture
+(`rc23mac/corner33/motion-arm/6-3201.log`, "corner gap" and "npc q") has the Cruiser at (-2501.295166016,
+180.288543701), yaw -3.1044893265 rad, steer 0.0082073379, and 958 at (-2497.403076172, 178.051589966), yaw
+1.0316234827. Real gap there is 0.29999995 m on the Mac (ARM) and 0.30000019 m on Linux x86-64; the sweep dips to
+0.299067 m at +0.5 m and opens to 0.455 m at +1 m. The strict 0.3 m test refused it and the full Mac run held 482 s.
+
+`passOpens` now allows `kSlack` = 2 mm on the 0.3 m opening margin only: the present gap and every sweep sample
+before 1 m must be at least 0.298 m. The 0.4 m margin from 1 m on, every `openingPass` condition, the reverse-step
+cushion, the body and contact checks and the hook are unchanged.
+
+| check (Hostman Linux, `tests/check-playerinterlock.sh`) | result |
+|---|---|
+| hook t753x replay | 958 out 3.03 s, Cruiser 6 m 1.82 s, min real gap 0.2973 m at any substep (floor 0.297), car-car 1.06 m, hits 0 |
+| control t753x (no hook) | lock holds 40 s, min gap 0.3000 m |
+| t760 / t748 (old 0.29 m floor) | unchanged: 0.3021 / 0.3005 m, released; control holds |
+| 958 moved 3.5 mm closer (present 0.2964 m) | refused |
+| 958 moved to present 0.2983 m (sweep dips past the slack) | refused |
+| sweep cut before 1 m (never opens to 0.4 m) | refused |
