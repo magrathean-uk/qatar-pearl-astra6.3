@@ -3228,7 +3228,7 @@ struct Motion::Impl {
     auto blocked = [&](int n) {
       Car test = c;
       test.nextConn = n;
-      if (turnClipsPlayer(test) || turnClashPlayer(test) || insideTurnClash(test)) return true;
+      if (turnClipsPlayer(test) || turnClashPlayer(test) || insideTurnClash(test) || bridgeWaitArcHeld(test)) return true;  // BridgeWait.inl
       for (const Car& q : cars)
         if (c.id != q.id && q.backLeft <= 0 && forecastOverlap(test, q, c.acc, Forecast::Turn)) return true;
       return false;

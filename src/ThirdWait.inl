@@ -82,3 +82,5 @@ bool thirdWaitRoom(const Drv& d, int conn, const Smp& es, const Body& b) const {
   thirdWait.open = true;
   return true;
 }
+
+#include "BridgeWait.inl"  // chooseClearTurn: standing waiter across the arc
