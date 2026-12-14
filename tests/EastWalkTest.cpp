@@ -28,7 +28,7 @@ struct Bins {
     std::map<int,std::vector<Face>> bins;
     void insert(const Face& f) {
         float lo=std::min({f.a.x,f.b.x,f.c.x}),hi=std::max({f.a.x,f.b.x,f.c.x});
-        if (hi<770 || lo>1110 || std::min({f.a.z,f.b.z,f.c.z})>-30 || std::max({f.a.z,f.b.z,f.c.z})<-230) return;
+        if (hi<770 || lo>1200 || std::min({f.a.z,f.b.z,f.c.z})>60 || std::max({f.a.z,f.b.z,f.c.z})<-230) return;
         for (int k=int(lo);k<=int(hi);++k) bins[k].push_back(f);
     }
     // highest face below cap at p (or -99), with its material
@@ -55,10 +55,13 @@ const Way& way(const MapData& map,int64_t id) {
     for (auto& w:map.ways) if (w.id==id && w.get("pearl")=="road") return w;
     throw std::runtime_error("Missing road "+std::to_string(id));
 }
+// 151530016, then 1293795419 from their shared node (s 2688.4).
 struct Axis {
     std::vector<Vec3> p; std::vector<float> acc;
     explicit Axis(const MapData& map) {
         p=way(map,151530016).pts; acc={0};
+        for (auto& w:map.ways) if (w.id==1293795419 && w.get("pearl")=="road" && w.pts.front().x==p.back().x && w.pts.front().z==p.back().z)
+            p.insert(p.end(),w.pts.begin()+1,w.pts.end());
         for (size_t i=1;i<p.size();++i) acc.push_back(acc.back()+length(p[i]-p[i-1]));
     }
     Vec3 at(float s) const {
@@ -97,6 +100,33 @@ void registration(const MapData& map,const Axis& ax) {
         check(f.kind(q.x,q.z)==Ground::Paved && f.height(q.x,q.z)==.17f,"Crossing path not opened");
         check(f.kind(far.x,far.z)==Ground::Land,"Crossing opened the whole bed");
     }
+    // End section: paving, the 2627..2678 strip and the lane behind the sign.
+    Vec3 endPave=ax.point(2690,6.5f), endBed=ax.point(2660,8.35f), bend=ax.point(2718,16.7f), early=ax.point(2630,6.5f), past=ax.point(2645,6.5f);
+    check(base.kind(endPave.x,endPave.z)==Ground::Paved && base.height(endPave.x,endPave.z)>.15f,"End section pavers missing");
+    check(base.kind(endBed.x,endBed.z)==Ground::Land && base.height(endBed.x,endBed.z)==.17f,"End section bed missing");
+    check(base.kind(bend.x,bend.z)==Ground::Paved && base.height(bend.x,bend.z)==.17f,"Lane behind the sign missing");
+    {   // a moved node on 1293795419 keeps exactly the old s 2302..2638 layer
+        MapData m=map;
+        for (auto& w:m.ways) if (w.id==1293795419 && w.get("pearl")=="road") w.pts[2].x+=.1f;
+        TerrainField f(m);
+        check(f.height(lane.x,lane.z)==.17f && f.kind(bed.x,bed.z)==Ground::Land,"Old section lost with 1293795419 moved");
+        check(f.kind(early.x,early.z)==Ground::Paved && f.height(early.x,early.z)>.15f,"Old end lost with 1293795419 moved");
+        check(f.height(past.x,past.z)<.15f && f.height(endBed.x,endBed.z)!=.17f,"End section kept on a moved road");
+    }
+    {   // 1293795419 gone: same
+        MapData m=map;
+        std::erase_if(m.ways,[](const Way& w){return w.id==1293795419;});
+        TerrainField f(m);
+        check(f.height(lane.x,lane.z)==.17f && f.height(past.x,past.z)<.15f,"Absent 1293795419 not handled");
+    }
+    {   // a changed park path keeps the short section, no bend
+        MapData m=map;
+        for (auto& w:m.ways) if (w.id==911504874 && w.get("pearl")=="path") w.pts[8].x+=.5f;
+        TerrainField f(m);
+        Vec3 pave=ax.point(2688,6.5f), after=ax.point(2702,6.5f);
+        check(f.height(lane.x,lane.z)==.17f && f.kind(endBed.x,endBed.z)==Ground::Land,"Short section lost");
+        check(f.kind(pave.x,pave.z)==Ground::Paved && f.height(after.x,after.z)<.15f && f.height(bend.x,bend.z)!=.17f,"Short section extent");
+    }
 }
 
 void verify(const MapData& map) {
@@ -116,7 +146,7 @@ void verify(const MapData& map) {
         bool ok=true, lane=false;
         for (auto& v:m.v) {
             if (v.mat!=Pavers && v.mat!=Sand && v.mat!=Concrete) { ok=false; break; }
-            if (v.p.x<770 || v.p.x>1110 || v.p.z<-230 || v.p.z>-30) { ok=false; break; }
+            if (v.p.x<770 || v.p.x>1200 || v.p.z<-230 || v.p.z>60) { ok=false; break; }
             lane|=v.mat==Concrete && v.c.y>v.c.x+.1f;
         }
         if (ok && lane) mine.push_back(i);
@@ -165,7 +195,7 @@ void verify(const MapData& map) {
                 // over the walk lip only: a 3.5 mm rise, never below it
                 if (road>-50) { check(road<p.y-.003f,"Road paving above or flush with the walk"); minRise=std::min(minRise,p.y-road); }
                 float ground=others.top(p,1);
-                if (ground>-50) check(ground<p.y-.03f,"Terrain surface within 3 cm under the walk at x="+std::to_string(p.x));
+                if (ground>-50) check(ground<p.y-.03f,"Terrain surface within 3 cm under the walk at x="+std::to_string(p.x)+" z="+std::to_string(p.z)+" y="+std::to_string(p.y)+" under "+std::to_string(ground));
             }
         }
     }
@@ -184,7 +214,7 @@ void verify(const MapData& map) {
     check(outer==int(skirtTop.size()),"Return without matching top edge");
     // Stations along the walk.
     auto mat=[&](float s,float d){ uint32_t m=Count; return layer.top(ax.point(s,d),1,&m)>-50?m:uint32_t(Count); };
-    for (float s=2306;s<=2634;s+=2) {
+    for (float s=2306;s<=2730;s+=2) {
         check(mat(s,6.5f)==Pavers,"Pavers missing at s="+std::to_string(s));
         // the walk must lie under the inner edge everywhere (no daylight gap)
         Vec3 r=ax.right(s), c=ax.at(s);
@@ -199,12 +229,30 @@ void verify(const MapData& map) {
         check(mat(s,7.9f)==Pavers && mat(s,8.8f)==Concrete && mat(s,10.8f)==Concrete && mat(s,10.9f)==Count,"Band edges at s="+std::to_string(s));
     }
     for (float s=2368;s<=2480;s+=4) check(mat(s,8.2f)==Count,"Lawn break covered at s="+std::to_string(s));
-    for (float s:{2300.f,2640.f}) check(mat(s,5.5f)==Count,"Spill past ends");
+    for (float s:{2300.f,2738.f}) check(mat(s,5.5f)==Count,"Spill past ends");
+    // End section: joint at 2627, the strip to 2678, attached lane to 2690,
+    // then the lane on park path 911504874 behind the sign and grass between.
+    check(mat(2627,8.35f)==Pavers && mat(2627,9.8f)==Concrete,"Joint at 2627");
+    for (float s:{2632.f,2645.f,2660.f,2675.f})
+        check(mat(s,8.35f)==Sand && mat(s,7.9f)==Pavers && mat(s,8.8f)==Concrete && mat(s,10.8f)==Concrete && mat(s,10.9f)==Count,"End bed at s="+std::to_string(s));
+    for (float s:{2681.f,2686.f}) check(mat(s,8.35f)==Pavers && mat(s,9.8f)==Concrete,"Paver and lane after the bed at s="+std::to_string(s));
+    for (float s=2708;s<=2726;s+=2) {
+        float lo=99,hi=-99;
+        for (float d=8;d<=22;d+=.05f) if (mat(s,d)==Concrete) { lo=std::min(lo,d); hi=std::max(hi,d); }
+        std::printf("lane s %.0f d %.2f..%.2f\n",s,lo,hi);
+        check(lo>10 && hi-lo>2.5f && hi-lo<3.1f,"Lane behind the sign at s="+std::to_string(s));
+        check(mat(s,8.3f)==Count && mat(s,7.8f)==Pavers,"Pavers past the bend at s="+std::to_string(s));
+        check(mat(s,lo-.3f)==Count,"Grass gap at s="+std::to_string(s));
+        if (std::abs(s-2717.6f)<3) check(lo>=15.25f,"Lane on the sign at s="+std::to_string(s));
+    }
+    for (Vec3 foot:{Vec3{1139.376f,0,4.603f},Vec3{1135.827f,0,7.574f}})
+        for (float dx=-.5f;dx<=.5f;dx+=.05f) for (float dz=-.5f;dz<=.5f;dz+=.05f)
+            if (dx*dx+dz*dz<=.25f) check(layer.top({foot.x+dx,0,foot.z+dz},1)<-50,"Layer within 0.5 m of a sign foot");
     check(mat(2520,8.35f)==Count && mat(2530,9.5f)!=Sand,"Crossing at 2530 not open");
     // Recorded paths meeting the strip line d 8.35.
     for (auto& w:map.ways) if (w.get("pearl")=="path") for (size_t i=1;i<w.pts.size();++i) {
         Vec3 a=w.pts[i-1], b=w.pts[i];
-        for (float s=2300;s<=2640;s+=.25f) {
+        for (float s=2300;s<=2740;s+=.25f) {
             Vec3 p=ax.point(s,8.35f), q=ax.point(s+.25f,8.35f);
             float d1=cross2(a,b,p), d2=cross2(a,b,q), d3=cross2(p,q,a), d4=cross2(p,q,b);
             if (d1*d2<0 && d3*d4<0) std::printf("path %lld crosses strip at s %.2f, %s wide %s\n",(long long)w.id,s,w.get("pearl:width").c_str(),w.get("highway").c_str());
@@ -213,7 +261,7 @@ void verify(const MapData& map) {
     // Supported flower intervals for the dressing layer.
     std::printf("EastWalk planted strip (d 7.96..8.74, y .170):");
     bool in=false; float from=0;
-    for (float s=2300;s<=2640;s+=.05f) {
+    for (float s=2300;s<=2740;s+=.05f) {
         auto kind=[&](float d){Vec3 q=ax.point(s,d);return field.kind(q.x,q.z);};
         bool b=mat(s,8.35f)==Sand && kind(8.35f)==Ground::Land && kind(8.05f)==Ground::Land && kind(8.65f)==Ground::Land;
         if (b && !in) from=s;
@@ -224,7 +272,7 @@ void verify(const MapData& map) {
         mine.size(),bytes,bytes+instances*sizeof(Instance),stats.bytes,(55.0*1048576-stats.bytes)/1024);
     std::printf("EastWalk %.0f m2 pavers, %.0f m2 soil, %.0f m2 lane, %d inner and %d outer edges, walk lip %.4f m, max slope %.4f\n",
         area[Pavers],area[Sand],area[Concrete],inner,outer,minRise,maxSlope);
-    check(bytes<125000,"EastWalk budget");
+    check(bytes<190000,"EastWalk budget");  // 110,520 before the end section; net cap 165 kB
     check(area[Sand]>110 && area[Concrete]>300 && area[Pavers]>800,"Coverage");
 }
 } // namespace
