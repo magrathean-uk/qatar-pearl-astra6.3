@@ -86,3 +86,7 @@ fasht_en6	fashtline	0	0	VIVA BAHRIYA		0.670,1.978	^fasht_legend
 fasht_ar6	fashtline	0	0		فيفا بحرية	0.670,2.168	^fasht_legend
 fasht_ten	fashttitle	0	0	THE PEARL QATAR		c,4.468	^fasht_legend
 fasht_tar	fashttitle	0	0		اللؤلؤة قطر	c,4.615	^fasht_legend
+# Al Safliya Street entrance arch (Q_12736 to Q_12741): the crest on the arch and the island fork sign beside it, pinned in the
+# strip between the speed and arrow rows (one bleed of clearance; older texels win where the bleeds meet).
+safliya_pearl	pearlcrest	172	76	THE PEARL QATAR	اللؤلؤة قطر		@16,710
+safliya_fork	islandfork	144	76	The Pearl Island|Gewan Island	جزيرة اللؤلؤة|جزيرة جيوان		@220,710
