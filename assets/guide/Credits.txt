@@ -1,0 +1,86 @@
+THE PEARL   /   QATAR
+
+Map data © OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+
+The simulator includes a locally processed GCC extract from Geofabrik, dated 11 December 2026. The derived map is made available in the application under the Open Database Licence 1.0.
+https://opendatacommons.org/licenses/odbl/1-0/
+https://download.geofabrik.de/asia/gcc-states.html
+
+Qatar Centre for GIS aerial references for the coastline, gardens and road layout.
+https://services.gisqatar.org.qa/server/rest/services/Imagery/QatarSatelitte_WGS84/MapServer
+
+Surface data and sky panoramas supplied by Poly Haven under CC0.
+https://polyhaven.com/
+
+The Leaves, Facade and Merchants atlases are original generated textures. All roads, vehicles, architecture and landscape are modelled geometry. Distances and headings are local estimates. Driving footage supplied visual references. This is an independent simulator.
+
+Field references
+
+The driving and walking films guided the camera survey, architectural details, traffic and planting. The simulator uses its own 3D scene.
+
+Qatarlife  https://www.youtube.com/watch?v=tE02YjCLSuM
+Jidhu Jose  https://www.youtube.com/watch?v=-Ki1Lq1tZJc
+Driving OZ  https://www.youtube.com/watch?v=hpamY0aB8M8
+Ichuzz Bel  https://www.youtube.com/watch?v=WGVDJF9JWBY
+wenika yuda  https://www.youtube.com/watch?v=UZPRvS-APw8
+JM Gaming  https://www.youtube.com/watch?v=E74m1QaNQHE
+Ali Alhiba  https://www.youtube.com/watch?v=AVILtM_8Gog
+Hilton Doha The Pearl  https://www.youtube.com/watch?v=EPX7xhLm78c
+TrvlX  https://www.youtube.com/watch?v=7I_13GDyPlM
+
+The Pearl, Gewan and the hotels
+
+The Pearl Island. District, waterfront and gateway photographs
+https://www.thepearlqatar.com/en/Explore-the-Island/Viva-Bahriya
+https://www.thepearlqatar.com/en/Explore-the-Island/Porto-Arabia
+https://www.thepearlqatar.com/en/Explore-the-Island/QANAT-QUARTIER
+
+Asphalt Floor by eye-candy.xyz and Marble 01 by Rob Tuytel
+https://polyhaven.com/a/asphalt_floor
+https://polyhaven.com/a/marble_01
+
+https://www.thepearlqatar.com/en/Inside-the-Island/Projects/List/UDC-Tower
+https://tower121.com/tower-121/
+https://www.dar.com/projects/gewan-island
+https://www.kempinski.com/en/marsa-malaz-kempinski-the-pearl-doha/gallery
+https://celestyal.com/us/destinations/arabian-gulf
+https://www.harpersbazaar.de/travel/luxusreise-katar-exklusive-reise-guide-fuer-nahen-osten
+
+St. Regis Marsa Arabia Island and Al Qassar elevations
+
+https://pub-mediabox-storage.rxweb-prd.com/exhibitor/products/exh-1803b3e8-3240-4b2a-b3e2-24b54b06d05d/product-documents/pro-43b56a40-f29d-4051-ad99-91f3492785f5/da1c5cc9-d884-4d96-a62f-3126240eccb9.pdf
+https://www.marriott.com/en-us/hotels/dohxr-the-st-regis-doha/photos/
+https://pub-mediabox-storage.rxweb-prd.com/exhibitor/products/exh-d48d96a2-7be0-4ee3-9623-3a59a5df5788/product-documents/pro-4cd0dc7a-1871-4c18-9d24-a00585f90789/fc2e9a1a-bc0c-4a2f-a118-ebc263f10200.pdf
+
+Land Cruiser 300
+
+https://www.toyotaqatar.com/vehicle/Land-Cruiser
+https://www.saharamotorsuae.com/uploads/pdf/250227129542025%20MODEL%20TOYOTA%20LAND%20CRUISER%20300%20VXR%20V6%203.5L%207-SEATER%20AUTOMATIC%20TRANSMISSION%20%281%29.pdf
+
+Lighting and cinematography
+
+Qwantani Afternoon (Pure Sky) by Greg Zaal and Jarod Guest
+https://polyhaven.com/a/qwantani_afternoon_puresky
+
+Citrus Orchard (Pure Sky) by Dimitrios Savva and Jarod Guest
+https://polyhaven.com/a/citrus_orchard_puresky
+
+The owner supplied a film of Sutro Baths as a visual reference. PeterGPT’s Twelve Steps from the Sea informed the treatment of reflected light and motion during a turn. The Pearl has its own camera, renderer, models, audio and locations.
+https://github.com/petergpt/cpp-3d-styles/tree/main/films/twelve-steps-from-the-sea
+
+Hamad bin Jassim bin Jaber Al Thani Mosque
+https://udcqatar.com/en/Media-Room/Press-Releases/2023-27-12-Inauguration-of-Hamad-bin-Jassim-bin-Jaber-Al-Thani-Mosque-at-The-Pearl-Island
+https://thepeninsulaqatar.com/article/28/12/2023/new-mosque-at-the-pearl-island-unveils-baroque-style-architecture-in-qatar
+https://www.doha.directory/hamad-bin-jassim-bin-jaber-al-thani-mosque-stands-out-as-the-first-to-embrace-the-new-baroque-architectural-design-style/1994/n
+
+Clipped foliage
+
+Para, Hedge seamless texture pack, CC0. The simulator uses the original image vegetation_hedge_22.png.
+https://opengameart.org/content/hedge-seamless-texture-pack
+
+Research and computing
+
+The vision survey used public model weights on AIRR at Isambard-AI. The application runs offline. It contains the map, meshes generated at launch, surface art, light fields and sound synthesis. It does not require access to a cluster or an inference service.
+https://huggingface.co/depth-anything/DA3NESTED-GIANT-LARGE
+https://huggingface.co/nvidia/segformer-b5-finetuned-cityscapes-1024-1024

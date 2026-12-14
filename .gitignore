@@ -1,0 +1,4 @@
+.DS_Store
+/build/
+/assets/ambient/groundlight.pgl
+/assets/sky/probes.prb

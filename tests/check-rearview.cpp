@@ -1,0 +1,125 @@
+#include "RenderScene.hpp"
+#include "Vehicles.hpp"
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+int main() {
+  using namespace pearl;
+  using namespace pearl::render;
+  Scene scene;
+  Fleet fleet;
+  buildVehicles(scene, fleet);
+  assert(fleet.cabin < scene.meshes.size());
+  std::vector<std::array<MirrorLocal, 3>> mirrors;
+  std::vector<Bounds> models;
+  for (const auto &mesh : scene.meshes) {
+    mirrors.push_back(mirrorGeometry(mesh));
+    models.push_back(bounds(mesh));
+  }
+  std::vector<MirrorOcclusion> occlusion(scene.meshes.size());
+  occlusion[fleet.cabin].build(scene.meshes[fleet.cabin]);
+  const auto &cabin = mirrors[fleet.cabin];
+  for (int i = 0; i < 3; ++i) {
+    assert(cabin[i].present && cabin[i].radius > .01f &&
+           cabin[i].aspect >= 1.f);
+    std::printf("face %d local=(%.3f %.3f %.3f) aspect=%.2f\n", i,
+                cabin[i].centre.x, cabin[i].centre.y, cabin[i].centre.z,
+                cabin[i].aspect);
+  }
+  Pose player;
+  Frame frame;
+  frame.camera.p = {-.365f, 1.635f, .08f};
+  drawVehicles(frame, fleet, player, {}, true);
+  assert(frame.dynamic.size() >= 2 && frame.dynamic[0].mesh == fleet.cabin);
+  for (int i = 0; i < 3; ++i) {
+    Vec3 d = cabin[i].centre - frame.camera.p;
+    frame.camera.yaw = std::atan2(d.x, -d.z);
+    frame.camera.pitch = std::atan2(d.y, std::hypot(d.x, d.z));
+    View view(frame, 1280, 720);
+    auto selected = findCabinMirrors(frame, view, mirrors, occlusion);
+    assert(selected.instance == 0 && selected.steering == 1 &&
+           (selected.visible & (1u << i)));
+    Frame rear = rearFrame(frame, frame.dynamic[0], cabin[i], i);
+    assert(std::cos(rear.camera.yaw) < -.98f);
+    std::printf("look %d mask=%u rearYaw=%.3f\n", i, selected.visible,
+                rear.camera.yaw);
+  }
+  frame.camera.yaw = 3.14159265f;
+  frame.camera.pitch = 0;
+  View away(frame, 1280, 720);
+  auto hidden = findCabinMirrors(frame, away, mirrors, occlusion);
+  assert(hidden.instance == 0 && hidden.visible == 0);
+  Frame chase;
+  chase.camera.p = {0, 3, 8};
+  drawVehicles(chase, fleet, player, {}, false);
+  View chaseView(chase, 1280, 720);
+  assert(findCabinMirrors(chase, chaseView, mirrors, occlusion).instance < 0);
+  // Rear list excludes both player rig meshes while retaining a car behind.
+  frame.camera.yaw = 0;
+  frame.camera.pitch = 0;
+  Instance back;
+  back.mesh = fleet.body[1];
+  back.p = {0, 0, 12};
+  Instance front = back;
+  front.p.z = -12;
+  frame.dynamic.push_back(back);
+  frame.dynamic.push_back(front);
+  Frame backFrame = rearFrame(frame, frame.dynamic[0], cabin[2], 2);
+  View backView(backFrame, 384, 192);
+  DrawList rear;
+  collectRear(backView, {}, frame.dynamic, models, 0, 1, rear);
+  assert(!rear.instances.empty());
+  for (const auto &batch : rear.batches)
+    assert(batch.mesh != fleet.cabin && batch.mesh != fleet.steering);
+  std::printf("rear traffic instances=%zu, cockpit and wheel excluded\n",
+              rear.instances.size());
+  // A fully obscured face must not request a rear render.
+  Mesh small;
+  auto addQuad = [&](float z, float half, Material material, float u) {
+    uint32_t n = uint32_t(small.v.size());
+    small.v.push_back({{-.365f - half, 1.635f - half, z},
+                       {0, 0, 1},
+                       u,
+                       1,
+                       {1, 1, 1},
+                       material});
+    small.v.push_back({{-.365f + half, 1.635f - half, z},
+                       {0, 0, 1},
+                       u + 1,
+                       1,
+                       {1, 1, 1},
+                       material});
+    small.v.push_back({{-.365f + half, 1.635f + half, z},
+                       {0, 0, 1},
+                       u + 1,
+                       0,
+                       {1, 1, 1},
+                       material});
+    small.v.push_back({{-.365f - half, 1.635f + half, z},
+                       {0, 0, 1},
+                       u,
+                       0,
+                       {1, 1, 1},
+                       material});
+    for (uint32_t k : {0, 1, 2, 0, 2, 3})
+      small.i.push_back(n + k);
+  };
+  addQuad(-.5f, .1f, Chrome, 2048);
+  addQuad(-.2f, .5f, Interior, 0);
+  std::vector<std::array<MirrorLocal, 3>> singleGeometry{mirrorGeometry(small)};
+  std::vector<MirrorOcclusion> singleOcclusion(1);
+  singleOcclusion[0].build(small);
+  Frame synthetic;
+  synthetic.camera.p = {-.365f, 1.635f, .08f};
+  synthetic.dynamic.push_back({0});
+  View syntheticView(synthetic, 640, 360);
+  assert(findCabinMirrors(synthetic, syntheticView, singleGeometry,
+                          singleOcclusion)
+             .visible == 0);
+  small.i.resize(6);
+  singleOcclusion[0].build(small);
+  assert(findCabinMirrors(synthetic, syntheticView, singleGeometry,
+                          singleOcclusion)
+             .visible == 1);
+  std::puts("fully occluded and visible mirror selection passed");
+}

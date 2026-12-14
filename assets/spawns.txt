@@ -1,0 +1,11 @@
+# World X, Z, clockwise heading in degrees, name
+-386.56 -753.32 13.31 Qanat Quartier
+-2316.39 -381.94 94.57 Abraj Quartier
+-1010.15 -323.66 229.10 Porto Arabia
+108.12 130.61 207.00 Medina Centrale
+755.87 -103.55 76.89 Viva Bahriya
+-658.12 -804.43 334.21 Corso Venezia
+-284.11 -631.53 77.48 Marsa Malaz
+1645.92 1004.67 137.87 Fasht Al Heraif
+-545.84 -516.93 94.89 Pearl Boulevard
+-2110.00 -310.00 106.00 Al Safliya Street

@@ -1,0 +1,100 @@
+# name	kind	w	h	en	ar	opt   (tools/signs/make_atlas.mm packs these into assets/textures/Sign.png and src/SignsAtlas.hpp)
+# Names are the real OSM name:en / name:ar of the mapped streets and places (c) OpenStreetMap contributors, ODbL 1.0.
+warn_ped	tri_ped	448	448			
+warn_cross	tri_cross	448	448			
+warn_round	tri_round	448	448			
+warn_hump	tri_hump	448	448			
+speed_25	speed	224	224	25		
+speed_30	speed	224	224	30		
+speed_40	speed	224	224	40		
+speed_50	speed	224	224	50		
+speed_60	speed	224	224	60		
+speed_80	speed	224	224	80		
+speed_100	speed	224	224	100		
+stop	stop	320	320	STOP	قف	
+arrow_left	arrow	256	256			left
+arrow_right	arrow	256	256			right
+bus_stop	busstop	384	256	Bus stop	موقف حافلات	
+flag_qatar	flag	640	256			
+go	go	256	256	GO	سر	
+# The surveyed Pearl Boulevard portal prints (Q_12720 to Q_12728): opt "tab" is the 5.5 x 3.4 m left board, "exit" the
+# 3.8 x 3.5 m right one; lines split on '|' (tab, left, right / upper, lower, exit band). See docs/GantryInk.md.
+gantry_pearl	gantry	992	272	Qanat Quartier|Viva Bahriya|Medina Centrale	قناة كارتيه|فيفا بحرية|مدينا سنترال	tab
+gantry_porto	gantry	992	272	Porto Arabia|Gewan Island|EXIT	بورتو ارابيا|جزيرة جيوان|مخرج	exit
+gantry_marsa	gantry	992	272	Marsa Malaz	مرسى ملاذ	right
+gantry_lusail	gantry	992	272	Lusail Street	شارع لوسيل	left
+blade_street_201	blade	480	128	Street 201	شارع 201	
+blade_corso_venezia	blade	480	128	Corso Venezia	شارع فينيسيا	
+blade_al_safliya	blade	480	128	Al Safliya Street	السافلية	
+blade_pearl_boulevard	blade	480	128	Pearl Boulevard	شارع اللؤلؤة	
+blade_street_100	blade	480	128	Street 100	شارع 100	
+blade_street_202	blade	480	128	Street 202	شارع 202	
+blade_khirregana	blade	480	128	Hayr Al Khirregana	هير الخرقانه	
+blade_porto_arabia	blade	480	128	Porto Arabia	بورتو أرابيا	
+# Fictional bilingual tenants. English and Arabic are separate shaped runs.
+sunbul	fascia	2016	304	Sunbul Bakery	مخبز سنبل	wheat
+shiraa	fascia	2016	304	SHIRAA RESTAURANT	مطعم شراع	sail
+layl	fascia	2016	304	LAYL PERFUMES	عطور ليل	flacon
+dallah	fascia	2016	304	Dallah Café	مقهى دلّة	pot
+nawwar	fascia	2016	304	Nawwar Flowers	زهور نوّار	flower
+layan	fascia	2016	304	LAYAN SILKS	حرائر ليان	silk
+sadaf	fascia	2016	304	Sadaf Ceramics	خزف صدف	shell
+waraq	fascia	2016	304	Waraq Books	مكتبة ورق	book
+mawj	fascia	2016	304	Mawj Restaurant	مطعم موج	fish
+louz	fascia	2016	304	Louz Sweets	حلويات لوز	almond
+samar	fascia	2016	304	SAMAR COFFEE	قهوة سمر	bean
+simsim	fascia	2016	304	Simsim Oven	فرن سمسم	oven
+# Enamel projecting signs use the short form of the same name.
+sunbul_disc	enamel	640	640	Sunbul	سنبل	wheat
+shiraa_disc	enamel	640	640	SHIRAA	شراع	sail
+layl_disc	enamel	640	640	LAYL	ليل	flacon
+dallah_disc	enamel	640	640	Dallah	دلّة	pot
+nawwar_disc	enamel	640	640	Nawwar	نوّار	flower
+sadaf_disc	enamel	640	640	Sadaf	صدف	shell
+mawj_disc	enamel	640	640	Mawj	موج	fish
+louz_disc	enamel	640	640	Louz	لوز	almond
+samar_disc	enamel	640	640	SAMAR	سمر	bean
+# W_2081, W_2082. The last road shelf has 112 pixels of usable height.
+marina_quartier	marina	352	108	MARINA QUARTIER	مارينا كارتييه
+marina_notice	notice	80	108	991
+marina_fan	fan	108	108
+marina_stripe	stripe	224	96
+# Teatro car park portal (#22, Q_8494, Q_8507). An eighth column marks a panel added after the sheet was
+# frozen: its value is extra left padding, and such panels bleed before the older ones, so every older
+# texel is unchanged. 6 px gives the first board a full left bleed clear of marina_stripe's.
+teatro_resident	teatro	440	108	RESIDENTIAL PARKING ENTRANCE	مدخل مواقف السكان	resident	6
+teatro_parking	teatro	440	108	PARKING ENTRANCE	مدخل المواقف	parking	0
+teatro_arrow	plaque	104	108				0
+# Street 100 Beach Centrale no-parking post (Q_9102 to Q_9114). An eighth column "@x,y" pins a late panel to the
+# free road-quadrant corner right of warn_hump, clear of every older panel and bleed. The plaque's opt is its second English line.
+tow_no_parking	noparking	176	74	No Parking	ممنوع الوقوف		@1862,10
+tow_plaque	towplaque	176	124	No Parking	ممنوع الوقوف|منطقة سحب المركبات	Tow Away Zone	@1862,104
+# Floresta circle approach sign, 50 m before the circle on Pearl Boulevard (fashtPanel33, blueFrame33 c26/c36, Q_9178).
+# "=x,y" pins a panel to a free rectangle anywhere on the 4096 sheet (here the empty strip under the fascias); "^panel" rows are
+# legend lines packed inside it (w and h come from CoreText; opt is the line's left edge and centre height on the sign in metres,
+# "c," centres it). See docs/FashtPanel.md.
+fasht_legend	fasht	2016	50				=2064,4036
+fasht_en1	fashtline	0	0	LA PLAGE VILLAS (SOUTH & EAST)		-0.906,3.611	^fasht_legend
+fasht_ar1	fashtline	0	0		لا بلاج فيلا (جنوب وشرق)	-0.906,3.795	^fasht_legend
+fasht_en2	fashtline	0	0	FLORESTA GARDENS		-0.906,3.157	^fasht_legend
+fasht_ar2	fashtline	0	0		حدائق فلورستا	-0.906,3.355	^fasht_legend
+fasht_en3	fashtline	0	0	BAHRI VILLAS (SOUTH)		-0.906,2.681	^fasht_legend
+fasht_ar3	fashtline	0	0		بحري فيلا (جنوب)	-0.906,2.893	^fasht_legend
+fasht_en4	fashtline	0	0	BAHRI VILLAS (NORTH)		-1.652,1.978	^fasht_legend
+fasht_ar4	fashtline	0	0		بحري فيلا (شمال)	-1.652,2.168	^fasht_legend
+fasht_en5	fashtline	0	0	GIARDINO VILLAGE		-1.652,1.509	^fasht_legend
+fasht_ar5	fashtline	0	0		قرية جياردينو	-1.652,1.707	^fasht_legend
+fasht_en6	fashtline	0	0	VIVA BAHRIYA		0.670,1.978	^fasht_legend
+fasht_ar6	fashtline	0	0		فيفا بحرية	0.670,2.168	^fasht_legend
+fasht_ten	fashttitle	0	0	THE PEARL QATAR		c,4.468	^fasht_legend
+fasht_tar	fashttitle	0	0		اللؤلؤة قطر	c,4.615	^fasht_legend
+# Al Safliya Street entrance arch (Q_12736 to Q_12741): the crest on the arch and the island fork sign beside it, pinned in the
+# strip between the speed and arrow rows (one bleed of clearance; older texels win where the bleeds meet).
+safliya_pearl	pearlcrest	172	76	THE PEARL QATAR	اللؤلؤة قطر		@16,710
+safliya_fork	islandfork	144	76	The Pearl Island|Gewan Island	جزيرة اللؤلؤة|جزيرة جيوان		@220,710
+# Al Safliya Street entrance verge posts by the gate booths (Q_12728 to Q_12734): weight limit plate, no-motorcycle disc and
+# its 9PM-7AM time plate. Stored sideways in the free strip right of safliya_fork: drawn upright, turned 90 degrees clockwise,
+# so each sign's top faces +x on the sheet (tile w = sign height). See docs/EntryPrint.md.
+entry_weight	weightlimit	126	76	WEIGHT LIMIT|40T|40T|32T			@385,710
+entry_bike	nobike	76	76				@531,710
+entry_hours	nighthours	38	76	9PM-7AM			@627,710
