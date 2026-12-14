@@ -31,12 +31,35 @@ One (Cruiser ghost, corridor sample) pair is spared only when all hold:
 - the pilot is itself waiting on this very driver (`ap.waitingFor == d.id`, measured by the last pilot decision);
 - sample and ghost within 1.3 m of the sweep's height (pilotContact's own deck limit);
 - the sweep reaches at least as far as the ghost claims (ghost distance + Cruiser half length);
-- the sweep, with 0.35 m margin, misses the driver's body at that sample and at its present pose.
+- the sweep, with 0.35 m margin, misses the driver's body at that sample and at its present pose;
+- bend class (`playerWakeBend`): the ghost meets the car at its present footprint (corridor sample within the car's half
+  length; incident 0.0-0.2 m), the car is ahead of the Cruiser, faces it (cos >= 0.87; incident 1.00) and drives at
+  least 120 degrees against its heading (incident 163-166), and the sweep has turned at least 30 degrees by its end
+  (incident 53) to the side away from the car.
 
 For BrakeWatch the same test runs over the fine samples (0.25 m) the ghost meets inside the near stretch; the ghost is
 left out of the fine walk only when every one of them passes. Anything the real sweep does meet keeps the hit: cut-ins,
 oncoming, crossing, side slips the pilot really drives. Other bodies, other cars' ghosts, give-ways, sweeps and the
 swept-body guard are unchanged. No ids, coordinates, lanes, seeds or timings.
+
+## Bend qualification (wakebend)
+
+The sweep test alone also spared ghosts outside this class. check-routequeue key 7 / 12345 (plain map) at 91.917 s: the
+pilot waits on car 94, 31.7 m ahead and 9.1 m to the side, crossing the Cruiser's nearly straight course (sweep turn 12
+degrees by its end, ghost on the sweep centreline). The 0.7 s ghost met car 94's corridor 24 m down it, not at the car, and
+the sweep missed that sample by a hair. That single spared pair retimed the fleet: a 144.32 m/s^2 stop of car 374 at
+262.7 s, 186 m from the Cruiser. Later in that retimed drive it also spared a car heading away ahead (dyaw 8 degrees, 417 s)
+and a car on another branch approaching from the side (dyaw 87-137 degrees, hits 3-38 m down its corridor, 520-523 s).
+None of these is the incident geometry, so `playerWakeBend` now gates the exception. Pairs the sweep test alone would
+spare but the bend class rejects are counted in `playerWakeExcluded` and keep the ghost. `-DPEARL_PLAYERWAKE_TRACE`
+prints one line per spared or excluded pair with its geometry (stage builds only).
+
+After the fix the key 7 / 12345 drive spares nothing in 1,200 s (134 excluded pair checks, 0 spared), reproduces the
+stock rule exactly (8,489.2 m, peak braking 9.50 m/s^2) and the incident spares the same 3 pairs as before.
+
+New controls in `check-playerwake.sh`: the incident car turned to head away from the Cruiser keeps its ghost hit (the
+sweep test alone would spare it, excluded 1); the key 7 / 12345 drive to 300 s must spare nothing, exclude the 91.9 s
+crossing approach, keep fleet braking under 9.6 m/s^2 and print a ROUTE line identical to the stock build's.
 
 ## Evidence (Linux, hostman)
 
