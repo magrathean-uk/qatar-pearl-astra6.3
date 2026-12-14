@@ -169,7 +169,7 @@ for n, (k, v) in enumerate(
         ("T / I", "Canal tour / Isola Dana"),
         ("J", "St Regis arrival"),
         ("V / G", "Venezia / Porto gateway"),
-        ("E", "East to Viva Bahriya"),
+        ("E / F", "Viva Bahriya / Floresta Gardens"),
         ("Delete", "Reset car"),
         ("L", "Cycle four daylight settings"),
         ("N", "Switch night on or off"),
