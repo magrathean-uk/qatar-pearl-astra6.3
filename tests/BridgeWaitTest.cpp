@@ -249,7 +249,8 @@ void replay(Motion& m, const Graph& g) {
   auto isKey = [](uint32_t id) { return id == 759 || id == 738; };
   float gap = 100, keyGap = 100, cruiserGap = 100, step = 0, braking = 0, reverse = 0;
   int backs = 0, tick = 0;
-  float t759 = -1, t738 = -1, tPlayer = -1, stood = 0, stoodMax = 0;
+  float t759 = -1, t738 = -1, tPlayer = -1, stood = 0, stoodMax = 0, keyStood = 0, keyStoodMax = 0;
+  int creeps = 0; uint32_t firstCreep = 0;  // creep ticks (bend relief crawls), first car to crawl
   const V2 start759 = sim.cars[index(sim, 759)].p, start738 = sim.cars[index(sim, 738)].p, startP = sim.P.p;
   for (; tick < 60 * 120; ++tick) {
     const auto before = m.traffic();
@@ -259,7 +260,11 @@ void replay(Motion& m, const Graph& g) {
     const float t = (tick + 1) / 120.f;
     for (uint32_t id : {759u, 738u})
       if ((id == 759 ? t759 : t738) < 0 && index(sim, id) < 0) { check(false, "a key driver vanished before leaving"); return; }
-    for (const Car& c : sim.cars) { if (c.backLeft > 0) ++backs; reverse = std::max(reverse, -c.speed); }
+    for (const Car& c : sim.cars) {
+      if (c.backLeft > 0) ++backs;
+      if (c.creepLeft > 0) { ++creeps; if (!firstCreep) firstCreep = c.id; }
+      reverse = std::max(reverse, -c.speed);
+    }
     reverse = std::max(reverse, -sim.P.u);
     for (size_t i = 0; i < after.size(); ++i) {
       const TrafficCar* was = find(before, after[i].id);
@@ -285,12 +290,24 @@ void replay(Motion& m, const Graph& g) {
     if (int k = index(sim, 738); t738 < 0 && len(sim.cars[k].p - start738) > 12) t738 = t;
     if (tPlayer < 0 && len(sim.P.p - startP) > 30) tPlayer = t;
     stood = std::fabs(sim.P.u) < .05f ? stood + 1.f / 120 : 0; stoodMax = std::max(stoodMax, stood);
+    // 738 standing on its lane before it gets out (the stuck turn)
+    if (int k = index(sim, 738); t738 < 0) {
+      keyStood = sim.cars[k].speed < .05f ? keyStood + 1.f / 120 : 0; keyStoodMax = std::max(keyStoodMax, keyStood);
+    }
     if (t759 > 0 && t738 > 0 && tPlayer > 0 && t > tPlayer + 3) break;
   }
   std::printf("     759 out %.3f s, 738 out %.3f s, Cruiser 30 m %.3f s, Cruiser longest stand %.2f s; min gap all %.4f m, key %.4f m, key-Cruiser %.4f m; step %.4f m; braking %.2f m/s^2; reverse %.3f m/s; withdrawal ticks %d; hits %d\n",
               t759, t738, tPlayer, stoodMax, gap, keyGap, cruiserGap, step, braking, reverse, backs, m.telemetry().hits);
+  std::printf("     738 longest stand before out %.2f s; creep ticks %d (first car %u)\n", keyStoodMax, creeps, firstCreep);
   const bool clear = keyGap > .05f && cruiserGap > .3f && step < .3f && braking < 9.6f && reverse < 1e-3f && !m.telemetry().hits && !backs;
-#ifdef BRIDGEWAIT_CONTROL
+#if defined(BRIDGEWAIT_RELIEF)
+  // Hook-free with production BendRelief: the blocked turn still jams 738, and
+  // only bend relief's checked crawl clears it, inside 20 s, under every guarded check.
+  check(keyStoodMax >= 4 && creeps > 0, "relief control: 738 stands stuck at least 4 s until bend relief crawls a car clear");
+  check(t759 > 0 && t738 > 0 && tPlayer > 0 && t759 < 20 && t738 < 20 && tPlayer < 20,
+        "relief control: 759, 738 and the Cruiser all get through inside 20 s");
+  check(clear, "clearance, no contact, no jump, no reversal or withdrawal, braking within 9.5");
+#elif defined(BRIDGEWAIT_CONTROL)
   check(t738 < 0 && t759 < 0 && tPlayer < 0, "control: 759, 738 and the Cruiser all still stand after 60 s");
 #else
   check(t759 > 0 && t738 > 0 && tPlayer > 0, "fix: 759, 738 and the Cruiser all get through");
