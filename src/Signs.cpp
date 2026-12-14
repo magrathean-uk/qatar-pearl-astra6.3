@@ -297,14 +297,28 @@ struct Planner {
       if (!clear(pr, 1.6f) || !clear(pl, 1.6f)) continue;
       add("booth_R", pr, yawFacing(-rightOf(t)), r.w->id, 615999327, "Abraj arrival booth, right of the carriageway", true);
       add("booth_L", pl, yawFacing(rightOf(t)), r.w->id, 615999327, "Abraj arrival booth, left of the carriageway", true);
-      for (float sgn : {1.f, -1.f}) {   // flags on both verges just beyond the booths, faces towards the road
-        float s2 = s + 13.f; Vec3 c2, t2; pointAt(r, s2, c2, t2);
-        Vec3 p = c2 + rightOf(t2) * (sgn * verge(r, 0.9f)); p.y = deckY(r, s2) + 0.1f;
-        add("flagpole", p, yawFacing(-rightOf(t2) * sgn), r.w->id, 615999327, "Qatar flag at the arrival booths");
-      }
-      float s3 = s + 30.f; Vec3 c3, t3; pointAt(r, s3, c3, t3);
-      Vec3 p3 = c3 + rightOf(t3) * verge(r, 1.0f); p3.y = deckY(r, s3) + 0.1f;
-      add("pennant", p3, yawOf(t3), r.w->id, 615999327, "pennant post");
+      // Flags 13 m and the pennant 30 m beyond the booths on the contiguous 618291767 -> 615999327 reference
+      // (porchPoints35, docs/BoothFlags.md). Past the booth way's end a station carries on along 615999327 from their
+      // exact shared node; without that continuation nothing is placed (pointAt would clamp both onto one spot).
+      // A post slides at most 3 m along it while its 0.3 m disc touches a carriageway or comes within 0.4 m of a fitting.
+      auto post = [&](const char* key, float st, float sgn, float extra, bool face, const char* why) {
+        for (float slide : {0.f, 1.f, -1.f, 2.f, -2.f, 3.f, -3.f}) {
+          const RoadRef* q = &r; float sq = st + slide;
+          if (sq > r.L) {
+            auto nx = net.byId.find(615999327); if (r.w->id != 618291767 || nx == net.byId.end()) return;
+            q = &net.roads[nx->second]; sq -= r.L;
+            Vec3 a = r.w->pts.back(), b = q->w->pts.front(); if (a.x != b.x || a.z != b.z) return;
+          }
+          if (sq < 0 || sq > q->L) continue;
+          Vec3 c2, t2; pointAt(*q, sq, c2, t2);
+          Vec3 p = c2 + rightOf(t2) * (sgn * verge(*q, extra)); p.y = deckY(*q, sq) + 0.1f;
+          bool berth = std::none_of(out.begin(), out.end(), [&](const Placement& o) {
+            return std::hypot(o.p.x - p.x, o.p.z - p.z) < (o.key.starts_with("booth_") ? 1.5f : .3f) + .7f; });
+          if (berth && add(key, p, face ? yawFacing(-rightOf(t2) * sgn) : yawOf(t2), q->w->id, 615999327, why, false, .3f)) return;
+        }
+      };
+      for (float sgn : {1.f, -1.f}) post("flagpole", s + 13.f, sgn, .9f, true, "Qatar flag at the arrival booths");   // faces the road
+      post("pennant", s + 30.f, 1.f, 1.f, false, "pennant post");
       break;
     }
   }
