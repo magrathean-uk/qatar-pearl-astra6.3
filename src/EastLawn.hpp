@@ -25,8 +25,15 @@ constexpr Control controls[]{
     {151530020,3,0xd39ee39d}, {151530018,2,0x3d949643}, {1028088160,1,0xe810a57b},
     {151530026,3,0x3cb8a544}
 };
+// Way 1293795419 carries Drive 23 from the end of 151530016 (s2688.36) to
+// the fountain junction. It guards only the tail beyond the 2651 bay, so a
+// changed or missing junction leg leaves the original surveyed garden intact.
+constexpr Control tailControl{1293795419,2,0x5df34dca};
+constexpr float nose=2744.f;  // round end of the splitter, 2 m short of the junction node at 2746.06
 struct Axis {
     std::array<const Way*,std::size(controls)> ways{};
+    const Way* tail=nullptr;
+    float tailStart=0;
     bool load(const MapData& map) {
         ways.fill(nullptr);
         for (auto& w:map.ways) {
@@ -51,7 +58,46 @@ struct Axis {
         }
         return std::find(ways.begin(),ways.end(),nullptr)==ways.end();
     }
+    // After load(). Same tag and ordered centimetre guard, and the tail must
+    // start on the exact end node of 151530016. at() is unchanged until then.
+    bool extend(const MapData& map) {
+        tail=nullptr;
+        const Way* found=nullptr;
+        for (auto& w:map.ways) if (w.id==tailControl.id) {
+            if (found || w.get("pearl")!="road" || w.closed || isRoundabout(w) || w.get("highway")!="secondary" ||
+                !isDrivable(w) || w.get("oneway")!="yes" || w.get("lanes")!="2" || w.get("pearl:lanes")!="2" ||
+                w.get("pearl:lane_width")!="3.4" || w.get("pearl:width")!="6.8" || w.get("surface")!="asphalt" ||
+                w.get("turn:lanes")!="left|through;right" || !w.get("sidewalk").empty() || !w.get("width").empty() ||
+                !w.get("layer").empty() || isBridge(w) || isTunnel(w) || w.pts.size()<2) return false;
+            uint32_t h=2166136261u;
+            for (Vec3 p:w.pts) {
+                if (p.y!=0 || !(std::abs(p.x)<2000 && std::abs(p.z)<500)) return false;
+                for (float u:{p.x,p.z}) h=(h^uint32_t(std::lround(u*100)))*16777619u;
+            }
+            if (h!=tailControl.shape) return false;
+            found=&w;
+        }
+        if (!found || !ways[2]) return false;
+        const auto& p=ways[2]->pts;
+        if (found->pts.front().x!=p.back().x || found->pts.front().z!=p.back().z) return false;
+        float len=0;
+        for (size_t k=1;k<p.size();++k) len+=length(p[k]-p[k-1]);
+        tailStart=2259.4f+len;
+        tail=found;
+        return true;
+    }
     Vec3 at(float s) const {
+        if (tail && s>=tailStart) {
+            s-=tailStart;
+            const auto& p=tail->pts;
+            for (size_t k=1;k<p.size();++k) {
+                Vec3 line=p[k]-p[k-1];
+                float len=length(line);
+                if (s<=len) return p[k-1]+line*(s/len);
+                s-=len;
+            }
+            return p.back();
+        }
         int i=s>=2259.4f?2:s>=2162.6f?1:0;
         s-=i==0?1644.28f:i==1?2162.6f:2259.4f;
         const auto& p=ways[i]->pts;
@@ -104,10 +150,19 @@ struct Surface {
             };
             // Distant asphalt spans chords over 14 m. Ease the outside
             // of the long east bend another 10 cm away from those chords.
-            float a=limit(-.5f)+.50f, b=limit(.5f)-.54f-.10f*std::clamp((s-2375)/20,0.f,1.f);
+            // A RoadMark reaches 3.95 m at 2723 on the approach to the junction:
+            // hold the splitter turf another 0.22 m off the near kerb from 2716.5.
+            float a=limit(-.5f)+.50f+.22f*std::clamp((s-2716.5f)/4,0.f,1.f), b=limit(.5f)-.54f-.10f*std::clamp((s-2375)/20,0.f,1.f);
             if (asphalt(5.6f) || a<3.75f || b>20 || b-a<2) return false;
+            // Round the splitter nose over its last half width (Q_9194, 9208).
+            if (float r=(b-a)*.5f, u=s-(nose-r); u>0) {
+                float h=std::max(.3f,std::sqrt(std::max(0.f,r*r-u*u))), c=(a+b)*.5f;
+                a=c-h;
+                b=c+h;
+            }
             float mid=(a+b)*.5f+bend;
-            float half=.49f+.035f*std::sin(s*.57f)+.018f*std::sin(s*1.93f);
+            // The cap only narrows the bands inside the nose, where b-a < 1.47.
+            float half=std::min(.49f+.035f*std::sin(s*.57f)+.018f*std::sin(s*1.93f),(b-a)*.3f);
             if (mid-half<=a || mid+half>=b) return false;
             Row r{s,{p+n*a,p+n*(mid-half),p+n*(mid+half),p+n*b},finish};
             auto obstructed=[&](Vec3 q) {
@@ -129,12 +184,13 @@ struct Surface {
             leg.push_back(r);
             return true;
         };
-        auto span=[&](Leg& leg,float end,Finish mat,float bow=0.f,float spacing=2.5f,float phase=1) {
+        auto span=[&](Leg& leg,float end,Finish mat,float bow=0.f,float spacing=2.5f,float phase=1,float from=0) {
             float start=leg.back().s;
             int count=int(std::ceil((end-start)/spacing));
             for (int i=1;i<=count;++i) {
                 float t=float(i)/count;
-                float f=std::sin(3.14159265f*t*phase);
+                // from>0 resumes a bend part way through its half wave.
+                float f=from>0?std::sin(3.14159265f*(from+t*(phase-from))):std::sin(3.14159265f*t*phase);
                 // Bend out before the first date, hold around the middle
                 // one, turn back past the third to the next light standard.
                 if (!row(leg,start+(end-start)*t,mat,bow*f*(1.38f-.38f*f*f))) return false;
@@ -157,16 +213,28 @@ struct Surface {
             !span(east,2318.9f,lawn) || !span(east,2321.1f,paved) ||
             !bays(east,{{2365,-1.83f},{2409,-1.69f},{2452,1.78f},{2496,-1.86f},
                         {2539,1.79f},{2583.5f,-1.94f},{2626.6f,1.82f}}) ||
-            !span(east,2651,gravel,-1.95f,2.5f,.54f)) { // survey ends mid-bay
+            !span(east,2651,gravel,-1.95f,2.5f,.54f)) { // first survey ended mid-bay
             west.clear();
             east.clear();
+            return;
         }
+        // Q_9150..9208: the stone finishes the 2651 bay to the paired standard
+        // at 2671.5, weaves once more to the pair at 2715, then plain mown turf
+        // runs over the splitter to a nose short of the fountain junction.
+        // Rows are appended to a copy so a blocked tail drops only the tail.
+        if (!axis.extend(world.map)) return;
+        Leg tail=east;
+        // Paved pads cover the measured spread of both paired standards.
+        bool ok=span(tail,2669.74f,gravel,-1.95f,2.5f,1,.54f) && span(tail,2673.26f,spur) &&
+                span(tail,2713.74f,gravel,1.8f) && span(tail,2716.26f,spur) &&
+                span(tail,nose-2.6f,lawn) && span(tail,nose,lawn,0,.45f);
+        if (ok) east=std::move(tail);
     }
 
     // The probe uses the same four boundaries as the mesh. Both near
     // edges run east, with less than 20 m of lateral reach at the nose.
     bool sample(float x,float z,Ground& kind,float& y) const {
-        if (x<275 || x>1130 || z<-230 || z>-25) return false;
+        if (x<275 || x>1190 || z<-230 || z>25) return false;
         const Leg& leg=x<725?west:east;
         auto it=std::lower_bound(leg.begin(),leg.end(),x-20,[](const Row& r,float u){return r.edge[0].x<u;});
         if (it!=leg.begin()) --it;

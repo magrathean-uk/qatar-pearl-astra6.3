@@ -31,7 +31,7 @@ struct Strip {
     std::map<int,std::vector<Face>> bins;
     void insert(Face f) {
         float low=std::min({f.a.x,f.b.x,f.c.x}), high=std::max({f.a.x,f.b.x,f.c.x});
-        if (high<260 || low>1140 || std::min({f.a.z,f.b.z,f.c.z})>0 || std::max({f.a.z,f.b.z,f.c.z})<-250) return;
+        if (high<260 || low>1200 || std::min({f.a.z,f.b.z,f.c.z})>30 || std::max({f.a.z,f.b.z,f.c.z})<-250) return;
         for (int k=int(low/5);k<=int(high/5);++k) bins[k].push_back(f);
     }
     uint32_t material(Vec3 p) {
@@ -60,7 +60,23 @@ const Way& road(const MapData& map,int64_t id) {
     for(const auto& w:map.ways) if(w.id==id && w.get("pearl")=="road") return w;
     throw std::runtime_error("Missing survey road "+std::to_string(id));
 }
+// The outgoing way 151530016 ends at 2688.5. Way 1293795419 carries on to the junction.
+float tailStart(const MapData& map) {
+    const auto& p=road(map,151530016).pts;
+    float s=2259.4f;
+    for (size_t i=1;i<p.size();++i) s+=length(p[i]-p[i-1]);
+    return s;
+}
 Vec3 point(const MapData& map,float s) {
+    if (float t=tailStart(map); s>=t) {
+        const auto& p=road(map,1293795419).pts;
+        s-=t;
+        for (size_t i=1;i<p.size();++i) {
+            if (s<=length(p[i]-p[i-1])) return p[i-1]+unit(p[i]-p[i-1])*s;
+            s-=length(p[i]-p[i-1]);
+        }
+        return p.back();
+    }
     const auto& w=road(map,s>=2259.4f?151530016:s>=2162.6f?1028088163:151530856);
     s-=s>=2259.4f?2259.4f:s>=2162.6f?2162.6f:1644.28f;
     for(size_t i=1;i<w.pts.size();++i) {
@@ -189,7 +205,7 @@ void cameras(Strip& top,const Scene& scene,uint32_t post) {
 
 void stations(const MapData& map,Strip& floor) {
     auto at=[&](float s,float leftward){ return floor.material(point(map,s)+left(map,s)*leftward); };
-    for (float s:{1775,2191,2271,2653}) check(at(s,6)==Count,"Spill past surveyed end");
+    for (float s:{1775,2191,2271,2745,2750}) check(at(s,6)==Count,"Spill past surveyed end");
     for (float s:{1780,1810,1822,1868,1914,1960,2006,2051,2097,2140,2365,2409,2452,2496,2539,2584,2627})
         check(at(s,4.8f)==Pavers,"Missing access at "+std::to_string(s));
     for (float s:{2177.7f,2284.2f,2320.f})
@@ -212,6 +228,73 @@ void stations(const MapData& map,Strip& floor) {
         last=bow;
     }
     check(switches>=9,"Missing bends");
+}
+
+// Q_9150..9208. The garden runs on from the old mid-bay end at 2651 along
+// 1293795419 to a round nose before the fountain junction at 2746.2.
+struct Across { float lo=99,hi=-99,sand=0,centre=0,pavers=0; };
+Across across(const MapData& map,Strip& floor,float s) {
+    Across r;
+    Vec3 p=point(map,s),n=left(map,s);
+    for (float d=2;d<22;d+=.025f) {
+        auto m=floor.material(p+n*d);
+        if (m==Count) continue;
+        r.lo=std::min(r.lo,d);
+        r.hi=std::max(r.hi,d);
+        if (m==Sand) { r.sand+=.025f; r.centre+=.025f*d; }
+        if (m==Pavers) r.pavers+=.025f;
+    }
+    if (r.sand>0) r.centre/=r.sand;
+    return r;
+}
+void tail(const MapData& map,Strip& floor,const TerrainField& field) {
+    check(std::abs(tailStart(map)-2688.5f)<.05f,"Tail station");
+    // Continuous cover across the old end and the way change, no gaps.
+    float lastLo=0,lastHi=0;
+    for (float s=2600;s<=2740;s+=.25f) {
+        auto r=across(map,floor,s);
+        check(r.hi-r.lo>3.5f && r.lo>3.8f && r.lo<4.3f,"Tail gap at "+std::to_string(s));
+        if (s>2600) check(std::abs(r.lo-lastLo)<.15f && std::abs(r.hi-lastHi)<.6f,"Tail edge jump at "+std::to_string(s));
+        lastLo=r.lo;
+        lastHi=r.hi;
+    }
+    // Stone bends away from the middle both sides of the 2671.5 pad.
+    float bows[2]{};
+    int k=0;
+    for (float s:{2660.f,2693.f}) {
+        auto r=across(map,floor,s);
+        check(r.sand>.8f && r.sand<1.2f,"Tail aggregate width at "+std::to_string(s));
+        bows[k++]=r.centre-(r.lo+r.hi)*.5f;
+    }
+    check(bows[0]<-.8f && bows[1]>.8f,"Tail aggregate bends");
+    for (float s:{2670.f,2671.5f,2673.f,2714.f,2715.f,2716.f}) check(across(map,floor,s).pavers>1,"Missing tail pad at "+std::to_string(s));
+    for (float s=2717;s<=2743.5f;s+=.25f) {
+        auto r=across(map,floor,s);
+        check(r.sand==0 && r.pavers==0 && r.hi>r.lo,"Turf splitter at "+std::to_string(s));
+    }
+    // Round nose: narrows over the last metres, ends 2 m short of the node.
+    float w0=across(map,floor,2741).hi-across(map,floor,2741).lo, w1=across(map,floor,2743.9f).hi-across(map,floor,2743.9f).lo;
+    check(w0>3.5f && w1<2.f && w1>.25f,"Splitter nose");
+    for (float s=2744.25f;s<2760;s+=.25f) check(across(map,floor,s).hi<0,"Spill past nose");
+
+    // Negative controls through the field: a changed tail drops only the tail,
+    // a changed original control drops everything.
+    auto probe=[&](float s){ auto r=across(map,floor,s); Vec3 p=point(map,s)+left(map,s)*((r.lo+r.hi)*.5f); return p; };
+    Vec3 old=probe(2640), fresh=probe(2700), tip=probe(2742);
+    for (Vec3 q:{old,fresh,tip}) check(field.height(q.x,q.z)==.17f,"Field misses tail");
+    auto variant=[&](auto change,bool keepOld) {
+        MapData m=map;
+        for (auto& w:m.ways) change(w);
+        TerrainField f(m);
+        check((f.height(old.x,old.z)==.17f)==keepOld,"Original section after tail change");
+        for (Vec3 q:{fresh,tip}) check(f.height(q.x,q.z)!=.17f,"Stale tail applied");
+    };
+    variant([](Way& w){ if (w.id==1293795419) w.id=-1; },true);
+    variant([](Way& w){ if (w.id==1293795419) w.pts[2].x+=.1f; },true);
+    variant([](Way& w){ if (w.id==1293795419) w.tags["turn:lanes"]="through"; },true);
+    variant([](Way& w){ if (w.id==1293795419) std::reverse(w.pts.begin(),w.pts.end()); },true);
+    variant([](Way& w){ if (w.id==151530018) w.pts[3].z+=.1f; },false);
+    std::printf("tail 2651..2744 checked, five negative maps\n");
 }
 
 // Every edge at +170 mm, including the outer edge meeting the vertical
@@ -297,7 +380,7 @@ void verify(const MapData& map) {
         const auto& m=scene.meshes[i];
         if (m.v.empty()) continue;
         auto v=m.v.front();
-        if (v.p.y!=.17f || v.n.y!=1 || v.p.x<280 || v.p.x>1130 || v.p.z>-25 || v.p.z<-230) continue;
+        if (v.p.y!=.17f || v.n.y!=1 || v.p.x<280 || v.p.x>1190 || v.p.z>25 || v.p.z<-230) continue;
         first=std::min(first,i);
         post=i+1;
         for (size_t j=0;j<m.i.size();j+=3) {
@@ -346,6 +429,7 @@ void verify(const MapData& map) {
     }
     check(delta<340000 && chunks==post-first,"Garden budget or missing chunk");
     stations(map,floor);
+    tail(map,floor,field);
     cameras(floor,scene,post);
     rails(scene,post,floor);
     std::printf("10 cameras, %.0f m2 grass, %.0f m2 stone, %.0f m2 pavers, %.4f / %.4f m asphalt clearance\n",
