@@ -20,6 +20,7 @@
 #include "BoulevardGarden.hpp"  // recorded slip and main road traces
 #include "VeneziaRail.hpp"
 #include "RoadIron.hpp"
+#include "AbrajApron.hpp"  // booth frame F of way 618291767 (docs/SafliyaRail.md)
 #include <chrono>
 #include <cstdio>
 #include <algorithm>
@@ -3373,6 +3374,33 @@ struct Builder {
     edgeStrip(kerb,false);
     strip(detail,island,{1,0,1,0,1,0,1,0,1,1,0,1,0,1});
     ironFence(rail,normals,arc,0,1.04f,false);
+    safliyaRail(rail.front(),normals.front());
+  }
+  // Seaward promenade rail upstream of the throat rail (Q_12736..Q_12750, docs/SafliyaRail.md). Frame F of way
+  // 618291767: 42 m from just before the board, held at d 8.5 behind board, arch foot and booth, then eased onto the
+  // first post at x -2132. Same iron and pavement height; one contact face per span. Fails closed off the surveyed map.
+  void safliyaRail(Vec3 join, Vec3 joinN) {
+    const abrajapron::Frame F = abrajapron::frame(map);
+    float sE, dE;
+    if (!F.ok || std::fabs(join.x+2132.f) > .01f) return;
+    F.local(join,sE,dE);
+    constexpr float kStart = -27.5f, kBack = 8.5f, kHold = 1.6f;
+    if (sE < 10.f || sE > 20.f) return;
+    const int n = int(std::ceil(sE-kStart));
+    std::vector<Vec3> base, nn;
+    std::vector<float> arc;
+    for (int i = 0; i <= n; ++i) {
+      const float s = kStart+(sE-kStart)*i/n, d = kBack+(dE-kBack)*splitter::smooth((s-kHold)/(sE-kHold));
+      Vec3 p = i == n ? join : F.at(s,d);
+      if (i < n) p.y = abraj::bed(p.x)+.154f;
+      arc.push_back(base.empty() ? 0.f : arc.back()+dist2d(p,base.back()));
+      base.push_back(p);
+    }
+    for (size_t i = 0; i < base.size(); ++i)
+      nn.push_back(i+1 == base.size() ? joinN : perpR(unit2(base[i+1]-base[i ? i-1 : 0])));
+    for (float& a : arc) a -= arc.back();
+    ironFence(base,nn,arc,0,1.04f,false);
+    for (size_t i = 1; i < base.size(); ++i) faces.add(base[i-1]+kUp*1.04f,base[i]+kUp*1.04f,base[i-1].y,base[i].y);
   }
 
   // On the left, join the slip to Al Safliya under the white hatching.
