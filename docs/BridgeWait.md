@@ -38,3 +38,20 @@ Hostman, Linux, 14 Dec 2026:
 There are no withdrawal ticks in either build. The 9.50 m/s^2 is 738's captured emergency stop (acc -9.5 at 602.1 s), the pair limit.
 
 Regression on the same box with the hook applied: `check-thirdwait` (all four builds), `check-crosswait` and `check-noseclear` pass. In `check-noseclear`, key 4 seed 2011 now covers 6745.2 m in 900 s with a longest stop of 1.78 s, no hits, a 0.199 m player gap and a 0.167 m fleet gap. The other five drives are unchanged in kind, with no hits and no overlapping pairs.
+
+## Short-link class (14 Dec 2026)
+
+The hold is now limited to short, overlapping links like the bridge. It applies only when the arriving car's lane, and the lane the waiter stands on (or the lane its connector leaves), are each no longer than one standing car: `standingRoom(hl)`, the car's length plus 2.5 m. The bridge lanes are 4.91 m against 7.70 m (738) and 7.30 m (759). Geometry only: lane and car lengths, no places, ids or seeds. The arc test itself is unchanged and is kept as `bridgeWaitArcCrossed(c, shortWaiters)`; `bridgeWaitArcHeld` is the class gate plus that test.
+
+Why: on key 7 seed 12345 the old rule held car 58 on an ordinary 14.25 m lane against a waiter on a 22.12 m lane at 25.8 s, which retimed the plain route into a 112.89 m/s^2 clamp on car 110 at 75.975 s (5 mm fleet gap). In `--routequeue` it also held car 90 on a 9.35 m lane against a waiter on a 36.34 m lane. Both are now outside the class.
+
+The probe adds two ordinary-junction negative controls from those events (lanes found by a measured point and length): the arc still crosses the waiter (the old answer) but nothing holds. The exit-lane queue and across checks now run on the arc test alone, since 7278's exit lane is 111.16 m; a waiter across it is outside the class.
+
+`bash tests/check-bridgeclass.sh` (Linux; `NOSECLEAR=1` adds check-noseclear) on hostman, 14 Dec 2026:
+
+- check-bridgewait fix build: every decision, the replay (759 out 5.600 s, 738 out 1.617 s, Cruiser 4.133 s, key gap 1.155 m, braking 9.50) and both negative controls pass.
+- `--fleet 7 12345 300` with the motion limits: 2394.2 m, stop 2.58 s, fleet gap 0.231 m, peak braking 9.50 m/s^2 (was 112.89).
+- check-routequeue: pass (key 2 3356.7 m, key 7 8558.0 m, braking 9.50).
+- check-noseclear: pass; key 4 seed 2011 6743.6 m, longest stop 3.94 s.
+
+Known, not from this change: the hook-free control build no longer reproduces the standstill on 436de0d (759, 738 and the Cruiser get out by 11.6 s), so check-bridgewait exits 1 on its control witness. The fix build's capture decisions still show the hold acting at the bridge.
