@@ -9,8 +9,10 @@
 #include <vector>
 namespace pearl::abrajapron {
 struct Site { float s, d, r; };   // station east of node 3 along node 2 -> 3, offset right of travel, footprint radius (m)
-inline constexpr Site kSites[7] = {{-.325f, 6.14f, 1.75f}, {-.325f, -6.14f, 1.75f}, {-16.05f, 5.95f, 1.35f}, {-16.05f, -5.95f, 1.35f},
-                                   {-21.f, 6.1f, .5f}, {-35.f, -5.6f, 1.5f}, {-25.1f, 6.25f, 1.25f}};   // booths, arch legs, approach, kiosk, board
+inline constexpr Site kSites[] = {{-.325f, 6.14f, 1.75f}, {-.325f, -6.14f, 1.75f}, {-16.05f, 5.95f, 1.35f}, {-16.05f, -5.95f, 1.35f},
+                                   {-21.f, 6.1f, .5f}, {-35.f, -5.6f, 1.5f}, {-25.1f, 6.25f, 1.25f},   // booths, arch legs, approach, kiosk, board
+                                   // Q_12734 to Q_12744. Unobstructed walk in front of the left kiosk and between the two blue doors.
+                                   {-38.30f, -4.95f, .6f}, {-25.38f, -6.65f, 1.f}, {-12.42f, -4.95f, .5f}};
 inline constexpr float kS0 = -39.f, kS1 = 3.f, kKerb = 3.3f, kOut = 9.f, kWalk = .8f, kLow = 2.4f, kPole = .3f;   // ribbons; open walk
 inline constexpr int64_t kWay = 618291767;
 struct Frame { bool ok = false; Vec3 o{}, t{};
@@ -18,7 +20,7 @@ struct Frame { bool ok = false; Vec3 o{}, t{};
   Vec3 at(float s, float d) const { return {o.x + t.x * s - t.z * d, 0, o.z + t.z * s + t.x * d}; }
   int site(Vec3 p, float r) const {   // first site whose open walk a footprint of radius r reaches on a ribbon, else -1
     float s, d; if (!ok) return -1; local(p, s, d); if (s < kS0 - r || s > kS1 + r || std::fabs(d) < kKerb - r || std::fabs(d) > kOut + r) return -1;
-    for (int k = 0; k < 7; ++k) if (std::hypot(s - kSites[k].s, d - kSites[k].d) < kSites[k].r + kWalk + r) return k;
+    for (int k = 0; k < int(std::size(kSites)); ++k) if (std::hypot(s - kSites[k].s, d - kSites[k].d) < kSites[k].r + kWalk + r) return k;
     return -1;
   }
 };

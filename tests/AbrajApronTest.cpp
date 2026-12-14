@@ -55,7 +55,8 @@ int main(int argc, char** argv) {
   smis += solids.size() - k;
   for (const LandscapeSolid& x : solids) left += cleared(x.p), inWalk += x.kind != LandscapeSolidKind::Bench && f.site(x.p, x.radius) >= 0;
   check(smis == 0 && sgone == st.removedSolids && left == 0 && inWalk == 0, "solids", double(smis), double(left + inWalk));
-  const float seats[6][2] = {{-2170.587f, -319.883f}, {-2148.468f, -314.254f}, {-2159.195f, -328.747f}, {-2157.353f, -328.278f}, {-2144.420f, -325.194f}, {-2142.773f, -324.775f}};
+  const float seats[][2] = {{-2180.470f, -332.613f}, {-2167.529f, -331.074f}, {-2155.382f, -326.229f},
+                          {-2170.587f, -319.883f}, {-2148.468f, -314.254f}, {-2159.195f, -328.747f}, {-2157.353f, -328.278f}, {-2144.420f, -325.194f}, {-2142.773f, -324.775f}};
   for (auto& q : seats) check(std::any_of(st.cleared.begin(), st.cleared.end(), [&](Vec3 g) { return near(g, q[0], q[1]); }), "named seat kept", q[0], q[1]);
   std::printf("AbrajApron: refused %d/%d; removed %zu instances (%zu lamps, %zu green LOD0), %zu solids\n", refused, tried,
               st.removedInstances, st.removedLamps, st.removedGreen, st.removedSolids);
