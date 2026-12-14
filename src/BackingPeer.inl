@@ -12,6 +12,10 @@
 // it there (aimed one 0.1 s decision short) once that rate reaches 1 m/s2 (capped at the stock 9.5 m/s2 limit), and a car already within 2 m of the stop
 // point does not accelerate. A car whose current body already lies in the envelope, or whose route never enters it,
 // keeps the stock decision. Nothing else changes: the backing car, the per-step reverse check and every other guard.
+// Only a car from outside the backing plan is held: not the car the retreat waits on (q.waitingFor == c.id, its lock
+// partner, for which the plan was cleared and which is meant to pass), nor either side of a granted pass. Holding that
+// partner delayed its pass past the retreat's giveWay and overwrote its waitingFor (key 2, seed 3201: 446 held short of
+// 409's easeBack, pass granted only at 5.56 s with 409's grace spent, so PassHold could not engage; 0.022 m lock).
 static constexpr float kPeerCushion = 0.3f;  // m: the planning cushion every reverse pose is judged with
 static constexpr float kPeerMargin = 0.5f;   // m short of the envelope where the approach stops
 static constexpr float kPeerEngage = 1.0f;   // m/s2: start braking once the stop needs this rate
@@ -47,6 +51,7 @@ void backingPeerHold(int self, DrvOut& o) const {
   for (int j = 0; j < int(cars.size()); ++j) {
     const Car& q = cars[j];
     if (j == self || q.backLeft <= 0 || len(q.p - c.p) > look + q.backLeft + q.hl + c.hl + 2) continue;
+    if (q.waitingFor == c.id || c.passId == q.id || q.passId == c.id) continue;  // inside the plan: stock decides
     if (route.empty()) { float dStop; int stopConn; walk(c.path, c.s, c.nextConn, c.lat, look, kPeerStep, false, 0, 0, route, dStop, stopConn); }
     const float d = backingPeerReach(c, q, route);
     if (d > 0 && d < best) { best = d; who = j; }  // d == 0: already inside, the stock guards decide

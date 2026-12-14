@@ -121,6 +121,59 @@ void report(const char* name, const Outcome& o) {
               "(above 0.5 m/s %.2f), longest mutual stand %.1f s, 1173 left 5018 %d drove %.1f m, Cruiser drove %.1f m, min gap all %.3f m, hits %d, tracked %.1f s\n",
               name, o.moved1117, o.back0, int(o.done1117), o.minPair, o.peakDecel, o.peakMoving, o.lockMax, int(o.left5018), o.drove1173, o.cruiser, o.minGap, o.hits, o.end);
 }
+// Pass pair inside a backing plan (docs/PassHold.md, Scene B): key 2, seed 3201, ARM 31f609d, 213.5 s. 409 on 3212 and
+// 446 on 5187 stand nose to nose, each waiting on the other; 409 then backs (easeBack, partner 446) and 446 is meant
+// to pass. Fields: id, path, next, s, speed, acc, hl, hw, vScale, T, waitingFor, idle, stoppedFor.
+struct PRec { uint32_t id; int path, next; float s, speed, acc, hl, hw, vScale, T; uint32_t wait; float idle, stopped; };
+constexpr PRec kPair[] = {
+    {304, 3543, 12043, 161.8389f, 0.79338f, -0.024089f, 1.95f, 0.85f, 0.831593f, 1.12623f, 397, 0, 0},
+    {397, 12042, -1, 2.8927f, 0, -6.6f, 2.45f, 0.925f, 0.925119f, 1.47255f, 409, 2.05f, 3.750022f},
+    {446, 5187, 12030, 3.8956f, 0, -6.6f, 2.6f, 1.0f, 0.865602f, 1.77187f, 409, 1.6f, 2.65834f},
+    {409, 3212, 12025, 6.2879f, 0, -6.6f, 2.6f, 1.0f, 1.042684f, 1.14152f, 446, 4.6f, 6.074993f}};
+void placePair(Motion& m, bool mergeGrid) {
+  Sim& s = *m.m;
+  m.reset(Vec3{82.10f, 0, -155.92f}, 112.01f * 3.14159265f / 180);
+  s.cars.clear(); s.passHolds.clear();
+  for (const PRec& r : kPair) {
+    Sim::Car c;
+    c.id = r.id; c.path = r.path; c.nextConn = r.next; c.s = r.s; c.speed = r.speed; c.acc = r.acc; c.hl = r.hl;
+    c.hw = r.hw; c.vScale = r.vScale; c.T = r.T; c.waitingFor = r.wait; c.idle = r.idle; c.stoppedFor = r.stopped;
+    c.braking = r.speed < 0.05f;
+    for (uint32_t k = 0; k < kCarStyles; ++k)
+      if (std::fabs(kDims[k].length * 0.5f - r.hl) < 1e-3f && std::fabs(kDims[k].width * 0.5f - r.hw) < 1e-3f) c.style = k;
+    Smp sm = sampleAt(s.paths[c.path], c.s); c.p = sm.p; c.yaw = yawOf(sm.t); c.h = sm.h;
+    s.cars.push_back(c);
+  }
+  s.ap.held = 2.0f; s.nextId = 500; s.backingPeerOn = true; s.passHoldOn = true; s.mergeGridEnabled = mergeGrid;
+}
+struct PairOut { float pairMin = 100, cleared = -1, depart = -1, passAt = -1; bool overlap = false; int hits = 0; };
+PairOut runPair(Motion& m, bool mergeGrid, bool on, int seconds) {
+  Sim& s = *m.m;
+  placePair(m, mergeGrid);
+  s.backingPeerOn = on;
+  PairOut o;
+  float start409 = -1;
+  for (int i = 1; i <= seconds * 120; ++i) {
+    m.step(1.f / 120, m.autopilot());
+    const float t = i / 120.f;
+    const int c = find(s, 409), q = find(s, 446);
+    if (c >= 0 && start409 < 0 && s.cars[c].backLeft <= 0 && s.cars[c].s < 6.0f) start409 = s.cars[c].s;
+    if (q >= 0 && o.passAt < 0 && s.cars[q].passId == 409) o.passAt = t;
+    if (c >= 0 && q >= 0 && (s.cars[q].path == 5187 || s.cars[q].path == 12030)) {
+      const float g = gap(s.cars[c], s.cars[q]); o.pairMin = std::min(o.pairMin, g); o.overlap |= g <= 0;
+    }
+    if (q >= 0 && o.cleared < 0 && (s.cars[q].path != 5187 && (s.cars[q].path != 12030 || s.cars[q].s > 3.0f))) o.cleared = t;
+    if (q < 0 && o.cleared < 0) o.cleared = t;
+    if (c >= 0 && o.depart < 0 && start409 >= 0 && (s.cars[c].path != 3212 || s.cars[c].s > start409 + 3.0f)) o.depart = t;
+  }
+  s.mergeGridEnabled = true;
+  o.hits = m.telemetry().hits;
+  return o;
+}
+void reportPair(const char* name, const PairOut& o) {
+  std::printf("%s: 409/446 min gap %.3f m, pass@%.2f, 446 clears@%.2f, 409 departs@%.2f, overlap %d, hits %d\n",
+              name, o.pairMin, o.passAt, o.cleared, o.depart, int(o.overlap), o.hits);
+}
 }  // namespace
 
 int main() {
@@ -196,6 +249,40 @@ int main() {
       if (o.leader != 7) { room = o.gap; std::printf("  standing at +%.2f m: room %.2f, acc %.2f\n", ds, o.gap, o.acc); break; }
     }
     check("standing 1173 within 2 m of the stop point does not accelerate", room >= 0 && room <= 2.0f && o.acc <= 0);
+  }
+
+
+  // Qualification: only cars from outside the backing plan are held.
+  { auto o = decide(0.4f, [&] { s.cars[find(s, 1117)].waitingFor = 1173; });
+    check("refused: the car the retreat waits on (its lock partner)", same(o, 0.4f)); }
+  { auto o = decide(0.4f, [&] { s.cars[find(s, 1173)].passId = 1117; });
+    check("refused: deciding car already holds the pass over the backing car", same(o, 0.4f)); }
+
+  // Affected production case: 446, 409's lock partner, approaching 409's easeBack retreat (PassHold Scene B).
+  {
+    placePair(m, true);
+    int c = find(s, 409), q = find(s, 446), steps = 0;
+    while (s.cars[c].backLeft <= 0 && steps < 120 * 10) { m.step(1.f / 120, m.autopilot()); ++steps; c = find(s, 409); q = find(s, 446); }
+    std::printf("Pair: 409 backing %.2f m after %.2f s, waiting on %u; 446 at %.2f m/s waiting on %u\n", s.cars[c].backLeft,
+                steps / 120.f, s.cars[c].waitingFor, s.cars[q].speed, s.cars[q].waitingFor);
+    check("pair: 409 backs for 446 and waits on it", s.cars[c].backLeft > 0 && s.cars[c].waitingFor == 446);
+    Sim::DrvOut o; o.acc = 0.4f; o.leader = 7; o.gap = 30;
+    s.backingPeerHold(q, o);
+    check("pair: no hold on 446, the partner the retreat makes room for", same(o, 0.4f));
+    s.cars[c].waitingFor = 304;  // the same geometry with 446 outside the plan: the hold applies
+    o = {}; o.acc = 0.4f; o.leader = 7; o.gap = 30;
+    s.backingPeerHold(q, o);
+    std::printf("  outside the plan: acc %.2f leader %d room %.2f\n", o.acc, o.leader, o.gap);
+    check("pair control: same geometry, 446 not the partner, is held", o.leader == c);
+  }
+  for (bool grid : {true, false}) {
+    const PairOut p0 = runPair(m, grid, false, 60), p = runPair(m, grid, true, 60);
+    reportPair(grid ? "Pair 213.5 seam off (MergeGrid on)" : "Pair 213.5 seam off (MergeGrid off)", p0);
+    reportPair(grid ? "Pair 213.5 hold (MergeGrid on)" : "Pair 213.5 hold (MergeGrid off)", p);
+    check(grid ? "pair replay: hold identical to seam off, 446 clears, 409 departs, > 0.3 m, no overlap"
+               : "pair replay at the trace (MergeGrid off): same, identical release",
+          p.passAt == p0.passAt && p.cleared == p0.cleared && p.depart == p0.depart && p.pairMin == p0.pairMin &&
+          p.cleared > 0 && p.depart > p.cleared && p.pairMin > 0.3f && !p.overlap && p.hits == 0);
   }
 
   // Replays, 90 s each, 120 Hz, Cruiser on autopilot.

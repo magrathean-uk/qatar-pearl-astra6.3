@@ -18,7 +18,11 @@ the deciding car's route: the retreat envelope is every remaining pose of the co
 0.25 m route sample (`walk`) where the real body enters it sets a stop point 0.5 m short. Once the constant rate that
 stops there (aimed one 0.1 s decision short) reaches 1 m/s2 the car brakes at that rate, capped at the stock 9.5 m/s2;
 a car within 2 m of the stop point does not accelerate. Leader and gap point at the backing car, so `waitingFor`
-names it (the backing car waits on the Cruiser, no cycle). Unchanged: a car already inside the envelope or whose route
+names it (the backing car waits on the Cruiser, no cycle).
+
+Qualification (only cars from outside the backing plan): a backing car is skipped when it waits on the deciding car
+(`q.waitingFor == c.id`: the lock partner the retreat was cleared against and makes room for) or when either car
+holds a pass over the other. Those cars keep the stock decision and their own `waitingFor`. Unchanged: a car already inside the envelope or whose route
 never enters it, the backing car itself, the per-step reverse check, sweptBlocker, every other guard and threshold.
 The envelope ends when the retreat ends (completed or halted), so the hold cannot outlive it. No ids, places, seeds,
 timers or predicted poses: only the committed plan and current state.
@@ -40,6 +44,21 @@ Hold 888.525: 1117 backed 10.49 of 10.49 m (complete 1), 1173 min gap to 1117 0.
   from 888.525 s, so this state is not reached.
 - Unit refusals: seam off, partner not backing, stock already at 9.5 m/s2, deciding car backing, short retreat off the
   route, car driving away (1163), car already inside the envelope; standing car within 2 m does not accelerate.
+
+## Partner regression and fix (key 2, seed 3201, PassHold Scene B)
+At 052b57d `tests/check-passhold.sh` failed both live variants: 409 backs 6.29 -> 4.04 m (easeBack, partner 446,
+2 s giveWay) while waiting on 446; 446's route enters 409's retreat envelope, so the hold braked 446 and named 409 its
+leader. The pass was granted only at 5.56 s instead of 5.03 s, after 409's giveWay had run out, so PassHold (which
+only extends a running giveWay) never engaged (hold 0.00 s), 409 crept back 1.22 m and the pair locked at 0.022 m.
+With the qualification, Linux (hostman pearl-backlead):
+- check-passhold: all pass; Scene B pass@5.03, 446 clears +7.53 s, 409 departs +9.88 s, 0.474 m, in both the
+  MergeGrid and the trace (MergeGrid off) variants; Scene A and stale unchanged.
+- check-backingpeer: all pass; 1117/1173 numbers identical to the original evidence above (888.525 hold: retreat
+  complete, 0.774 m, 3.89 m/s2; stock controls still lock).
+- New cases: lock partner refused (1117 waiting on 1173), pass holder refused, Scene B during 409's retreat: no hold
+  on 446, and the same geometry with 409 waiting on another car does hold 446 (control); Scene B replays with the
+  hold identical to the seam off in both variants.
+- check-mergegrid pass; natural drive `endurance.sh 950 3201 1 2 "V"`: 950 s, 6505 m, 0 impacts, longest stop 2.3 s.
 
 ## Caveats
 - Replay sets 1117's `prevConn` to 13513 (not in the trace; it is on 13513 at 889.45 s). Other unrecorded fields keep
