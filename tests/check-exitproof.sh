@@ -1,7 +1,9 @@
 #!/bin/bash
 # Exit release proof (docs/ExitRelease.md).
 # 1. Direct control (tests/check-exitpair.sh): the original start 9 / 3201 fork lock replayed from its exact state at
-#    27.500 s. A copy without the tightExitConflict call must lock (else exit 4, Witness lost); the sources must pass.
+#    27.500 s in four cells (with and without the tightExitConflict call, ConnectorPair on and off). Without both the
+#    original lock must form; ConnectorPair alone must let it form and clear it (else exit 4, Witness lost); the sources
+#    must pass with ConnectorPair on and off.
 # 2. World drives, unmodified worlds: the sources must pass --witness (start 9 / 3201 on the incident geometry at 750 m
 #    and 1,100 m) and --spillback (start 7 / 3201 to 170 s, 900 m at 120 s, no stop over 30 s).
 # 3. The same world drive from the copy without the call is reported, not required to fail: since 3c998bb traffic

@@ -312,3 +312,39 @@ and 6.0 s at 17.4 m/s on lane 493 is the 104 m difference.
 The next fix belongs in the player-body brake on car 20 (a car braking hard
 for the Cruiser behind it). Acceptance: `check-exitrelease.sh` and
 `check-exitproof.sh` exit 0 with the thresholds unchanged.
+
+## Four cells: tightExitConflict and ConnectorPair
+
+The live ConnectorPair resolver (`src/ConnectorPair.inl`) clears the fork
+lock on its own: with only the tightExitConflict call disabled, cars 14 and
+69 still stand 0.1355 m apart, but for 7.04 s instead of 90.77 s, and the
+Cruiser reaches 1,117.6 m. The single negative run therefore lost its
+witness. `tests/check-exitpair.sh` now replays the same 27.500 s state in
+four cells, from the same two builds (sources, and the copy with the call
+disabled), switching ConnectorPair with its existing `connectorPairOn` seam.
+The seam is switched off only by `--connector-pair-off` in the two control
+runs; every run checks it comes up on and is unchanged at the end.
+
+Linux on Hostman, -O3:
+
+| tightExitConflict | ConnectorPair | Lock (s) | Closest (m) | 69 off / 14 onto exit (s) | Cruiser 75 s / 120 s (m) | Longest stop (s) | Largest step (m) |
+|---|---|---:|---:|---|---:|---:|---:|
+| off | off | 90.77 | 0.1355 | never / never | 571.3 / 571.3 | 77.20 | 0.192 |
+| off | on | 7.04 | 0.1355 | 39.45 / 41.79 | 817.5 / 1,117.6 | 2.90 | 0.191 |
+| on | off | 0 | 0.5164 | 52.30 / 45.92 | 799.6 / 1,130.6 | 2.12 | 0.193 |
+| on | on | 0 | 0.5164 | 52.30 / 45.92 | 799.6 / 1,130.6 | 2.12 | 0.193 |
+
+* Both off keeps every original negative check: lock of 20 s or more
+  inside 0.30 m without contact, no wait by 27.70 s, Cruiser stop of 30 s or
+  more and under 1,100 m at 120 s. Failure is exit 4, `Witness lost`.
+* ConnectorPair alone must witness the exact lock (no wait by 27.70 s, lock
+  over 4 s, closest bodies inside 0.30 m without contact; else exit 4), then
+  clear it: lock under 20 s, car 69 off its connector and car 14 onto its
+  exit before 60 s, no overlapping traffic, no Cruiser contact or hits, no
+  Cruiser stop of 30 s, 750 m at 75 s and 1,100 m at 120 s, and no car
+  moving more than 0.25 m in one 1/120 s tick. Other failures are exit 1.
+* Both guarded runs (ConnectorPair on and off) keep every original guarded
+  check unchanged. Failure is exit 1.
+
+The guarded build does not depend on ConnectorPair here: both guarded cells
+are identical to the last digit.
