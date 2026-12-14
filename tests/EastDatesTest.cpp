@@ -44,6 +44,23 @@ int main(int argc, char** argv) {
   const ed::Frame f = ed::frame(map);
   check(f.ok, "registration on the shipped map");
   if (!f.ok) return 1;
+  check(f.last && f.tail.size() == size_t(ed::kTail.n), "tail 1293795419 registration on the shipped map");
+
+  // ---- the tail alone: drift, retag, duplicate or loss drops only the last reach; an unrelated tag changes nothing
+  {
+    const auto probe = [&](auto change) { MapData m = map; change(m); const ed::Frame g = ed::frame(m); return std::pair{g.ok, g.last}; };
+    const auto tail = [](MapData& m) { return way(m, ed::kTail.id); };
+    check(probe([&](MapData& m) { tail(m)->pts[0].x += .2f; }) == std::pair{true, false}, "tail first node drift must drop only the reach");
+    check(probe([&](MapData& m) { tail(m)->pts[3].z -= .3f; tail(m)->pts.back().x += .1f; }) == std::pair{true, false}, "tail end drift");
+    check(probe([&](MapData& m) { tail(m)->tags["lanes"] = "3"; }) == std::pair{true, false}, "tail lanes retag");
+    check(probe([&](MapData& m) { tail(m)->tags["oneway"] = "no"; }) == std::pair{true, false}, "tail oneway retag");
+    check(probe([&](MapData& m) { tail(m)->tags["bridge"] = "yes"; }) == std::pair{true, false}, "tail bridge tag");
+    check(probe([&](MapData& m) { tail(m)->pts.pop_back(); }) == std::pair{true, false}, "tail node count");
+    check(probe([&](MapData& m) { m.ways.push_back(*tail(m)); }) == std::pair{true, false}, "duplicate tail");
+    check(probe([&](MapData& m) { std::erase_if(m.ways, [](const Way& w) { return w.id == ed::kTail.id; }); }) == std::pair{true, false}, "missing tail");
+    check(probe([&](MapData& m) { tail(m)->tags["name:en"] = "Elsewhere"; tail(m)->tags["maxspeed"] = "60"; }) == std::pair{true, true}, "unrelated tail tags");
+    check(probe([&](MapData& m) { way(m, 151530018)->tags["surface"] = "concrete"; }) == std::pair{false, false}, "main control drops the tail too");
+  }
 
   // ---- control first: one tag only this registration reads (Landscape reads no other surface on these ways)
   MapData ctl = map;
@@ -164,7 +181,7 @@ int main(int argc, char** argv) {
   for (const Way& w : map.ways) {
     if (w.get("pearl") != "road" || w.pts.size() < 2) continue;
     bool nearStretch = false;
-    for (Vec3 v : w.pts) { float s = 0, d = 0; if (f.local(v, s, d) && s > 1600 && s < 2700 && std::fabs(d) < 35) nearStretch = true; }
+    for (Vec3 v : w.pts) { float s = 0, d = 0; if (f.local(v, s, d) && s > 1600 && s < 2800 && std::fabs(d) < 35) nearStretch = true; }
     if (!nearStretch) continue;
     Road r{w.pts, surveyedRoadWidth(w) * .5f};
     if (w.closed) r.pts.push_back(w.pts.front());
@@ -245,6 +262,7 @@ int main(int argc, char** argv) {
   for (size_t i = 1; i < std::size(ed::kLamps); ++i) {
     const float gap = ed::kLamps[i].s - ed::kLamps[i - 1].s;
     if (ed::kLamps[i - 1].s < 2200 && ed::kLamps[i].s > 2200) continue;
+    if (i + 1 == std::size(ed::kLamps)) { check(gap > 30 && gap < 50, "splitter nose standard", ed::kLamps[i].s, gap); continue; }
     check(gap > 40 && gap < 50, "standard rhythm", ed::kLamps[i].s, gap);
   }
 
@@ -261,6 +279,37 @@ int main(int argc, char** argv) {
     const Vec3 q = es.lampFeet[i];
     std::printf("  standard s%.0f ground %+.3f\n", ed::kLamps[i].s, ground.height(q.x, q.z));
   }
+  // ---- the last reach: rows, contacts and clearances, then the tail-only control keeps the whole prior section
+  const auto reach = [&](Vec3 p) { float s = 0, d = 0; return f.inMedian(p) && f.local(p, s, d) && s > ed::kEast1; };
+  size_t reachPalms = 0, reachLamps = 0, reachSolids = 0, reachOther = 0;
+  for (const auto& t : ed::kPalms) reachPalms += t.s > ed::kEast1;
+  for (const auto& L : ed::kLamps) reachLamps += L.s > ed::kEast1;
+  for (const auto& s : solids) if (reach(s.p)) ++reachSolids;
+  for (size_t i = 0; i < es.palmFeet.size(); ++i) if (ed::kPalms[i].s > 2655) {
+    const Vec3 q = es.palmFeet[i]; float n, fr; edges(q, n, fr);
+    std::printf("  date s%.2f d%.2f tip %.2f kerb %.2f ground %+.3f stem foot %+.3f reach %d\n", ed::kPalms[i].s, ed::kPalms[i].d, ed::kPalms[i].peak, n,
+                ground.height(q.x, q.z), q.y - .25f * es.palmScaleY[i], int(reach(q)));
+  }
+  for (size_t i = 0; i < es.lampFeet.size(); ++i) if (ed::kLamps[i].s > ed::kEast1) {
+    float n, fr; edges(es.lampFeet[i], n, fr); check(reach(es.lampFeet[i]), "reach standard outside the reach", ed::kLamps[i].s);
+    std::printf("  standard s%.2f d%.2f kerb %.2f fixtures %.2f\n", ed::kLamps[i].s, ed::kLamps[i].d, n, solidGap(es.lampFeet[i], .275f));
+  }
+  check(reachSolids == reachLamps + reachPalms, "reach contacts: one per new stem and pole (2659.3 sits before kEast1)", double(reachSolids));
+  MapData tc = map;
+  way(tc, ed::kTail.id)->tags["surface"] = "concrete";
+  check(ed::frame(tc).ok && !ed::frame(tc).last, "tail control registers the prior section only");
+  Scene tailCtl; buildLandscape(tailCtl, tc);
+  const ed::Stats et = ed::stats();
+  check(et.registered && !et.last && et.unreached == reachLamps + reachPalms && et.vetoedPalms.empty() && et.vetoedLamps.empty(),
+        "tail control: prior rows all placed, reach rows skipped", double(et.unreached));
+  check(et.palms + reachPalms == es.palms && et.lamps + reachLamps == es.lamps, "tail control row counts", double(et.palms), double(et.lamps));
+  std::vector<Instance> keepA, keepB;
+  for (const auto& o : planted.objects) if (!reach(o.p)) keepA.push_back(o);
+  for (const auto& o : tailCtl.objects) if (!reach(o.p)) keepB.push_back(o); else reachOther += 1;
+  check(keepA.size() == keepB.size() && std::equal(keepA.begin(), keepA.end(), keepB.begin(), same), "tail loss changed anything outside the reach",
+        double(keepA.size()), double(keepB.size()));
+  std::printf("last reach: %zu dates, %zu standards, %zu contacts; generic retired there %zu (%zu instances on the tail control); tail control %zu dates %zu standards, %zu skipped\n",
+              reachPalms, reachLamps, reachSolids, es.removedInstances - et.removedInstances, reachOther, et.palms, et.lamps, et.unreached);
   if (fails) { std::fprintf(stderr, "%d failures\n", fails); return 1; }
   std::puts("EastDates OK");
   return 0;

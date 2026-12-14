@@ -8,6 +8,7 @@
 // the Abraj dressed lamp) and the kit single swan-neck (lamp kind 3) as the third head of the two triple standards.
 // The only new meshes are the two LODs of the surveyed dressing shared by all 21 standards: hanging baskets of hot
 // pink bougainvillea, paired small flags and crown curls (EastBaskets.hpp), added only when the frame registers.
+// The last reach to the fountain roundabout (s 2662..2752, docs/EastDates.md) adds 4 dates and 3 standards on way 1293795419.
 #include "EastBaskets.hpp"
 #include "Pearl.hpp"
 #include <algorithm>
@@ -30,10 +31,16 @@ inline constexpr Leg kOpposite[2] = {
     {151530020, 0, 25, 3, 695.44f, -225.16f, 194.23f, -129.61f},
     {151530018, 0, 18, 2, 1193.6f, 19.69f, 751.81f, -226.92f}};
 inline constexpr float kLaneW = 3.4f;
+// The last reach (wave33l, treeSites33 minus the 2.4 m survey overlap): 151530016 ends at s 2688.36 and the eastbound
+// carriageway continues on 1293795419 to the fountain roundabout at s 2771.05. Registered on its own, so a drifted or
+// retagged tail drops only the added reach (s > kEast1) and the original stretch stands.
+inline constexpr Leg kTail{1293795419, 2688.36f, 6, 2, 1123.68f, -22.39f, 1177.69f, 38.04f};
 
 // The measured stretch. The roundabout interior (s 2200..2265), the far side and both roadsides stay as built.
 inline constexpr float kWest0 = 1662.f, kWest1 = 2200.f, kEast0 = 2265.f, kEast1 = 2662.f;
 inline bool inStretch(float s) { return (s >= kWest0 && s <= kWest1) || (s >= kEast0 && s <= kEast1); }
+inline constexpr float kLast1 = 2752.f;   // the splitter nose at the fountain roundabout
+inline bool inStretch(float s, bool last) { return inStretch(s) || (last && s > kEast1 && s <= kLast1); }
 
 // Seat height: the median lawn, aggregate and splitter of the eastlawn Terrain pass are finished at +0.17 m
 // (wave26j-eastlawn result). Stems and plinths sit a little below it; date stems run 0.25 m deeper (makePalm).
@@ -94,6 +101,11 @@ inline constexpr Palm kPalms[] = {
   {2615.5f,-6.50f,10.9f,4},
   {2637.6f,-6.50f,10.9f,4},
   {2648.4f,-8.10f,9.0f,1},
+  // the last reach: trunks on -7.4 m over the lawn (treeSites33, s - 2.4); s > kEast1 needs the tail registration
+  {2659.3f,-7.40f,9.55f,1},
+  {2682.45f,-7.40f,11.26f,4},
+  {2693.9f,-7.40f,10.15f,1},
+  {2705.6f,-7.40f,10.06f,1},
 };
 // Dressed double standards (baskets and flags, EastBaskets.hpp): s, d on the middle of the physical gap (eastMedMid26.txt, re-measured on the map),
 // except 2188 and 2275 at the roundabout mouths, which follow the measured clusters onto the flared splitters, and
@@ -122,13 +134,17 @@ inline constexpr Lamp kLamps[] = {
   {2539.f,-8.60f,false},
   {2584.f,-9.00f,false},
   {2627.f,-9.00f,false},
+  {2671.45f,-7.40f,false},   // last reach: -7.4 on the wide lawn, then mid-gap where the median narrows
+  {2716.92f,-7.45f,false},
+  {2749.94f,-6.70f,false},   // splitter nose at the fountain, 3.3 m from either carriageway edge
 };
 inline constexpr float kLampScale = 1.25f;   // kit swan-neck top 9.25 m -> 11.6 m, the measured p98 11.8..12.0 m
 
 // ---- the frame on a map
 struct Frame {
   bool ok = false;
-  std::vector<Vec3> leg[3], opp[2];
+  bool last = false;   // the tail leg registered: the reach s kEast1..kLast1 is ours
+  std::vector<Vec3> leg[3], opp[2], tail;
   float len[3] = {0, 0, 0};
   static float segDist(float px, float pz, Vec3 a, Vec3 b, float& t) {
     const float dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
@@ -139,8 +155,9 @@ struct Frame {
   Vec3 at(float s, float d, float y = 0) const {
     int k = 0;
     for (int i = 0; i < 3; ++i) if (s >= kChain[i].s0) k = i;
-    const auto& P = leg[k];
-    float a = s - kChain[k].s0;
+    const bool t = last && s >= kTail.s0;
+    const auto& P = t ? tail : leg[k];
+    float a = s - (t ? kTail.s0 : kChain[k].s0);
     for (size_t i = 1; i < P.size(); ++i) {
       const float dx = P[i].x - P[i - 1].x, dz = P[i].z - P[i - 1].z, l = std::hypot(dx, dz);
       if (a <= l || i + 1 == P.size()) {
@@ -170,12 +187,14 @@ struct Frame {
       float arc, dist; const float lat = lateral(leg[k], p.x, p.z, arc, dist);
       if (dist < best) { best = dist; s = kChain[k].s0 + arc; d = lat; }
     }
+    if (last) { float arc, dist; const float lat = lateral(tail, p.x, p.z, arc, dist);
+      if (dist < best) { best = dist; s = kTail.s0 + arc; d = lat; } }
     return best < 40.f;
   }
   // Inside the measured median: left of the eastbound kerb and left of the westbound kerb, in the stretch.
   bool inMedian(Vec3 p) const {
     float s = 0, d = 0;
-    if (!ok || !local(p, s, d) || !inStretch(s) || d > -(kLaneW + .25f) || d < -32.f) return false;
+    if (!ok || !local(p, s, d) || !inStretch(s, last) || d > -(kLaneW + .25f) || d < -32.f) return false;
     const int o = s < 2230.f ? 0 : 1;
     float arc, dist; const float lat = lateral(opp[o], p.x, p.z, arc, dist);
     return lat < -(kOpposite[o].lanes * kLaneW * .5f + .25f) && dist < 30.f;
@@ -192,18 +211,23 @@ inline bool matches(const Way& w, const Leg& g) {
 }
 
 inline Frame frame(const MapData& map) {
-  Frame f; int seen = 0;
+  Frame f; int seen = 0, tails = 0; bool tailOk = true;
   for (const Way& w : map.ways) {
+    if (w.id == kTail.id) { ++tails; tailOk = tailOk && matches(w, kTail); f.tail = w.pts; }
     for (int k = 0; k < 3; ++k) if (w.id == kChain[k].id) { if (!matches(w, kChain[k]) || !f.leg[k].empty()) return {}; f.leg[k] = w.pts; ++seen; }
     for (int k = 0; k < 2; ++k) if (w.id == kOpposite[k].id) { if (!matches(w, kOpposite[k]) || !f.opp[k].empty()) return {}; f.opp[k] = w.pts; ++seen; }
   }
   f.ok = seen == 5;
+  // the tail must continue the exit leg node for node (its first node is the leg's last)
+  f.last = f.ok && tails == 1 && tailOk && std::hypot(f.leg[2].back().x - f.tail.front().x, f.leg[2].back().z - f.tail.front().z) < .05f;
+  if (!f.last) f.tail.clear();
   return f;
 }
 
 // What the placement pass did on the most recent buildLandscape (defined in Landscape.cpp).
 struct Stats {
-  bool registered = false;
+  bool registered = false, last = false;   // last: the tail registered and the reach beyond kEast1 was planted
+  size_t unreached = 0;                    // table rows beyond kEast1 skipped because the tail did not register
   size_t removedInstances = 0, removedPalms = 0, removedTrees = 0, removedLamps = 0, removedLow = 0, removedSolids = 0;
   size_t addedInstances = 0, palms = 0, lamps = 0, triples = 0, trimmed = 0, turned = 0;
   std::vector<int> vetoedPalms, vetoedLamps;   // indices into kPalms / kLamps
@@ -239,6 +263,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
   const ed::Frame f = ed::frame(c.w.map);
   if (!f.ok) return;
   g_ed.registered = true;
+  g_ed.last = f.last;
   const Kit& k = c.kit;
   enum Cls : uint8_t { None, Palm0, Tree0, Lamp0, Low0, Other };
   std::vector<uint8_t> cls(scene.meshes.size(), None);
@@ -296,6 +321,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
   const uint32_t dress[2] = {scene.add(eastbaskets::dressing(0)), scene.add(eastbaskets::dressing(1))};
   for (size_t i = 0; i < std::size(ed::kLamps); ++i) {
     const auto& L = ed::kLamps[i];
+    if (L.s > ed::kEast1 && !f.last) { ++g_ed.unreached; continue; }
     const Vec3 q = f.at(L.s, L.d, ed::kSeat);
     const V2 p = xz(q);
     if (!c.w.onLand(p) || c.w.inWater(p) || c.w.roadClearAny(p) < 1.0f || c.w.buildings.clear(p, 3.f) < 2.f ||
@@ -320,6 +346,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
   }
   for (size_t i = 0; i < std::size(ed::kPalms); ++i) {
     const auto& t = ed::kPalms[i];
+    if (t.s > ed::kEast1 && !f.last) { ++g_ed.unreached; continue; }
     const Vec3 q = f.at(t.s, t.d, ed::kStemSeat);
     const V2 p = xz(q);
     if (!c.groundOk(p, 2.3f, -1, 2.f, .5f) || c.carNear(p) || c.w.crossDist(p) < 4.f || !clearOfSolids(p, .9f)) {
