@@ -1,4 +1,5 @@
-// Focused check of src/PlayerInterlock.inl (docs/PlayerInterlock.md): the checked opening reverse step for a traffic
+// Focused check of src/PlayerInterlock.inl (docs/PlayerInterlock.md). six::run replays the captured key 6 / 3201 lock
+// (turning car at the Cruiser's corner) and the opening pass; the rest covers the checked opening reverse step for a traffic
 // car standing inside the 0.3 m cushion of the standing Cruiser in a two-party wait, its controls, and the hold it
 // arms. Uses the real road graph; picks any straight level lane by geometry, never by number.
 #include "../src/Motion.cpp"
@@ -9,7 +10,135 @@ using namespace pearl;
 static int failures = 0;
 #define CHECK(c, ...) do { if (!(c)) { ++failures; std::printf("FAIL %s:%d ", __FILE__, __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 
+// ---- Captured two-party lock (docs/PlayerInterlock.md, "Turning car at the Cruiser's corner") -------------------
+// Native ARM capture at e72e48d, key 6, seed 3201, density 1, 120 Hz, log rc23mac/holdSix32/motion-arm/6-3201.log.
+// state id,path,next,s,speed,acc,yaw,lat,latTarget,hl,hw,vScale,T,h,x,z,decT,waitingFor,idle,passId,stoppedFor,giveWay
+namespace six {
+using Sim = Motion::Impl;
+using Car = Sim::Car;
+struct Row { uint32_t id; int path, next; float s, speed, acc, yaw, lat, latT, hl, hw, vScale, T, h, px, pz, decT; uint32_t wait; float idle; uint32_t pass; float stopped, give; };
+// 760.000 s: stable lock (958 stood 13 s, the Cruiser held 12 s) and every logged neighbour.
+const Row k760[] = {
+  {958u,8501,-1,1.5772f,0.00000f,-9.500000f,1.03162f,0.000000f,0.000000f,2.400000f,0.925000f,1.056184f,1.22444f,0.0000f,-2497.40308f,178.051590f,0.035000f,4294967295u,10.750023f,0u,14.333200f,0.000000f},
+  {974u,1304,8507,6.9998f,2.38682f,-2.463266f,0.08776f,0.000000f,0.000000f,2.600000f,1.000000f,0.963726f,1.70496f,0.0000f,-2498.77979f,189.970032f,0.090000f,4294967295u,0.000000f,0u,0.000000f,0.000000f},
+  {932u,4925,8503,96.1451f,0.19782f,-0.130761f,-1.80559f,0.000000f,0.000000f,1.950000f,0.850000f,1.013237f,1.77730f,0.0000f,-2489.78809f,173.191864f,0.080000f,4294967295u,0.050000f,0u,0.000000f,0.000000f},
+  {902u,3263,12086,54.7127f,8.67616f,0.008962f,-3.11783f,0.000000f,0.000000f,1.950000f,0.850000f,0.975820f,1.77594f,0.0000f,-2499.54053f,110.537231f,0.053333f,0u,0.000000f,0u,0.000000f,0.000000f},
+};
+// 748.000 s: the Cruiser still rolling at 0.55 m/s, 958 just stopped; the lock forms from here.
+const Row k748[] = {
+  {958u,8501,-1,1.5772f,0.00000f,-9.500000f,1.03162f,0.000000f,0.000000f,2.400000f,0.925000f,1.056184f,1.22444f,0.0000f,-2497.40308f,178.051590f,0.035000f,4294967295u,1.749999f,0u,2.333336f,0.000000f},
+  {948u,5486,13704,41.0967f,5.75224f,0.197925f,2.82268f,0.000000f,0.000000f,2.600000f,1.000000f,1.051380f,1.46151f,0.0000f,-2476.63989f,236.023376f,0.050000f,0u,0.000000f,0u,0.000000f,0.000000f},
+  {974u,3784,12620,90.5146f,5.39545f,0.002381f,0.64175f,0.000000f,0.000000f,2.600000f,1.000000f,0.963726f,1.70496f,0.0000f,-2537.75366f,226.479706f,0.081667f,0u,0.000000f,0u,0.000000f,0.000000f},
+  {932u,4925,8503,40.9874f,9.01497f,0.002792f,-1.36977f,0.000000f,0.000000f,1.950000f,0.850000f,1.013237f,1.77730f,0.0000f,-2435.97266f,174.097244f,0.080000f,0u,0.000000f,0u,0.000000f,0.000000f},
+  {942u,3792,12635,64.6712f,5.25424f,0.000025f,1.83480f,0.000000f,0.000000f,2.450000f,0.925000f,0.938261f,1.25178f,0.0000f,-2536.84985f,118.016609f,0.016667f,0u,0.000000f,0u,0.000000f,0.000000f},
+};
+struct Shot { const Row* rows; int n; V2 p; float yawDeg, u, held; const char* name; };
+const Shot kShots[] = {{k760, 4, {-2501.30f, 180.29f}, -177.87f, 0.0f, 12.0f, "760"}, {k748, 5, {-2501.30f, 180.28f}, -177.88f, 0.55f, 0.0f, "748"}};
+int idx(const Sim& s, uint32_t id) { for (int i = 0; i < int(s.cars.size()); ++i) if (s.cars[i].id == id) return i; return -1; }
+bool restore(Motion& m, const Shot& sh) {
+  auto& sim = *m.m;
+  sim.ap = {}; sim.pilotSweep.clear();
+  sim.resetPlayer(sh.p, sh.yawDeg * PI / 180); sim.P.u = sh.u; sim.ap.held = sh.held;
+  sim.spawnT = 1e9f; sim.cars.clear();
+  for (int i = 0; i < sh.n; ++i) {
+    const Row& r = sh.rows[i]; Car c;
+    c.id = r.id; c.path = r.path; c.nextConn = r.next; c.s = r.s; c.speed = r.speed; c.acc = r.acc; c.yaw = r.yaw;
+    c.lat = r.lat; c.latTarget = r.latT; c.hl = r.hl; c.hw = r.hw; c.vScale = r.vScale; c.T = r.T; c.h = r.h;
+    c.p = {r.px, r.pz}; c.decT = r.decT; c.waitingFor = r.wait; c.idle = r.idle; c.passId = r.pass;
+    c.stoppedFor = r.stopped; c.giveWay = r.give;
+    if (c.path < 0 || c.path >= int(sim.paths.size()) || len(sampleAt(sim.paths[c.path], c.s).p - c.p) > .01f) {
+      CHECK(false, "car %u is off its captured path (graph changed since e72e48d)", c.id); return false;
+    }
+    sim.cars.push_back(c);
+  }
+  sim.publish();
+  m.autopilot();
+  return true;
+}
+// Decisions at the captured stable pose: the lock is closed and two-party; the grant is refused for every
+// condition the case does not meet.
+void decisions(Motion& m) {
+  auto& sim = *m.m;
+  if (!restore(m, kShots[0])) return;
+  const int k = idx(sim, 958); Car& c = sim.cars[k];
+  c.leaderDbg = -1; sim.ap.passId = 0;  // logged: 958 leader=-1 (the Cruiser); the decision is asked before any grant
+  float g0 = sim.cruiserGap(c.p, c.yaw, c.hl, c.hw);
+  std::printf("six: 958 gap %.3f m, Cruiser waits %u, cycle %d\n", g0, sim.ap.waitingFor, sim.cycleLength(Sim::kPlayerPass));
+  CHECK(sim.ap.waitingFor == 958 && c.waitingFor == Sim::kPlayerPass && sim.cycleLength(Sim::kPlayerPass) == 2, "captured two-party lock not reproduced");
+  CHECK(g0 > 0.3f && g0 < 0.31f, "captured gap %.3f", g0);
+  // The withdrawal cannot help: its own reverse path swings within 0.1 m of the Cruiser.
+  float dip = 1e9f;
+  for (float x = 0.025f; x <= 0.75f; x += 0.025f) { auto [p, yaw, h] = sim.backPose(c, x); (void)h; dip = std::min(dip, sim.cruiserGap(p, yaw, c.hl, c.hw)); }
+  std::printf("six: reverse dip %.3f m, backRoom %.2f\n", dip, sim.backRoom(k, -1));
+  CHECK(dip < 0.1f && sim.backRoom(k, -1) == 0, "withdrawal unexpectedly open (dip %.3f)", dip);
+  CHECK(sim.openingPass(k), "opening pass refused at the captured pose");
+  auto neg = [&](const char* what, auto mut) {
+    if (!restore(m, kShots[0])) return;
+    sim.cars[idx(sim, 958)].leaderDbg = -1; sim.ap.passId = 0;
+    mut(sim, sim.cars[idx(sim, 958)]);
+    CHECK(!sim.openingPass(idx(sim, 958)), "opening pass granted: %s", what);
+  };
+  neg("Cruiser moving", [](Sim& s, Car&) { s.P.u = 1.0f; });
+  neg("Cruiser held under 3 s", [](Sim& s, Car&) { s.ap.held = 2; });
+  neg("car moving", [](Sim&, Car& q) { q.speed = 0.5f; });
+  neg("car not waiting on the Cruiser", [](Sim&, Car& q) { q.waitingFor = 0; });
+  neg("car withdrawing", [](Sim&, Car& q) { q.backLeft = 0.5f; });
+  neg("car inside the cushion", [](Sim& s, Car& q) { V2 d = s.P.p - q.p; q.p = q.p + d * (0.08f / len(d)); });
+  neg("car ahead in the sweep", [](Sim& s, Car& q) { q.p = q.p + fwd2(s.P.yaw) * 1.5f; });
+  neg("third party waiting", [](Sim& s, Car& q) { Car o = q; o.id = 999; o.p = q.p + fwd2(q.yaw) * -6.0f; o.waitingFor = Sim::kPlayerPass; q.waitingFor = 999; s.cars.push_back(o); });
+}
+// Real stepping at 120 Hz from both captured states, 40 s. Real rectangles at both ends and the midpoint of every
+// substep for the Cruiser against every car and car against car.
+void replay(Motion& m, const Shot& sh) {
+  auto& sim = *m.m;
+  if (!restore(m, sh)) return;
+  const V2 p0 = sim.P.p; V2 c0 = sim.cars[idx(sim, 958)].p;
+  float tOut = -1, tCruiser = -1, gap = 100, gapCars = 100, step = 0, brakeCars = 0, brakeCruiser = 0;
+  int hits0 = m.telemetry().hits; uint32_t brakeId = 0;
+  for (int tick = 0; tick < 40 * 120; ++tick) {
+    const V2 pp = sim.P.p; const float pyaw = sim.P.yaw, pu = sim.P.u;
+    std::vector<Car> before = sim.cars;
+    m.step(1.f / 120, m.autopilot());
+    const float t = (tick + 1) / 120.f;
+    step = std::max(step, len(sim.P.p - pp));
+    brakeCruiser = std::max(brakeCruiser, 120 * (pu - sim.P.u));
+    V2 mp = (pp + sim.P.p) * 0.5f; float myaw = pyaw + 0.5f * wrap(sim.P.yaw - pyaw);
+    for (const Car& c : sim.cars) {
+      const Car* was = nullptr; for (const Car& b : before) if (b.id == c.id) was = &b;
+      if (!was) continue;
+      step = std::max(step, len(c.p - was->p));
+      if (120 * (was->speed - c.speed) > brakeCars) { brakeCars = 120 * (was->speed - c.speed); brakeId = c.id; }
+      V2 cm = (c.p + was->p) * 0.5f; float cy = was->yaw + 0.5f * wrap(c.yaw - was->yaw);
+      Obb me = mkObb(c.p, c.yaw, c.hl, c.hw), mid = mkObb(cm, cy, c.hl, c.hw);
+      gap = std::min({gap, Sim::obbGap(me, mkObb(sim.P.p, sim.P.yaw, HL, HW)), Sim::obbGap(mid, mkObb(mp, myaw, HL, HW))});
+      for (const Car& o : sim.cars) if (o.id > c.id) gapCars = std::min(gapCars, Sim::obbGap(me, mkObb(o.p, o.yaw, o.hl, o.hw)));
+    }
+    int k = idx(sim, 958);
+    if (tOut < 0 && (k < 0 || len(sim.cars[k].p - c0) > 6)) tOut = t;
+    if (tCruiser < 0 && len(sim.P.p - p0) > 6) tCruiser = t;
+    if (tOut > 0 && tCruiser > 0 && t > std::max(tOut, tCruiser) + 3) break;
+  }
+  const int hits = m.telemetry().hits - hits0;
+  std::printf("six %s: 958 out %.3f s, Cruiser 6 m %.3f s; min gap Cruiser-car %.4f m, car-car %.4f m; step %.4f m; braking cars %.2f (car %u) Cruiser %.2f m/s^2; hits %d\n",
+              sh.name, tOut, tCruiser, gap, gapCars, step, brakeCars, brakeId, brakeCruiser, hits);
+#ifdef PLAYERINTERLOCK_CONTROL
+  CHECK(tOut < 0 && tCruiser < 0, "control %s: the capture lock should hold 40 s without the hook", sh.name);
+#else
+  CHECK(tOut > 0 && tCruiser > 0, "%s: lock not released", sh.name);
+  CHECK(gap >= 0.29f && gapCars > 0.05f && step < 0.3f && brakeCruiser < 6.0f && hits == 0, "%s: clearance, jump, braking or contact", sh.name);
+#endif
+}
+void run() {
+  Motion m;
+  m.init(loadMap("assets/pearl.map"));
+  m.setSeed(3201);
+  decisions(m);
+  for (const Shot& sh : kShots) replay(m, sh);
+}
+}  // namespace six
+
 int main() {
+  six::run();
   auto map = loadMap("assets/pearl.map");
   Motion motion;
   motion.setTrafficDensity(0);

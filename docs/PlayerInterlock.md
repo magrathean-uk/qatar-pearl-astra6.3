@@ -46,3 +46,52 @@ on its own lane. Car-to-car withdrawals (`k >= 0`) are untouched. Manual driving
 | 7-1-3201, 7-1-12345 | 13222.3, 13296.0 m | identical |
 
 0 fixture contacts and 0 off-road throughout.
+
+
+## Second case: turning car at the Cruiser's corner (key 6, seed 3201)
+Native ARM capture at e72e48d, 120 Hz, density 1 (log `rc23mac/holdSix32/motion-arm/6-3201.log`, 40 Hz samples).
+At t745 car 958 left lane 1302 onto its left turn 8501 across the Cruiser's front at 6.2 m/s, braked at -9.5 and stood at
+s 1.5772 (t747). The Cruiser rolled up on lane 1301 and stood at t748 (-2501.30,180.29, yaw -177.87), next 8504. From
+t750 the wait is a closed two-party cycle: 958 waits on the Cruiser (leader -1, gap 0 in its corridor), the Cruiser
+waits on 958 (leader 958, gap 1.0). It held 482 s to the end of the run.
+
+Measured at the captured poses (snapshot replay on the real map, `six::decisions`):
+- real body gap 0.305 m, just outside the 0.3 m planning cushion;
+- the Cruiser's pass needs its sweep to clear the car by 0.35 m (0.4 m for the held pass), so it never starts;
+- `unlockBack` cannot withdraw 958: reversing along its own turn swings the body to 0.032 m of the Cruiser within
+  0.33 m (0.025 m samples: 0.284, 0.263 ... 0.032, then 0.264 ... 0.035 at 0.70 m), below both the 0.3 m planning
+  cushion and the 0.1 m runtime reverse check; `backRoom` returns 0. Withdrawal is the wrong tool here and is not
+  extended;
+- the Cruiser's own planned sweep clears 958 by 0.304 m at worst (d 0.25 to 0.5 m), 0.323 at 0.75 m, 0.459 at 1 m and
+  keeps opening.
+
+## Change (opening pass)
+`openingPass` grants the Cruiser the pass past the standing car only when the Cruiser stands held 3 s or more and
+waits on the car, the car stands (idle 2 s, not withdrawing, not giving way, no pass) with the Cruiser as its leader
+and waiting on it, the Cruiser's wait cycle is exactly two, the real bodies are at least the 0.3 m cushion apart, and
+`passOpens`: over the whole planned sweep, interpolated every 0.05 m between footprints (position and heading), the
+real gap never drops below 0.3 m and from 1 m on never below the normal 0.4 m pass margin. While that pass runs,
+`brakeForTraffic` skips the 0.55 m corner allowance for that car only while `passOpens` still holds from the present
+pose. The pass keep check (0.25 m) and every other brake, contact and sweep check stay. No thresholds are changed for
+any other driver; no body is moved, shrunk or warped; no timer, id, route or coordinate is involved.
+
+Hook (`hook.patch` in the job output, two lines in `src/Motion.cpp`): the grant after the existing pass grant in
+`autopilot`, and the `passOpens` exception on the 0.55 m clause in `brakeForTraffic`.
+
+## Replay (`bash tests/check-playerinterlock.sh`, Hostman Linux)
+Restores 958 and every logged neighbour at t760 (stable lock) and t748 (Cruiser still rolling at 0.55 m/s), steps real
+traffic 40 s at 120 Hz and measures real rectangles at both ends and the midpoint of every substep. Builds twice in
+scratch copies: with the hook and with it removed (control). `PLAYERINTERLOCK_HOOK=hook.patch` applies it to the
+scratch copies when `src/Motion.cpp` lacks it.
+
+| build | 958 out (6 m) | Cruiser 6 m | min gap Cruiser-car | car-car | max step | Cruiser braking | hits |
+|---|---|---|---|---|---|---|---|
+| control t760 | never | never | 0.305 m | 4.25 m | 0.072 m | 0 | 0 |
+| control t748 | never | never | 0.303 m | 2.05 m | 0.078 m | 4.93 | 0 |
+| hook t760 | 3.07 s | 1.83 s | 0.302 m | 1.26 m | 0.072 m | 5.56 | 0 |
+| hook t748 | 5.98 s | 4.79 s | 0.301 m | 1.09 m | 0.075 m | 4.93 | 0 |
+
+Car braking peaks at the captured -9.5 cap in every build: 974 (control) and 958 yielding to car 932 about 15 m past
+the Cruiser (hook), ordinary car-to-car yields, not the Cruiser. Negative controls refuse the grant for a moving
+Cruiser, a hold under 3 s, a moving car, a car not waiting on the Cruiser, a withdrawing car, a car moved 0.08 m into
+the cushion, a car 1.5 m ahead in the sweep and a third party in the cycle. The original withdrawal controls stay green.
