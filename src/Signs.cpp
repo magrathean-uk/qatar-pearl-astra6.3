@@ -2,6 +2,7 @@
 #include "Signs.hpp"
 #include "BoulevardSigns.hpp"
 #include "EastSpeed.hpp"
+#include "FashtPanel.hpp"
 #include "Geo.hpp"
 #include "GewanSplitter.hpp"
 #include "MarinaGate.hpp"
@@ -421,6 +422,7 @@ std::vector<Placement> planSigns(const MapData& map) {
   vivapointers::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   boulevardsigns::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   teatroposts::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
+  fashtpanel::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   // Before EastSpeed, whose exit disc stays the last placement (tests/EastSpeedTest.cpp).
   parktow::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   eastspeed::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
@@ -437,6 +439,7 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
     else if (boulevardsigns::owns(p.key)) at(0,0,boulevardsigns::foot,boulevardsigns::height(p.key));
     else if (eastspeed::owns(p.key)) eastspeed::contacts(p.key,at);
     else if (parktow::owns(p.key)) parktow::contacts(at);
+    else if (fashtpanel::owns(p.key)) fashtpanel::contacts(at);
     else if (medinaheads::owns(std::string_view(p.key))) at(0, 0, medinaheads::radius(p.key), medinaheads::height(p.key));
     else if (p.key == "park_round_100") at(0,0,.15f,parkmarker::finial);
     else if (p.key == "park_screen") {
@@ -457,7 +460,7 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
 Stats buildSignsStats(Scene& scene, const MapData& map) {
   Stats st; std::vector<Placement> plan = planSigns(map); st.placements = plan.size();
   std::unordered_map<std::string, uint32_t> ids; std::unordered_map<std::string, size_t> counts;
-  auto far = [](const std::string& k) { return k.rfind("gantry_", 0) == 0 ? 900.f : k == "shelter" ? 420.f : k.rfind("booth_", 0) == 0 ? 700.f : k == "flagpole" ? 600.f : k == "pennant" ? 420.f : medinaheads::owns(std::string_view(k)) ? 520.f : 330.f; };
+  auto far = [](const std::string& k) { return fashtpanel::owns(k) ? 700.f : k.rfind("gantry_", 0) == 0 ? 900.f : k == "shelter" ? 420.f : k.rfind("booth_", 0) == 0 ? 700.f : k == "flagpole" ? 600.f : k == "pennant" ? 420.f : medinaheads::owns(std::string_view(k)) ? 520.f : 330.f; };
   for (const Placement& p : plan) {
     auto it = ids.find(p.key);
     if (it == ids.end()) {

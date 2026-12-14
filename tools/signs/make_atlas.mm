@@ -16,7 +16,10 @@
 #include <vector>
 
 static const int ROAD = 2048, N = 2 * ROAD, GUT = 14, BLEED = 10;
-struct Row { std::string name, kind, en, ar, opt; int w = 0, h = 0, x = 0, y = 0, pad = 0; bool late = false, fixed = false; };
+struct Row { std::string name, kind, en, ar, opt; int w = 0, h = 0, x = 0, y = 0, pad = 0; bool late = false, fixed = false;
+  bool sheet = false;            // "=x,y": pinned to a free rectangle anywhere on the 4096 sheet (drawn on the full canvas)
+  std::string parent;            // "^name": one legend line packed inside a sheet panel; not a kAtlas entry
+  double left = 0, yc = 0; };    // legend line: slab left edge and centre height on the sign (metres)
 static CGContextRef g;
 static void col(double r, double gg, double b, double a = 1) { CGContextSetRGBFillColor(g, r, gg, b, a); CGContextSetRGBStrokeColor(g, r, gg, b, a); }
 static const double RED[3] = {0.78, 0.07, 0.12}, WHITE[3] = {0.97, 0.97, 0.95}, BLACK[3] = {0.05, 0.05, 0.06};
@@ -479,6 +482,44 @@ static void tileNoParking(const Row& r) {
 static void towWheel(double x, double y, double rad) {
   col(.10, .10, .11); disc(x, y, rad); col(.96, .96, .94); disc(x, y, rad * .38);
 }
+// Floresta circle approach sign (docs/FashtPanel.md): the legend lines are white CoreText runs on slabs whose
+// background follows the panel's vertical cobalt gradient, so a slab laid over the untextured panel disappears.
+// Keep FG, FD and FPAD equal to fashtpanel::kGrad, kLegendPxPerM and kLegendPad in src/FashtPanel.hpp.
+static const double FG[][4] = {{0.60, .040, .160, .460}, {2.20, .055, .210, .560}, {3.80, .095, .290, .650}, {4.60, .150, .370, .720}, {5.30, .210, .440, .780}};
+static const double FD = 196, FPAD = 6, FROW = 25;
+static void fashtGrad(double y, double out[3]) {
+  const int n = sizeof(FG) / sizeof(FG[0]);
+  if (y <= FG[0][0]) { for (int c = 0; c < 3; c++) out[c] = FG[0][c + 1]; return; }
+  for (int i = 1; i < n; i++) if (y <= FG[i][0]) {
+    double t = (y - FG[i - 1][0]) / (FG[i][0] - FG[i - 1][0]);
+    for (int c = 0; c < 3; c++) out[c] = FG[i - 1][c + 1] + (FG[i][c + 1] - FG[i - 1][c + 1]) * t;
+    return;
+  }
+  for (int c = 0; c < 3; c++) out[c] = FG[n - 1][c + 1];
+}
+static const char* fashtFont(const Row& r) { return r.ar.empty() ? LATIN : ARAB; }
+static double fashtSize(const Row& r) { return r.ar.empty() ? (r.kind == "fashttitle" ? 17.0 : 22.5) : (r.kind == "fashttitle" ? 19.0 : 24.0); }
+static double advance(const std::string& utf8, const char* font, double size) {
+  CFStringRef s = CFStringCreateWithBytes(nullptr, (const UInt8*)utf8.data(), utf8.size(), kCFStringEncodingUTF8, false);
+  CFStringRef fn = CFStringCreateWithCString(nullptr, font, kCFStringEncodingUTF8);
+  CTFontRef f = CTFontCreateWithName(fn, size, nullptr);
+  CFStringRef keys[1] = {kCTFontAttributeName}; CFTypeRef vals[1] = {f};
+  CFDictionaryRef d = CFDictionaryCreate(nullptr, (const void**)keys, (const void**)vals, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  CFAttributedStringRef as = CFAttributedStringCreate(nullptr, s, d);
+  CTLineRef line = CTLineCreateWithAttributedString(as);
+  double w = CTLineGetTypographicBounds(line, nullptr, nullptr, nullptr);
+  CFRelease(line); CFRelease(as); CFRelease(d); CFRelease(f); CFRelease(fn); CFRelease(s);
+  return w;
+}
+// One legend line, drawn in sheet pixels at (r.x, r.y): gradient rows then the white run, ink centred in the slab.
+static void fashtLine(const Row& r) {
+  for (int j = 0; j < r.h; j++) {
+    double c[3]; fashtGrad(r.yc + (r.h / 2.0 - (j + .5)) / FD, c);
+    col(c[0], c[1], c[2]); rect(r.x, r.y + j, r.w, 1);
+  }
+  C(WHITE);
+  drawText(r.ar.empty() ? r.en : r.ar, fashtFont(r), fashtSize(r), r.x + r.w / 2.0, r.y + r.h / 2.0, r.w, r.h - 4);
+}
 static void tileTowPlaque(const Row& r) {
   const double W = r.w, H = r.h;
   towFrame(W, H, .955, .955, .94);
@@ -530,6 +571,14 @@ int main(int argc, char** argv) {
     Row r; r.name = f[0]; r.kind = f[1]; r.w = std::atoi(f[2].c_str()); r.h = std::atoi(f[3].c_str()); r.en = f[4]; r.ar = f[5]; r.opt = f[6];
     r.pad = std::atoi(f[7].c_str()); r.late = !f[7].empty();
     // "@x,y" pins a late panel to a free road-quadrant pixel rectangle outside the shelves.
+    if (!f[7].empty() && f[7][0] == '=') { r.pad = 0; r.fixed = r.sheet = std::sscanf(f[7].c_str(), "=%d,%d", &r.x, &r.y) == 2; if (!r.fixed) { std::fprintf(stderr, "bad position for %s\n", r.name.c_str()); return 1; } }
+    if (!f[7].empty() && f[7][0] == '^') {
+      r.pad = 0; r.parent = f[7].substr(1);
+      bool centred = !r.opt.empty() && r.opt[0] == 'c';
+      if (std::sscanf(r.opt.c_str() + (centred ? 1 : 0), centred ? ",%lf" : "%lf,%lf", centred ? &r.yc : &r.left, &r.yc) != (centred ? 1 : 2)) { std::fprintf(stderr, "bad line %s\n", r.name.c_str()); return 1; }
+      r.w = int(std::ceil(advance(r.ar.empty() ? r.en : r.ar, fashtFont(r), fashtSize(r)) + 2 * FPAD)); r.h = int(FROW);
+      r.left = centred ? -r.w / 2.0 / FD : r.left - FPAD / FD;
+    }
     if (!f[7].empty() && f[7][0] == '@') { r.pad = 0; r.fixed = std::sscanf(f[7].c_str(), "@%d,%d", &r.x, &r.y) == 2; if (!r.fixed) { std::fprintf(stderr, "bad position for %s\n", r.name.c_str()); return 1; } }
     rows.push_back(r);
   }
@@ -540,7 +589,7 @@ int main(int argc, char** argv) {
   Shelf fascias{ROAD,N,N,32,ROAD+16,16}, discs{0,ROAD,N,32,16,ROAD+16};
   int used=0;
   for (Row& r : rows) {
-    if (r.fixed) continue;
+    if (r.fixed || !r.parent.empty()) continue;
     auto& s=r.kind=="fascia" ? fascias : r.kind=="enamel" ? discs : roads;
     s.x+=r.pad;   // optional extra lead-in so a new panel's bleed leaves its neighbour's bleed untouched
     if (s.x+r.w+s.gap/2>s.end) {
@@ -552,9 +601,28 @@ int main(int argc, char** argv) {
     r.x=s.x; r.y=s.y; s.x+=r.w+s.gap; s.height=std::max(s.height,r.h);
     used=std::max(used,r.y+r.h+s.gap/2);
   }
-  for (const Row& r : rows) if (r.fixed) {
+  // Legend lines pack row by row inside their sheet panel; each line is its own slab, so no gutter is needed.
+  for (Row& p : rows) if (p.sheet) {
+    int x = p.x, y = p.y;
+    for (Row& r : rows) if (r.parent == p.name) {
+      if (x + r.w > p.x + p.w) { x = p.x; y += r.h; }
+      if (r.w > p.w || y + r.h > p.y + p.h) { std::fprintf(stderr, "legend overflow at %s\n", r.name.c_str()); return 2; }
+      r.x = x; r.y = y; x += r.w;
+    }
+  }
+  for (const Row& r : rows) if (!r.parent.empty()) {
+    bool found = false; for (const Row& p : rows) found |= p.sheet && p.name == r.parent;
+    if (!found) { std::fprintf(stderr, "line %s has no sheet panel %s\n", r.name.c_str(), r.parent.c_str()); return 2; }
+  }
+  for (const Row& r : rows) if (r.sheet) {
+    bool bad = r.w <= 0 || r.h <= 0 || r.x - BLEED < 0 || r.y - BLEED < 0 || r.x + r.w + BLEED > N || r.y + r.h + BLEED > N;
+    for (const Row& o : rows) if (&o != &r && o.parent.empty())
+      bad |= r.x - BLEED < o.x + o.w + BLEED && o.x - BLEED < r.x + r.w + BLEED && r.y - BLEED < o.y + o.h + BLEED && o.y - BLEED < r.y + r.h + BLEED;
+    if (bad) { std::fprintf(stderr, "sheet panel %s overlaps another panel's bleed or leaves the sheet\n", r.name.c_str()); return 2; }
+  }
+  for (const Row& r : rows) if (r.fixed && !r.sheet) {
     bool bad = r.w <= 0 || r.h <= 0 || r.x - BLEED < 0 || r.y - BLEED < 0 || r.x + r.w + BLEED > ROAD || r.y + r.h + BLEED > ROAD;
-    for (const Row& o : rows) if (&o != &r && o.kind != "fascia" && o.kind != "enamel")
+    for (const Row& o : rows) if (&o != &r && o.kind != "fascia" && o.kind != "enamel" && !o.sheet && o.parent.empty())
       bad |= r.x - BLEED < o.x + o.w + BLEED && o.x - BLEED < r.x + r.w + BLEED && r.y - BLEED < o.y + o.h + BLEED && o.y - BLEED < r.y + r.h + BLEED;
     if (bad) { std::fprintf(stderr, "fixed panel %s overlaps or leaves the road quadrant\n", r.name.c_str()); return 2; }
   }
@@ -570,7 +638,7 @@ int main(int argc, char** argv) {
   canvas(ROAD);
   C(BLACK); rect(0, 0, ROAD, ROAD);
   for (const Row& r : rows) {
-    if (r.kind=="fascia" || r.kind=="enamel") continue;
+    if (r.kind=="fascia" || r.kind=="enamel" || r.sheet || !r.parent.empty()) continue;
     CGContextSaveGState(g);
     CGContextClipToRect(g, CGRectMake(r.x, r.y, r.w, r.h));
     CGContextTranslateCTM(g, r.x, r.y);
@@ -600,12 +668,20 @@ int main(int argc, char** argv) {
     shopTile(r);
     CGContextRestoreGState(g);
   }
+  // Sheet panels: the panel ground is the gradient's darkest stop, then every legend line in place.
+  for (const Row& p : rows) if (p.sheet) {
+    CGContextSaveGState(g);
+    CGContextClipToRect(g, CGRectMake(p.x, p.y, p.w, p.h));
+    col(FG[0][1], FG[0][2], FG[0][3]); rect(p.x, p.y, p.w, p.h);
+    for (const Row& r : rows) if (r.parent == p.name) fashtLine(r);
+    CGContextRestoreGState(g);
+  }
   // bleed: replicate each panel's edge pixels outward so mips and bilinear taps never pull in neighbours
   auto P = [&](int xx, int yy) { return &px[(size_t(yy) * N + xx) * 4]; };
   // Rows with an eighth column were added after the sheet was frozen. They bleed first, so where their
   // bleed meets an older panel's bleed the older texels win and stay byte for byte as they were.
   std::vector<const Row*> order;
-  for (const Row& r : rows) if (r.late) order.push_back(&r);
+  for (const Row& r : rows) if (r.late && r.parent.empty()) order.push_back(&r);
   for (const Row& r : rows) if (!r.late) order.push_back(&r);
   for (const Row* rp : order) {
     const Row& r = *rp;
@@ -636,8 +712,16 @@ int main(int argc, char** argv) {
        "#include <cstddef>\nnamespace pearl::signs {\nconstexpr int kAtlasSize = " << N << ", kAtlasBleed = " << BLEED << ";\n"
        "constexpr float kTriApexY = " << TRI_APEX_Y << ".0f, kTriBaseY = " << TRI_BASE_Y << ".0f, kTriHalf = " << TRI_HALF << ".0f;  // triangle tiles: apex (w/2, apexY), base (w/2 -/+ half, baseY)\n"
        "struct AtlasPanel { const char* name; const char* kind; int x, y, w, h; };\nconstexpr AtlasPanel kAtlas[] = {\n";
-  for (const Row& r : rows) h << "  {\"" << r.name << "\", \"" << r.kind << "\", " << r.x << ", " << r.y << ", " << r.w << ", " << r.h << "},\n";
-  h << "};\nconstexpr size_t kAtlasCount = sizeof(kAtlas) / sizeof(kAtlas[0]);\n}\n";
+  for (const Row& r : rows) if (r.parent.empty()) h << "  {\"" << r.name << "\", \"" << r.kind << "\", " << r.x << ", " << r.y << ", " << r.w << ", " << r.h << "},\n";
+  h << "};\nconstexpr size_t kAtlasCount = sizeof(kAtlas) / sizeof(kAtlas[0]);\n";
+  // Legend lines inside sheet panels: pixel slab, plus the slab's left edge and centre height on its sign in metres.
+  h << "struct AtlasLine { const char* name; const char* panel; int x, y, w, h; float left, y0; };\nconstexpr AtlasLine kAtlasLines[] = {\n";
+  char buf[64];
+  for (const Row& r : rows) if (!r.parent.empty()) {
+    h << "  {\"" << r.name << "\", \"" << r.parent << "\", " << r.x << ", " << r.y << ", " << r.w << ", " << r.h << ", ";
+    std::snprintf(buf, sizeof buf, "%.4ff, %.4ff},\n", r.left, r.yc); h << buf;
+  }
+  h << "};\nconstexpr size_t kAtlasLineCount = sizeof(kAtlasLines) / sizeof(kAtlasLines[0]);\n}\n";
   std::printf("%zu panels, %d of %d rows used\n", rows.size(), used, N);
   return 0;
 }
