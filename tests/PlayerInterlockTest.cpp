@@ -32,13 +32,23 @@ const Row k748[] = {
   {932u,4925,8503,40.9874f,9.01497f,0.002792f,-1.36977f,0.000000f,0.000000f,1.950000f,0.850000f,1.013237f,1.77730f,0.0000f,-2435.97266f,174.097244f,0.080000f,0u,0.000000f,0u,0.000000f,0.000000f},
   {942u,3792,12635,64.6712f,5.25424f,0.000025f,1.83480f,0.000000f,0.000000f,2.450000f,0.925000f,0.938261f,1.25178f,0.0000f,-2536.84985f,118.016609f,0.016667f,0u,0.000000f,0u,0.000000f,0.000000f},
 };
-struct Shot { const Row* rows; int n; V2 p; float yawDeg, u, held; const char* name; };
-const Shot kShots[] = {{k760, 4, {-2501.30f, 180.29f}, -177.87f, 0.0f, 12.0f, "760"}, {k748, 5, {-2501.30f, 180.28f}, -177.88f, 0.55f, 0.0f, "748"}};
+// 753.000 s unrounded (rc23mac/corner33/motion-arm/6-3201.log, "corner gap" and "npc q"): Cruiser and 958 exact,
+// neighbours from the 752.950 state rows. Real gap 0.29999995 m: below the strict 0.3 m test, so the lock held 482 s.
+const Row k753[] = {
+  {958u,8501,-1,1.577179909f,0.00000f,-9.500000f,1.0316234827f,0.000000f,0.000000f,2.4000000954f,0.9250000119f,1.056184f,1.22444f,0.0000f,-2497.403076172f,178.051589966f,0.018333f,4294967295u,5.450003f,0u,7.283308f,0.000000f},
+  {974u,12620,-1,0.6856f,5.17333f,-0.072391f,0.65160f,0.000000f,0.000000f,2.600000f,1.000000f,0.963726f,1.70496f,0.0000f,-2521.92163f,205.304504f,0.081667f,958u,0.000000f,0u,0.000000f,0.000000f},
+  {932u,4925,8503,79.5908f,5.80666f,-0.890128f,-1.82736f,0.000000f,0.000000f,1.950000f,0.850000f,1.013237f,1.77730f,0.0000f,-2473.91553f,169.201797f,0.046667f,4294967295u,0.000000f,0u,0.000000f,0.000000f},
+  {942u,12635,-1,8.5535f,3.81822f,1.340667f,0.27645f,0.000000f,0.000000f,2.450000f,0.925000f,0.938261f,1.25178f,0.0000f,-2516.98975f,117.890915f,0.025000f,0u,0.000000f,0u,0.000000f,0.000000f},
+};
+// yawRad/steer: exact pilot heading (radians) and wheel when captured; floor: the least real gap the replay accepts.
+struct Shot { const Row* rows; int n; V2 p; float yawDeg, u, held; const char* name; float yawRad = 0, steer = 0, floor = 0.29f; };
+const Shot kShots[] = {{k760, 4, {-2501.30f, 180.29f}, -177.87f, 0.0f, 12.0f, "760"}, {k748, 5, {-2501.30f, 180.28f}, -177.88f, 0.55f, 0.0f, "748"},
+                       {k753, 4, {-2501.295166016f, 180.288543701f}, 0, 0.0f, 5.0f, "753x", -3.1044893265f, 0.0082073379f, 0.297f}};
 int idx(const Sim& s, uint32_t id) { for (int i = 0; i < int(s.cars.size()); ++i) if (s.cars[i].id == id) return i; return -1; }
 bool restore(Motion& m, const Shot& sh) {
   auto& sim = *m.m;
   sim.ap = {}; sim.pilotSweep.clear();
-  sim.resetPlayer(sh.p, sh.yawDeg * PI / 180); sim.P.u = sh.u; sim.ap.held = sh.held;
+  sim.resetPlayer(sh.p, sh.yawRad ? sh.yawRad : sh.yawDeg * PI / 180); sim.P.u = sh.u; sim.P.steer = sh.steer; sim.ap.held = sh.held;
   sim.spawnT = 1e9f; sim.cars.clear();
   for (int i = 0; i < sh.n; ++i) {
     const Row& r = sh.rows[i]; Car c;
@@ -86,6 +96,33 @@ void decisions(Motion& m) {
   neg("car inside the cushion", [](Sim& s, Car& q) { V2 d = s.P.p - q.p; q.p = q.p + d * (0.08f / len(d)); });
   neg("car ahead in the sweep", [](Sim& s, Car& q) { q.p = q.p + fwd2(s.P.yaw) * 1.5f; });
   neg("third party waiting", [](Sim& s, Car& q) { Car o = q; o.id = 999; o.p = q.p + fwd2(q.yaw) * -6.0f; o.waitingFor = Sim::kPlayerPass; q.waitingFor = 999; s.cars.push_back(o); });
+  // Exposure: the unrounded t753 pose stands at 0.3 m to float noise (0.29999995 on the Mac ARM capture, 0.30000019 on
+  // Linux x86-64) and its sweep dips about 1 mm under 0.3 m before opening; the 2 mm slack lets it pass.
+  const Shot& x = kShots[2];
+  auto exact = [&]() { if (!restore(m, x)) return false; sim.cars[idx(sim, 958)].leaderDbg = -1; sim.ap.passId = 0; return true; };
+  if (!exact()) return;
+  const int kx = idx(sim, 958);
+  float gx = sim.cruiserGap(sim.cars[kx].p, sim.cars[kx].yaw, sim.cars[kx].hl, sim.cars[kx].hw);
+  std::printf("six 753x: 958 gap %.8f m, Cruiser waits %u, cycle %d\n", gx, sim.ap.waitingFor, sim.cycleLength(Sim::kPlayerPass));
+  CHECK(std::fabs(gx - 0.3f) < 1e-4f && sim.ap.waitingFor == 958 && sim.cycleLength(Sim::kPlayerPass) == 2, "753x lock or raw gap not reproduced (%.8f)", gx);
+  CHECK(sim.openingPass(kx), "753x: opening pass refused within the 2 mm slack");
+  // Controls: move 958 toward the Cruiser until the present gap is 'target' (bisection along the centre line).
+  auto closer = [&](float target) {
+    if (!exact()) return -1.0f;
+    Car& q = sim.cars[idx(sim, 958)]; const V2 p0 = q.p, d = (sim.P.p - p0) * (1.0f / len(sim.P.p - p0));
+    float lo = 0, hi = 0.02f;
+    for (int i = 0; i < 40; ++i) { float mid = 0.5f * (lo + hi); q.p = p0 + d * mid; (sim.cruiserGap(q.p, q.yaw, q.hl, q.hw) > target ? lo : hi) = mid; }
+    q.p = p0 + d * hi; return sim.cruiserGap(q.p, q.yaw, q.hl, q.hw);
+  };
+  float g35 = closer(0.2965f);
+  CHECK(g35 < 0.2966f && !sim.openingPass(idx(sim, 958)), "753x: granted 3.5 mm under the cushion (%.5f)", g35);
+  float g15 = closer(0.2985f);  // present gap inside the slack, but the +0.5 m dip now falls about 2.4 mm under 0.3 m
+  CHECK(g15 >= 0.298f && !sim.openingPass(idx(sim, 958)), "753x: granted a sweep that worsens past the slack (%.5f)", g15);
+  std::printf("six 753x controls: present %.5f and %.5f refused\n", g35, g15);
+  if (exact()) {  // unclosed: the sweep cut before 1 m never reaches the 0.4 m margin
+    while (sim.pilotSweep.size() > 2 && sim.pilotSweep.back().d >= 1.0f) sim.pilotSweep.pop_back();
+    CHECK(!sim.openingPass(idx(sim, 958)), "753x: granted a sweep that never opens to 0.4 m");
+  }
 }
 // Real stepping at 120 Hz from both captured states, 40 s. Real rectangles at both ends and the midpoint of every
 // substep for the Cruiser against every car and car against car.
@@ -125,7 +162,7 @@ void replay(Motion& m, const Shot& sh) {
   CHECK(tOut < 0 && tCruiser < 0, "control %s: the capture lock should hold 40 s without the hook", sh.name);
 #else
   CHECK(tOut > 0 && tCruiser > 0, "%s: lock not released", sh.name);
-  CHECK(gap >= 0.29f && gapCars > 0.05f && step < 0.3f && brakeCruiser < 6.0f && hits == 0, "%s: clearance, jump, braking or contact", sh.name);
+  CHECK(gap >= sh.floor && gapCars > 0.05f && step < 0.3f && brakeCruiser < 6.0f && hits == 0, "%s: clearance, jump, braking or contact", sh.name);
 #endif
 }
 void run() {

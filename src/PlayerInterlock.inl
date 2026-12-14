@@ -81,6 +81,10 @@
   //  - the real bodies are already at least the 0.3 m cushion apart, and
   //  - over the Cruiser's whole planned sweep, sampled every 0.05 m between its footprints, the real gap to the
   //    standing car never drops below 0.3 m and from 1 m on never below 0.4 m (the normal pass margin).
+  // kSlack: the 0.3 m opening margin (present gap and sweep before 1 m) only, 2 mm. The unrounded capture (seed 3201,
+  // t753) stands 0.29999995 m apart, 0.299067 m at +0.5 m and 0.455 m at +1 m: float noise on a gap that opens, which
+  // the strict 0.3 test refused for 482 s. The 0.4 m margin from 1 m on, the body checks and the cushion elsewhere
+  // are unchanged; a car 3.5 mm closer, or a sweep dipping more than 2 mm under 0.3 m, is still refused.
   // passOpens repeats only the geometry from the Cruiser's present pose while the pass runs, so brakeForTraffic does
   // not stop the Cruiser on the 0.55 m corner allowance for a car whose corner never comes closer.
   static float obbGap(const Obb& a, const Obb& b) {
@@ -93,12 +97,12 @@
     return best;
   }
   bool passOpens(int k) const {
-    static constexpr float kCushion = 0.3f, kPass = 0.4f, kOpening = 1.0f, kSample = 0.05f;
+    static constexpr float kCushion = 0.3f, kSlack = 0.002f, kPass = 0.4f, kOpening = 1.0f, kSample = 0.05f;
     if (k < 0 || k >= int(cars.size()) || pilotSweep.size() < 2) return false;
     const Car& q = cars[k];
     if (q.speed > 0.05f || q.backLeft > 0) return false;
     const Obb qb = mkObb(q.p, q.yaw, q.hl, q.hw);
-    if (cruiserGap(q.p, q.yaw, q.hl, q.hw) < kCushion) return false;
+    if (cruiserGap(q.p, q.yaw, q.hl, q.hw) < kCushion - kSlack) return false;
     bool opened = false;
     for (size_t i = 0; i + 1 < pilotSweep.size(); ++i) {
       const Footprint& a = pilotSweep[i]; const Footprint& b = pilotSweep[i + 1];
@@ -109,7 +113,7 @@
         V2 f = a.box.f * (1 - t) + b.box.f * t; f = f * (1.0f / std::max(1e-4f, len(f)));
         Obb o = a.box; o.c = a.box.c * (1 - t) + b.box.c * t; o.f = f; o.r = perp(f);
         float g = obbGap(o, qb);
-        if (g < kCushion || (d >= kOpening && g < kPass)) return false;
+        if (g < kCushion - kSlack || (d >= kOpening && g < kPass)) return false;
         if (d >= kOpening) opened = true;
       }
     }
