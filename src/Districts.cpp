@@ -12,6 +12,7 @@
 #include "GiardinoCourt.hpp"
 #include "GiardinoRow.hpp"
 #include "GiardinoPair.hpp"
+#include "FlorestaRow.hpp"
 #include "MalazLodge.hpp"
 #include "MarinaEight.hpp"
 #include "MarinaNine.hpp"
@@ -1315,6 +1316,7 @@ void populate(Scene& scene,const MapData& map) {
     garages::Kit garages(scene,map,storeVariants<2>);
     giardinorow::Kit giardinoRow(scene,storeVariants<2>);
     giardinopair::Kit giardinoPair(scene,storeVariants<2>);
+    florestarow::Kit florestaRow(scene,storeVariants<2>);
     const driveways::Kit<Segment> drives(lib,map,storeVariants<2>);
     arrivals::Kit<Segment> viva(scene,storeVariants<2>);
     vivaarcade::Kit vivaArcade(scene,storeVariants<3>);
@@ -1328,6 +1330,7 @@ void populate(Scene& scene,const MapData& map) {
         if (groups.at(w.id).count==1 && giardino::build(scene,w,ring,storeVariants<2>)) continue;
         if (groups.at(w.id).count==1 && giardinoRow.build(w,ring)) continue;
         if (groups.at(w.id).count==1 && giardinoPair.build(w,ring)) continue;
+        if (groups.at(w.id).count==1 && florestaRow.build(w,ring)) continue;
         if (groups.at(w.id).count==1 && souq::fits(w,ring)) {
             souq::build(scene,ring,storeVariants<2>);
             continue;
