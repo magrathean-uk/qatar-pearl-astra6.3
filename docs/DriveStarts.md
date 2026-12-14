@@ -81,6 +81,9 @@ plain-spawn.png
   ignored, 20 s hands-free with no hits or off-road ticks, then S takes over
   in place, brakes to a standstill and backs up (negative speed, backwards
   travel, wheel roll and gear -1), and E against V, G, P and Delete.
+  F follows the same key event path. The test compares the launch pose with
+  `--floresta`, drives east for 20 seconds, then holds S to brake and reverse.
+  It also checks switching between E and F, stopping with P and resetting with Delete.
 
 ## Measurement (Linux, 120 Hz)
 
