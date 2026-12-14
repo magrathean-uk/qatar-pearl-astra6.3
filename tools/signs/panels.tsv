@@ -67,3 +67,22 @@ teatro_arrow	plaque	104	108				0
 # free road-quadrant corner right of warn_hump, clear of every older panel and bleed. The plaque's opt is its second English line.
 tow_no_parking	noparking	176	74	No Parking	ممنوع الوقوف		@1862,10
 tow_plaque	towplaque	176	124	No Parking	ممنوع الوقوف|منطقة سحب المركبات	Tow Away Zone	@1862,104
+# Floresta circle approach sign, 50 m before the circle on Pearl Boulevard (fashtPanel33, blueFrame33 c26/c36, Q_9178).
+# "=x,y" pins a panel to a free rectangle anywhere on the 4096 sheet (here the empty strip under the fascias); "^panel" rows are
+# legend lines packed inside it (w and h come from CoreText; opt is the line's left edge and centre height on the sign in metres,
+# "c," centres it). See docs/FashtPanel.md.
+fasht_legend	fasht	2016	50				=2064,4036
+fasht_en1	fashtline	0	0	LA PLAGE VILLAS (SOUTH & EAST)		-0.906,3.611	^fasht_legend
+fasht_ar1	fashtline	0	0		لا بلاج فيلا (جنوب وشرق)	-0.906,3.795	^fasht_legend
+fasht_en2	fashtline	0	0	FLORESTA GARDENS		-0.906,3.157	^fasht_legend
+fasht_ar2	fashtline	0	0		حدائق فلورستا	-0.906,3.355	^fasht_legend
+fasht_en3	fashtline	0	0	BAHRI VILLAS (SOUTH)		-0.906,2.681	^fasht_legend
+fasht_ar3	fashtline	0	0		بحري فيلا (جنوب)	-0.906,2.893	^fasht_legend
+fasht_en4	fashtline	0	0	BAHRI VILLAS (NORTH)		-1.652,1.978	^fasht_legend
+fasht_ar4	fashtline	0	0		بحري فيلا (شمال)	-1.652,2.168	^fasht_legend
+fasht_en5	fashtline	0	0	GIARDINO VILLAGE		-1.652,1.509	^fasht_legend
+fasht_ar5	fashtline	0	0		قرية جياردينو	-1.652,1.707	^fasht_legend
+fasht_en6	fashtline	0	0	VIVA BAHRIYA		0.670,1.978	^fasht_legend
+fasht_ar6	fashtline	0	0		فيفا بحرية	0.670,2.168	^fasht_legend
+fasht_ten	fashttitle	0	0	THE PEARL QATAR		c,4.468	^fasht_legend
+fasht_tar	fashttitle	0	0		اللؤلؤة قطر	c,4.615	^fasht_legend
