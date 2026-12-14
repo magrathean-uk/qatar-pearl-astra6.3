@@ -50,11 +50,42 @@ void buildMedinaRoutes() {
   }
 }
 
+// The Cruiser's next turns are not drawn at random. It takes the same goal
+// choices that walk() and its body sweep follow, so only that branch of the
+// box is its own. Movements it will not make cannot meet it inside.
+MedinaRoute medinaPlan(int first) const {
+  MedinaRoute plan;
+  float longest = HL;
+  for (auto dims : kDims) longest = std::max(longest, dims.length * .5f);
+  float travelled = 0;
+  for (int turn = first; turn >= 0 && !plan.inside.contains(turn);) {
+    const Path& c = paths[turn];
+    plan.inside.insert(turn);
+    plan.conflicts.insert(c.conflicts.begin(), c.conflicts.end());
+    const Path& out = paths[c.to];
+    float rest = std::max(0.f, out.len - out.stopTrim - c.outTrim);
+    if (travelled + rest >= standingRoom(longest)) {
+      plan.exits[c.to] = c.outTrim;
+      break;
+    }
+    plan.inside.insert(c.to);
+    int next = pickNext(c.to, true, ap.goal, ap.ringCount);
+    if (next < 0) break;
+    travelled += std::max(0.f, out.len - c.outTrim - paths[next].inTrim) + paths[next].len;
+    turn = next;
+  }
+  return plan;
+}
+
 template<class Driver>
 bool medinaOccupied(const Driver& d) const {
   auto it = medinaRoutes.find(d.nextConn);
   if (it == medinaRoutes.end()) return false;
-  const MedinaRoute& r = it->second;
+  // Traffic draws its next turn on arrival and keeps every continuation.
+  MedinaRoute own;
+  const bool planned = d.id == kPlayerPass && !pilotSweep.empty();
+  if (planned) own = medinaPlan(d.nextConn);
+  const MedinaRoute& r = planned ? own : it->second;
   auto blocks = [&](const auto& q) {
     const Path& path = paths[q.path];
     if (r.inside.contains(q.path) || r.conflicts.contains(q.path)) return true;
