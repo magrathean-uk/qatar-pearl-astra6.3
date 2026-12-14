@@ -3216,6 +3216,7 @@ struct Motion::Impl {
 #include "ParallelPinch.inl"
 #include "MergeGrid.inl"
 #include "BackingPeer.inl"
+#include "TurnPromise.inl"
 
   // On a short link a turn can be inside stopping distance at the
   // instant the route becomes known. If that turn would put the car
@@ -3420,6 +3421,7 @@ struct Motion::Impl {
         bypassCheck(c, o, B, 0.05f);
         sideLockCheck(c, o);
         bendMeetPass(c, o);
+        turnPromiseKeep(c);  // TurnPromise.inl: a reversing car takes no pass over its retreat partner
         if (c.giveWay <= 0) unlockBack(c, o);
         easeBack(int(i));
         if (c.speed < 0.2f && (o.yielding || o.gap < 4.0f || (c.nextConn < 0))) c.idle += 0.05f; else c.idle = 0;
