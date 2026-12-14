@@ -4,6 +4,7 @@
 #include "Map.hpp"
 #include "Roads.hpp"
 #include "Signs.hpp"
+#include "SignsAtlas.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -14,7 +15,15 @@ int fails = 0;
 #define CHECK(c, ...) do { if (!(c)) { ++fails; std::printf("FAIL: "); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 constexpr int64_t kWay = 563391868;
 constexpr size_t kStockBytes = 19872;   // the previous template: 15 boxes (24 v, 36 i) and two print quads (4 v, 6 i)
-constexpr float kLow = 5.75f, kTop = 6.9f;
+// Measured portalFid36 (bias-corrected): steel underside 8.05 m (first pass 8.1), top 10.22 m; prints {centre x, w, h}.
+constexpr float kLow = 8.05f, kTop = 10.22f;
+constexpr float kPrint[2][3] = {{-.85f, 5.5f, 3.4f}, {5.15f, 3.8f, 3.5f}};
+// The two prints in emission order: first four Sign vertices are the left print, last four the right.
+std::vector<const Vertex*> printVerts(const Mesh& m, int i) {
+  std::vector<const Vertex*> s; for (const auto& v : m.v) if (v.mat == Sign && v.u >= 2) s.push_back(&v);
+  if (s.size() != 8) return {};
+  return std::vector<const Vertex*>(s.begin() + 4 * i, s.begin() + 4 * i + 4);
+}
 std::vector<const signs::Placement*> gantries(const std::vector<signs::Placement>& plan) {
   std::vector<const signs::Placement*> g; for (const auto& p : plan) if (p.key.rfind("gantry_", 0) == 0) g.push_back(&p); return g;
 }
@@ -79,7 +88,7 @@ int main(int argc, char** argv) {
     const auto& k = signs::kSpawns[1]; const float yaw = k.yawDeg * 3.14159265f / 180.f;
     Vec3 eye = Vec3{k.x, 0, k.z} - right(yaw) * .365f + Vec3{0, 1.635f, 0}; Mesh m = signs::makeTemplate(G.key);
     for (int side : {-1, 1}) {
-      Vec3 sum{}; int n = 0; for (const auto& v : m.v) if (v.mat == Sign && v.u >= 2 && side * v.p.x > 0) { sum += v.p; n++; }
+      Vec3 sum{}; int n = 0; for (const Vertex* v : printVerts(m, side > 0)) { sum += v->p; n++; }
       CHECK(n == 4, "print side %d has %d vertices", side, n); if (!n) continue; Vec3 c = sum / float(n);
       Vec3 q = G.p + right(G.yaw) * c.x + Vec3{0, c.y, 0} - forward(G.yaw) * c.z; float f = dot(unit(q - eye), forward(yaw));
       std::printf("key 2 print %+d: %.0f m, %.1f deg off heading\n", side, length(q - eye), std::acos(std::min(1.f, f)) * 57.29578f);
@@ -91,26 +100,57 @@ int main(int argc, char** argv) {
     Mesh m = signs::makeTemplate(G.key); const size_t bytes = m.v.size() * sizeof(Vertex) + m.i.size() * 4;
     const long add = long(bytes) - long(kStockBytes);
     std::printf("template %s: %zu verts, %zu tris, %zu bytes, addition %.1f KiB (limit 45, target 32)\n", G.key.c_str(), m.v.size(), m.i.size() / 3, bytes, add / 1024.0);
-    CHECK(add <= 45 * 1024, "addition %ld bytes over 45 KiB", add);
-    float low = 1e9f, top = 0, front = -1e9f, printLow = 1e9f, printZ = 0; size_t atlasTris = 0;
+    CHECK(add <= 32 * 1024, "addition %ld bytes over the 32 KiB target", add);
+    float low = 1e9f, top = 0, front = -1e9f, printLow = 1e9f, printZ = 0, frameTop = 0; size_t atlasTris = 0;
     for (size_t k = 0; k + 2 < m.i.size(); k += 3) if (m.v[m.i[k]].mat == Sign && m.v[m.i[k]].u >= 2.f) atlasTris++;
     for (const auto& v : m.v) {
       CHECK(std::isfinite(v.p.x + v.p.y + v.p.z + v.u + v.v), "non-finite vertex");
       top = std::max(top, v.p.y);
       if (std::fabs(v.p.x) < hx - .8f && v.p.y > .5f) low = std::min(low, v.p.y);
+      if (std::fabs(v.p.x) < hx - .8f && v.p.y < kTop + .1f) frameTop = std::max(frameTop, v.p.y);
       if (v.mat == Sign) { CHECK(v.u >= 2.f && v.u <= 3.f && v.v >= 0 && v.v <= 1 && v.n.z > .99f, "print vertex off the atlas or not upright"); printLow = std::min(printLow, v.p.y); printZ = v.p.z; }
-      else if (v.p.y > 6.f) front = std::max(front, v.p.z);
+      else if (v.p.y > kLow - .1f) front = std::max(front, v.p.z);
     }
-    for (int side : {-1, 1}) {   // upright: the top edge samples the top of the print (smaller v)
-      float vTop = 0, vBot = 0, yTop = -1, yBot = 1e9f;
-      for (const auto& v : m.v) if (v.mat == Sign && side * v.p.x > 0) { if (v.p.y > yTop) yTop = v.p.y, vTop = v.v; if (v.p.y < yBot) yBot = v.p.y, vBot = v.v; }
-      CHECK(vTop < vBot, "print %d upside down", side);
+    // Both prints stand right of the left support and overlap x = 0, so they are told apart by emission order (left first),
+    // and each one's atlas U range must be its own panel: upright, measured size and place, bottoms at kTop + 0.2 m.
+    const signs::AtlasPanel* pp[2] = {nullptr, nullptr};
+    for (const auto& a : signs::kAtlas) { if (std::string(a.name) == "gantry_pearl") pp[0] = &a; if (std::string(a.name) == "gantry_porto") pp[1] = &a; }
+    for (int i = 0; i < 2; i++) {
+      const auto pv = printVerts(m, i); CHECK(pv.size() == 4 && pp[i], "print %d has %zu vertices", i, pv.size()); if (pv.size() != 4 || !pp[i]) continue;
+      float vTop = 0, vBot = 0, yTop = -1, yBot = 1e9f, x0 = 1e9f, x1 = -1e9f, u0 = 9, u1 = 0;
+      for (const Vertex* v : pv) {
+        if (v->p.y > yTop) { yTop = v->p.y; vTop = v->v; }
+        if (v->p.y < yBot) { yBot = v->p.y; vBot = v->v; }
+        x0 = std::min(x0, v->p.x); x1 = std::max(x1, v->p.x); u0 = std::min(u0, v->u); u1 = std::max(u1, v->u);
+      }
+      const float pu0 = 2.f + float(pp[i]->x) / float(signs::kAtlasSize), pu1 = 2.f + float(pp[i]->x + pp[i]->w) / float(signs::kAtlasSize);
+      std::printf("print %d (%s): x %.2f..%.2f (centre %+.2f, %.2f wide), y %.2f..%.2f (%.2f high), u %.4f..%.4f\n",
+                  i, pp[i]->name, x0, x1, (x0 + x1) * .5f, x1 - x0, yBot, yTop, yTop - yBot, u0, u1);
+      CHECK(vTop < vBot, "print %d upside down", i);
+      CHECK(u0 >= pu0 && u1 <= pu1 && u1 - u0 > .8f * (pu1 - pu0), "print %d samples %.4f..%.4f, not its whole panel %.4f..%.4f", i, u0, u1, pu0, pu1);
+      CHECK(std::fabs((x0 + x1) * .5f - kPrint[i][0]) < .02f && std::fabs(x1 - x0 - kPrint[i][1]) < .02f, "print %d centre or width off", i);
+      CHECK(std::fabs(yTop - yBot - kPrint[i][2]) < .02f, "print %d height %.2f", i, yTop - yBot);
+      CHECK(yBot > kTop + .18f && yBot < kTop + .22f, "print %d bottom %.2f, want %.2f +/- 0.02", i, yBot, kTop + .2f);
+    }
+    // Three square lane indicators filling the frame between the chords (dark Paint, clustered along x).
+    {
+      std::vector<std::pair<float, float>> xs; float iy0 = 1e9f, iy1 = 0;
+      for (const auto& v : m.v) if (v.mat == Paint) { xs.push_back({v.p.x, v.p.y}); iy0 = std::min(iy0, v.p.y); iy1 = std::max(iy1, v.p.y); }
+      std::sort(xs.begin(), xs.end()); int clusters = 0; float c0 = 0, minW = 1e9f;
+      for (size_t k = 0; k < xs.size(); k++) {
+        if (!k || xs[k].first - xs[k - 1].first > 1.4f) { if (k) minW = std::min(minW, xs[k - 1].first - c0); clusters++; c0 = xs[k].first; }
+      }
+      if (!xs.empty()) minW = std::min(minW, xs.back().first - c0);
+      std::printf("lane indicators: %d, y %.2f..%.2f, narrowest %.2f m\n", clusters, iy0, iy1, minW);
+      CHECK(clusters == 3 && iy0 < kLow + .3f && iy1 > kTop - .3f && iy1 < kTop && minW > 1.5f, "lane indicators not three full-height squares");
     }
     std::printf("lowest member between posts %.2f m, top %.2f m, prints from %.2f m, print face z %.4f, frame front z %.3f, %zu atlas tris\n", low, top, printLow, printZ, front, atlasTris);
-    CHECK(low >= kLow - .08f - 1e-3f, "member over the carriageway at %.2f m", low);
-    CHECK(printLow > kTop + .08f, "prints not raised above the frame");
+    std::printf("frame top %.2f m (measured %.2f)\n", frameTop, kTop);
+    CHECK(low > kLow - .02f && low < kLow + .02f, "truss underside %.2f m, want %.2f +/- 0.02", low, kLow);
+    CHECK(frameTop > kTop - .02f && frameTop < kTop + .02f, "truss top %.2f m, want %.2f +/- 0.02", frameTop, kTop);
+    CHECK(printLow > kTop + .18f, "prints not raised above the frame");
     CHECK(printZ > front, "frame in front of the prints");
-    CHECK(atlasTris == 4 && top < 8.6f, "atlas tris %zu top %.2f", atlasTris, top);
+    CHECK(atlasTris == 4 && top > 13.9f && top < 14.f, "atlas tris %zu top %.2f (right print top 13.92 plus backing)", atlasTris, top);
   }
   // Fails closed to the stock 42 percent span on drifted maps, still one gantry.
   for (int bad = 0; bad < 2; bad++) {
