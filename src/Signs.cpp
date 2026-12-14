@@ -13,6 +13,8 @@
 #include "ParkTow.hpp"
 #include "Roads.hpp"
 #include "SafliyaArch.hpp"
+#define PEARL_ENTRYPOSTS_PLACE
+#include "EntryPosts.hpp"
 #include "TeatroPosts.hpp"
 #include "VivaPointers.hpp"
 #include <algorithm>
@@ -471,6 +473,7 @@ std::vector<Placement> planSigns(const MapData& map) {
   teatroposts::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   fashtpanel::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   safliyaarch::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
+  entryposts::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   // Before EastSpeed, whose exit disc stays the last placement (tests/EastSpeedTest.cpp).
   parktow::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   eastspeed::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
@@ -491,6 +494,7 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
     else if (eastspeed::owns(p.key)) eastspeed::contacts(p.key,at);
     else if (parktow::owns(p.key)) parktow::contacts(at);
     else if (fashtpanel::owns(p.key)) fashtpanel::contacts(at);
+    else if (entryposts::owns(p.key)) entryposts::contacts(p.key,at);
     else if (medinaheads::owns(std::string_view(p.key))) at(0, 0, medinaheads::radius(p.key), medinaheads::height(p.key));
     else if (p.key == "park_round_100") at(0,0,.15f,parkmarker::finial);
     else if (p.key == "park_screen") {
