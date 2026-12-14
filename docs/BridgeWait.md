@@ -1,0 +1,40 @@
+# Three-way standstill by the Floresta water bridge
+
+Linux capture on 864b553, `check-noseclear` key 4 seed 2011 (`pearl-drive.dAkffBCR/4-1-2011.log`, 40 Hz from 586 to 622 s). From 602.8 s to the end of the 930 s run the Cruiser stood at 1293.89,205.33 (323.8 s slow, 4555.6 m):
+
+| Driver | Where | Waits for | Measured on the captured bodies |
+| --- | --- | --- | --- |
+| 759 | bridge lane 772 s 2.41 of 4.91, next left 7282 | Cruiser (why 107284) | the Cruiser's body lies in 7282's arc from 2.5 to 8.5 m (no margin) |
+| 738 | left turn 7278 s 0.85 of 10.48 | 759 (car-following, gap 1.0) | 759's rear corner lies in 7278's arc 2.0 to 5.5 m on, 0.31 m deep |
+| Cruiser | 775 s 24.34, 3 m past its line, next 7283 | 738 | its own sweep meets 738 2.0 m ahead |
+
+All three edges are real: every waiter's path meets a body. 738's body does not block 759 (7282 clears it at 0.15 m), so the cycle was closed by one choice.
+
+The bridge lanes 772 and 773 are 4.91 m, shorter than a car, so the junctions at both ends overlap. 759 entered 772 at 598.5 s and stood for its left turn 7282 (7284 occupied, then 738 approaching). Its rear stays across the start of 7278. At 602.1 s, 738 reached 773 at 6.4 m/s and drew the left turn 7278. `chooseClearTurn` runs exactly then to re-pick a blocked turn, but its test only rolls out an emergency stop (`forecastOverlap`, about 2 m at that speed); 759's corner stood just beyond it, so 7278 counted as clear. 738 turned in, stopped 1.0 m short of 759 inside the box, and the Cruiser, committed behind 738 (front 0.5 m from its line at 3.5 m/s), came to rest in 759's arc.
+
+## Decision
+
+`BridgeWait.inl` (included from `ThirdWait.inl`, inside `Motion::Impl`) adds `bridgeWaitArcHeld(car)`. The hook (`hook.patch`, Motion.cpp only) adds it to the `blocked` test in `chooseClearTurn`. A turn counts as blocked when its swept path from the stop line through the connector, plus the car's length and 3 m beyond (the `exitBlocked` reach, 0.15 m margin, 2.5 m grade separation), meets the body of a traffic car that:
+
+- stands (under 0.3 m/s for 1.5 s, the `blocksBox` test),
+- waits at a give-way (yielding, not backing), and
+- stands across that arc (heading more than 60 deg off it, the `exitBlocked` test). A car lined up with the arc is a queue and stays with car-following.
+
+`chooseClearTurn` then takes its existing least-turning alternative that passes all its tests, or keeps the drawn turn when none does. Nothing else changes: every give-way, room, exit sweep, conflict, following and pair-braking check still runs on the new turn. No thresholds, timers, reversal, ids, seeds, roads or coordinates are involved, and the Cruiser and manual driving are untouched (`chooseClearTurn` is traffic-only, once per lane arrival). The cost is one loop over the fleet per arrival, plus one walk only when a standing waiter is within reach.
+
+## Replay
+
+`bash tests/check-bridgewait.sh` (Linux; `BRIDGEWAIT_HOOK=hook.patch` applies the hook to scratch copies only) builds one probe twice in scratch copies, with and without the hook. The probe restores the 12 captured drivers at 602.100 s (state, yield, leader, why, gap, stun and braking rows) and the Cruiser at 18.23 km/h. It finds the paths by measured endpoints, replays 738's arrival choice with one `chooseClearTurn` call on the captured draw (7278), then steps 60 s at 120 Hz. Full rectangles are measured at both ends and the midpoint of every step.
+
+Decisions (hook build): held at the capture. Clear for a moving 759, a fresh stop (1.0 s), a car not at a give-way, a withdrawing car, no 759, and the same waiter lined up on 7278's exit lane. Held when that waiter is turned across the exit lane. The spatial edge sits 0.47 m forward along 759's path: held 0.01 m before, clear at it, and the independent arc-to-body gap there is 0.154 m (the 0.15 m margin). 738's other turn 7277 is clear; `chooseClearTurn` takes it, and does so again with the fleet reordered.
+
+Hostman, Linux, 14 Dec 2026:
+
+| Build | 759 out | 738 out | Cruiser 30 m | Min gap key | Key to Cruiser | Step | Braking | Reverse | Hits |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Control (no hook) | never | never | never (stood 55.8 s of 60) | 0.983 m | 1.304 m | 0.115 m | 9.50 | 0 | 0 |
+| Fix | 5.600 s | 1.617 s | 4.133 s (never stood) | 1.155 m | 1.155 m | 0.104 m | 9.50 | 0 | 0 |
+
+There are no withdrawal ticks in either build. The 9.50 m/s^2 is 738's captured emergency stop (acc -9.5 at 602.1 s), the pair limit.
+
+Regression on the same box with the hook applied: `check-thirdwait` (all four builds), `check-crosswait` and `check-noseclear` pass. In `check-noseclear`, key 4 seed 2011 now covers 6745.2 m in 900 s with a longest stop of 1.78 s, no hits, a 0.199 m player gap and a 0.167 m fleet gap. The other five drives are unchanged in kind, with no hits and no overlapping pairs.
