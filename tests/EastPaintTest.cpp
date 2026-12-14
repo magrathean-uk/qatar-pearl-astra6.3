@@ -51,7 +51,13 @@ struct Built {
   std::vector<Tri> tris;  // paint, decals and detail asphalt near the route
   std::map<std::pair<int,int>,std::vector<int>> grid;
   RoadsStats stats;
-  size_t marigold = 0;
+  size_t marigold = 0, island = 0;  // island: Sevilla gore chevrons (SevillaIsland.hpp, same yellow)
+  // The Sevilla Street gore island paints yellow chevrons beyond the right
+  // border of the eastbound carriageway (east axis 1690-1760 m, d > 3.3 m).
+  static bool isIsland(const Axis& east, const Tri& t) {
+    auto l = east.locate((t.p[0]+t.p[1]+t.p[2])/3.f);
+    return l[2] < 1 && l[0] > 1690 && l[0] < 1760 && l[1] > 3.3f;
+  }
   static std::pair<int,int> cell(float x, float z) { return {int(std::floor(x/4)),int(std::floor(z/4))}; }
   Built(const MapData& map, const std::vector<const Axis*>& axes) {
     Scene scene; stats = buildRoadsStats(scene,map);
@@ -64,6 +70,7 @@ struct Built {
         if (!paint && !ground) continue;
         Tri t{{},v.c,v.mat,paint};
         for (int i = 0; i < 3; ++i) t.p[i] = m.v[m.i[k+i]].p+o.p;
+        if (same(v.c,kMarigold) && v.mat == RoadMark && isIsland(*axes[0],t)) { ++island; continue; }
         if (same(v.c,kMarigold) && v.mat == RoadMark) ++marigold;
         else {
           bool near = false;
@@ -114,9 +121,10 @@ bool overlap(const Tri& a, const Tri& b) {
 
 int main() {
   MapData map = loadMap("assets/pearl.map");
-  const Axis east(map,{1028088151,1028088150,1083260460,151530856,1028088163},1599.f), exitRun(map,{151530016},2259.f);
-  auto axisOf = [&](float s) -> const Axis& { return s > 2230 ? exitRun : east; };
-  const Built b(map,{&east,&exitRun});
+  const Axis east(map,{1028088151,1028088150,1083260460,151530856,1028088163},1599.f), exitRun(map,{151530016},2259.f),
+             tail(map,{1293795419},2688.36f);  // Floresta approach
+  auto axisOf = [&](float s) -> const Axis& { return s > 2688.36f ? tail : s > 2230 ? exitRun : east; };
+  const Built b(map,{&east,&exitRun,&tail});
   std::printf("eastpaint: roads %zu bytes (%.3f MiB), markings %zu bytes, %zu marigold triangles\n",
               b.stats.bytes,b.stats.bytes/1048576.,b.stats.bytesMarkings,b.marigold);
   check(b.stats.bytes < 98u*1048576u,"road budget");
@@ -125,8 +133,9 @@ int main() {
   const Vec3 boxO{110,0,-137.4f}, boxE = unit(Vec3{1,0,.365f});
   size_t stray = 0, inBox = 0;
   for (const Tri& t : b.tris) if (t.mat == RoadMark && same(t.c,kMarigold)) for (Vec3 p : t.p) {
-    auto l = east.locate(p), x = exitRun.locate(p);
-    bool ok = (l[2] < 1 && std::abs(l[1]+2.78f) < .2f && l[0] > 1610) || (x[2] < 1 && std::abs(x[1]+2.78f) < .2f);
+    auto l = east.locate(p), x = exitRun.locate(p), y = tail.locate(p);
+    bool ok = (l[2] < 1 && std::abs(l[1]+2.78f) < .2f && l[0] > 1610) || (x[2] < 1 && std::abs(x[1]+2.78f) < .2f) ||
+              (y[2] < 1 && std::abs(y[1]+2.78f) < .2f);
     if (!ok && stray < 8) std::printf("stray %.2f %.2f: east %.2f %.2f %.2f exit %.2f %.2f %.2f\n",p.x,p.z,l[0],l[1],l[2],x[0],x[1],x[2]);
     stray += !ok; inBox += dot(p-boxO,boxE) < 16.3f;
   }
@@ -139,7 +148,21 @@ int main() {
   for (float s = 2262; s < 2686; s += .5f) { all++; Color c; yes += b.paintAt(exitRun.at(s,-2.78f),&c) && same(c,kMarigold); }
   std::printf("median border marigold on %d of %d half-metre stations\n",yes,all);
   check(yes > all*8/10,"median border coverage",float(yes),float(all));
-  for (float s : {1660.f,1800.f,1900.f,2000.f,2050.f,2100.f,2125.f,2150.f,2170.f,2300.f,2400.f,2500.f,2600.f,2650.f}) {
+  // Floresta approach: marigold median and white right border up to the give-way.
+  {
+    int ty = 0, tr = 0, ta = 0; float lastM = 0, lastW = 0;
+    for (float s = 2689; s < 2771; s += .25f) { Color c{};
+      if (b.paintAt(tail.at(s,-2.78f),&c) && same(c,kMarigold)) { lastM = s; if (s < 2738) ty++; }
+      if (b.paintAt(tail.at(s,2.78f),&c) && same(c,kWhite)) { lastW = s; if (s < 2738) tr++; }
+      ta += s < 2738; }
+    std::printf("Floresta approach: marigold %d, white %d of %d quarter-metre stations to 2738, last at %.2f / %.2f\n",ty,tr,ta,lastM,lastW);
+    check(ty > ta*9/10 && tr > ta*9/10 && lastM > 2738,"Floresta approach borders",float(ty),float(tr));
+    // The give-way: print the generic paint across the lanes near the ring.
+    for (float d : {-1.7f,0.f,1.7f}) { float a0 = -1, a1 = -1;
+      for (float s = 2740; s < 2775; s += .05f) if (b.paintAt(tail.at(s,d))) { if (a0 < 0) a0 = s; a1 = s; }
+      std::printf("Floresta approach d %.1f: paint from %.2f to %.2f between 2740 and 2775\n",d,a0,a1); }
+  }
+  for (float s : {1660.f,1800.f,1900.f,2000.f,2050.f,2100.f,2125.f,2150.f,2170.f,2300.f,2400.f,2500.f,2600.f,2650.f,2695.f,2720.f,2740.f}) {
     const Axis& a = axisOf(s); Color c{};
     for (float d : {-2.78f,2.78f}) { int n = b.paintAt(a.at(s,d),&c); if (n != 1) std::printf("station %.0f d %.2f: %d paint, last %.2f %.2f %.2f\n",s,d,n,c.x,c.y,c.z); }
     check(b.paintAt(a.at(s,-2.78f),&c) == 1 && same(c,kMarigold),"median not single marigold",s);
@@ -162,7 +185,7 @@ int main() {
   check(skips > 80 && skips < 160,"centre skips",float(skips));
 
   // 3. Teeth: apexes to the approach, band on the far side, full width between the borders.
-  for (float s0 : {2087.f,2137.f,2659.5f}) {
+  for (float s0 : {2087.f,2137.f,2659.5f,2705.8f}) {
     const Axis& a = axisOf(s0);
     for (float d = -2.55f; d <= 2.55f; d += .1f) check(b.paintAt(a.at(s0+3.25f,d)) == 1,"open band",s0,d);
     int mid = 0, tip = 0, n = 0;
@@ -189,7 +212,7 @@ int main() {
     check(!clash && !off,"overlap or unsupported paint",float(clash),float(off));
   }
   // negative controls: no transverse paint where the survey shows none
-  for (float s : {1990.f,2110.f,2160.f,2190.f,2330.f,2600.f}) for (float d : {-1.5f,1.5f}) check(!b.paintAt(axisOf(s).at(s,d)),"teeth at an unsurveyed station",s,d);
+  for (float s : {1990.f,2110.f,2160.f,2190.f,2330.f,2600.f,2690.f,2730.f}) for (float d : {-1.5f,1.5f}) check(!b.paintAt(axisOf(s).at(s,d)),"teeth at an unsurveyed station",s,d);
   // lift along the borders
   size_t bad = 0;
   for (float s = 1800; s < 2176; s += 7.3f) for (float d : {-2.78f,2.78f}) { Vec3 p = east.at(s,d); float y = -100;
@@ -202,15 +225,16 @@ int main() {
   {
     std::map<std::pair<int,int>,std::vector<std::pair<const Tri*,bool>>> bins;  // (axis, 4 m station bin)
     int ai = 0;
-    for (const Axis* a : {&east,&exitRun}) {
+    for (const Axis* a : {&east,&exitRun,&tail}) {
       for (const Tri& t : b.tris) if (t.paint) {
         Vec3 c = (t.p[0]+t.p[1]+t.p[2])/3.f; auto l = a->locate(c);
         if (l[2] > 1 || std::abs(l[1]) > 4.5f || (ai == 0 && l[0] < 1617)) continue;
         // Asphalt repair patches lie under the paint. The kerb zigzags of the
-        // marked crossing at 1614.6 m overlap at their own knees (Roads.cpp).
-        if (t.mat == Asphalt) continue;
+        // marked crossings at 1614.6 m and on the Floresta approach (zigzags
+        // from 2741.1 m) overlap at their own knees (Roads.cpp).
+        if (t.mat == Asphalt || Built::isIsland(east,t)) continue;
         bool mine = t.mat == RoadMark && (same(t.c,kMarigold) ||
-                    (same(t.c,kWhite) && l[1] > 2.6f && l[1] < 2.95f && (ai == 1 || l[0] > 1626)));
+                    (same(t.c,kWhite) && l[1] > 2.6f && l[1] < 2.95f && (ai == 1 || (ai == 2 ? l[0] < 2741 : l[0] > 1626))));
         bins[{ai,int(std::floor(l[0]/4))}].push_back({&t,mine});
       }
       ++ai;
@@ -220,7 +244,7 @@ int main() {
       ++mine;
       for (int dk = -1; dk <= 1; ++dk) { auto it = bins.find({k.first,k.second+dk}); if (it == bins.end()) continue;
         for (const auto& [o,om] : it->second) if (o != t && overlap(*t,*o) && (!om || o < t)) {
-          if (clash < 12) { const Axis& a = k.first ? exitRun : east; Vec3 c = (t->p[0]+t->p[1]+t->p[2])/3.f, oc = (o->p[0]+o->p[1]+o->p[2])/3.f;
+          if (clash < 12) { const Axis& a = k.first == 2 ? tail : k.first ? exitRun : east; Vec3 c = (t->p[0]+t->p[1]+t->p[2])/3.f, oc = (o->p[0]+o->p[1]+o->p[2])/3.f;
             auto l = a.locate(c), lo = a.locate(oc);
             std::printf("route overlap at %.1f %.2f (%.2f %.2f %.2f) with mat %u (%.2f %.2f %.2f) at %.1f %.2f\n",l[0],l[1],t->c.x,t->c.y,t->c.z,o->mat,o->c.x,o->c.y,o->c.z,lo[0],lo[1]); }
           ++clash; } }
@@ -239,6 +263,29 @@ int main() {
   Color w{};
   check(c.paintAt(east.at(1900,-2.95f),&w) == 1 && same(w,Color{.93f,.93f,.90f}),"control median border");
   for (float s0 : {2087.f,2137.f}) check(!c.paintAt(east.at(s0+3.25f,1.5f)),"control teeth",s0);
+  check(!c.paintAt(tail.at(2709.05f,1.5f)),"control Floresta teeth");
+
+  // 5. Floresta guard: the tail removed, or its surface tag changed, leaves the
+  // earlier paint exactly as it was and paints the tail generically.
+  auto offTail = [&](const Built& x) {
+    size_t n = 0;
+    for (const Tri& t : x.tris) if (t.mat == RoadMark && same(t.c,kMarigold) && tail.locate((t.p[0]+t.p[1]+t.p[2])/3.f)[2] > 10) ++n;
+    return n;
+  };
+  const size_t prior = offTail(b);
+  for (int k = 0; k < 2; ++k) {
+    MapData m2 = map;
+    if (k == 0) std::erase_if(m2.ways,[](const Way& w) { return w.id == 1293795419; });
+    else for (Way& w : m2.ways) if (w.id == 1293795419) w.tags["surface"] = "concrete";
+    const Built g(m2,{&east,&exitRun,&tail});
+    std::printf("Floresta guard %s: %zu marigold triangles over 10 m before the tail (shipped %zu), %zu in all\n",k ? "tag change" : "absent",offTail(g),prior,g.marigold);
+    // Chain indices (and with them the generic cover hashes the border breaks
+    // over) may shift with the map, so allow a couple of break triangles.
+    check(offTail(g)+4 >= prior && offTail(g) <= prior+4,"Floresta guard changed earlier paint",float(offTail(g)),float(prior));
+    for (float s : {2300.f,2650.f}) { Color c2{}; check(g.paintAt(exitRun.at(s,-2.78f),&c2) == 1 && same(c2,kMarigold),"guard exit border",s); }
+    for (float d = -2.55f; d <= 2.55f; d += .1f) check(g.paintAt(exitRun.at(2662.75f,d)) == 1,"guard exit band",d);
+    check(!g.paintAt(tail.at(2709.05f,1.5f)),"guard Floresta teeth",float(k));
+  }
   if (failures) { std::fprintf(stderr,"eastpaint: %d failures\n",failures); return 1; }
   std::puts("eastpaint: ok");
 }
