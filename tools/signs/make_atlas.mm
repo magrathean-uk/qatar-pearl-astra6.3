@@ -281,7 +281,50 @@ static void tileBlade(const Row& r) {
   int W = r.w, H = r.h; C(BLUE); rect(0, 0, W, H); C(WHITE); rect(7, 7, W - 14, H - 14); C(BLUE); rect(11, 11, W - 22, H - 22);
   C(WHITE); drawText(r.ar, ARAB, 46, W / 2.0, H * 0.31, W - 56); drawText(r.en, LATIN, 38, W / 2.0, H * 0.72, W - 56);
 }
+// Surveyed Pearl Boulevard entry portal (Q_12720 to Q_12728). Each print is drawn in local units at its physical aspect
+// (left 5.5 x 3.4 m, right 3.8 x 3.5 m; 992 units wide) and squeezed into its 992 x 272 tile by the CTM, so the mesh's
+// stretch back to those sizes gives undistorted lettering. Lines come from r.en / r.ar split on '|'.
+static void rrect(double x, double y, double w, double h, double rad, bool stroke, double lw);
+static std::vector<std::string> bars(const std::string& s) {
+  std::vector<std::string> v; std::stringstream ss(s); for (std::string t; std::getline(ss, t, '|');) v.push_back(t); v.resize(3); return v;
+}
+static void textAt(const std::string& s, const char* font, double size, double x, double cy, double maxW, double maxH, int align) {
+  if (!align) { drawText(s, font, size, x, cy, maxW, maxH); return; }   // align -1: ink starts at x, +1: ink ends at x
+  CFStringRef cs = CFStringCreateWithBytes(nullptr, (const UInt8*)s.data(), s.size(), kCFStringEncodingUTF8, false);
+  CFStringRef fn = CFStringCreateWithCString(nullptr, font, kCFStringEncodingUTF8); CTFontRef f = CTFontCreateWithName(fn, size, nullptr);
+  CFStringRef k[1] = {kCTFontAttributeName}; CFTypeRef v[1] = {f};
+  CFDictionaryRef d = CFDictionaryCreate(nullptr, (const void**)k, (const void**)v, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  CFAttributedStringRef as = CFAttributedStringCreate(nullptr, cs, d); CTLineRef ln = CTLineCreateWithAttributedString(as);
+  CGContextSetTextMatrix(g, CGAffineTransformIdentity); CGRect b = CTLineGetImageBounds(ln, g);
+  CFRelease(ln); CFRelease(as); CFRelease(d); CFRelease(f); CFRelease(fn); CFRelease(cs);
+  double w = b.size.width * std::min({1.0, maxW / b.size.width, maxH / b.size.height});
+  drawText(s, font, size, x - align * w / 2, cy, maxW, maxH);
+}
+static void downArrow(double cx, double top) { rect(cx - 27, top, 54, 24); poly({{cx - 58, top + 24}, {cx + 58, top + 24}, {cx, top + 78}}); }
+static void tileGantryTab(const Row& r) {   // Qanat Quartier tab over the Viva Bahriya / Medina Centrale board, two down arrows
+  const double W = 992, H = W * 3.4 / 5.5; auto en = bars(r.en), ar = bars(r.ar);
+  CGContextScaleCTM(g, r.w / W, r.h / H);
+  col(.23, .16, .11); rect(0, 0, W, H);                                        // muted backing right of the tab
+  C(WHITE); rrect(14, 0, 530, 236, 12, false, 0); C(BROWN); rrect(23, 9, 512, 218, 7, false, 0);
+  C(WHITE); textAt(ar[0], ARAB, 66, 279, 82, 430, 66, 0); textAt(en[0], LATIN, 54, 279, 172, 470, 52, 0);
+  rrect(0, 226, W, H - 226, 12, false, 0); C(BROWN); rrect(9, 235, W - 18, H - 244, 7, false, 0);
+  C(WHITE); textAt(ar[1], ARAB, 66, 262, 320, 420, 66, 0); textAt(ar[2], ARAB, 66, 736, 320, 430, 66, 0);
+  textAt(en[1], LATIN, 50, 262, 413, 430, 56, 0); textAt(en[2], LATIN, 50, 736, 413, 470, 56, 0);
+  rect(9, 470, W - 18, 7); downArrow(179, 502); downArrow(784, 502);
+}
+static void tileGantryExit(const Row& r) {   // Porto Arabia / Gewan Island over the white EXIT band with its up-right arrow
+  const double W = 992, H = W * 3.5 / 3.8; auto en = bars(r.en), ar = bars(r.ar);
+  CGContextScaleCTM(g, r.w / W, r.h / H);
+  C(WHITE); rect(0, 0, W, H); C(BROWN); rrect(11, 11, W - 22, H - 22, 9, false, 0);
+  C(WHITE); textAt(ar[0], ARAB, 96, 944, 128, 800, 96, 1); textAt(ar[1], ARAB, 96, 944, 280, 800, 96, 1);
+  textAt(en[0], LATIN, 76, 44, 428, 880, 72, -1); textAt(en[1], LATIN, 76, 44, 518, 880, 72, -1);
+  rect(20, 566, W - 40, H - 586);
+  C(BLACK); textAt(ar[2], ARAB, 92, 318, 672, 330, 92, 0); textAt(en[2], LATIN, 64, 318, 806, 260, 50, 0);
+  poly({{603, 797}, {629, 823}, {786, 666}, {760, 640}}); arrowHead(824, 598, .7071, -.7071, 92, 56);   // square-cut shaft, 37 units wide
+}
 static void tileGantry(const Row& r) {
+  if (r.opt == "tab") { tileGantryTab(r); return; }
+  if (r.opt == "exit") { tileGantryExit(r); return; }
   int W = r.w, H = r.h; C(BROWN); rect(0, 0, W, H); C(WHITE); rect(10, 10, W - 20, H - 20); C(BROWN); rect(17, 17, W - 34, H - 34);
   C(WHITE);
   // pearl pictogram: ring with a lit pearl, standing on two waves
