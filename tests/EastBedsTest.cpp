@@ -1,12 +1,15 @@
+#include "EastBeds.hpp"
 #include "EastDates.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
+#include "ParkPetals.hpp"
 #include "RenderScene.hpp"
 #include "Roads.hpp"
 #include "Terrain.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <map>
 #include <stdexcept>
 #include <vector>
 
@@ -16,10 +19,49 @@ void check(bool ok,const std::string& message) {
     if (!ok) throw std::runtime_error(message);
 }
 
-bool plant(const Scene& scene,const Instance& o) {
+bool foliage(const Scene& scene,const Instance& o) {
     const Mesh& m=scene.meshes.at(o.mesh);
     return o.p.x>325 && o.p.x<1110 && o.p.z>-226 && o.p.z<-24 && !m.v.empty() && m.v[0].mat==Leaves;
 }
+
+bool same(const Mesh& a,const Mesh& b) {
+    if (a.v.size()!=b.v.size() || a.i!=b.i) return false;
+    for (size_t k=0;k<a.v.size();++k) {
+        const auto &x=a.v[k],&y=b.v[k];
+        if (x.p.x!=y.p.x || x.p.y!=y.p.y || x.p.z!=y.p.z || x.c.x!=y.c.x || x.c.y!=y.c.y || x.c.z!=y.c.z ||
+            x.u!=y.u || x.v!=y.v || x.mat!=y.mat) return false;
+    }
+    return true;
+}
+
+// Builder ownership of every leaf mesh. EastBeds hedge volumes carry the
+// v=-65536 marker; its sprays and the ParkPetals tiles are matched exactly
+// against templates rebuilt by their own builders, never by place or size.
+enum Owner { None, Bed, Spray, Petal };
+struct Owners {
+    std::map<uint32_t,Owner> mesh;
+    Owners(const Scene& scene) {
+        std::vector<std::pair<Mesh,Owner>> kit;
+        for (int s=0;s<eastbeds::Stocks;++s) for (uint32_t v=0;v<6;++v)
+            kit.push_back({eastbeds::spray(eastbeds::Stock(s),7919u*(s+1)+v*2971u),Spray});
+        for (int v=0;v<parkpetals::kVariants;++v) for (auto& m:parkpetals::tiles(v)) kit.push_back({m,Petal});
+        for (auto& o:scene.objects) if (foliage(scene,o) && !mesh.count(o.mesh)) {
+            const Mesh& m=scene.meshes[o.mesh];
+            Owner who=m.v.front().v==-65536?Bed:None;
+            for (auto& [t,k]:kit) if (same(m,t)) {
+                check(who==None,"Leaf mesh "+std::to_string(o.mesh)+" claimed twice");
+                who=k;
+            }
+            mesh[o.mesh]=who;
+        }
+    }
+    Owner of(const Instance& o) const { auto it=mesh.find(o.mesh); return it==mesh.end()?None:it->second; }
+    int count(const Scene& scene,Owner who) const {
+        int n=0;
+        for (auto& o:scene.objects) n+=of(o)==who && (who!=None || foliage(scene,o));
+        return n;
+    }
+};
 
 std::vector<Vec3> vertices(const Mesh& m,const Instance& o) {
     auto basis=render::rotation(o.yaw,o.pitch,o.roll);
@@ -193,6 +235,25 @@ struct View {
     }
 };
 
+// Bracts and twig cards of one spray whose roots are not inside a hedge.
+// Atlas quads start with their two base vertices. Every seven-vertex
+// bract begins with the recessed foot, then six points around it.
+struct Loose { int roots=0,count=0; bool twig=false; Vec3 first{}; };
+Loose loose(const Mesh& m,const std::vector<Vec3>& points,const std::array<std::vector<Face>,600>& solids) {
+    Loose out;
+    for (size_t j=0;j<m.v.size();) {
+        bool twig=m.v[j].u>2;
+        check(j+(twig?4:7)<=points.size(),"Incomplete spray");
+        Vec3 p=twig?(points[j]+points[j+1])*.5f:points[j];
+        j+=twig?4:7;
+        ++out.roots;
+        int winding=0;
+        if (p.y>.17f) for (auto& face:solids.at(int(p.x/2))) winding+=face.crossing(p);
+        if (p.y>.17f && winding<=0 && !out.count++) {out.twig=twig; out.first=p;}
+    }
+    return out;
+}
+
 void verify(const MapData& map) {
     Obstacles obstacles;
     {
@@ -205,6 +266,8 @@ void verify(const MapData& map) {
     auto frame=eastdates::frame(map);
     check(frame.ok,"Missing survey");
     obstacles.collect(scene,false);
+    Owners owners(scene);
+    auto plant=[&](const Instance& o) {return owners.of(o)==Bed || owners.of(o)==Spray;};
     for (auto palm:eastdates::kPalms) {
         auto p=frame.at(palm.s,palm.d);
         obstacles.add({p,p,p},Obstacles::Palm);
@@ -229,9 +292,8 @@ void verify(const MapData& map) {
     RoadFootprint footprint(map);
     TerrainField field(map);
     std::array<std::vector<Face>,600> solids;
-    for (auto& o:scene.objects) if (plant(scene,o)) {
+    for (auto& o:scene.objects) if (owners.of(o)==Bed) {
         const auto& m=scene.meshes[o.mesh];
-        if (m.v.front().v!=-65536) continue;
         auto p=vertices(m,o);
         for (size_t j=0;j<m.i.size();j+=3) {
             Face f{p[m.i[j]],p[m.i[j+1]],p[m.i[j+2]]};
@@ -241,7 +303,7 @@ void verify(const MapData& map) {
     int roots=0,detached=0,beds=0,lips=0,white=0;
     std::vector<int> uses(scene.meshes.size());
     size_t bytes=0, instances=0,meshes=0,triangles=0,off=0;
-    for (auto& o:scene.objects) if (plant(scene,o)) {
+    for (auto& o:scene.objects) if (plant(o)) {
         const auto& m=scene.meshes[o.mesh];
         ++instances;
         if (++uses[o.mesh]==1) {
@@ -265,24 +327,15 @@ void verify(const MapData& map) {
             check(lo.y<0 && hi.y>0 && o.p.y==.17f && hi.y<1.4f,"Body height or seat");
             if (lip) ++lips; else ++beds;
         }
-        int before=detached;
-        // Atlas quads start with their two base vertices. Every seven-vertex
-        // bract begins with the recessed foot, then six points around it.
-        if (m.v.front().v!=-65536) for (size_t j=0;j<m.v.size();) {
-            bool twig=m.v[j].u>2;
-            check(j+(twig?4:7)<=points.size(),"Incomplete spray");
-            Vec3 p=twig?(points[j]+points[j+1])*.5f:points[j];
-            j+=twig?4:7;
-            ++roots;
-            auto& bin=solids.at(int(p.x/2));
-            int winding=0;
-            if (p.y>.17f) for (auto& face:bin) winding+=face.crossing(p);
-            if (p.y>.17f && winding<=0) {
+        if (owners.of(o)==Spray) {
+            auto spray=loose(m,points,solids);
+            roots+=spray.roots;
+            if (spray.count) {
                 float s=0,d=0;
-                frame.local(p,s,d);
-                if (detached==before) std::printf("Detached %s %d at %.2f %.2f %.2f span %.2f depth %.2f\n",twig?"twig":"bloom",o.mesh,s,d,p.y,o.scale.x,o.scale.z);
-                ++detached;
+                frame.local(spray.first,s,d);
+                std::printf("Detached %s %d at %.2f %.2f %.2f span %.2f depth %.2f\n",spray.twig?"twig":"bloom",o.mesh,s,d,spray.first.y,o.scale.x,o.scale.z);
             }
+            detached+=spray.count;
         }
         check(o.scale.x>0 && o.scale.y>0 && o.scale.z>0,"Inverted hedge");
         for (size_t j=0;j<m.v.size();++j) {
@@ -316,13 +369,42 @@ void verify(const MapData& map) {
     check(stats.bytes<55u*1048576,"Terrain budget");
     check(!off,"Off lawn");
     check(roots>35000 && !detached,"Detached or missing foliage");
+    // Two neighbouring beds combined: ParkPetals tiles share this lawn
+    // window. Every leaf mesh needs a builder, a lifted spray must still be
+    // caught, and a petal tile laid on a hedge must not join the beds.
+    int petals=owners.count(scene,Petal),sprays=owners.count(scene,Spray);
+    std::printf("Owned foliage: %d hedges, %d sprays, %d ParkPetals tiles, %d unowned\n",owners.count(scene,Bed),sprays,petals,owners.count(scene,None));
+    check(!owners.count(scene,None),"Unowned foliage");
+    check(petals>0 && sprays>0,"Missing neighbouring EastBeds or ParkPetals");
+    Instance spray{},petal{};
+    bool found[2]{};
+    for (auto& o:scene.objects) {
+        if (owners.of(o)==Spray && !found[0]) {spray=o; found[0]=true;}
+        if (owners.of(o)==Petal && !found[1]) {petal=o; found[1]=true;}
+    }
+    Instance lifted=spray;
+    lifted.p.y+=2;
+    auto lost=loose(scene.meshes[spray.mesh],vertices(scene.meshes[spray.mesh],lifted),solids);
+    check(lost.count==lost.roots && lost.roots>0,"Lifted spray not detected");
+    Instance over=petal;
+    over.p=spray.p;
+    scene.objects.push_back(over);
+    Mesh forged=scene.meshes[petal.mesh];
+    forged.v.front().p.y+=.001f;
+    over.mesh=scene.add(forged);
+    scene.objects.push_back(over);
+    Owners again(scene);
+    check(again.count(scene,Spray)==sprays && again.count(scene,Petal)==petals+1 && again.count(scene,None)==1,
+          "Combined beds ownership");
 }
 
 void negative(MapData map) {
     auto disabled=[&]{
         Scene scene;
         buildTerrain(scene,map);
-        for (auto& o:scene.objects) check(!plant(scene,o),"Unregistered median planting");
+        Owners owners(scene);
+        check(!owners.count(scene,Bed) && !owners.count(scene,Spray),"Unregistered median planting");
+        check(!owners.count(scene,None),"Unowned foliage");
     };
     auto frame=eastdates::frame(map);
     for (auto& w:map.ways) if (w.id==151530018) {

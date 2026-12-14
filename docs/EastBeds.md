@@ -28,6 +28,10 @@ Ground cover detail ends at 39 m, ordinary sprigs at 60 m and flowering sprays a
 
 Run `bash tests/check-eastbeds.sh` on Linux with the map, Terrain and Roads sources and their includes. The check uses the exported Scene on the shipped map. It also moves an interior node of 151530018 by ten centimetres and separately adds a crossing path at s 2074. Either change must suppress the planting.
 
+Ownership comes from the builders, not from place or size. Hedge volumes carry the EastBeds base marker. Sprays and the [ParkPetals](ParkPetals.md) tiles on the EastWalk soil strips are matched vertex for vertex against templates rebuilt by `eastbeds::spray` and `parkpetals::tiles`. A leaf mesh in the window claimed by neither, or by both, fails. Every EastBeds instance of an owned mesh is checked, including the 23 spray instances whose origin lies outside the old window. ParkPetals keeps its own check in `check-parkpetals.sh`.
+
+The two neighbouring beds are also checked together. A spray lifted 2 m must lose every root. A ParkPetals tile laid on a hedge must stay a ParkPetals tile, and a copy of it with one vertex moved 1 mm must fail as unowned.
+
 The test checks mesh winding, leaf UVs, buried bases, each twig and bract root, and grass under all transformed vertices. It measures triangle clearance against the two road bands, the stone, paved links and near ironwork. Palm and lamp distances are from the installed axes. The eleven camera projections sample opaque bed triangles on a two-pixel grid in the left windscreen, with a 48 m depth limit. They check openings, flower concentrations and clear grass at the circle. The low verge and cutout sprigs are excluded from this projection.
 
 | Measured on the supplied map | Result |
@@ -36,10 +40,11 @@ The test checks mesh winding, leaf UVs, buried bases, each twig and bract root, 
 | Gravel or paving gap | 0.1257 m |
 | Nearest palm and lamp axes | 0.7709 m and 1.4839 m |
 | Fence gap | 0.2950 m |
-| Embedded roots | 76,693 of 76,693 |
-| Meshes and unique triangles | 81 and 48,542 |
-| Geometry and instance count | 2,518,296 bytes and 1,070 |
-| Total including instances | 2,582,496 bytes |
-| Terrain geometry after planting | 52,090,488 of 57,671,680 bytes |
+| Embedded roots | 78,943 of 78,943 |
+| Owned hedges, sprays and ParkPetals tiles | 46, 1,054 and 340 |
+| Meshes and unique triangles | 81 and 49,118 |
+| Geometry and instance count | 2,540,760 bytes and 1,100 |
+| Total including instances | 2,606,760 bytes |
+| Terrain geometry with ParkPetals | 56,978,580 of 57,671,680 bytes |
 
 Heights, widths, cut angles and colour mixes are visual estimates from the drive. The projections use the fitted eye and vertex colours. They do not model other scene occlusion, branch transparency or Metal lighting. The matched native controls predate this planting. The final rendered comparison belongs to the integrated native build.
