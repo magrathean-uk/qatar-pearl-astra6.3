@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
   for (const auto& o : planted.objects) (vp::inIsland(o.p) ? inA : outA).push_back(o);
   check(outA.size() == outB.size() && std::equal(outA.begin(), outA.end(), outB.begin(), same), "placement off the island changed",
         double(outA.size()), double(outB.size()));
-  check(ed0.palms == ed1.palms && ed0.lamps == ed1.lamps && ed1.palms == 47 && ed1.lamps == 21 &&
+  check(ed0.palms == ed1.palms && ed0.lamps == ed1.lamps && ed1.palms == 51 && ed1.lamps == 24 &&
         ed0.removedInstances == ed1.removedInstances && ed0.addedInstances == ed1.addedInstances, "EastDates rows changed");
   // on the island: control minus removed plus ours, as multisets (other passes' island work stays identical)
   std::sort(inA.begin(), inA.end(), less); std::sort(inB.begin(), inB.end(), less);

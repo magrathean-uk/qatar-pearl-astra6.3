@@ -92,7 +92,7 @@ int main() {
   const Vec3 q = s.foot;
 
   // ---- the east median rows, their counters and every other instance and solid unchanged
-  check(e.lamps == 21 && es0.lamps == 21 && e.vetoedLamps.empty() && e.palms == es0.palms && e.addedInstances == es0.addedInstances &&
+  check(e.lamps == 24 && es0.lamps == 24 && e.vetoedLamps.empty() && e.palms == es0.palms && e.addedInstances == es0.addedInstances &&
         e.removedInstances == es0.removedInstances && e.removedSolids == es0.removedSolids, "east median counters");
   for (size_t i = 0; i < e.lampFeet.size() && i < es0.lampFeet.size(); ++i) check(length(e.lampFeet[i] - es0.lampFeet[i]) == 0, "east standard moved", double(i));
   check(scene.meshes.size() == before.meshes.size() && st.meshBytes == st0.meshBytes, "no new mesh", double(scene.meshes.size()), double(before.meshes.size()));

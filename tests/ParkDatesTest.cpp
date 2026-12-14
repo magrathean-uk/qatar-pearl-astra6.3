@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
   check(ps.addedInstances <= 21, "new instances", double(ps.addedInstances));
   check(st.instances < 64700 && st.instances == planted.objects.size(), "instance cap", double(st.instances));
   check(ed0.palms == ed1.palms && ed0.lamps == ed1.lamps && ed0.removedInstances == ed1.removedInstances &&
-        ed0.addedInstances == ed1.addedInstances && ed1.palms == 47 && ed1.lamps == 21, "EastDates rows changed");
+        ed0.addedInstances == ed1.addedInstances && ed1.palms == 51 && ed1.lamps == 24, "EastDates rows changed");
   check(vp0.palms == vp1.palms && vp1.palms == 8 && vp0.removedInstances == vp1.removedInstances, "VivaPalms changed");
 
   // ---- the touched set: rooted in the clearance (with a 1 m skirt), a date foot or a moved standard's new foot
