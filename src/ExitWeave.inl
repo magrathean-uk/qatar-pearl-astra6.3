@@ -10,7 +10,8 @@
 // discounts a car that waits on us) where the stock check cannot reach: approaching such a short decision link while
 // one of its exits has an occupied conflict, slow to a speed at which the give-way can still hold at the draw; on the
 // link with that exit drawn, stand before the exit while its conflict stays occupied. No route, pass, sweep or guard
-// changes; braking stays within kPairBrake and is skipped when it cannot be met. No ids, coordinates, seeds or timers.
+// changes; braking stays within kPairBrake and is skipped when it cannot be met, and an occupant whose tail leaves its
+// connector before we reach the draw is not waited for. No ids, coordinates, seeds or timers.
 bool exitWeaveOn = true;  // test seam: false gives the stock behaviour exactly
 static constexpr float kWeaveDraw = 1.5f;  // speed at the draw: below evalDrv's 2 m/s committed threshold
 
@@ -56,6 +57,10 @@ void exitWeaveHold(int self, DrvOut& o, const std::vector<Body>& B) const {
     if (paths[x].ring || paths[x].conflicts.empty() || !weaveShort(c, feed, L, x)) continue;
     const int who = weaveOccupant(self, x, B);
     if (who == -1) continue;
+    if (who >= 0) {  // the occupant's tail leaves its connector before we reach the draw: nothing to give way to
+      const Car& q = cars[who];
+      if ((paths[q.path].len - q.s + q.hl) / std::max(q.speed, 1.0f) < dEntry / c.speed) continue;
+    }
     const float a = (sq(c.speed) - sq(kWeaveDraw)) / (2 * std::max(dEntry, 0.05f));
     if (a > kPairBrake) return;  // too late to slow: the stock checks decide
     o.acc = std::min(o.acc, -a);

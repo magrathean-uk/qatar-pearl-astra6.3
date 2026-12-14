@@ -221,7 +221,9 @@ int main(int argc, char** argv) {
     s.exitWeaveHold(b, o, B);
     check("negative: 6555 empty: no hold (acc unchanged)", o.acc == 0.5f);
     // 1464 on 6555 (as at 1148.65 s), 1494 on the ring approach at its logged pose.
-    s.cars[a].path = 6555; s.cars[a].s = 0.4f; s.cars[a].nextConn = -1;
+    s.cars[a].path = 6555; s.cars[a].s = 0.4f; s.cars[a].nextConn = -1; s.cars[a].speed = 8.24f;
+    s.cars[b].s = 21.55f; s.cars[b].speed = 7.64f;  // 1494's replayed state at 1148.70 s, 3.7 m before 6546 lands on 448
+    { Smp sm = sampleAt(s.paths[445], 21.55f); s.cars[b].p = sm.p; s.cars[b].yaw = yawOf(sm.t); }
     { Smp sm = sampleAt(s.paths[6555], 0.4f); s.cars[a].p = sm.p; s.cars[a].yaw = yawOf(sm.t); }
     s.buildBodies(B);
     s.exitWeaveOn = false; o = {}; o.acc = 0.5f; s.exitWeaveHold(b, o, B);
@@ -229,7 +231,9 @@ int main(int argc, char** argv) {
     s.exitWeaveOn = true; o = {}; o.acc = 0.5f; s.exitWeaveHold(b, o, B);
     std::printf("    hold on 1494 at s %.2f v %.2f: acc %.2f leader %d\n", s.cars[b].s, s.cars[b].speed, o.acc, o.leader);
     check("seam on: 1494 slows (within kPairBrake) and waits on 1464", o.acc < 0 && o.acc >= -9.5f && o.leader == a);
-    s.cars[a].path = 6552; s.buildBodies(B); o = {}; o.acc = 0.5f; s.exitWeaveHold(b, o, B);
+    s.cars[a].s = 4.6f; s.buildBodies(B); o = {}; o.acc = 0.5f; s.exitWeaveHold(b, o, B);
+    check("negative: the occupant's tail leaves 6555 before 1494 reaches the draw: no hold", o.acc == 0.5f);
+    s.cars[a].s = 0.4f; s.cars[a].path = 6552; s.buildBodies(B); o = {}; o.acc = 0.5f; s.exitWeaveHold(b, o, B);
     check("negative: the other car keeps to the ring (6552, no conflict with 6553): no hold", o.acc == 0.5f);
     s.cars[a].path = 6555; s.buildBodies(B); s.cars[b].speed = 1.2f; o = {}; o.acc = 0.5f; s.exitWeaveHold(b, o, B);
     check("negative: already at draw speed: no hold", o.acc == 0.5f);
