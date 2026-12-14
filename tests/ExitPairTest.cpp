@@ -10,7 +10,14 @@
 // 548cdb2 sources and a copy with the call disabled produced byte-identical snapshots, so it is before any decision
 // the guard can change. Lane indices and positions are verified against the incident lane graph before replaying.
 // Built twice by tests/check-exitpair.sh: from the sources (guarded) and from a copy without the tightExitConflict call
-// (run with --negative, which must witness the original lock). Every other rule stays on in both builds.
+// (--negative). Every other rule stays on in both builds. Each build runs twice, with the live ConnectorPair resolver
+// (src/ConnectorPair.inl) on and with its connectorPairOn test seam switched off by --connector-pair-off, the only way
+// it is ever off; every other run requires the seam on. The four cells (docs/ExitRelease.md, Four cells):
+//   --negative --connector-pair-off  both off: must witness the original lock with every original negative check
+//   --negative                       ConnectorPair alone: the exact fork lock must form, then the resolver must clear it
+//   --connector-pair-off             tightExitConflict alone: every original guarded check
+//   (no flags)                       the sources: every original guarded check
+// Exit 1 on a failed check, and in the ConnectorPair-alone cell exit 4 when the lock itself no longer forms.
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wsubobject-linkage"
 #endif
@@ -237,9 +244,13 @@ Outcome replay(Motion& motion, float until) {
 
 int main(int argc, char** argv) {
   using namespace exitpair;
-  const std::string_view mode = argc == 2 ? argv[1] : "";
-  const bool negative = mode == "--negative";
-  if (argc != 1 && !negative) return 2;
+  bool negative = false, pairOff = false;
+  for (int i = 1; i < argc; ++i) {
+    const std::string_view arg = argv[i];
+    if (arg == "--negative" && !negative) negative = true;
+    else if (arg == "--connector-pair-off" && !pairOff) pairOff = true;
+    else return 2;
+  }
   const auto map = loadMap("assets/pearl.map");
   MapData incident;
   if (!incidentMap(map, incident)) return 3;
@@ -255,6 +266,10 @@ int main(int argc, char** argv) {
   }
   if (!applyWorldFixtures(motion, map) || motion.fixtureStats().invalid) return 3;
   if (!stage(motion)) return 3;
+  // The seam must come up on; only the two explicit control runs switch it off.
+  if (!motion.m->connectorPairOn) { std::puts("Stale seam: connectorPairOn is not on by default"); return 3; }
+  if (pairOff) motion.m->connectorPairOn = false;
+  std::printf("Cell: tightExitConflict %s, ConnectorPair %s\n", negative ? "off" : "on", pairOff ? "off" : "on");
   std::printf("Staged %zu cars and the Cruiser at %.3f s (Cruiser %.1f m); car 14 %.2f m/s on %d, car 69 %.2f m/s on %d for tight %d\n",
               motion.m->cars.size(), kStart, kOdometer, motion.m->cars[size_t(index(*motion.m, kFast))].speed, kThrough,
               motion.m->cars[size_t(index(*motion.m, kTurner))].speed, kTurnFrom, kTight);
@@ -268,6 +283,26 @@ int main(int argc, char** argv) {
               o.overlaps, o.maxStep);
   int failures = 0;
   auto check = [&](bool ok, const char* what) { if (!ok) { std::printf("FAIL %s\n", what); ++failures; } };
+  if (motion.m->connectorPairOn == pairOff) { std::puts("FAIL the connectorPairOn seam changed during the replay"); return 1; }
+  if (negative && !pairOff) {
+    // ConnectorPair alone: the exact original fork lock forms without tightExitConflict, then the resolver alone
+    // opens it. Witness checks first (exit 4 if lost), then the rescue, held to the original guarded bars.
+    check(o.firstWait < 0 || o.firstWait > 27.70f, "rescue witness: car 14 waited on 69 by 27.70 s without the check");
+    check(o.lockLongest > 4, "rescue witness: no mutual standing lock over 4 s between cars 14 and 69");
+    check(o.pairGap >= 0 && o.pairGap < kMargin, "rescue witness: the pair did not close inside the 0.30 m margin without touching");
+    const int witness = failures;
+    check(o.lockLongest < 20, "rescue: the mutual lock lasted 20 s or more");
+    check(o.turnerExit > 0 && o.turnerExit < 60, "rescue: car 69 did not clear its connector within 60 s");
+    check(o.fastPast > 0 && o.fastPast < 60, "rescue: car 14 did not take its exit within 60 s");
+    check(o.overlaps == 0 && o.fleetGap > 0, "rescue: two traffic bodies met");
+    check(o.hits == 0 && o.cruiserGap > 0, "rescue: the Cruiser touched traffic");
+    check(o.cruiserLongest < 30, "rescue: the Cruiser stood 30 s or more");
+    check(o.cruiserAt75 >= 750 && o.cruiserAt120 >= 1100, "rescue: the Cruiser missed 750 m at 75 s or 1,100 m at 120 s");
+    check(o.maxStep <= 0.25f, "rescue: a car moved more than 0.25 m in one 1/120 s tick");
+    std::printf("CONNECTORPAIR ALONE (tightExitConflict call disabled): %s\n",
+                witness ? "WITNESS LOST" : failures ? "lock formed, rescue FAILED" : "lock formed and cleared");
+    return witness ? 4 : failures ? 1 : 0;
+  }
   if (negative) {
     // The original lock: both stationary, under the 0.30 m withdrawal margin, each waiting on the other, the Cruiser held.
     check(o.lockLongest >= 20, "negative control: no 20 s mutual lock between cars 14 and 69 under the 0.30 m margin");
@@ -275,7 +310,8 @@ int main(int argc, char** argv) {
     check(o.firstWait < 0 || o.firstWait > 27.70f, "negative control: car 14 waited on 69 by 27.70 s without the check");
     check(o.cruiserLongest >= 30, "negative control: the Cruiser was not held 30 s or more behind the pair");
     check(o.cruiserAt120 < 1100, "negative control: the Cruiser still reached 1,100 m by 120 s");
-    std::printf("NEGATIVE CONTROL (tightExitConflict call disabled): %s\n", failures ? "WITNESS LOST" : "original lock witnessed");
+    std::printf("NEGATIVE CONTROL (tightExitConflict call and ConnectorPair disabled): %s\n",
+                failures ? "WITNESS LOST" : "original lock witnessed");
     return failures ? 1 : 0;
   }
   check(o.firstWait > 0 && o.firstWait <= 27.70f, "guarded: car 14 did not wait on 69 at the first decision (27.675 s)");
@@ -287,6 +323,6 @@ int main(int argc, char** argv) {
   check(o.hits == 0 && o.cruiserGap > 0, "guarded: the Cruiser touched traffic");
   check(o.cruiserLongest < 30, "guarded: the Cruiser stood 30 s or more");
   check(o.cruiserAt75 >= 750 && o.cruiserAt120 >= 1100, "guarded: the Cruiser missed 750 m at 75 s or 1,100 m at 120 s");
-  std::printf("GUARDED (sources): %s\n", failures ? "FAILED" : "pair passes with clearance");
+  std::printf("GUARDED (sources, ConnectorPair %s): %s\n", pairOff ? "off" : "on", failures ? "FAILED" : "pair passes with clearance");
   return failures ? 1 : 0;
 }
