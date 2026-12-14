@@ -385,6 +385,9 @@ def main(src, dst, report=None):
     # The pair opposite the outdoor pool, face31 rectifications and EastFaces26.
     # Top lips of the raised wings and the high centre. See docs/GiardinoPair.md.
     giardino_pair = {1035280664: 30.7, 1430847218: 30.5}
+    # The curved corner before the last roundabout. Gold pilaster caps; the
+    # curve's coping is at 27.8 m. See docs/GiardinoBend.md.
+    giardino_bend = {1430847224: 30.2}
     # Floresta Gardens, elev32 rectifications. Coping of the two front towers
     # (measured), an estimate for the two behind and the parking deck of the
     # base. See docs/FlorestaRow.md.
@@ -436,6 +439,12 @@ def main(src, dst, report=None):
                 and tags.get('pearl:height') == '35.0' and tags.get('pearl:min_height') == '0.0'
                 and not tags.get('building:height')):
             tags = dict(tags, **{'pearl:height': str(giardino_pair[i])})
+        if (i in giardino_bend and len(pts) == 12 and tags.get('osm') == 'way'
+                and tags.get('pearl') == 'building' and tags.get('building') == 'yes'
+                and tags.get('height') == '35' and tags.get('pearl:height') == '35.0'
+                and tags.get('pearl:min_height') == '0.0'
+                and not (tags.get('building:height') or tags.get('building:levels'))):
+            tags = dict(tags, **{'pearl:height': str(giardino_bend[i])})
         # Floresta Gardens, docs/FlorestaRow.md. Raw height tags stay.
         if (i in floresta and len(pts) == 8 and tags.get('osm') == 'way'
                 and tags.get('pearl:min_height') == '0.0' and not tags.get('building:height')
