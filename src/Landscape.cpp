@@ -1377,6 +1377,8 @@ void placeMedinaBowls(Ctx& c, Scene& sc) {
 #include "FashtPalms.hpp"   // Floresta fountain: four drum dates, hedge collars, four topiary trees (docs/FashtPalms.md)
 #define PEARL_SIGNVERGE_PLACE
 #include "SignVerge.hpp"   // Floresta approach right verge: walk, lane and fringe clear of kit, standards kept (docs/SignVerge.md)
+#define PEARL_ABRAJAPRON_PLACE
+#include "AbrajApron.hpp"   // Al Safliya Street at the Abraj towers: kit off the measured booths, arch legs, board and kiosks
 namespace pearl {
 namespace {
 #include "BoulevardMedian.hpp"
@@ -1578,6 +1580,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   poolclear_place::place(c, scene, o0);   // then the pool site behind it: generic kit off the deck and the fence line
   fashtpalms_place::place(c, scene, o0);   // then the Floresta fountain island: generic kit out, drum dates and topiary in
   signverge_place::place(c, scene, o0);   // then the Floresta approach right verge: walk and lane clear, fringe palms out
+  abrajapron_place::place(c, scene, o0);   // then Al Safliya Street at the Abraj towers: open walk round booths, arch, board, kiosks
   for (LandscapeSolid& s : c.solids) s.p.y += c.crestLift(xz(s.p));   // solids report the same graded base as their instances
   g_solids = std::move(c.solids); g_avoid.clear();
   Layer layer{m0, c.st, {}};
