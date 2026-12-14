@@ -212,12 +212,14 @@ int main(int argc, char** argv) {
   size_t inst = 0; for (const Instance& in : scene.objects) if (in.mesh < scene.meshes.size() && scene.meshes[in.mesh].v.size() == arch.v.size()) inst++;
   CHECK(inst >= 1, "arch not instanced");
 
-  // Leader positions for the first upstream pod pair (not placed: SignsTest requires exactly two booths).
-  for (int k = 0; k < 2; ++k) {
-    Vec3 p = sa::at(sa::podS[k], sa::podD[k]); bool clear = true;
-    for (float dx : {-1.3f, 0.f, 1.3f}) for (float dz : {-1.3f, 0.f, 1.3f}) clear = clear && !fp.onCarriageway(p.x + dx, p.z + dz, 0);
-    std::printf("pod %s s %.0f d %+.1f at %.2f %.2f, 1.3 m footprint %s\n", sa::podD[k] < 0 ? "booth_L" : "booth_R", sa::podS[k], sa::podD[k], p.x, p.z, clear ? "clear" : "ON CARRIAGEWAY");
-  }
+  // Four consecutive frames show the board ahead of the arch and clear ground below it.
+  CHECK(std::fabs(sa::signS + 25.1f) < .07f && std::fabs(sa::signD - 6.25f) < .07f, "fork board station");
+  CHECK(std::fabs(sa::signBottom - 2.39f) < .05f && std::fabs(sa::signH - 1.76f) < .05f, "fork board silhouette");
+  bool clear = true;
+  for (Vec3 p : {sa::at(-35.f, -5.6f), sa::at(sa::signS, sa::signD)})
+    for (float dx : {-1.3f, 0.f, 1.3f}) for (float dz : {-1.3f, 0.f, 1.3f})
+      clear = clear && !fp.onCarriageway(p.x + dx, p.z + dz, 0);
+  CHECK(clear, "kiosk or fork board sits in a live lane");
   if (fails) { std::printf("SafliyaArch: %d failure(s)\n", fails); return 1; }
   std::printf("SafliyaArch: all checks passed\n");
   return 0;

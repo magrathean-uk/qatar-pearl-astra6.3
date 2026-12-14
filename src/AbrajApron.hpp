@@ -10,7 +10,7 @@
 namespace pearl::abrajapron {
 struct Site { float s, d, r; };   // station east of node 3 along node 2 -> 3, offset right of travel, footprint radius (m)
 inline constexpr Site kSites[7] = {{-.325f, 6.14f, 1.75f}, {-.325f, -6.14f, 1.75f}, {-16.05f, 5.95f, 1.35f}, {-16.05f, -5.95f, 1.35f},
-                                   {-21.f, 6.1f, .5f}, {-35.f, -5.6f, 1.5f}, {-25.f, 5.6f, 1.5f}};   // booths, arch legs, board, kiosks
+                                   {-21.f, 6.1f, .5f}, {-35.f, -5.6f, 1.5f}, {-25.1f, 6.25f, 1.25f}};   // booths, arch legs, approach, kiosk, board
 inline constexpr float kS0 = -39.f, kS1 = 3.f, kKerb = 3.3f, kOut = 9.f, kWalk = .8f, kLow = 2.4f, kPole = .3f;   // ribbons; open walk
 inline constexpr int64_t kWay = 618291767;
 struct Frame { bool ok = false; Vec3 o{}, t{};

@@ -31,10 +31,9 @@ inline float heading() { Vec3 t = tangent(); return std::atan2(t.x, -t.z); }    
 
 // ---- survey (archA35 / stationA35), metres
 inline constexpr float archS = -16.05f, archD = 0.f;           // portal centre
-inline constexpr float signS = -21.f, signD = 6.1f;            // blue direction sign, right verge
-// First upstream pair of blue pods. Not placed here: tests/SignsTest.cpp requires exactly the two existing booths,
-// so these are leader positions for whoever owns booth_L / booth_R (docs/SafliyaArch.md).
-inline constexpr float podS[2] = {-35.f, -25.f}, podD[2] = {-5.6f, 5.6f};
+// Q_12735 to Q_12738. The 40 blue points on the right form a single vertical plane with no base.
+inline constexpr float signS = -25.1f, signD = 6.25f;    // three-post direction board
+
 
 // ---- arch dimensions (template frame: x driver's right, y up from the carriageway, +z towards the approaching driver)
 inline constexpr float pierX = 5.95f, pierHW = .60f, pierHD = .60f;          // 1.2 m square piers on +/-5.95
@@ -49,7 +48,7 @@ inline constexpr float hedgeHX = .90f, hedgeHZ = 1.00f, hedgeRound = .30f, hedge
 inline constexpr float footRadius = .95f;                                    // one round contact per foot
 inline constexpr float joint = .008f, proud = .006f;                         // hairline joint half-width, panel stand-off
 // ---- sign dimensions
-inline constexpr float signW = 2.38f, signH = 1.26f, signBottom = .95f, signT = .03f, postX = .80f, postHalf = .035f, postZ = -.07f;
+inline constexpr float signW = 2.38f, signH = 1.76f, signBottom = 2.39f, signT = .03f, postX = .80f, postHalf = .035f, postZ = -.07f;
 inline constexpr float postRadius = .12f;
 
 inline constexpr Color terracotta{.80f, .52f, .37f}, jointCol{.42f, .27f, .19f}, capCol{.84f, .58f, .43f},
