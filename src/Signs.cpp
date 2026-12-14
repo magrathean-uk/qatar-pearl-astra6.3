@@ -282,10 +282,29 @@ struct Planner {
   void gantryOnRoute() {
     auto it = net.byId.find(563391868); if (it == net.byId.end()) return;
     const RoadRef& r = net.roads[it->second];
+    if (portalTruss(r)) return;   // surveyed site; any other map keeps the stock span at 42 percent
     float s = r.L * 0.42f; Vec3 c, t; pointAt(r, s, c, t);
     float span = 2 * (r.hw + 1.7f); int dm = int(std::round(span * 10));
     Vec3 p = c; p.y = deckY(r, s) + 0.02f;
     add("gantry_" + std::to_string(dm), p, yawOf(t), r.w->id, 0, "Pearl gantry, inbound route", true);
+  }
+  // Surveyed portal truss (docs/PortalTruss.md): three-view fit of Q_12720..12728 (scanGantry36) on this way's chainage,
+  // right support s 158.15 d +12.64, left s 160.0 d -10.70 (d right of travel). Square to the last segment at s 158.0,
+  // centred d +0.97, span 23.3 m: feet land within 2 cm of both fits. Fails closed to the stock span unless the way is the
+  // surveyed 8-node, 10.2 m one-way with its first and last two nodes on the centimetre, and every post, the ladder cage
+  // and a 1 m margin round each stand clear of every carriageway and trench.
+  bool portalTruss(const RoadRef& r) {
+    constexpr float kS = 158.f, kRight = 12.64f, kLeft = -10.70f, kHalfZ = .45f;
+    const auto& P = r.w->pts; auto cm = [](Vec3 a, float x, float z) { return std::fabs(a.x - x) < .005f && std::fabs(a.z - z) < .005f; };
+    if (P.size() != 8 || !r.oneway || r.w->get("pearl:width") != "10.2" || std::fabs(r.L - 208.35f) > .05f || !cm(P[0], -2353.82f, -382.14f) ||
+        !cm(P[6], -2260.65f, -371.79f) || !cm(P[7], -2151.18f, -339.6f)) return false;
+    Vec3 c, t; pointAt(r, kS, c, t);
+    const int dm = int(std::round((kRight - kLeft) * 10)); const float hx = float(dm) / 20.f, mid = (kRight + kLeft) * .5f;
+    Vec3 p = c + rightOf(t) * mid; p.y = deckY(r, kS) + 0.02f;
+    for (float x : {-hx, hx, hx + .64f}) for (float z : {-kHalfZ, 0.f, kHalfZ}) {
+      Vec3 q = p + rightOf(t) * x - t * z; if (!clear(q, 1.f)) return false;
+    }
+    return add("gantry_" + std::to_string(dm), p, yawOf(t), r.w->id, 0, "Pearl gantry, inbound route, surveyed Q_12720..12728", true);
   }
   // ---- Abraj arrival: twin blue and yellow booths, flags and a pennant post along Al Safliya Street (key 2) ----
   void abrajBooths() {
@@ -462,7 +481,9 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
   std::vector<Obstacle> o;
   for (const Placement& p : plan) {
     auto at = [&](float lx, float lz, float r, float h) { Vec3 w = {p.p.x + lx * std::cos(p.yaw) - lz * std::sin(p.yaw), p.p.y, p.p.z + lx * std::sin(p.yaw) + lz * std::cos(p.yaw)}; o.push_back({w, r, h, p.key}); };
-    if (p.key.rfind("gantry_", 0) == 0) { float hx = std::atof(p.key.c_str() + 7) / 20.f; at(-hx, 0, 0.45f, 7.4f); at(hx, 0, 0.45f, 7.4f); }
+    if (p.key.rfind("gantry_", 0) == 0) { float hx = std::atof(p.key.c_str() + 7) / 20.f; at(-hx, 0, 0.45f, 7.4f); at(hx, 0, 0.45f, 7.4f);
+      for (float s : {-1.f, 1.f}) for (float z : {-.45f, .45f}) at(s * hx, z, .25f, 7.4f);   // twin round posts, r .17 (docs/PortalTruss.md)
+      at(hx + .64f, 0, .5f, 7.4f); }   // caged ladder outboard of the right support
     else if (safliyaarch::owns(p.key)) safliyaarch::contacts(p.key,at);   // before the generic gate_ branch
     else if (p.key.starts_with("teatro_")) teatroposts::contacts(p.key,at);
     else if (vivapointers::owns(p.key)) vivapointers::contacts(p.key,at);
