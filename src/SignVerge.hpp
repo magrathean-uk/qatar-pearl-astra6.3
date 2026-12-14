@@ -3,6 +3,7 @@
 // (every LOD) and stem solids off the extended walk from the s 2627 joint, invented kit palms out of the grass fringe,
 // kit standards kept (one in the band or lane steps just outside it). Right side (+d). Geometry in docs/SignVerge.md.
 // Data half portable C++20; placement half only in src/Landscape.cpp (PEARL_SIGNVERGE_PLACE), after FashtPalms.
+#include "ParkDates.hpp"   // its paving clearance (a pure s, d test) stays ParkDates' own: no footprint is cleared twice
 #include "Pearl.hpp"
 #include <algorithm>
 #include <array>
@@ -23,8 +24,7 @@ inline uint32_t tagHash(const Way& w, uint32_t h = 2166136261u) {
   for (const auto& [k, v] : w.tags) if (k.rfind("name", 0) && k.rfind("alt_name", 0)) kv.push_back(k + '\t' + v + '\n');
   std::sort(kv.begin(), kv.end()); for (const std::string& s : kv) for (char ch : s) h = fnv(h, uint8_t(ch)); return h;
 }
-inline float smooth(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); }
-enum Zone : int { Walk = 1, Lane = 2, Fringe = 4 };
+inline float smooth(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); } enum Zone : int { Walk = 1, Lane = 2, Fringe = 4 };
 struct Frame {
   bool ok = false;
   std::vector<Vec3> axis, path;   // 151530016 then 1293795419 (shared node once); park path 911504874
@@ -65,7 +65,7 @@ struct Frame {
   }
   int zone(Vec3 p, float r) const {   // zones a footprint of radius r reaches, kMargin on every edge; the fringe by the foot
     float s = 0, d = 0, li, lo, m = kMargin + r;
-    if (!local(p, s, d)) return 0;
+    if (!local(p, s, d) || parkdates::inClearance(s, d, r)) return 0;
     int z = s >= kA && s <= kWalkEnd && d >= kFringeIn && d <= kFringeOut ? Fringe : 0;
     if (s >= kJoint - m && s <= kWalkEnd + m && d >= kKerb - m && d <= kBedIn + m) z |= Walk;
     for (float k = -1; k <= 1.001f; k += .25f) if (lane(s + k * m, li, lo) && d >= li - m && d <= lo + m) z |= Lane;

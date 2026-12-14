@@ -26,7 +26,8 @@ EastDates test controls rename the road) and y = 0, and the two road ways share 
 
 The reach starts at s 2627 rather than 2638 because the ParkDates clearance stops where the old lane run ended
 (s 2628.5) and tapered the pavers to 2638; the extended walk is full width there, and two kit beds at s 2629..2632 sat
-on the new band.
+on the new band. Every footprint that `parkdates::inClearance` (a pure station and offset test on the same axis)
+already covers is left to ParkDates, so no footprint is cleared by both passes and each pass's control stays exact.
 
 ## What changes
 * Kit palms (every LOD) in any zone go, with their PalmTrunk solids.
