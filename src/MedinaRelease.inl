@@ -89,6 +89,11 @@ bool medinaOccupied(const Driver& d) const {
   auto blocks = [&](const auto& q) {
     const Path& path = paths[q.path];
     if (r.inside.contains(q.path) || r.conflicts.contains(q.path)) return true;
+    // A car still turning through the interior of the box has not drawn
+    // its way out. It can come back across any branch, ours included, so
+    // it must clear before the plan narrows the claim. A car standing on
+    // a feeder outside has already drawn its turn and is judged by it.
+    if (planned && path.conn && it->second.inside.contains(q.path)) return true;
     // Changing to an exit lane moves the centre past the connector.
     // Its tail still needs to clear. A slow queue also has to leave
     // a whole standing space behind it, as at a normal junction.

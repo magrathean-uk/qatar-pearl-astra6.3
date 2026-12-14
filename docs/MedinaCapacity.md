@@ -16,6 +16,10 @@ The claim probe (`bash tests/check-medinacapacity.sh probe 2 2011 200 285`) test
 
 `medinaPlan` builds the same expansion as `buildMedinaRoutes` but follows only the turn `pickNext` gives for the Cruiser's goal, up to the same standing-space limit. `medinaOccupied` uses it only when the driver is the Cruiser with a current pilot sweep. All other conditions are unchanged: cars on the plan or its conflicts, the exit tail and slow-queue space, queues at their own signals and forced short-feeder continuations into the plan. Traffic and the manual Cruiser keep the full reservation. The plan is a subset of the full route, so the check can only release, never add a hold. Signals, amber, timings, junction priorities and collision checks are unchanged.
 
+A car still turning through the interior of the box, on a connector of the full reservation, keeps its claim on the planned Cruiser too. It draws its way out only when it reaches the next link, so it can still come back across the Cruiser's branch. A car standing on a feeder outside the box has already drawn its turn and is judged by that turn as before, which keeps the key 2 seed 2011 release.
+
+Regression this closes: `check-exitpair` guarded fell to 764.8 m at 75 s and 976.8 m at 120 s (needs 750 and 1100) after the plan landed. At 63.2 s the full reservation held the Cruiser at the bar on 3543 for 12043 while car 14 was turning back through the box on 12010. The plan released it, the Cruiser entered, car 14 then drew 12041 on 3224 and stood waiting on the Cruiser while the Cruiser waited on it.
+
 Caveat: if the pilot's travel choice changes inside the box, the normal junction and contact checks still apply, but the box reservation was based on the earlier branch.
 
 ## Checks
@@ -23,4 +27,7 @@ Caveat: if the pilot's travel choice changes inside the box, the normal junction
 `bash tests/check-medinacapacity.sh` (Linux, world fixtures):
 
 - Controlled: at the inner bay bar on green, for each continuation the goal selects, every non-signal feeder turn into the full reservation holds traffic and the unplanned Cruiser. With the plan, it holds only when it conflicts with or is forced into the plan. Cars on the entry and the chosen branch still hold. On this map, cars on 3217 turning 12016 and on 3206 turning 12006 are released for the 12011 branch; 5 claims are kept.
+- Controlled interior: on the 12011 branch, a car on each box connector off the plan (12010, 12012, 12013) at 10, 50 and 90 % of the turn, moving or standing, holds traffic and the planned Cruiser. With that rule disabled the check fails at the first case.
 - Natural: key 2 seed 2011, 285 s, at least 2,800 m, longest stop at most 30 s, 0 hits. Result: 3,140.3 m, longest stop 14.77 s ending at 200.51 s, 0 hits.
+- `check-exitpair` guarded: Cruiser 799.6 m at 75 s, 1,130.6 m at 120 s, longest stop 2.12 s, 0 hits; negative control still witnesses the original lock.
+- `tests/check-activebay.sh` runs check-medinacapacity, check-exitpair, check-medinarelease and check-medinabox in one Linux job.
