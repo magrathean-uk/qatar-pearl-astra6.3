@@ -52,3 +52,46 @@ No body overlap and no Cruiser hits in any case. Unit negatives on the same arra
 not waiting on the passer, already moving, passer backing, creep opening the gap: no hold in each.
 
 Caveat: only 304, 397, 409 and 446 are logged near the trap; other traffic (451 appears later) is absent from the replay.
+
+## Withdrawal guard (key 9, seed 3201, Medina, 665 / 712)
+Fault: Apple ARM 120 Hz at 57b11b9 (`motion-arm/9-3201.log`). 712 on 3818 and 665 on the parallel lane 3817 (same
+heading, 665 bound for 7590 across 712's nose) waited on each other. From 478.75 s 712 made a single-car retreat
+(unlockBack's backRoom) 44.65 -> 43.15; that path sets no giveWay. 665 was granted the pass over 712 at 480.10 s.
+712 finished backing at 480.25 s and drove straight back (43.15 -> 43.48 by 481.20 s); 665's turn into 7590 met it at
+0.017 m from 482.7 s and both stood 747 s. The giveWay hold could not act (no giveWay) and its instantaneous gap test
+sees nothing: between parallel lanes the gap does not shrink when 712 creeps; the risk is to 665's sweep.
+
+Answer to the open question: holding 712 still at 43.15 while 665 drives the pass is enough; the retreat was long
+enough. At 480.25 s 712's clearance to 665's sweep is 0.078 m (static estimate) and -0.104 m after a 1 m creep; with
+the hold 665 clears at 0.207 m.
+
+Rule (inside `passHold`, same hook, no Motion.cpp change): a car is held at rest (acc <= 0, braking; giveWay is not
+touched) only while all hold:
+- it has just completed a withdrawal: per-car memory of the pose at the last `passHold` call; `passHold` is not run
+  while backing, so the first call after a retreat sees the car standing more than 0.05 m behind (along its old
+  heading, under 15 m, heading kept); it stands, has no giveWay, pass or backing of its own;
+- another car holds its pass over it (`q.passId == c.id`), is not backing, and it waits on that car;
+- a 1 m creep along its own lane closes on the passer's sweep (the passer's body along its own route from where it
+  stands to 8 m ahead, continuing onto its next connector) by more than 0.02 m and leaves less than 0.6 m.
+The guard disarms for good when the car moves (> 0.3 m/s or 0.1 m forward) or when a pass is held over it and the
+sweep no longer closes (passer through). The same stale bounds and timers as the giveWay hold apply (shared
+`passHolds` entry: 4 s passer standing, 12 s total). Memory is dropped when a new drive restarts ids and pruned to
+live cars. `passWithdrawOn` switches only this guard (ablation).
+
+Evidence (Linux, `tests/check-passhold.sh`, real map; logged rows placed exactly, pose error 0.000 m, decision
+timers and update order (index mod 5, 712 before 665) as logged, free slots hold stunned stand-ins far back on 3553):
+
+| Scene | Case | 665/712 min gap (each 120 Hz substep) | 712 creep in pass | 665 clears | 712 departs | Cruiser moved |
+|---|---|---|---|---|---|---|
+| 480.25 s (just withdrawn) | stock | 0.017 m, as logged | 0.33 m (43.15 -> 43.485, as logged) | never | never | 2 m |
+| 480.25 s | guard | 0.207 m | 0 | +1.98 s | +32.6 s | 107 m |
+| 478.70 s (before the retreat) | stock | 0.017 m (replay backs 44.65 -> 43.15 itself) | 0.33 m | never | never | 5 m |
+| 478.70 s | guard | 0.207 m | 0 | +3.53 s | +34.7 s | 213 m |
+
+No overlap, no Cruiser hits. Hold 2.6 s. Unit negatives on the same arrangement: no retreat seen, no pass, not waiting
+on the passer, passer backing, already moving, under a giveWay (the giveWay hold's case), passer through (sweep 3.5 m,
+opening): no hold in each. The 409/446 checks are unchanged and pass. `tests/check-pairgrace.sh` runs this check
+with check-backingpeer and check-passcreep.
+
+Caveat: 712 departs late (+32 s) because it then queues on 638 and the Cruiser on 3817; it is not held by the guard.
+Only the eleven logged nearby cars are replayed.
