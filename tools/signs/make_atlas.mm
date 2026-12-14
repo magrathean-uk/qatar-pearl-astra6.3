@@ -28,15 +28,17 @@ static void C(const double* c, double a = 1) { col(c[0], c[1], c[2], a); }
 
 // Text: font by name, shrunk to fit maxW, ink centred on (cx,cy). Arabic shaping and direction are done by CoreText.
 static double drawText(const std::string& utf8, const char* font, double size, double cx, double cy, double maxW,
-                       double maxH = N) {
+                       double maxH = N, double kern = 0) {   // kern: extra tracking in pixels (0 leaves the run untouched)
   CFStringRef s = CFStringCreateWithBytes(nullptr, (const UInt8*)utf8.data(), utf8.size(), kCFStringEncodingUTF8, false);
   CFStringRef fn = CFStringCreateWithCString(nullptr, font, kCFStringEncodingUTF8);
   double sz = size;
   for (int pass = 0; pass < 2; pass++) {
     CTFontRef f = CTFontCreateWithName(fn, sz, nullptr);
-    CFStringRef keys[2] = {kCTFontAttributeName, kCTForegroundColorFromContextAttributeName};
-    CFTypeRef vals[2] = {f, kCFBooleanTrue};
-    CFDictionaryRef d = CFDictionaryCreate(nullptr, (const void**)keys, (const void**)vals, 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFNumberRef kn = CFNumberCreate(nullptr, kCFNumberDoubleType, &kern);
+    CFStringRef keys[3] = {kCTFontAttributeName, kCTForegroundColorFromContextAttributeName, kCTKernAttributeName};
+    CFTypeRef vals[3] = {f, kCFBooleanTrue, kn};
+    CFDictionaryRef d = CFDictionaryCreate(nullptr, (const void**)keys, (const void**)vals, kern != 0 ? 3 : 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFRelease(kn);
     CFAttributedStringRef as = CFAttributedStringCreate(nullptr, s, d);
     CTLineRef line = CTLineCreateWithAttributedString(as);
     CGContextSetTextMatrix(g, CGAffineTransformIdentity);   // measure in plain text space (y up from the baseline)
@@ -559,6 +561,45 @@ static void tileTowPlaque(const Row& r) {
   }
 }
 
+// Al Safliya Street entrance arch (Q_12739, Q_12741): the pale crest on the orange arch in front of the UDC towers. Drawn, not
+// traced. The mesh cuts the convex top, so the corner triangles above y = 24 at the edges carry only the ground colour.
+static void tilePearlCrest(const Row& r) {
+  const double W = r.w, H = r.h, cx = W / 2;
+  col(.935, .935, .92); rect(0, 0, W, H);
+  col(.80, .80, .79); rect(0, H - 3, W, 3);                     // shadowed lower lip
+  CGContextSetLineCap(g, kCGLineCapRound);
+  auto wave = [&](double y, double lw) {                         // tapering swell, rising to the right
+    CGContextSetLineWidth(g, lw); CGContextBeginPath(g); CGContextMoveToPoint(g, cx - 19, y - 1.5);
+    CGContextAddCurveToPoint(g, cx - 8, y + 2.5, cx + 7, y + 2.5, cx + 18, y - 3); CGContextStrokePath(g); };
+  col(.08, .30, .62); wave(17.5, 2.2); col(.16, .60, .70); wave(21, 1.8);
+  col(.62, .56, .36); disc(cx, 10, 4.6);                         // the pearl, gold, in a blue swirl
+  col(.08, .30, .62); CGContextSetLineWidth(g, 1.5);
+  CGContextAddArc(g, cx, 10, 6.4, M_PI * .05, M_PI * .95, 0); CGContextStrokePath(g);
+  col(.14, .14, .16);
+  CGContextSaveGState(g); CGContextTranslateCTM(g, cx, 0); CGContextScaleCTM(g, 1.6, 1);   // the logotype is wide and low
+  drawText("اللؤلؤة", "GeezaPro", 19, 0, 32.5, 50, 13.5); CGContextRestoreGState(g);
+  drawText("THE PEARL", "Optima-Bold", 14, cx, 48, 100, 10, 1.6);
+  drawText("QATAR", "Optima-Bold", 7, cx - 10, 62, 40, 5.2, 1.6);
+  drawText("قطر", "GeezaPro-Bold", 9, cx + 14, 61.5, 20, 7);
+}
+// Bilingual direction sign on the right of the same approach (Q_12736, Q_12738): dark blue plate, white rim, hairline split.
+static void tileIslandFork(const Row& r) {
+  const double W = r.w, H = r.h;
+  col(.95, .96, .97); rect(0, 0, W, H);
+  col(.06, .23, .58);
+  CGPathRef p = CGPathCreateWithRoundedRect(CGRectMake(2, 2, W - 4, H - 4), 3, 3, nullptr); CGContextAddPath(g, p); CGContextFillPath(g); CGPathRelease(p);
+  col(.95, .96, .97); rect(2, H / 2 - .6, W - 4, 1.2);
+  auto left = [&](const char* s, const char* f, double sz, double y, double mh) { double a = std::min(advance(s, f, sz), 104.0); drawText(s, f, sz, 8 + a / 2, y, 104, mh); };
+  const char* ar[2] = {"جزيرة اللؤلؤة", "جزيرة جيوان"};
+  const char* en[2] = {"The Pearl Island", "Gewan Island"};
+  for (int i = 0; i < 2; i++) {
+    double y0 = i * H / 2;
+    left(ar[i], ARAB, 13, y0 + 13, 12); left(en[i], "HelveticaNeue-Medium", 12, y0 + 28, 9);
+    double ax = W - 15, ay = y0 + 20, dx = i ? .7071 : 0, dy = i ? -.7071 : -1;   // up, then north-east
+    line(ax - dx * 9, ay - dy * 9, ax + dx * 3, ay + dy * 3, 2.6); arrowHead(ax + dx * 10, ay + dy * 10, dx, dy, 8, 5);
+  }
+}
+
 int main(int argc, char** argv) {
   std::string root = argc > 1 ? argv[1] : ".";
   std::vector<Row> rows;
@@ -622,8 +663,10 @@ int main(int argc, char** argv) {
   }
   for (const Row& r : rows) if (r.fixed && !r.sheet) {
     bool bad = r.w <= 0 || r.h <= 0 || r.x - BLEED < 0 || r.y - BLEED < 0 || r.x + r.w + BLEED > ROAD || r.y + r.h + BLEED > ROAD;
+    // One BLEED of clearance is enough: late panels bleed first, so where two bleeds meet the older texels win
+    // unchanged and the late panel keeps the rest of its own bleed (7 px for the Safliya strip panels).
     for (const Row& o : rows) if (&o != &r && o.kind != "fascia" && o.kind != "enamel" && !o.sheet && o.parent.empty())
-      bad |= r.x - BLEED < o.x + o.w + BLEED && o.x - BLEED < r.x + r.w + BLEED && r.y - BLEED < o.y + o.h + BLEED && o.y - BLEED < r.y + r.h + BLEED;
+      bad |= r.x - BLEED < o.x + o.w && o.x - BLEED < r.x + r.w && r.y - BLEED < o.y + o.h && o.y - BLEED < r.y + r.h;
     if (bad) { std::fprintf(stderr, "fixed panel %s overlaps or leaves the road quadrant\n", r.name.c_str()); return 2; }
   }
   CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -655,6 +698,8 @@ int main(int argc, char** argv) {
     else if (r.kind=="plaque") tilePlaque(r);
     else if (r.kind=="noparking") tileNoParking(r);
     else if (r.kind=="towplaque") tileTowPlaque(r);
+    else if (r.kind=="pearlcrest") tilePearlCrest(r);
+    else if (r.kind=="islandfork") tileIslandFork(r);
     else { std::fprintf(stderr, "unknown kind %s\n", r.kind.c_str()); return 3; }
     CGContextRestoreGState(g);
   }
