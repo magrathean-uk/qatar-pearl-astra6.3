@@ -8,7 +8,12 @@
 #include "Geo.hpp"
 #include "Signs.hpp"
 #include "SignsAtlas.hpp"
+#include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
+#include <map>
+#include <type_traits>
 #include <string_view>
 #include <vector>
 
@@ -237,7 +242,17 @@ inline Mesh model() {
     float u0=2+(l.x+in)/float(kAtlasSize), u1=2+(l.x+l.w-in)/float(kAtlasSize), vt=(l.y+in)/float(kAtlasSize), vb=(l.y+l.h-in)/float(kAtlasSize);
     g.quadUV({x0,y0,z},{x1,y0,z},{x1,y1,z},{x0,y1,z},{1,1,1},Sign,u0,vb,u1,vt);
   }
-  return std::move(g.m);
+  // Share only byte-identical vertices, in first-seen order: every triangle keeps its corners and every bit of them.
+  static_assert(std::is_trivially_copyable_v<Vertex> && sizeof(Vertex)==2*sizeof(Vec3)+2*sizeof(float)+sizeof(Color)+sizeof(uint32_t),"Vertex has padding");
+  using Bytes=std::array<unsigned char,sizeof(Vertex)>;
+  Mesh w; w.i.reserve(g.m.i.size());
+  std::map<Bytes,uint32_t> seen;
+  for (uint32_t i:g.m.i) {
+    auto [it,fresh]=seen.try_emplace(std::bit_cast<Bytes>(g.m.v[i]),uint32_t(w.v.size()));
+    if (fresh) w.v.push_back(g.m.v[i]);
+    w.i.push_back(it->second);
+  }
+  return w;
 }
 inline float top() { return height; }
 } // namespace pearl::signs::fashtpanel
