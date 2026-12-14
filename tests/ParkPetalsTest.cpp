@@ -37,7 +37,7 @@ struct Axis {
     // station and signed offset of a point near the strip
     std::pair<float,float> locate(Vec3 q) const {
         float best=1e9f, bs=0;
-        for (float s=2290;s<=2650;s+=.5f) {
+        for (float s=2290;s<=2682;s+=.5f) {
             Vec3 c=at(s), f=unit(at(s+.5f)-at(s-.5f)), w{q.x-c.x,0,q.z-c.z};
             float along=std::abs(dot(w,f));
             if (std::abs(dot(w,right(s)))<20 && along<best) { best=along; bs=s; }
@@ -213,7 +213,7 @@ void verify(const MapData& map) {
     };
     std::vector<std::pair<float,float>> runs;
     bool in=false; float from=0;
-    for (float s=2300;s<=2640.001f;s+=.05f) {
+    for (float s=2300;s<=2682.001f;s+=.05f) {
         bool p=planted(s);
         if (p && !in) from=s;
         if (!p && in) runs.push_back({from,s-.05f});
@@ -222,8 +222,9 @@ void verify(const MapData& map) {
     std::printf("ParkPetals planted:");
     for (auto r:runs) std::printf(" [%.2f, %.2f]",r.first,r.second);
     std::printf("\n");
-    check(runs.size()==3,"Expected three planted runs without gaps, got "+std::to_string(runs.size()));
-    for (int i=0;i<3;++i) check(std::abs(runs[i].first-pp::measured[i].a)<.08f && std::abs(runs[i].second-pp::measured[i].b)<.08f,"Run "+std::to_string(i)+" does not fill its soil strip");
+    check(runs.size()==4,"Expected four planted runs without gaps, got "+std::to_string(runs.size()));
+    check(!planted(2627.f) && !planted(2678.f),"Flower tiles cross the paver joint or the last bed");
+    for (size_t i=0;i<runs.size();++i) check(std::abs(runs[i].first-pp::measured[i].a)<.08f && std::abs(runs[i].second-pp::measured[i].b)<.08f,"Run "+std::to_string(i)+" does not fill its soil strip");
     std::printf("ParkPetals %zu near + %zu far instances, %zu template bytes, terrain %zu bytes (%.1f KiB below 55 MiB), groups R%d W%d P%d Wh%d, top %.3f..%.3f m, max %.3f m off the axis offset\n",
                 f.nears.size(),f.fars.size(),f.bytes,stats.bytes,(55.0*1048576-stats.bytes)/1024,groups[0],groups[1],groups[2],groups[3],lowTop,highTop,maxOff);
 

@@ -1,6 +1,6 @@
 #pragma once
 // Drive 23, Pearl Boulevard Street 100 eastbound after the Viva Bahriya water
-// garden (Q_8976..Q_9149): the low bedding ribbon on the three soil strips
+// garden (Q_8976..Q_9174): the low bedding ribbon on the four soil strips
 // that EastWalk builds on the right toward the park. Dense dark leaves under
 // clustered raspberry, wine, pink and white blooms, about 18 to 29 cm tall.
 // Private to Terrain through EastWalk.hpp. See docs/ParkPetals.md.
@@ -21,7 +21,7 @@ constexpr float handoff=40.f, farEnd=260.f;   // near detail, then the coarse ba
 constexpr float boxX=.52f, boxZ=.41f, boxLow=-.03f;  // shared tile bounds
 struct Span { float a,b; };
 // Supported soil intervals measured from the rendered EastWalk mesh.
-constexpr Span measured[]{{2311.31f,2362.66f},{2485.33f,2509.65f},{2531.33f,2626.67f}};
+constexpr Span measured[]{{2311.31f,2362.66f},{2485.33f,2509.65f},{2531.33f,2626.67f},{2627.32f,2677.67f}};
 constexpr float tolerance=.05f;
 enum Group : int { Raspberry, Wine, Pink, White, Groups };
 constexpr int kShapes=2, kVariants=Groups*kShapes;

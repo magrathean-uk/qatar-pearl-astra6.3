@@ -1,6 +1,6 @@
 # Street 100 flower ribbon
 
-Drive 23, eastbound on Pearl Boulevard (Street 100) after the Viva Bahriya water garden, frames Q_8976 to Q_9149. ParkPetals plants the low bedding ribbon on the three soil strips that EastWalk builds on the right toward the park: a dark leaf mound about 15 cm high, folded leaves breaking out of it and spilling a few centimetres over both fringes, and dense one-colour bloom heads on top in raspberry, wine, pink and white. The planting stands 22 to 26 cm above the soil (18 to 29 cm allowed). No shaders, textures, assets, Landscape or TerrainField classification change.
+Drive 23, eastbound on Pearl Boulevard (Street 100) after the Viva Bahriya water garden, frames Q_8976 to Q_9174. ParkPetals plants the low bedding ribbon on the four soil strips that EastWalk builds on the right toward the park: a dark leaf mound about 15 cm high, folded leaves breaking out of it and spilling a few centimetres over both fringes, and dense one-colour bloom heads on top in raspberry, wine, pink and white. The planting stands 22 to 26 cm above the soil (18 to 29 cm allowed). No shaders, textures, assets, Landscape or TerrainField classification change.
 
 ## Reference
 
@@ -8,7 +8,7 @@ The survey frames are the reference: rightScenes30 (r8998 to r9144) and curbs30/
 
 ## Placement
 
-- Input is the built `eastwalk::Surface`. Its bed rows are merged into intervals; only intervals inside the three measured soil runs (s 2311.31 to 2362.66, 2485.33 to 2509.65, 2531.33 to 2626.67, tolerance 5 cm) are planted.
+- Input is the built `eastwalk::Surface`. Its bed rows are merged into intervals; only intervals inside the four measured soil runs (s 2311.31 to 2362.66, 2485.33 to 2509.65, 2531.33 to 2626.67 and 2627.32 to 2677.67, tolerance 5 cm) are planted.
 - Each interval is cut into tiles of about 1 m. A tile spans d 7.97 to 8.73 with its centre on d 8.35. Its ends are interpolated from the bed rows exactly as the soil mesh is, so the tiles follow the soil chords, not the curved axis (up to 2.2 cm apart).
 - Every tile is probed at nine footprint points through `Surface::sample`. All must return Ground::Land at the soil grade +0.170, otherwise the tile is skipped. A new crossing path that opens the bed therefore leaves a gap, and plants never stand on paving.
 - The layer is empty when EastWalk is disabled (moved control road, building, water, kerb moved) or reports a note.

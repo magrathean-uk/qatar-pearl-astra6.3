@@ -20,7 +20,7 @@ The paver extension runs from s = 2302 to 2734 and tapers smoothly into the walk
 - s 2311.31 to 2362.66
 - s 2485.33 to 2509.65
 - s 2531.33 to 2626.67
-- s 2627.32 to 2677.67 (end section; soil only until ParkPetals adds this span to its measured list)
+- s 2627.32 to 2677.67 (fourth ParkPetals bed before the Floresta sign)
 
 Use d 7.97 to 8.73 for plant stems so that the pink and teal borders stay visible. Sink feet slightly below +0.170. The lawn and palm break from s 2365 to 2483 and the gap from s 2512 to 2529 stay open beyond d 7.96. TerrainField returns Ground::Paved on paving and lane, and Ground::Land on the soil, with the exact height of the rendered triangles.
 
@@ -78,7 +78,6 @@ Run `bash tests/check-eastwalk.sh` in a Linux stage with src, tests and assets/p
 
 ## Known conflicts
 
-- The new strip at s 2627.32 to 2677.67 is bare soil until ParkPetals adds that span to `measured` (and its test scan and run count). Its rows and `Surface::sample` already report Ground::Land at +0.170 there.
 - OSM footway 911504874 lies at d 11.2 to 11.6 (2 m wide) beside the attached lane from s 2669 to 2700, so a strip of it stays visible outside the lane, as with 769704857 before it.
 - ParkDates copies the old s 2302..2638 outline; trees it places beyond s 2638 are not checked against the new paving.
 
