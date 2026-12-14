@@ -2,6 +2,7 @@
 #include "Signs.hpp"
 #include "BoulevardSigns.hpp"
 #include "EastSpeed.hpp"
+#include "AbrajApron.hpp"
 #include "FashtPanel.hpp"
 #include "Geo.hpp"
 #include "GewanSplitter.hpp"
@@ -322,6 +323,18 @@ struct Planner {
       post("pennant", s + 30.f, 1.f, 1.f, false, "pennant post");
       break;
     }
+    // Upstream kiosk before the arch, driver's left (checkPods35, Q_12730..38, 12744): the booth_L template at the measured
+    // AbrajApron seat, same yaw as the downstream booth_L. Fails closed if the frame, way, side, lanes, verge or seat drifts.
+    namespace ap = abrajapron; const ap::Frame f = ap::frame(map); const ap::Site k = ap::kSites[5];
+    int nL = 0; float yawL = 0; for (const Placement& q : out) if (q.key == "booth_L") { nL++; yawL = q.yaw; }
+    if (!f.ok || nL != 1 || k.s != -35.f || k.d != -5.6f) return;
+    Vec3 p = f.at(k.s, k.d); Hit u = nearest(net, p, [](const RoadRef& x) { return x.w->id == ap::kWay; }, 12.f);
+    if (u.road < 0) return;
+    const RoadRef& ru = net.roads[u.road]; p.y = deckY(ru, u.s) + 0.1f;
+    if (-u.side - k.r < ru.hw || -u.side > ap::kOut - k.r || dot(u.t, f.t) < .999f ||
+        std::fabs(std::remainder(yawL - yawFacing(rightOf(u.t)), 6.2831853f)) > .01f || !clear(p, 1.f)) return;
+    for (const Placement& q : out) if (std::hypot(q.p.x - p.x, q.p.z - p.z) < k.r + 1.f) return;
+    add("booth_L", p, yawL, ru.w->id, 615999327, "Abraj arrival kiosk before the arch, left of the carriageway", true);
   }
   // Video 03, Q_12772..85. Only the surveyed fork has these paving seats.
   void gewanFork() {

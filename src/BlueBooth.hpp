@@ -10,9 +10,9 @@ constexpr int kN = 32;                                 // perimeter stations, 8 
 constexpr float kA = 1.30f, kB = 0.98f, kExp = 3.4f;   // body half length (x), half depth (z), superellipse exponent
 constexpr float kPlinthTop = 0.22f, kPlinthOut = 0.07f, kWallTop = 3.12f, kFasciaOut = 0.16f;
 constexpr float kLipLow = 3.55f, kLipHigh = 3.85f, kSail = 4.20f;
-const Color kCobalt{0.035f, 0.25f, 0.74f}, kReveal{0.012f, 0.06f, 0.20f}, kOchre{0.86f, 0.64f, 0.15f},
+const Color kCobalt{0.020f, 0.410f, 0.825f}, kReveal{0.012f, 0.06f, 0.20f}, kOchre{0.94f, 0.69f, 0.15f},
     kOchreShade{0.74f, 0.53f, 0.11f}, kGranite{0.60f, 0.53f, 0.49f}, kGraniteDark{0.43f, 0.39f, 0.37f},
-    kPane{0.025f, 0.035f, 0.05f}, kJamb{0.02f, 0.12f, 0.40f}, kDoor{0.03f, 0.22f, 0.66f}, kGrille{0.72f, 0.74f, 0.76f},
+    kPane{0.025f, 0.035f, 0.05f}, kJamb{0.02f, 0.12f, 0.40f}, kDoor{0.03f, 0.375f, 0.775f}, kGrille{0.72f, 0.74f, 0.76f},
     kFitting{0.90f, 0.90f, 0.88f};
 
 inline float angleOf(int i) { return 2 * kPiB * float(i) / kN; }
@@ -104,10 +104,10 @@ void booth(Geo& g, bool leftHand) {
     // reveal: a dark recessed strip at each panel's start joint (the next panel draws its own)
     {
       Vec3 rL = ra - ea * rev, rR = ra + ea * rev;
-      quadN(g, rL + Vec3{0, y0, 0}, rR + Vec3{0, y0, 0}, rR + Vec3{0, y1, 0}, rL + Vec3{0, y1, 0}, na, kReveal, Paint);
-      quadN(g, ra + Vec3{0, y0, 0}, qa + Vec3{0, y0, 0}, qa + Vec3{0, y1, 0}, ra + Vec3{0, y1, 0}, unit(ea * -1.f + na), kJamb, Paint);
+      quadN(g, rL + Vec3{0, y0, 0}, rR + Vec3{0, y0, 0}, rR + Vec3{0, y1, 0}, rL + Vec3{0, y1, 0}, na, kReveal, Sign);
+      quadN(g, ra + Vec3{0, y0, 0}, qa + Vec3{0, y0, 0}, qa + Vec3{0, y1, 0}, ra + Vec3{0, y1, 0}, unit(ea * -1.f + na), kJamb, Sign);
       Vec3 qp = pa - ea * rev;
-      quadN(g, qp + Vec3{0, y0, 0}, ra - ea * rev + Vec3{0, y0, 0}, ra - ea * rev + Vec3{0, y1, 0}, qp + Vec3{0, y1, 0}, unit(ea + na), kJamb, Paint);
+      quadN(g, qp + Vec3{0, y0, 0}, ra - ea * rev + Vec3{0, y0, 0}, ra - ea * rev + Vec3{0, y1, 0}, qp + Vec3{0, y1, 0}, unit(ea + na), kJamb, Sign);
     }
     bool glass = isGlass(ia), door = isDoor(ia);
     auto column = [&](float ya, float yb, Color c, Material mt, float inset) {
@@ -121,34 +121,34 @@ void booth(Geo& g, bool leftHand) {
       Vec3 A = qa, B = qb, Ai = qa - na * depth, Bi = qb - nb * depth, M = pm, Mi = pm - nm * depth;
       // head and sill
       for (auto [yy, n] : {std::pair<float, Vec3>{yb, down}, std::pair<float, Vec3>{ya, up}}) {
-        quadN(g, A + Vec3{0, yy, 0}, M + Vec3{0, yy, 0}, Mi + Vec3{0, yy, 0}, Ai + Vec3{0, yy, 0}, n, jamb, Paint);
-        quadN(g, M + Vec3{0, yy, 0}, B + Vec3{0, yy, 0}, Bi + Vec3{0, yy, 0}, Mi + Vec3{0, yy, 0}, n, jamb, Paint);
+        quadN(g, A + Vec3{0, yy, 0}, M + Vec3{0, yy, 0}, Mi + Vec3{0, yy, 0}, Ai + Vec3{0, yy, 0}, n, jamb, Sign);
+        quadN(g, M + Vec3{0, yy, 0}, B + Vec3{0, yy, 0}, Bi + Vec3{0, yy, 0}, Mi + Vec3{0, yy, 0}, n, jamb, Sign);
       }
-      quadN(g, A + Vec3{0, ya, 0}, Ai + Vec3{0, ya, 0}, Ai + Vec3{0, yb, 0}, A + Vec3{0, yb, 0}, ea, jamb, Paint);
-      quadN(g, B + Vec3{0, ya, 0}, Bi + Vec3{0, ya, 0}, Bi + Vec3{0, yb, 0}, B + Vec3{0, yb, 0}, ea * -1.f, jamb, Paint);
+      quadN(g, A + Vec3{0, ya, 0}, Ai + Vec3{0, ya, 0}, Ai + Vec3{0, yb, 0}, A + Vec3{0, yb, 0}, ea, jamb, Sign);
+      quadN(g, B + Vec3{0, ya, 0}, Bi + Vec3{0, ya, 0}, Bi + Vec3{0, yb, 0}, B + Vec3{0, yb, 0}, ea * -1.f, jamb, Sign);
       column(ya, yb, pane, mt, depth);
     };
     if (glass) {
-      column(y0, 1.02f, kCobalt, Paint, 0);
+      column(y0, 1.02f, kCobalt, Sign, 0);
       recess(1.02f, 2.72f, .07f, kPane, Glass, kJamb);
-      column(2.72f, y1, kCobalt, Paint, 0);
+      column(2.72f, y1, kCobalt, Sign, 0);
     } else if (door) {
-      recess(y0 + .02f, 2.28f, .035f, kDoor, Paint, kJamb);
-      column(2.28f, y1, kCobalt, Paint, 0);
+      recess(y0 + .02f, 2.28f, .035f, kDoor, Sign, kJamb);
+      column(2.28f, y1, kCobalt, Sign, 0);
       // lever handle and kick plate on the door
       Vec3 hz = (std::fabs(qa.x) < std::fabs(qb.x) ? qa : qb);
       Vec3 hp = hz + (pm - hz) * .35f + nm * .015f;
       g.boxAxes(hp + Vec3{0, 1.05f, 0}, cross(up, nm), up, nm, {.06f, .012f, .018f}, kFitting, Chrome);
       g.boxAxes((qa + qb) * .5f - nm * .02f + Vec3{0, y0 + .14f, 0}, cross(up, nm), up, nm, {.30f, .1f, .006f}, kGrille, Metal);
     } else {
-      column(y0, y1, kCobalt, Paint, 0);
+      column(y0, y1, kCobalt, Sign, 0);
     }
   }
   // ---- ochre corner fin at the approach corner of the road side (one upright strip, as in the footage)
   {
     float t = std::atan2(.88f, e * .48f);
     Vec3 p = plan(t), n = planNormal(t), along = cross(up, n);
-    g.boxAxes(p + n * .02f + Vec3{0, (y0 + y1) * .5f, 0}, along, up, n, {.055f, (y1 - y0) * .5f, .03f}, kOchre, Paint);
+    g.boxAxes(p + n * .02f + Vec3{0, (y0 + y1) * .5f, 0}, along, up, n, {.055f, (y1 - y0) * .5f, .03f}, kOchre, Sign);
   }
   // ---- door end: two louvred vents high up and a small fitting (lamp box) beside the door
   {
@@ -162,7 +162,7 @@ void booth(Geo& g, bool leftHand) {
     }
     float t = te + (e > 0 ? 1.f : -1.f) * .75f;
     Vec3 p = plan(t), n = planNormal(t), along = cross(up, n);
-    g.boxAxes(p + n * .05f + Vec3{0, 2.45f, 0}, along, up, n, {.09f, .07f, .05f}, kFitting, Paint);
+    g.boxAxes(p + n * .05f + Vec3{0, 2.45f, 0}, along, up, n, {.09f, .07f, .05f}, kFitting, Sign);
     g.boxAxes(p + n * .102f + Vec3{0, 2.45f, 0}, along, up, n, {.06f, .045f, .004f}, Color{.95f, .93f, .82f}, Lamp);
   }
   // ---- ochre fascia band and crown
@@ -172,14 +172,14 @@ void booth(Geo& g, bool leftHand) {
     Vec3 n0 = planNormal(t0), n1 = planNormal(t1);
     float f0 = fasciaFoot(o0.x, e), f1 = fasciaFoot(o1.x, e), l0 = lip(o0.x, e), l1 = lip(o1.x, e);
     Color c = (i & 1) ? kOchre : kOchre * .965f;       // panelised band, alternate panels a shade apart
-    triN(g, o0 + Vec3{0, f0, 0}, o1 + Vec3{0, f1, 0}, o1 + Vec3{0, l1, 0}, n0, n1, n1, c, Paint);
-    triN(g, o0 + Vec3{0, f0, 0}, o1 + Vec3{0, l1, 0}, o0 + Vec3{0, l0, 0}, n0, n1, n0, c, Paint);
+    triN(g, o0 + Vec3{0, f0, 0}, o1 + Vec3{0, f1, 0}, o1 + Vec3{0, l1, 0}, n0, n1, n1, c, Sign);
+    triN(g, o0 + Vec3{0, f0, 0}, o1 + Vec3{0, l1, 0}, o0 + Vec3{0, l0, 0}, n0, n1, n0, c, Sign);
     // soffit from the band foot back to the wall head
-    quadN(g, o0 + Vec3{0, f0, 0}, w0 + Vec3{0, f0, 0}, w1 + Vec3{0, f1, 0}, o1 + Vec3{0, f1, 0}, down, kOchreShade, Paint);
+    quadN(g, o0 + Vec3{0, f0, 0}, w0 + Vec3{0, f0, 0}, w1 + Vec3{0, f1, 0}, o1 + Vec3{0, f1, 0}, down, kOchreShade, Sign);
     // wall head between cladding top and soffit
     if (f0 > y1 + .005f || f1 > y1 + .005f)
-      { triN(g, w0 + Vec3{0, y1, 0}, w1 + Vec3{0, y1, 0}, w1 + Vec3{0, f1, 0}, n0, n1, n1, kCobalt * .8f, Paint);
-        triN(g, w0 + Vec3{0, y1, 0}, w1 + Vec3{0, f1, 0}, w0 + Vec3{0, f0, 0}, n0, n1, n0, kCobalt * .8f, Paint); }
+      { triN(g, w0 + Vec3{0, y1, 0}, w1 + Vec3{0, y1, 0}, w1 + Vec3{0, f1, 0}, n0, n1, n1, kCobalt * .8f, Sign);
+        triN(g, w0 + Vec3{0, y1, 0}, w1 + Vec3{0, f1, 0}, w0 + Vec3{0, f0, 0}, n0, n1, n0, kCobalt * .8f, Sign); }
   }
   // crown: rings scaled inward from the lip up to the sail, smooth normals from the height field
   {
@@ -196,10 +196,10 @@ void booth(Geo& g, bool leftHand) {
     for (int i = 0; i < kN; ++i)
       for (int r = 0; r < R; ++r) {
         Vec3 a = pt(i, r), b = pt(i + 1, r);
-        if (r == R - 1) { triN(g, a, b, apex, nrm(a), nrm(b), nrm(apex), kOchre, Paint); continue; }
+        if (r == R - 1) { triN(g, a, b, apex, nrm(a), nrm(b), nrm(apex), kOchre, Sign); continue; }
         Vec3 c = pt(i + 1, r + 1), d = pt(i, r + 1);
-        triN(g, a, b, c, nrm(a), nrm(b), nrm(c), kOchre, Paint);
-        triN(g, a, c, d, nrm(a), nrm(c), nrm(d), kOchre, Paint);
+        triN(g, a, b, c, nrm(a), nrm(b), nrm(c), kOchre, Sign);
+        triN(g, a, c, d, nrm(a), nrm(c), nrm(d), kOchre, Sign);
       }
   }
   // Weld byte-identical vertices so flat quads and smooth strips share corners (keeps the layer under its byte budget).

@@ -38,7 +38,10 @@ int main(int argc, char** argv) {
   const float La = ch.c[a->pts.size() - 1], Lb = ch.c.back() - La, hw = roadHalfWidth(*b);
   std::vector<const signs::Placement*> booth, posts; for (const auto& p : plan) (p.key.starts_with("booth_") ? booth : posts).push_back(&p);
   std::erase_if(posts, [](auto* p) { return !post(*p); });
-  check(booth.size() == 2 && posts.size() == 3, "two booths, two flags and a pennant", double(booth.size()), double(posts.size()));
+  check(booth.size() == 3, "three kiosks including the one before the arch", double(booth.size()), 3);
+  // The flag stations use only the pair flanking the far end of the arch.
+  std::erase_if(booth, [](auto* p) { return p->key == "booth_L" && p->p.x < -2160.f; });
+  check(booth.size() == 2 && posts.size() == 3, "two downstream booths, two flags and a pennant", double(booth.size()), double(posts.size()));
   if (fails) return 1;
   float sb, db; ch.local((booth[0]->p + booth[1]->p) * .5f, sb, db);   // booth station on the reference
   Scene roads, land; buildRoads(roads, map); buildLandscape(land, map); const RoadFootprint fp(map);

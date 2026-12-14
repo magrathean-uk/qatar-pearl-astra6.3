@@ -1,5 +1,6 @@
 // Signs layer checks: atlas file and rects, template validity and UV rule, placements on the real map (Street 201 pair, gate and
 // Corso Venezia clearance, Abraj booths, gantry, shelters), budgets. Build: see tests/check-signs.sh. Run from the repo root.
+#include "AbrajApron.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
 #include "MotionRoad.hpp"
@@ -201,15 +202,47 @@ int main(int argc, char** argv) {
   CHECK(corsoBlade && leftArrow, "Corso Venezia blade %d / left arrow %d", corsoBlade, leftArrow);
 
   // Abraj booths: one each side of Al Safliya Street near x -2145, clear of the lanes, flags beyond
+  // plus the one upstream kiosk on the driver's left before the arch (AbrajApron seat s -35, d -5.6, checkPods35)
   auto booths = withKey(plan, "booth_");
-  CHECK(booths.size() == 2, "want twin booths, found %zu", booths.size());
+  CHECK(booths.size() == 3, "want twin booths plus the upstream kiosk, found %zu", booths.size());
+  const abrajapron::Frame af = abrajapron::frame(map); CHECK(af.ok, "AbrajApron frame missing");
+  std::vector<const Placement*> down, up;
   for (const Placement* b : booths) {
+    CHECK(b->key == "booth_L" || b->key == "booth_R", "extra booth template %s", b->key.c_str());
     CHECK(std::fabs(b->p.x + 2145.f) < 40.f && std::fabs(b->p.z + 322.f) < 25.f, "booth at %.1f,%.1f is away from the entry", b->p.x, b->p.z);
     for (float dx : {-1.3f, 1.3f}) for (float dz : {-1.3f, 1.3f}) CHECK(!fp.onCarriageway(b->p.x + dx, b->p.z + dz, b->p.y), "booth footprint on a carriageway");
+    float s, d; af.local(b->p, s, d); (s > -10.f ? down : up).push_back(b);
   }
-  CHECK(withKey(plan, "booth_L").size() == 1 && withKey(plan, "booth_R").size() == 1, "one booth per side");
+  auto downKey = [&](const char* k) { size_t n = 0; for (const Placement* b : down) n += b->key == k; return n; };
+  CHECK(down.size() == 2 && downKey("booth_L") == 1 && downKey("booth_R") == 1, "one downstream booth per side");
+  CHECK(withKey(plan, "booth_L").size() == 2 && withKey(plan, "booth_R").size() == 1, "two left booths, one right");
   CHECK(withKey(plan, "flagpole").size() >= 2 && withKey(plan, "pennant").size() >= 1, "flags and pennant post");
-  if (booths.size() == 2) CHECK(std::hypot(booths[0]->p.x - booths[1]->p.x, booths[0]->p.z - booths[1]->p.z) > 9.f, "booths should flank the road");
+  if (down.size() == 2) CHECK(std::hypot(down[0]->p.x - down[1]->p.x, down[0]->p.z - down[1]->p.z) > 9.f, "booths should flank the road");
+  CHECK(up.size() == 1, "want one upstream kiosk, found %zu", up.size());
+  if (up.size() == 1 && down.size() == 2) {
+    const Placement& k = *up[0]; const Placement& dl = *(down[0]->key == "booth_L" ? down[0] : down[1]);
+    float s, d; af.local(k.p, s, d); Vec3 want = af.at(-35.f, -5.6f);
+    CHECK(k.key == "booth_L" && std::fabs(s + 35.f) < .01f && std::fabs(d + 5.6f) < .01f && std::hypot(k.p.x - want.x, k.p.z - want.z) < .01f,
+          "upstream kiosk %s at s %.3f d %.3f, want booth_L at -35, -5.6", k.key.c_str(), s, d);
+    CHECK(std::fabs(std::remainder(k.yaw - dl.yaw, 6.2831853f)) < 1e-5f && k.way == 618291767, "kiosk yaw %.5f vs booth_L %.5f, way %lld", k.yaw, dl.yaw, (long long)k.way);
+    CHECK(std::isfinite(k.p.y) && std::fabs(k.p.y - dl.p.y) < 1.f, "kiosk base y %.2f vs booth_L %.2f", k.p.y, dl.p.y);
+    for (int a = 0; a < 16; ++a) {   // whole 1.5 m footprint (plinth 1.455) off every lane and trench
+      float th = a * .3926991f, x = k.p.x + 1.55f * std::cos(th), z = k.p.z + 1.55f * std::sin(th);
+      CHECK(!fp.onCarriageway(x, z, k.p.y) && !fp.inTrench(x, z), "kiosk feet reach a lane at %.1f,%.1f", x, z);
+    }
+    CHECK(-d - 1.5f > abrajapron::kKerb + .5f && -d + 1.5f < abrajapron::kOut, "kiosk not on the left ribbon (d %.2f)", d);
+    size_t near = 0; for (const Placement& q : plan) if (&q != &k && std::hypot(q.p.x - k.p.x, q.p.z - k.p.z) < 2.5f) near++;
+    CHECK(near == 0, "%zu placements crowd the kiosk", near);
+    std::vector<Placement> less; for (const Placement& q : plan) if (&q != &k) less.push_back(q);
+    const auto ko = obstacles(less); size_t hit = 0; for (const Obstacle& o : obs) hit += std::hypot(o.p.x - k.p.x, o.p.z - k.p.z) < .01f && o.radius == 1.5f;
+    CHECK(obs.size() == ko.size() + 1 && hit == 1, "kiosk obstacles %zu vs %zu, %zu at the seat", obs.size(), ko.size(), hit);
+    std::printf("upstream kiosk at %.2f,%.2f,%.2f yaw %.4f (s %.2f d %.2f)\n", k.p.x, k.p.y, k.p.z, k.yaw, s, d);
+  }
+  for (int bad = 0; bad < 2; ++bad) {   // map drift: frame fails closed, only the downstream pair remains
+    MapData m2 = map; for (Way& w : m2.ways) if (w.id == abrajapron::kWay) { if (bad) w.pts[2].x += .5f; else w.tags["note"] = "drift"; }
+    auto p2 = planSigns(m2); size_t nb = 0; for (const Placement& q : p2) nb += q.key.rfind("booth_", 0) == 0;
+    CHECK(!abrajapron::frame(m2).ok && nb == 2, "drifted map (%d) gave %zu booths", bad, nb);
+  }
 
   // Gantry on the inbound main route
   auto g = withKey(plan, "gantry_"); CHECK(g.size() == 1, "one Pearl gantry, found %zu", g.size());

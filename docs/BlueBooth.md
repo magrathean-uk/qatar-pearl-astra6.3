@@ -1,6 +1,6 @@
-# Twin Abraj arrival booths (booth_L, booth_R)
+# Abraj arrival kiosks (booth_L, booth_R)
 
-`src/BlueBooth.hpp` defines `booth(Geo&, bool leftHand)` for the two Abraj entry booths on Al Safliya Street. It replaces the old
+`src/BlueBooth.hpp` defines `booth(Geo&, bool leftHand)` for the three Abraj entry kiosks on Al Safliya Street. It replaces the old
 box-and-sill booth in `src/SignsModels.cpp`, which includes the header in place of the old function inside
 `namespace pearl::signs { namespace { ... } }`. The header has no includes of its own; it relies on Geo.hpp and <cmath>.
 
@@ -32,3 +32,10 @@ first and the door end last; both fronts face the carriageway.
 winding, determinism, no ochre sill, twin budget, and world handedness on the real map. Once SignsModels.cpp includes the
 header the script also checks that `makeTemplate("booth_L"/"booth_R")` is exactly this mesh. `tests/check-signs.sh` covers the
 layer budgets.
+
+
+## Filmed approach
+
+Key K passes the first kiosk on the left before the arch. Twenty matched blue points from Q_12730 to Q_12738 establish its position. It uses the downstream left booth mesh and heading. The 1.55 m perimeter is checked at 16 angles against the road and open cut. The flag positions are measured from the downstream pair.
+
+In matched daylight views the clear coat used on vehicle paint reflected the sky across the roof and hid the blue panelling. The kiosks use the satin finish of an unprinted sign panel. Their UV coordinates stay outside the sign atlas. The glass, granite and door hardware keep their own materials.

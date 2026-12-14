@@ -29,7 +29,7 @@
 | M | Mute or restore sound |
 | Command-Q | Quit |
 
-L, N, H and B change the light only. Every launch starts in clear morning light or uses the `--sun` direction when given. L steps through dawn, a low evening sun and the measured Boulevard afternoon, then returns to that first setting. N keeps the selected setting for the second N. L at night returns to daylight on the next setting. B and H stay as they are through L and N, and V, G, E, F, jumps and Delete keep the selected setting.
+L, N, H and B change the light only. Every launch starts in clear morning light or uses the `--sun` direction when given. L steps through dawn, a low evening sun and the measured Boulevard afternoon, then returns to that first setting. N keeps the selected setting for the second N. L at night returns to daylight on the next setting. B and H stay as they are through L and N, and V, G, E, F, K, jumps and Delete keep the selected setting.
 
 Letting go of every pedal after reversing parks the car until the next pedal, so it does not creep. Both pedals together or the handbrake never select reverse.
 

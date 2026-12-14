@@ -158,16 +158,23 @@ int main(int argc, char** argv) {
   tampered("detached next way", [&](MapData& m) { way(m, sa::next).pts[0].x += .01f; });
   tampered("missing next way", [&](MapData& m) { way(m, sa::next).id = 1; });
 
-  // No effect elsewhere: the plan without the two fittings is the untouched plan; first, last and booths unchanged.
+  // No effect elsewhere: the width control removes the arch, board and upstream kiosk. The two older booths stay put.
   {
-    std::vector<const Placement*> rest; for (const Placement& p : plan) if (!sa::owns(p.key)) rest.push_back(&p);
+    auto upstream = [](const Placement* p) {
+      return p->key == "booth_L" && length(p->p - (sa::at(-35.f,-5.6f) + Vec3{0,.10f,0})) < .01f;
+    };
+    std::vector<const Placement*> rest;
+    for (const Placement& p : plan) if (!sa::owns(p.key) && !upstream(&p)) rest.push_back(&p);
+    CHECK(plan.size() == idle.size() + 3, "width control must suppress just the portal, board and first kiosk");
     bool same = rest.size() == idle.size();
     for (size_t k = 0; same && k < rest.size(); ++k) same = rest[k]->key == idle[k].key && length(rest[k]->p - idle[k].p) < 1e-4f && rest[k]->yaw == idle[k].yaw;
     CHECK(same, "the arch changed other placements (%zu vs %zu)", rest.size(), idle.size());
     CHECK(!plan.empty() && !idle.empty() && plan.front().key == idle.front().key && length(plan.front().p - idle.front().p) < 1e-4f, "first placement moved");
     CHECK(!plan.empty() && !idle.empty() && plan.back().key == idle.back().key && length(plan.back().p - idle.back().p) < 1e-4f, "last placement moved");
     auto b0 = withKey(plan, "booth_L"), b1 = withKey(idle, "booth_L"), b2 = withKey(plan, "booth_R"), b3 = withKey(idle, "booth_R");
-    CHECK(b0.size() == 1 && b1.size() == 1 && b2.size() == 1 && b3.size() == 1 && length(b0[0]->p - b1[0]->p) < 1e-4f && length(b2[0]->p - b3[0]->p) < 1e-4f, "booths moved");
+    auto downstream = b0;
+    CHECK(std::erase_if(downstream, upstream) == 1 && downstream.size() == 1, "expected exactly one upstream booth");
+    CHECK(downstream.size() == 1 && b1.size() == 1 && b2.size() == 1 && b3.size() == 1 && length(downstream[0]->p - b1[0]->p) < 1e-4f && length(b2[0]->p - b3[0]->p) < 1e-4f, "booths moved");
     for (const auto& b : {b0, b2}) for (const Placement* q : b) for (const Placement* a : withKey(plan, sa::archKey))
       for (float sx : {-1.f, 1.f}) { Vec3 f = sa::local(a->p, a->yaw, sx * sa::pierX, 0); CHECK(std::hypot(f.x - q->p.x, f.z - q->p.z) > sa::footRadius + 1.5f, "arch foot crowds a booth"); }
   }
@@ -177,7 +184,7 @@ int main(int argc, char** argv) {
   CHECK(contactsOk(obs, fp, why), "contacts: %s", why.c_str());
   for (const Obstacle& o : obs) if (o.key == sa::archKey) { float s, d; station(o.p, s, d); CHECK(std::fabs(std::fabs(d) - sa::pierX) < .01f && std::fabs(s - sa::archS) < .01f, "foot contact off its pier"); }
   { auto bad = obs; for (Obstacle& o : bad) if (o.key == sa::archKey) o.radius = 2.5f; CHECK(!contactsOk(bad, fp, why), "control: oversize foot contact passed"); }
-  { auto bad = obs; for (Obstacle& o : bad) if (o.key == sa::archKey) { o.p -= sa::rightDir() * (o.p.x < -2160 ? 0.f : 0.f); } bad.push_back({sa::at(sa::archS, 0), .3f, 1.f, sa::archKey}); CHECK(!contactsOk(bad, fp, why), "control: contact in the lane passed"); }
+  { auto bad = obs; bad.push_back({sa::at(sa::archS, 0), .3f, 1.f, sa::archKey}); CHECK(!contactsOk(bad, fp, why), "control: contact in the lane passed"); }
 
   // Meshes: rules, approach UVs, shape, budgets.
   Mesh arch = makeTemplate(sa::archKey), sign = makeTemplate(sa::signKey);
