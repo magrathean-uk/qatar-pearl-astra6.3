@@ -2416,6 +2416,7 @@ struct Motion::Impl {
       if (waitsOn(int(i), d.self == int(cars.size()) ? -1 : d.self)) continue;
       if (std::find(C.conflicts.begin(), C.conflicts.end(), o.nextConn) == C.conflicts.end()) continue;
       float dB = OP.len - paths[o.nextConn].inTrim - o.s; if (dB < -0.5f || dB > 45) continue;
+      if (queuedBehindSubject(int(i), d.self)) continue;  // queued behind our body short of its line (QueuePriority.inl)
       // waitsOn stops at the Cruiser. Its stationary follower cannot take
       // the gap while the pilot is stopped for us. Recheck both bodies
       // along our chosen turn until we enter it, even as we start moving.
@@ -2531,6 +2532,7 @@ struct Motion::Impl {
 #include "BrakeWatch.inl"
 #include "ClosedSpur.inl"
 #include "PlayerWake.inl"
+#include "QueuePriority.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
