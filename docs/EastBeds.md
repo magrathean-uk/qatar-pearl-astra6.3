@@ -41,10 +41,10 @@ The test checks mesh winding, leaf UVs, buried bases, each twig and bract root, 
 | Nearest palm and lamp axes | 0.7709 m and 1.4839 m |
 | Fence gap | 0.2950 m |
 | Embedded roots | 78,943 of 78,943 |
-| Owned hedges, sprays and ParkPetals tiles | 46, 1,054 and 340 |
+| Owned hedges, sprays and ParkPetals tiles | 46, 1,054 and 440 |
 | Meshes and unique triangles | 81 and 49,118 |
 | Geometry and instance count | 2,540,760 bytes and 1,100 |
 | Total including instances | 2,606,760 bytes |
-| Terrain geometry with ParkPetals | 56,978,580 of 57,671,680 bytes |
+| Terrain geometry with ParkPetals | 57,049,332 of 57,671,680 bytes |
 
 Heights, widths, cut angles and colour mixes are visual estimates from the drive. The projections use the fitted eye and vertex colours. They do not model other scene occlusion, branch transparency or Metal lighting. The matched native controls predate this planting. The final rendered comparison belongs to the integrated native build.

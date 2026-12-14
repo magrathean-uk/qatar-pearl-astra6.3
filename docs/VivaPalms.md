@@ -39,7 +39,7 @@ The test also checks the following:
 - The control map changes only the surface of the ring area polygon. Every Landscape instance off the island is identical and in the same order on both maps, and the off-island solids are unchanged.
 - The difference on the island is exactly the removed generic instances plus our 24. No generic kit mesh is left on the island.
 - The only non-bench solids on the island are the eight trunks.
-- The EastDates median rows (47 dates and 21 standards) are unchanged. `tests/check-eastdates.sh` stays green.
+- The EastDates median rows (51 dates and 24 standards) are unchanged. `tests/check-eastdates.sh` stays green.
 
 ## Limits
 

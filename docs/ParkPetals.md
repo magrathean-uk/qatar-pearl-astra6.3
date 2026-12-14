@@ -20,7 +20,7 @@ The survey frames are the reference: rightScenes30 (r8998 to r9144) and curbs30/
 - Eight templates (4 colour groups x 2 shapes), each a near tile (about 2,400 vertices: canopy grid with end caps and soil skirts, about 80 folded leaves, 14 hedge twig cards from the shared branch atlas, about 330 five-lobed florets) and a far tile (242 vertices: a ragged mound with the group's colour flush and 64 bloom flecks).
 - Near tiles draw from 0 to 40 m and far tiles from 40 to 260 m. Both share the instance transform and exactly the same bounding box (buried 2 mm anchors pin the x, z and low corners; the far tile's top is clamped to the near tile's top), so the renderer's hand-off distance is identical and no band draws twice or not at all.
 - All geometry is Leaves. The florets and leaves use the solid UV (.5, .5). The twig cards use the cut-out branch atlas, as EastBeds does. Breeze moves the Leaves as usual. The PetalLight tags are not used.
-- 170 tiles, 340 instances, 1,217,856 template bytes (1.16 MiB). Terrain is at 55,087,080 bytes, 2.46 MiB below 55 MiB.
+- 220 tiles, 440 instances, 1,217,856 template bytes (1.16 MiB). Terrain is at 57,049,332 bytes, 607.8 KiB below 55 MiB.
 
 ## Integration
 
@@ -30,6 +30,8 @@ The survey frames are the reference: rightScenes30 (r8998 to r9144) and curbs30/
 
 `bash tests/check-parkpetals.sh` in a Linux stage with src, tests and assets/pearl.map. It checks the templates (Geo::validate, materials, shared near/far bounds, height, floret and twig counts, 1.3 MiB budget), that each template is built exactly once, the near/far pairing and hand-off, the nine-point soil support and grade of every tile, that buried vertices stay below the ground surface, the planted runs against the measured soil intervals in EastWalk's own parametrisation, the open lawn break and gap, the colour group spread, determinism, and the fail-closed cases (moved road, building, new crossing path). `PARKPETALS_PPM=/path/still.ppm` also writes two flat-shaded review stills (driver view and close view; twig cards omitted).
 
-## Known conflicts
+## Floresta approach
 
-- `tests/EastWalkTest.cpp` asserts that no other terrain geometry lies above the EastWalk surface within 3 cm (its "others" bins include every near instance). Planting on the soil necessarily trips that assertion. The test needs to leave Leaves instances out of those bins; with that one-line change it passes unchanged otherwise.
+The last 50 tiles sit on the bed from 2627.32 to 2677.67 m. The paver joint at 2627 m and the turn into the cycle route at 2678 m stay clear. The four beds contain 126 raspberry, 21 wine, 32 pink and 41 white tiles. The tallest flowers rise 22.3 to 25.9 cm above their soil.
+
+The paving clearance test excludes foliage. ParkPetals verifies its own tile supports and the EastBeds test identifies both types of vegetation independently.

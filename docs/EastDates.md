@@ -87,7 +87,6 @@ Linux (`bash tests/check-lastdates.sh`, Hostman):
 
 Negative tests on the frame: a drifted first or last tail node, retagged lanes or oneway, a bridge tag, a dropped node, a duplicate way and a missing way each keep the original frame and drop only the reach. Unrelated tail tags (name:en, maxspeed) keep it. The 151530018 control drops both. A full build on a map whose tail surface is retagged places 48 dates and 21 standards with no vetoes and skips 6 rows. Every instance outside the reach is byte-identical and in the same order as on the shipped map.
 
-Caveats:
-- The EastLawn +0.17 lawn for s 2651 to 2745 (lastlawn) was not on this branch when this was measured, so the reach was checked against the present ground. Plinths would show about 0.17 m above the void until that lawn lands. Stems are buried under either grade.
-- ParkDatesTest, VivaPalmsTest and SevillaLampTest pin the old row counts (47 dates, 21 standards). Their lead patch raises them to 51 and 24 and changes nothing else.
-- tests/check-eastbeds.sh fails with "Incomplete spray" (s 2311) on the unchanged branch head too.
+## Integrated lane
+
+The EastLawn extension now carries the central garden to s 2744. The three adjacent planting tests pin 51 dates and 24 standards, including the last reach. EastBeds verifies each mesh against its builder so that the neighbouring flower ribbon receives a separate check.
