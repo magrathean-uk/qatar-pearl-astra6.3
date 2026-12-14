@@ -822,21 +822,7 @@ void marinaForecourt(Geo& g) {
   g.transform(mark,marina::wallOriginInKit());
 }
 
-void booth(Geo& g, bool leftHand) {   // twin arrival booth: blue walls, yellow trim and roof, big window to +z, door on the end
-  const Color blue{0.03f, 0.26f, 0.68f}, yellow{0.95f, 0.74f, 0.08f}, glass{0.04f, 0.06f, 0.09f};
-  float W = 2.3f, D = 2.0f, H = 2.45f;
-  g.box({0, 0.09f, 0}, {W + 0.35f, 0.18f, D + 0.35f}, Color{0.66f, 0.63f, 0.58f}, Stone);
-  g.box({0, 0.18f + H * 0.5f, 0}, {W, H, D}, blue, Paint);
-  for (float x : {-W / 2, W / 2}) g.box({x, 0.18f + H * 0.5f, D / 2}, {0.12f, H, 0.12f}, yellow, Paint);
-  g.box({0, 0.18f + 0.12f, D / 2 + 0.005f}, {W, 0.24f, 0.02f}, yellow, Paint);
-  g.box({0, 0.18f + H * 0.5f + 0.1f, D / 2 + 0.01f}, {1.32f, 1.05f, 0.03f}, glass, Glass);      // window
-  g.box({0, 0.18f + H * 0.5f - 0.43f, D / 2 + 0.05f}, {1.42f, 0.05f, 0.14f}, yellow, Paint);   // sill
-  float sx = leftHand ? -1.f : 1.f;
-  g.box({sx * (W / 2 + 0.01f), 0.18f + 1.05f, 0.1f}, {0.03f, 1.95f, 0.78f}, Color{0.02f, 0.20f, 0.56f}, Paint);   // door
-  g.box({sx * (W / 2 + 0.04f), 0.18f + 1.0f, 0.38f}, {0.04f, 0.05f, 0.12f}, Color{0.8f, 0.8f, 0.82f}, Chrome);
-  g.roundedBox({0, 0.18f + H + 0.16f, 0}, {W + 0.5f, 0.42f, D + 0.5f}, 0.17f, yellow, Paint, 0, 3);   // rounded yellow roof
-  g.box({0, 0.18f + H + 0.38f, 0}, {W - 0.3f, 0.06f, D - 0.3f}, Color{0.8f, 0.62f, 0.07f}, Paint);
-}
+#include "BlueBooth.hpp"   // twin Abraj arrival booths, booth(Geo&, bool); docs/BlueBooth.md
 void flagpole(Geo& g) {
   const AtlasPanel& fl = *findPanel("flag_qatar");
   const Color pole{0.30f, 0.31f, 0.34f};
