@@ -1,5 +1,7 @@
 // Drive 23 outdoor pool in park 1033522181 (docs/ParkPool.md). Portable C++20, Linux lane.
 #include "ParkPool.hpp"
+#include "ParkPetals.hpp"
+#include <cstring>
 #include "Map.hpp"
 #include "Terrain.hpp"
 #include <algorithm>
@@ -90,7 +92,20 @@ int main(int argc,char** argv) {
     std::printf("terrain %zu bytes, pool adds %zu (direct %zu), water %zu B in %zu meshes\n",st.bytes,delta,bytes,st.waterBytes,st.waterMeshes);
     check(delta==bytes,"terrain delta matches the pool meshes");
     check(delta<=1342177,"pool over 1.28 MiB");
-    check(st.bytes<55u*1048576u && st.bytes+1363149<57671680u,"terrain cap with the EastWalk flower allowance");
+    // The flower allowance predates the integrated ribbon. Count its actual meshes once and
+    // reserve any unused part of the allowance. Duplicates stay charged to the general budget.
+    constexpr size_t flowerBudget=1363149, cap=55u*1048576u;
+    size_t flowers=0;
+    for(int v=0;v<parkpetals::kVariants;++v) for(const Mesh& tile:parkpetals::tiles(v)) {
+        auto found=std::find_if(full.meshes.begin(),full.meshes.end(),[&](const Mesh& m){
+            return !tile.v.empty() && m.v.size()==tile.v.size() && m.i==tile.i &&
+                   std::memcmp(m.v.data(),tile.v.data(),tile.v.size()*sizeof(Vertex))==0;
+        });
+        if(found!=full.meshes.end()) flowers+=tile.v.size()*sizeof(Vertex)+tile.i.size()*sizeof(uint32_t);
+    }
+    std::printf("EastWalk flowers %zu bytes already in terrain, allowance %zu\n",flowers,flowerBudget);
+    check(flowers>0 && flowers<=flowerBudget && st.bytes>=flowers,"EastWalk flower meshes present and within budget");
+    check(st.bytes<cap && st.bytes-flowers+flowerBudget<cap,"terrain cap with the EastWalk flower allowance");
     check(full.objects.size()==base.objects.size()+3,"three instances added");
     // TerrainField against the rendered top surface across the site.
     TerrainField field(map), plain(off);
