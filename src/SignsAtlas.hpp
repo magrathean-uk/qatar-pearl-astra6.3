@@ -69,6 +69,9 @@ constexpr AtlasPanel kAtlas[] = {
   {"fasht_legend", "fasht", 2064, 4036, 2016, 50},
   {"safliya_pearl", "pearlcrest", 16, 710, 172, 76},
   {"safliya_fork", "islandfork", 220, 710, 144, 76},
+  {"entry_weight", "weightlimit", 385, 710, 126, 76},
+  {"entry_bike", "nobike", 531, 710, 76, 76},
+  {"entry_hours", "nighthours", 627, 710, 38, 76},
 };
 constexpr size_t kAtlasCount = sizeof(kAtlas) / sizeof(kAtlas[0]);
 struct AtlasLine { const char* name; const char* panel; int x, y, w, h; float left, y0; };

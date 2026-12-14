@@ -600,6 +600,77 @@ static void tileIslandFork(const Row& r) {
   }
 }
 
+// Al Safliya Street entrance verge posts (Q_12728 to Q_12734, beside the blue gate booths). The three tiles are stored on
+// their side: each is drawn in its upright frame and turned 90 degrees clockwise on the sheet, so the sign's top faces +x.
+static void sideways(const Row& r, double& W, double& H) {   // upright W x H = tile h x w
+  W = r.h; H = r.w; CGContextTranslateCTM(g, r.w, 0); CGContextRotateCTM(g, M_PI / 2);
+}
+static void rrect(double x, double y, double w, double h, double rad, bool stroke = false, double lw = 0) {
+  CGPathRef p = CGPathCreateWithRoundedRect(CGRectMake(x, y, w, h), rad, rad, nullptr); CGContextAddPath(g, p);
+  if (stroke) { CGContextSetLineWidth(g, lw); CGContextStrokePath(g); } else CGContextFillPath(g);
+  CGPathRelease(p);
+}
+static const char* ROADFONT = "DINAlternate-Bold";
+// Tractor and box semi-trailer, cab to the left, as on the plate: x0 is the cab nose, yb the tyre bottoms.
+static void lorry(double x0, double yb) {
+  const double ink[3] = {.06, .06, .07};
+  C(ink);
+  poly({{x0, yb - 2.2}, {x0, yb - 7.4}, {x0 + .7, yb - 8.6}, {x0 + 6.6, yb - 8.6}, {x0 + 7.3, yb - 7.8}, {x0 + 7.3, yb - 2.2}});   // cab
+  rect(x0 + 8.2, yb - 9.4, 28.8, 6.6);                                                     // box trailer, taller than the cab
+  rect(x0, yb - 3.2, 37, 1.3);                                                             // chassis rail
+  rect(x0 + 6.6, yb - 4.4, 3.4, 1.4);                                                      // fifth wheel
+  for (double wx : {2.6, 9.6, 12.4, 30.2, 33.0}) disc(x0 + wx, yb - 1.5, 1.55);           // steer, drive tandem, trailer tandem
+  col(.96, .96, .94); rect(x0 + 1.2, yb - 7.6, 3.0, 2.2);                                  // windscreen
+}
+static void tileWeightLimit(const Row& r) {
+  double W, H; sideways(r, W, H);                       // upright 76 x 126 px for 0.87 x 1.44 m
+  col(.95, .95, .93); rect(0, 0, W, H);
+  C(BLACK); rrect(.55, .55, W - 1.1, H - 1.1, 4, true, 1.1);          // plate edge
+  rrect(3.1, 3.1, W - 6.2, H - 6.2, 3, true, 1.5);                     // keyline
+  drawText("WEIGHT", ROADFONT, 14, W / 2, 20, W - 13, 10.6, .3);
+  drawText("LIMIT", ROADFONT, 14, W / 2, 38, W - 13, 10.6, .3);
+  const char* t[3] = {"40T", "40T", "32T"};
+  for (int i = 0; i < 3; i++) {
+    double yb = 63 + i * 22.5;
+    lorry(6.5, yb);
+    C(BLACK); drawText(t[i], ROADFONT, 12, 58.5, yb - 4.6, 22, 9.2, .2);
+  }
+}
+// No motorcycles: red ring and slash over a black side-on motorbike, facing right, on white. The mesh is a disc.
+static void tileNoBike(const Row& r) {
+  double W, H; sideways(r, W, H);
+  const double cx = W / 2, cy = H / 2, R = std::min(W, H) / 2;
+  col(.96, .96, .94); rect(0, 0, W, H);
+  col(.80, .08, .10); disc(cx, cy, R - 1.6);
+  col(.96, .96, .94); disc(cx, cy, R - 8.6);
+  const double ink[3] = {.05, .05, .06}; C(ink);
+  CGContextSetLineCap(g, kCGLineCapRound); CGContextSetLineJoin(g, kCGLineJoinRound);
+  auto ring = [&](double x, double y) { CGContextSetLineWidth(g, 3.6); CGContextStrokeEllipseInRect(g, CGRectMake(x - 6.0, y - 6.0, 12.0, 12.0)); disc(x, y, 1.6); };
+  const double ry = 45.5, rx = 24.5, fx = 51.5;
+  ring(rx, ry); ring(fx, ry);
+  line(rx, ry, 34, 41, 2.6);                                                                    // swing arm
+  line(fx, ry, 46.5, 30.0, 2.8);                                                                // fork
+  line(44.5, 28.6, 50.5, 27.2, 2.2);                                                            // handlebar
+  poly({{46.0, 31.5}, {50.5, 30.5}, {51.5, 33.5}, {48.0, 35.0}});                                 // headlamp
+  poly({{33.5, 33.0}, {36.5, 30.0}, {45.0, 30.0}, {47.0, 32.5}, {44.0, 36.5}, {35.0, 36.5}});    // tank
+  poly({{22.5, 33.0}, {34.5, 33.4}, {35.5, 36.8}, {26.5, 37.2}});                                // seat and tail
+  poly({{33.0, 36.0}, {45.0, 36.0}, {46.5, 41.0}, {42.5, 45.5}, {35.0, 45.5}, {32.0, 41.0}});    // engine block
+  line(38, 45, 21.5, 41.5, 2.0);                                                                // exhaust
+  line(20.5, 38.0, 27.5, 36.0, 2.0);                                                            // rear mudguard
+  line(47.5, 37.8, 55.5, 39.5, 1.6);                                                            // front mudguard
+  col(.80, .08, .10); line(cx - (R - 8.6) * .7071, cy - (R - 8.6) * .7071, cx + (R - 8.6) * .7071, cy + (R - 8.6) * .7071, 6.4);   // slash over the symbol
+  CGContextSetLineCap(g, kCGLineCapButt);
+}
+// Time plate under the no-motorcycle disc: white with a heavy rounded black border and an inner keyline.
+static void tileNightHours(const Row& r) {
+  double W, H; sideways(r, W, H);                       // upright 76 x 38 px for 0.74 x 0.37 m
+  col(.95, .95, .93); rect(0, 0, W, H);
+  C(BLACK); rrect(.4, .4, W - .8, H - .8, 5.5);
+  col(.95, .95, .93); rrect(2.6, 2.6, W - 5.2, H - 5.2, 3.8);
+  C(BLACK); rrect(4.3, 4.3, W - 8.6, H - 8.6, 2.6, true, .9);
+  drawText("9PM-7AM", ROADFONT, 16, W / 2, H / 2, W - 15, 13.5, .3);
+}
+
 int main(int argc, char** argv) {
   std::string root = argc > 1 ? argv[1] : ".";
   std::vector<Row> rows;
@@ -700,6 +771,9 @@ int main(int argc, char** argv) {
     else if (r.kind=="towplaque") tileTowPlaque(r);
     else if (r.kind=="pearlcrest") tilePearlCrest(r);
     else if (r.kind=="islandfork") tileIslandFork(r);
+    else if (r.kind=="weightlimit") tileWeightLimit(r);
+    else if (r.kind=="nobike") tileNoBike(r);
+    else if (r.kind=="nighthours") tileNightHours(r);
     else { std::fprintf(stderr, "unknown kind %s\n", r.kind.c_str()); return 3; }
     CGContextRestoreGState(g);
   }
