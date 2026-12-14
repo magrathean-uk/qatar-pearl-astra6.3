@@ -34,8 +34,18 @@ int main(int argc, char** argv) {
   auto cleared = [&](Vec3 p) { return std::any_of(st.cleared.begin(), st.cleared.end(), [&](Vec3 g) { return foot(g, p); }); };
   size_t j = 0, gone = 0, stray = 0, kept = 0, hits = 0;   // lockstep: the planted scene is the control minus cleared kit feet
   for (const Instance& o : before.objects)
-    if (j < after.objects.size() && !std::memcmp(&after.objects[j], &o, sizeof o)) ++j; else ++gone, stray += !cls[o.mesh] || !cleared(o.p) || f.site(o.p, 6.f) < 0;
+    if (j < after.objects.size() && !std::memcmp(&after.objects[j], &o, sizeof o)) ++j; else ++gone, stray += !cls[o.mesh] || !cleared(o.p) || (f.site(o.p, 6.f) < 0 && !(cls[o.mesh] == 1 && f.pole(o.p)));
   const size_t mismatch = after.objects.size() - j;
+  std::vector<Vec3> polesCtl; size_t polesAfter = 0; float nearLamp = 1e9f, nearAny = 1e9f; uint32_t nearMesh = 0;
+  const Vec3 tgt = f.at(ap::kPoleS, ap::kPoleD);   // the portal lamp: one kit lamp foot in the control, none in the build
+  for (const Instance& o : before.objects) { const float dd = std::hypot(o.p.x - tgt.x, o.p.z - tgt.z);
+    if (cls[o.mesh] == 1) { nearLamp = std::min(nearLamp, dd); } if (dd < nearAny) { nearAny = dd, nearMesh = o.mesh; }
+    if (cls[o.mesh] == 1 && f.pole(o.p) && std::none_of(polesCtl.begin(), polesCtl.end(), [&](Vec3 g) { return foot(g, o.p); })) polesCtl.push_back(o.p); }
+  for (const Instance& o : after.objects) polesAfter += cls[o.mesh] == 1 && f.pole(o.p);
+  std::printf("portal lamp: target (%.2f, %.2f); nearest kit lamp %.2f m, nearest instance %.2f m (mesh %u); removed at (%.2f, %.2f)\n",
+              tgt.x, tgt.z, nearLamp, nearAny, nearMesh, st.portalAt.x, st.portalAt.z);
+  check(polesCtl.size() == 1 && polesAfter == 0 && st.removedPortal == 1 && f.pole(st.portalAt) && cleared(st.portalAt), "portal lamp",
+        double(polesCtl.size()), double(polesAfter));
   for (const Instance& o : after.objects) {
     if (!cls[o.mesh]) continue;
     kept += cleared(o.p);   // a LOD left behind its removed sibling

@@ -15,6 +15,9 @@ inline constexpr Site kSites[] = {{-.325f, 6.14f, 1.75f}, {-.325f, -6.14f, 1.75f
                                    {-38.30f, -4.95f, .6f}, {-25.38f, -6.65f, 1.f}, {-12.42f, -4.95f, .5f}};
 inline constexpr float kS0 = -39.f, kS1 = 3.f, kKerb = 3.3f, kOut = 9.f, kWalk = .8f, kLow = 2.4f, kPole = .3f;   // ribbons; open walk
 inline constexpr int64_t kWay = 618291767;
+// Q_12720..Q_12728 (approach35 vs ink36, Abraj-gantry): one generic kit lamp on the left kerb stands across the filmed Pearl
+// portal; two-view fix at y=.154 gives (-2227.35, -344.48). Only a kit lamp whose foot lies within kPoleR of it goes.
+inline constexpr float kPoleS = -86.662f, kPoleD = -4.890f, kPoleR = 1.5f;
 struct Frame { bool ok = false; Vec3 o{}, t{};
   void local(Vec3 p, float& s, float& d) const { const float x = p.x - o.x, z = p.z - o.z; s = x * t.x + z * t.z; d = z * t.x - x * t.z; }
   Vec3 at(float s, float d) const { return {o.x + t.x * s - t.z * d, 0, o.z + t.z * s + t.x * d}; }
@@ -23,6 +26,7 @@ struct Frame { bool ok = false; Vec3 o{}, t{};
     for (int k = 0; k < int(std::size(kSites)); ++k) if (std::hypot(s - kSites[k].s, d - kSites[k].d) < kSites[k].r + kWalk + r) return k;
     return -1;
   }
+  bool pole(Vec3 p) const { if (!ok) return false; const Vec3 q = at(kPoleS, kPoleD); return std::hypot(p.x - q.x, p.z - q.z) < kPoleR; }
 };
 // Fails closed: one open two-lane 6.6 m one-way road, five nodes, its 17 tags, nodes 2 and 3 to the centimetre in that order.
 inline Frame frame(const MapData& map) {
@@ -36,7 +40,8 @@ inline Frame frame(const MapData& map) {
 inline bool present(const MapData& map) { return frame(map).ok; }
 // What the pass did on the most recent buildLandscape (defined in Landscape.cpp). Kit mesh ids of every LOD, LOD0 feet removed.
 struct Stats { bool registered = false; size_t removedInstances = 0, removedLamps = 0, removedGreen = 0, removedSolids = 0;
-  std::vector<uint32_t> lampMesh, greenMesh; std::vector<Vec3> cleared; };
+  std::vector<uint32_t> lampMesh, greenMesh; std::vector<Vec3> cleared;
+  size_t removedPortal = 0; Vec3 portalAt{}; };   // the portal lamp (LOD0 feet) and where it stood
 const Stats& stats();
 }  // namespace pearl::abrajapron
 #ifdef PEARL_ABRAJAPRON_PLACE
@@ -51,6 +56,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
   for (const auto& v : k.tree) { mark(v, g_ap.greenMesh, &c.st.trees); } for (const auto& v : k.palm) { mark(v, g_ap.greenMesh, &c.st.palms); }
   for (const auto& v : k.hedge) { mark(v, g_ap.greenMesh, &c.st.hedgeRuns); } for (const auto& v : k.shrub) { mark(v, g_ap.greenMesh, &c.st.shrubs); }
   for (const auto& v : k.bed) { mark(v, g_ap.greenMesh, &c.st.beds); }
+  std::vector<char> lampId(scene.meshes.size(), 0); for (uint32_t id : g_ap.lampMesh) lampId[id] = 1;
   for (uint32_t v : k.tuft) mark(std::array<uint32_t, 1>{v}, g_ap.greenMesh, &c.st.tufts);
   const size_t lamps0 = c.st.lamps; auto reach = [&](const Instance& in) {   // horizontal reach of the LOD0 mesh below head height, poles at least kPole
     float r = 0; for (const Vertex& v : scene.meshes[base[in.mesh]].v)
@@ -59,9 +65,11 @@ void place(Ctx& c, Scene& scene, size_t o0) {
   };
   isolagarden::Stats& iso = isolagarden::stats(); eastdates::KeptRange isoRange(iso.firstInstance, iso.instances); size_t w = o0;
   for (size_t i = o0; i < scene.objects.size(); ++i) {   // prefilter 6 m, then the instance's own reach; LOD0 updates stats and feet
-    const Instance in = scene.objects[i];
-    if (in.mesh >= base.size() || base[in.mesh] == UINT32_MAX || f.site(in.p, 6.f) < 0 || f.site(in.p, reach(in)) < 0) scene.objects[w++] = in;
-    else if (isoRange.drop(i), ++g_ap.removedInstances, stat[in.mesh]) --*stat[in.mesh], g_ap.cleared.push_back(in.p);
+    const Instance in = scene.objects[i]; const bool kit = in.mesh < base.size() && base[in.mesh] != UINT32_MAX;
+    const bool portal = kit && lampId[in.mesh] && f.pole(in.p);
+    if (!kit || (!portal && (f.site(in.p, 6.f) < 0 || f.site(in.p, reach(in)) < 0))) scene.objects[w++] = in;
+    else if (isoRange.drop(i), ++g_ap.removedInstances, stat[in.mesh]) {
+      --*stat[in.mesh], g_ap.cleared.push_back(in.p); if (portal) ++g_ap.removedPortal, g_ap.portalAt = in.p; }
   }
   scene.objects.resize(w); isoRange.apply(iso.firstInstance, iso.instances);
   g_ap.removedLamps = lamps0 - c.st.lamps; g_ap.removedGreen = g_ap.cleared.size() - g_ap.removedLamps;
