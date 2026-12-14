@@ -29,7 +29,13 @@ The disc and stroke are untextured Sign geometry (u = v = 0.5). The two boards a
 
 The regenerated Sign.png differs from the previous one only inside x 1852..2047, y 0..237 (pixel comparison of the decoded RGB). Every older panel and its bleed is byte for byte unchanged. The file grew from 1,448,818 to 1,463,569 bytes (+14,751), under 2 MiB.
 
-The legend is deliberately small and soft (two ink passes at partial alpha), as it reads in the frames. Lines: "أقصى مدة للانتظار", "فقط", "Maximum Waiting", "Obstruction Only". It carries no time limit. The English second line follows the towRead31 reading; the frames do not resolve it with certainty.
+The legend is deliberately small and soft (two ink passes at partial alpha), as it reads in the frames. Lines, top to bottom: "ممنوع الوقوف", "منطقة سحب المركبات", "No Parking", "Tow Away Zone"; each Arabic line pairs with the English line in the same position. This is a caption reconstruction, not a transcription: the frames (towCompare32) resolve only four soft lines of text (a wide Arabic line, a shorter one, two English lines of two and three words), never their words. The earlier "Maximum Waiting / Obstruction Only" reading is withdrawn; it made no sense on a no-parking plaque. The legend carries no number and no time limit. In panels.tsv the plaque's Arabic column holds both lines split by "|".
+
+The legend change (13 Dec 2026) touched only the plaque's two Arabic and two English lines: decoded RGB against fdc0244 differs in 2,820 pixels inside x 1900..1999, y 149..201, all within `tow_plaque` (1862..2037, 104..227). The truck, arrows, frame, colours, the cream No Parking panel, every other panel and src/SignsAtlas.hpp are unchanged; the tool reproduces all other pixels exactly. Sign.png is 1,463,205 bytes.
+
+## Preview
+
+`tools/signs/preview.sh out.png x z yawDeg ...` renders the signs from a driver pose in software. `tools/signs/preview.cpp` samples the raw rgb24 dump at `kAtlasSize` (4096) stride, with u = 2 + x/4096, v = y/4096 clamped to the sheet; it refuses a dump of any other size (an old 2048 dump, a truncated or padded file) with exit 2 and a message, and only UVs inside [2,3] x [0,1] sample the atlas. preview.sh keys its cached dump by the PNG's SHA-256, rebuilds the binary when any of its sources or a src header is newer, writes caches through temporary files, and writes only out.png and its cache under `$CLEAN_DEV_BUILDS` (or TMPDIR), never the source tree. `bash tests/check-signpreview.sh` (Linux lane; uses ffmpeg when present, else the stdlib python3 decoder `tests/signpreview_decode.py`, about 70 s) checks six texels from the real Sign.png (one per quadrant plus the tow plaque's truck and legend) against an independent decode, the edge clamps, refusal of 2048, short, long, empty and missing dumps, and a small render.
 
 ## Registration (fails closed)
 
