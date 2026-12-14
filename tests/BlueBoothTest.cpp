@@ -1,5 +1,6 @@
 // Twin Abraj booth checks: template shape, materials, normals, footprint, budgets, determinism and handedness against the
 // driver on way 618291767. Build: tests/check-bluebooth.sh (defines BLUEBOOTH_HOOKED once SignsModels.cpp includes the header).
+#include "AbrajApron.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
 #include "Signs.hpp"
@@ -93,7 +94,8 @@ int main(int argc, char** argv) {
   for (const Way& w : map.ways) if (w.id == 618291767 && w.get("pearl") == "road") way = &w;
   CHECK(way && way->pts.size() >= 2, "way 618291767 missing");
   std::vector<signs::Placement> plan = signs::planSigns(map);
-  int seen = 0;
+  int seen = 0, downL = 0, downR = 0, upL = 0; const abrajapron::Frame af = abrajapron::frame(map); float downYaw = 1e9f, upYaw = -1e9f;
+  CHECK(af.ok, "AbrajApron frame missing");
   for (const signs::Placement& p : plan) {
     if (p.key != "booth_L" && p.key != "booth_R" ) continue;
     seen++;
@@ -118,10 +120,21 @@ int main(int argc, char** argv) {
     Mesh m = make(left); size_t facing = 0;
     for (const Vertex& v : m.v) if (v.mat == Glass && dot(toWorld(v.n, p.yaw), dir * -1.f) > .5f) facing++;
     CHECK(facing > 0, "%s shows no glazing to the approaching driver", p.key.c_str());
-    std::printf("%s at %.1f,%.1f yaw %.3f: %.2f m off way, travel %.2f,%.2f, side %s, glass-door along %.2f, front.road %.2f, %zu facing glass verts\n",
-                p.key.c_str(), p.p.x, p.p.z, p.yaw, best, dir.x, dir.z, side < 0 ? "left" : "right", dot(g - d, dir), dot(face, toRoad), facing);
+    float fs, fd; af.local(p.p, fs, fd); const bool up = fs < -10.f;   // the upstream kiosk before the arch, else the downstream pair
+    (up ? upL : left ? downL : downR) += up ? left : 1;
+    if (left) (up ? upYaw : downYaw) = p.yaw;
+    if (up) {
+      CHECK(left && std::fabs(fs + 35.f) < .01f && std::fabs(fd + 5.6f) < .01f, "upstream %s at s %.3f d %.3f, want booth_L at -35, -5.6", p.key.c_str(), fs, fd);
+      CHECK(best > 5.55f && best < 5.65f, "upstream kiosk %.2f m off the centreline, want 5.6", best);
+      size_t badN = 0; for (const Vertex& v : m.v) badN += std::fabs(length(toWorld(v.n, p.yaw)) - 1) > 1e-3f;
+      CHECK(badN == 0, "upstream kiosk: %zu world normals not unit", badN);
+    }
+    std::printf("%s%s at %.1f,%.1f yaw %.3f: %.2f m off way, travel %.2f,%.2f, side %s, glass-door along %.2f, front.road %.2f, %zu facing glass verts\n",
+                up ? "upstream " : "", p.key.c_str(), p.p.x, p.p.z, p.yaw, best, dir.x, dir.z, side < 0 ? "left" : "right", dot(g - d, dir), dot(face, toRoad), facing);
   }
-  CHECK(seen == 2, "want two booths, saw %d", seen);
+  CHECK(seen == 3, "want the twin booths plus the upstream kiosk, saw %d", seen);
+  CHECK(downL == 1 && downR == 1 && upL == 1, "downstream L %d R %d, upstream L %d: want exactly one each", downL, downR, upL);
+  CHECK(std::fabs(std::remainder(upYaw - downYaw, 6.2831853f)) < 1e-5f, "upstream kiosk yaw %.5f differs from booth_L %.5f", upYaw, downYaw);
   if (way) std::printf("way 618291767 oneway=%s, %zu points\n", way->get("oneway").c_str(), way->pts.size());
   std::printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "PASS", checks, fails);
   return fails ? 1 : 0;
