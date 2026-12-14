@@ -2735,7 +2735,8 @@ struct Motion::Impl {
       Loc l = behind(c, x);
       if (!paths[l.path].conn && l.s < 0.3f) return 0;
       auto [p, yaw, h_] = backPose(c, x);
-      if (!reverseClear(self, mkObb(p, yaw, c.hl + 0.3f, c.hw + 0.3f), h_) && !(k == -1 && openingBackStep(self, x, p, yaw, h_))) return 0;
+      if (!reverseClear(self, mkObb(p, yaw, c.hl + 0.3f, c.hw + 0.3f), h_) && !(k == -1 && openingBackStep(self, x, p, yaw, h_)) &&
+          !(k >= 0 && connectorPairStep(self, x, 0.3f, true))) return 0;  // ConnectorPair.inl
       if (k >= 0) {
         const float step = meetingStep(c, cars[k]);
         if (sweepClear(k, p, yaw, c.hl, c.hw, 0.3f, step) && forkClear(k, p, yaw, c.hl, c.hw, 0.3f, step)) return x;
@@ -3225,6 +3226,7 @@ struct Motion::Impl {
 #include "BackingPeer.inl"
 #include "TurnPromise.inl"
 #include "ExitWeave.inl"
+#include "ConnectorPair.inl"
 
   // On a short link a turn can be inside stopping distance at the
   // instant the route becomes known. If that turn would put the car
@@ -3444,7 +3446,7 @@ struct Motion::Impl {
         // Another car can move into the space after the manoeuvre was planned.
         auto [next, yaw, h] = backPose(c, mv);
         if ((!reverseClear(int(i), mkObb(next, yaw, c.hl + 0.1f, c.hw + 0.1f), h) && !exitBackStep(int(i), next, yaw, h) &&
-             !shoulderBackStep(int(i), next, yaw, h)) ||
+             !shoulderBackStep(int(i), next, yaw, h) && !connectorPairStep(int(i), mv, 0.1f, false)) ||
             sweptBlocker(int(i), next, yaw, h, B, grid) >= 0) {
           c.backLeft = 0; c.braking = true; c.decT = 0;
           continue;
