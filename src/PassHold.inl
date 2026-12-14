@@ -39,7 +39,6 @@ static constexpr float kSweepNear = 0.6f;   // m: a closing creep counts as risk
 static constexpr float kBackSeen = 0.05f;   // m of retreat between two calls that marks a completed withdrawal
 struct BackMark { uint32_t id = 0; V2 p{}, f{}; bool withdrawn = false; };
 std::vector<BackMark> backMarks;
-uint32_t backMarkGen = 0;  // nextId when last seen: a new drive restarts ids, so stale marks are dropped
 bool passWithdrawOn = true;  // tests switch only the withdrawal guard off (ablation)
 
 // Clearance of an OBB at (p, yaw) to the passer's body swept along its own route from where it stands.
@@ -84,12 +83,6 @@ int withdrawPasser(int self, float* nowOut = nullptr, float* aheadOut = nullptr)
 // disarm: a pass is held over it and the sweep does not close (no risk, or the passer is through).
 bool backMarkWithdrawn(int self, bool disarm = false) {
   const Car& c = cars[self];
-  if (nextId < backMarkGen) backMarks.clear();
-  backMarkGen = nextId;
-  if (self == 0 && backMarks.size() > cars.size() + 32)
-    std::erase_if(backMarks, [&](const BackMark& m) {
-      return std::none_of(cars.begin(), cars.end(), [&](const Car& q) { return q.id == m.id; });
-    });
   auto it = std::find_if(backMarks.begin(), backMarks.end(), [&](const BackMark& m) { return m.id == c.id; });
   if (it == backMarks.end()) { backMarks.push_back({c.id, c.p, fwd2(c.yaw), false}); return false; }
   const float moved = dot(c.p - it->p, it->f);

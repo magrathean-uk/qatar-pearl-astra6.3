@@ -466,7 +466,7 @@ struct Motion::Impl {
     hasRegisDrive = regis::matches(map);
     court = hasRegisDrive && arrivalparking::hotelPresent(map) ? std::make_unique<Court>() : nullptr;
     edges.clear(); paths.clear(); segRefs.clear(); pathGrid.clear(); rsegs.clear(); roadGrid.clear(); solids.clear(); solidGrid.clear();
-    parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear(); passHolds.clear();
+    parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear(); passHolds.clear(); backMarks.clear();
     laneFits = connFits = islandCuts = 0;
     buildRoads(map); buildSolids(map); finishRoutes(); buildParked(map);
     buildMedinaRoutes();
@@ -3378,7 +3378,7 @@ struct Motion::Impl {
   }
 
   void stepTraffic(float dt) {
-    if (!ready || lanePaths.empty()) { cars.clear(); passHolds.clear(); publish(); return; }
+    if (!ready || lanePaths.empty()) { cars.clear(); passHolds.clear(); backMarks.clear(); publish(); return; }
     simTime += dt;
     PairGrid grid(cars);
     ap.held = !pilotSweep.empty() && std::fabs(P.u) < 0.3f ? ap.held + dt : 0;
@@ -3492,6 +3492,7 @@ struct Motion::Impl {
       bool kill = dp > 300.0f || (c.idle > 6.0f && c.nextConn < 0 && dp > 40.0f) || (c.idle > 60.0f && dp > 120.0f);
       if (kill) {
         std::erase_if(passHolds, [&](const PassHoldMem& h) { return h.id == c.id || h.partner == c.id; });
+        std::erase_if(backMarks, [&](const BackMark& h) { return h.id == c.id; });
         cars[i] = cars.back(); cars.pop_back();
       } else i++;
     }
@@ -3738,7 +3739,7 @@ void Motion::init(const MapData& map) { m->init(map); }
 void Motion::reset(Vec3 position, float yaw) {
   m->medinaTicks = 0;
   m->thirdWaitReset();  // ThirdWait.inl: no episode survives a reset
-  m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->passHolds.clear(); m->spawnT = 0;
+  m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->passHolds.clear(); m->backMarks.clear(); m->spawnT = 0;
   m->mergeGridCommits.clear();  // a new trip reuses car ids: no hold commits carry over (MergeGrid.inl)
   m->ap = Impl::Ap(); m->pilotSweep.clear(); m->ap.goal = yaw; m->resetPlayer({position.x, position.z}, yaw, position.y);
   { FixtureStats& f = m->fixStats; f.passes = f.pairTests = f.contacts = f.hits = 0; f.maxPairs = 0; }

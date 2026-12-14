@@ -205,7 +205,6 @@ void place9(Motion& m, const Scene9& sc, float pre712 = -1) {
   s.cars = placed;
   s.ap.held = 0;
   s.nextId = 800;
-  s.backMarkGen = 800;
 }
 
 struct Out9 {
@@ -311,8 +310,9 @@ int main() {
   }
 
   s.passHolds.push_back({409, 446, 11, 1});
+  s.backMarks.push_back({409, {}, {}, true});
   m.reset(Vec3{kCruiserX, 0, kCruiserZ}, kCruiserYaw);
-  check("new drive starts with no give-way history from reused vehicle IDs", s.passHolds.empty());
+  check("new drive starts with no give-way history from reused vehicle IDs", s.passHolds.empty() && s.backMarks.empty());
 
   std::printf("Scene A, %s, 40 s:\n", kAfterBack.name);
   Outcome before = run(m, kAfterBack, false, 40);

@@ -65,7 +65,7 @@ Answer to the open question: holding 712 still at 43.15 while 665 drives the pas
 enough. At 480.25 s 712's clearance to 665's sweep is 0.078 m (static estimate) and -0.104 m after a 1 m creep; with
 the hold 665 clears at 0.207 m.
 
-Rule (inside `passHold`, same hook, no Motion.cpp change): a car is held at rest (acc <= 0, braking; giveWay is not
+Rule (inside `passHold`, same hold hook): a car is held at rest (acc <= 0, braking; giveWay is not
 touched) only while all hold:
 - it has just completed a withdrawal: per-car memory of the pose at the last `passHold` call; `passHold` is not run
   while backing, so the first call after a retreat sees the car standing more than 0.05 m behind (along its old
@@ -75,8 +75,8 @@ touched) only while all hold:
   stands to 8 m ahead, continuing onto its next connector) by more than 0.02 m and leaves less than 0.6 m.
 The guard disarms for good when the car moves (> 0.3 m/s or 0.1 m forward) or when a pass is held over it and the
 sweep no longer closes (passer through). The same stale bounds and timers as the giveWay hold apply (shared
-`passHolds` entry: 4 s passer standing, 12 s total). Memory is dropped when a new drive restarts ids and pruned to
-live cars. `passWithdrawOn` switches only this guard (ablation).
+`passHolds` entry: 4 s passer standing, 12 s total). Motion clears withdrawal history when each car leaves the scene, on map reload,
+and at every drive reset, even if the new drive starts with the same vehicle count. `passWithdrawOn` switches only this guard (ablation).
 
 Evidence (Linux, `tests/check-passhold.sh`, real map; logged rows placed exactly, pose error 0.000 m, decision
 timers and update order (index mod 5, 712 before 665) as logged, free slots hold stunned stand-ins far back on 3553):
