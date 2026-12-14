@@ -49,11 +49,14 @@ int main(int argc, char **argv) {
   namespace ds = drivestarts;
   // One table: ids, flags, free keys (V 9, G 5, E 14, F 3 on the ANSI layout).
   {
-    CHECK(std::size(ds::all) == 4 && ds::venezia.id == 1 && ds::gateway.id == 2 && ds::eastbound.id == 3);
+    CHECK(std::size(ds::all) == 5 && ds::venezia.id == 1 && ds::gateway.id == 2 && ds::eastbound.id == 3);
     CHECK(ds::floresta.id == 4 && ds::floresta.key == 3 && std::string_view(ds::floresta.name) == "Floresta");
     CHECK(ds::byFlag("--floresta") == &ds::all[3] && ds::byKey(3) == &ds::all[3]);
     CHECK(!ds::byFlag("--Floresta") && !ds::byFlag("floresta") && !ds::byFlag("--floresta ") && !ds::byKey(3 + 256));
     CHECK(ds::eastbound.key == 14 && ds::byFlag("--eastbound") == &ds::all[2] && ds::byKey(14) == &ds::all[2]);
+    CHECK(ds::safliya.id == 5 && ds::safliya.key == 40 && std::string_view(ds::safliya.name) == "Kiosks");
+    CHECK(ds::byFlag("--safliya") == &ds::all[4] && ds::byKey(40) == &ds::all[4] && !ds::byKey(40 + 256));
+    CHECK(!ds::byFlag("--Safliya") && !ds::byFlag("safliya") && !ds::byFlag("--safliya ") && !ds::byFlag("-safliya"));
     CHECK(!ds::byFlag("--Eastbound") && !ds::byFlag("eastbound") && !ds::byFlag("--east"));
     for (const auto &a : ds::all)
       for (const auto &b : ds::all)
@@ -97,6 +100,11 @@ int main(int argc, char **argv) {
     CHECK(parse({"--floresta"}, f) && f.start.p.x == 795.37f && f.start.p.z == -200.93f &&
           f.start.yaw == 100.2f * (capture::pi / 180));
     CHECK(parse({"--pose", "795.37", "-200.93", "100.2", "--demo"}, fPose) && sameRun(f, fPose) && f.driveStart == 4);
+    Options k, kPose, kKey;
+    CHECK(parse({"--safliya"}, k) && k.start.p.x == -2253.0791f && k.start.p.z == -348.2090f &&
+          k.start.yaw == 99.549f * (capture::pi / 180) && k.driveStart == 5);
+    CHECK(parse({"--pose", "-2253.0791", "-348.2090", "99.549", "--demo"}, kPose) && sameRun(k, kPose) && !kPose.driveStart);
+    CHECK(parse({ds::byKey(40)->flag}, kKey) && sameRun(kKey, kPose) && same(capture::startPose(*ds::byKey(40)), kPose.start));
   }
   // Ordinary defaults and existing combinations are unchanged.
   {
@@ -231,6 +239,30 @@ int main(int argc, char **argv) {
       CHECK(!capture::manifest(dir + "/bad.txt", base, none, why) && none.empty());
     }
   }
+  // K likewise: its own line, inherited, and against every other start.
+  {
+    { std::ofstream m(dir + "/safliya.txt"); m << "a.png --safliya --time 3\nb.png\nc.png --floresta\n"; }
+    Options k, f, kBase, kInherited;
+    std::vector<Options> shots;
+    std::string why;
+    CHECK(parse({"--safliya"}, k) && parse({"--floresta"}, f) && parse({"--shots", dir + "/safliya.txt"}, kBase));
+    CHECK(capture::manifest(dir + "/safliya.txt", kBase, shots, why) && shots.size() == 3);
+    if (shots.size() == 3)
+      CHECK(same(shots[0].start, k.start) && shots[0].demo && shots[0].driveStart == 5 && shots[0].timeOffset == 3 &&
+            !shots[1].pose && !shots[1].driveStart && same(shots[2].start, f.start) && shots[2].driveStart == 4);
+    { std::ofstream m(dir + "/inherit-k.txt"); m << "a.png\nb.png --safliya --night\n"; }
+    CHECK(parse({"--safliya", "--shots", dir + "/inherit-k.txt"}, kInherited));
+    CHECK(capture::manifest(dir + "/inherit-k.txt", kInherited, shots, why) && shots.size() == 2);
+    if (shots.size() == 2)
+      CHECK(same(shots[0].start, k.start) && same(shots[1].start, k.start) && shots[0].driveStart == 5 && shots[1].night);
+    CHECK(!capture::manifest(dir + "/safliya.txt", kInherited, shots, why)); // inherited K against F
+    for (const char *line : {"x.png --safliya --floresta\n", "x.png --venezia --safliya\n", "x.png --safliya --pose 1 2 3\n",
+                             "x.png --safliya --tour\n", "x.png --safliya 1\n"}) {
+      { std::ofstream m(dir + "/bad.txt"); m << line; }
+      std::vector<Options> none;
+      CHECK(!capture::manifest(dir + "/bad.txt", kBase, none, why) && none.empty());
+    }
+  }
   // Both points sit on a carriageway and the plain autopilot drives on from
   // there without hits or leaving the road (map, traffic and parked cars;
   // the native lane adds road walls and fixtures).
@@ -269,6 +301,8 @@ int main(int argc, char **argv) {
         CHECK(east > 40); // east along the slip
       else if (s.id == 3)
         CHECK(east > 3.f * seconds); // east past the coral corner towards Viva Bahriya
+      else if (s.id == 5) // K: moving on its own within 2 s, on east through the Abraj towers
+        CHECK((seconds < 2 || early > 2) && east > std::min(4.f * seconds, 150.f));
       else // F: moving on its own within 2 s, east along the park, round the circle by 40 s
         CHECK((seconds < 2 || early > 2) && east > std::min(6.f * seconds, 350.f) && (seconds < 40 || north > 100));
     }

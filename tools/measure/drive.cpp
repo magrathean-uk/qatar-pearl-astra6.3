@@ -18,10 +18,10 @@ int main(int argc, char** argv) {
   using namespace pearl;
   if (argc < 3) {
     std::fprintf(stderr,"usage: drive start-key seconds [traffic density] [seed]\n"
-                        "  start-key: 0-9 (assets/spawns.txt row) or V/G/E/F (src/DriveStarts.hpp)\n");
+                        "  start-key: 0-9 (assets/spawns.txt row) or V/G/E/F/K (src/DriveStarts.hpp)\n");
     return 2;
   }
-  // V, G, E and F are the measured app starts; their letter is the first of the
+  // V, G, E, F and K are the measured app starts; their letter is the first of the
   // start's name and their point is the literal --pose words, parsed by the
   // app's own parser so the start is bit for bit the app's.
   const std::string keyArg=argv[1];

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Portable checks for V, G, E and F in the 120 Hz measurement (docs/DriveStarts.md):
-# tools/measure/drive.cpp key parsing and rejects, V/G/E/F points against the
+# Portable checks for V, G, E, F and K in the 120 Hz measurement (docs/DriveStarts.md):
+# tools/measure/drive.cpp key parsing and rejects, V/G/E/F/K points against the
 # literals in src/DriveStarts.hpp (bit for bit the same drive as a spawns.txt
 # row at the same words), numbered keys unchanged, and the real
 # tools/measure/endurance.sh CLI with and without a key list.
@@ -60,6 +60,14 @@ mkdir -p "$fixf/assets"
 ln -s "$repo/assets/pearl.map" "$fixf/assets/pearl.map"
 { echo "$fx $fz $fyaw Floresta"; grep -v '^#' assets/spawns.txt | grep -v '^$' | sed -n '2,10p'; } > "$fixf/assets/spawns.txt"
 
+# The approach to the Al Safliya kiosks starts before both numbered routes reach the towers.
+read -r kflag kx kz kyaw <<<"$(words safliya)"
+[[ "$kflag $kx $kz $kyaw" == "--safliya -2253.0791 -348.2090 99.549" ]] || fail "K literals"
+fixk=$out/safliya
+mkdir -p "$fixk/assets"
+ln -s "$repo/assets/pearl.map" "$fixk/assets/pearl.map"
+{ echo "$kx $kz $kyaw Kiosks"; grep -v '^#' assets/spawns.txt | grep -v '^$' | sed -n '2,10p'; } > "$fixk/assets/spawns.txt"
+
 # Missing or invalid input: exit 2, nothing measured.
 expect2() {
   local rc=0
@@ -71,10 +79,11 @@ expect2
 expect2 V
 expect2 1
 for bad in X v g VG GV Venezia 10 -1 '' 1x ' 1' 'V ' A B; do expect2 "$bad" 5; done
-for bad in f EF FE Floresta 'F ' ' F' e EV VE Eastbound 'E ' ' E'; do expect2 "$bad" 5; done
+for bad in S s k Safliya Kiosks KF FK 'K ' ' K' f EF FE Floresta 'F ' ' F' e EV VE Eastbound 'E ' ' E'; do expect2 "$bad" 5; done
 expect2 V 0
 expect2 G 3601
 expect2 F 0
+expect2 K 0
 expect2 E 0
 expect2 E 3601
 expect2 3 0
@@ -89,7 +98,7 @@ run() { local dir=$1; shift; (cd "$dir" && "$drive" "$@"); }
 # The label is the only column that may differ between two routes to one start.
 same() { awk '$1=="start" {next} $1~/^(track|shoulder|leg|event|result)$/ {$2="K"} {print}' "$1"; }
 
-# V, G, E and F: start line from the literals, then the same drive as the fixture row.
+# V, G, E, F and K: start line from the literals, then the same drive as the fixture row.
 check_start() {
   local key=$1 row=$2 seed=$3 flag=$4 x=$5 z=$6 yaw=$7 at=${8:-$fix}
   run "$at" "$key" "$secs" 1 "$seed" > "$out/$key.log"
@@ -106,6 +115,7 @@ check_start V 1 2026 "$vflag" "$vx" "$vz" "$vyaw"
 check_start G 2 12345 "$gflag" "$gx" "$gz" "$gyaw"
 grep -q "^track V 1.000 " "$out/V.log" && grep -q "^track 1 1.000 " "$out/row1.log" || fail "labels"
 check_start F 1 12345 "$fflag" "$fx" "$fz" "$fyaw" "$fixf"
+check_start K 1 12345 "$kflag" "$kx" "$kz" "$kyaw" "$fixk"
 check_start E 1 3201 "$eflag" "$ex" "$ez" "$eyaw" "$fixe"
 
 # Numbered keys: the row the key names, numeric labels, no start line.
@@ -119,11 +129,11 @@ done
 run "$repo" 01 2 1 12345 > "$out/key01.log"
 grep -q '^result 1 2s ' "$out/key01.log" || fail "key 01 reads as 1"
 grep -q "^track E 1.000 " "$out/E.log" || fail "E label"
-echo "drive.cpp: keys, rejects and V/G/E/F starts passed"
+echo "drive.cpp: keys, rejects and V/G/E/F/K starts passed"
 
 [[ ${PEARL_DRIVEPRESETS_CLI:-1} == 0 ]] && exit 0
 # The real CLI: bad key lists stop before any build.
-for bad in "1 X" "V,G" "VG" "v g" "10" "e" "V E," "EV"; do
+for bad in "S" "k" "1 Kx" "1 X" "V,G" "VG" "v g" "10" "e" "V E," "EV"; do
   rc=0; PEARL_TRACES="$out/rejected" bash tools/measure/endurance.sh 2 12345 1 "$jobs" "$bad" > /dev/null 2>&1 || rc=$?
   ((rc == 2)) || fail "endurance.sh key list '$bad' exited $rc"
 done
@@ -133,7 +143,7 @@ rows() { awk 'NR>1 && NF==12 && $1==12345 && $2==1 && $11>0 && $12!="" {print $3
 dir=$(cli 2 12345 1 "$jobs")
 [[ $(head -1 "$dir/summary.txt") == "seed density key seconds metres end_kmh impacts off_road_s longest_stop_s stop_ended_at_s fixtures contacts" ]] || fail "default header"
 [[ $(rows "$dir/summary.txt") == "0 1 2 3 4 5 6 7 8 9 " && $(wc -l < "$dir/summary.txt") -eq 11 ]] || fail "default summary rows"
-[[ ! -e $dir/summary-starts.txt ]] && ! compgen -G "$dir/[VGEF]-*" > /dev/null || fail "default run made V/G/E/F output"
+[[ ! -e $dir/summary-starts.txt ]] && ! compgen -G "$dir/[VGEFK]-*" > /dev/null || fail "default run made V/G/E/F/K output"
 dir=$(cli 2 12345 1 "$jobs" "1 V G 0 V")
 [[ $(rows "$dir/summary.txt") == "0 1 " && $(wc -l < "$dir/summary.txt") -eq 3 ]] || fail "numbered summary with V G"
 [[ $(rows "$dir/summary-starts.txt") == "G V " && $(wc -l < "$dir/summary-starts.txt") -eq 3 ]] || fail "starts summary"
@@ -143,9 +153,10 @@ grep -q '^start V --venezia ' "$dir/V-1-12345.log" && grep -q '^start G --gatewa
 dir=$(cli 2 12345 1 "$jobs" "G")
 [[ $(rows "$dir/summary-starts.txt") == "G " && $(wc -l < "$dir/summary.txt") -eq 1 ]] || fail "G-only run"
 cat "$dir/summary-starts.txt"
-dir=$(cli 2 12345 1 "$jobs" "E F 3")
-[[ $(rows "$dir/summary-starts.txt") == "E F " && $(rows "$dir/summary.txt") == "3 " ]] || fail "E and F run"
+dir=$(cli 2 12345 1 "$jobs" "E F K 3")
+[[ $(rows "$dir/summary-starts.txt") == "E F K " && $(rows "$dir/summary.txt") == "3 " ]] || fail "E, F and K run"
 grep -q '^start E --eastbound 39.25 -163.41 108 ' "$dir/E-1-12345.log" || fail "CLI E start line"
 cat "$dir/summary-starts.txt"
 grep -q '^start F --floresta 795.37 -200.93 100.2 ' "$dir/F-1-12345.log" || fail "CLI F start line"
+grep -q '^start K --safliya -2253.0791 -348.2090 99.549 ' "$dir/K-1-12345.log" || fail "CLI K start line"
 echo "Drive preset measurement checks passed"

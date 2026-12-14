@@ -19,6 +19,7 @@
 | V | Set off on [Corso Venezia](DriveStarts.md) towards the gold disc |
 | G | Set off from the [Porto gateway](DriveStarts.md) along Pearl Boulevard |
 | E | Drive [east from Street 181](DriveStarts.md) towards Viva Bahriya |
+| K | Drive past the [blue kiosks on Al Safliya Street](DriveStarts.md) towards the Abraj towers |
 | F | Follow the park on [Pearl Boulevard](DriveStarts.md) towards the Floresta fountain |
 | J | Take the [St Regis drive](ArrivalDrive.md) from Street 110 to the hotel on Marsa Arabia |
 | N | Switch to [night](NightLights.md) or restore the previous daylight |
@@ -32,7 +33,7 @@ L, N, H and B change the light only. Every launch starts in clear morning light 
 
 Letting go of every pedal after reversing parks the car until the next pedal, so it does not creep. Both pedals together or the handbrake never select reverse.
 
-Any driving input takes over from P, T, I, J, V, G, E or F immediately. You can still look around during a guided drive. P during a tour returns to manual driving. Resets and jumps centre the view and end a tour. If you selected plain hands-free driving with P, it stays selected across a reset or jump.
+Any driving input takes over from P, T, I, J, V, G, E, F or K immediately. You can still look around during a guided drive. P during a tour returns to manual driving. Resets and jumps centre the view and end a tour. If you selected plain hands-free driving with P, it stays selected across a reset or jump.
 
 Click in the view to give it keyboard focus. Switching away, covering the window completely or minimising pauses simulation, drawing and sound. Held keys are cleared. Press them again when you return. Mute survives the pause.
 
@@ -44,7 +45,7 @@ The standard 1280 × 720 point window renders at the display's native backing re
 
 The resource file `spawns.txt` contains one `x z yaw_degrees label` per line. A hash starts a comment. The first line is the default. Coordinates are metres and yaw is degrees clockwise from north. If absent, the simulator selects a nearby road spawn.
 
-The executable accepts `--pose x z yaw_degrees` for an exact initial position, `--camera cockpit|chase|bonnet`, `--look yaw_degrees pitch_degrees`, `--eye x y z yaw_degrees pitch_degrees` for a free camera without the player vehicle (add `--show-car` to frame the player at its `--pose`), and `--time seconds` to advance the simulation before capture (maximum 600 seconds). Add `--haze` for marine haze. For a clear Gulf sky use `--blue-sky`. Haze, night and low sun hide this setting until bright daylight returns. Start at night with `--night`. Use `--venezia`, `--gateway`, `--eastbound` or `--floresta` for the four [hands-free starts](DriveStarts.md). Use `--arrival` for the hotel drive. For example, `--arrival --night --time 100 --shot entrance.png` captures the approach to the hotel after dark. Use `--demo` with `--time` to advance hands-free driving. `--size W H` sets the window size in points or the capture size in pixels. `--shot file.png` saves a still. `--benchmark frames` measures offscreen rendering. Headless runs print scene counts, mesh memory and initial player and camera poses.
+The executable accepts `--pose x z yaw_degrees` for an exact initial position, `--camera cockpit|chase|bonnet`, `--look yaw_degrees pitch_degrees`, `--eye x y z yaw_degrees pitch_degrees` for a free camera without the player vehicle (add `--show-car` to frame the player at its `--pose`), and `--time seconds` to advance the simulation before capture (maximum 600 seconds). Add `--haze` for marine haze. For a clear Gulf sky use `--blue-sky`. Haze, night and low sun hide this setting until bright daylight returns. Start at night with `--night`. Use `--venezia`, `--gateway`, `--eastbound`, `--floresta` or `--safliya` for the five [hands-free starts](DriveStarts.md). Use `--arrival` for the hotel drive. For example, `--arrival --night --time 100 --shot entrance.png` captures the approach to the hotel after dark. Use `--demo` with `--time` to advance hands-free driving. `--size W H` sets the window size in points or the capture size in pixels. `--shot file.png` saves a still. `--benchmark frames` measures offscreen rendering. Headless runs print scene counts, mesh memory and initial player and camera poses.
 
 For deterministic offline video use `--demo --video file.mp4 --seconds N --fps N --size 3840 2160`. Add `--audio file.wav` for a synchronised 48 kHz stereo PCM track. Duration is limited to 600 seconds. Existing video and audio files are preserved.
 

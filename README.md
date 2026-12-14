@@ -25,6 +25,7 @@ The Land Cruiser waits with the parking brake on. Accelerate to move away, or pr
 | Porto gateway along Pearl Boulevard | G |
 | Street 181 towards Viva Bahriya | E |
 | Pearl Boulevard towards Floresta Gardens | F |
+| Al Safliya Street through the entrance arch | K |
 | Toggle hands-free driving | P |
 | Recover the car | Delete |
 | Sound | M |
@@ -33,11 +34,11 @@ The Land Cruiser waits with the parking brake on. Accelerate to move away, or pr
 
 The [driving map](assets/guide/Map.pdf) shows the ten starts. Select **1** for Qanat Quartier, **2** for Abraj Quartier, **3** for Porto Arabia, **4** for Medina Centrale, **5** for Viva Bahriya, **6** for Corso Venezia, **7** for Marsa Malaz, **8** for Fasht Al Heraif, **9** for Pearl Boulevard and **0** for the outside approach. The [controls](docs/controls.md) include a gamepad layout.
 
-## Driving to the eastern islands
+## Drives around the island
 
 Press **I** for the [guided 2.06 km drive](docs/Causeway.md). It crosses the bridge, follows Ras Saihan and stops just before the tip. Press **I** again to start over.
 
-Press **E** to drive east from Street 181 towards Viva Bahriya. **F** starts just past the water garden and follows the park to the Floresta fountain. **V** takes you over the canal on Corso Venezia and **G** starts at the Porto gateway. The Land Cruiser sets off in traffic. Steer or brake to take over. **B** gives all four [drives](docs/DriveStarts.md) a clear blue sky in daylight.
+Press **E** to drive east from Street 181 towards Viva Bahriya. **F** starts just past the water garden and follows the park to the Floresta fountain. **V** takes you over the canal on Corso Venezia and **G** starts at the Porto gateway. The Land Cruiser sets off in traffic. Steer or brake to take over. **K** starts before the blue kiosks on Al Safliya Street, facing the Abraj towers. **B** gives all five [drives](docs/DriveStarts.md) a clear blue sky in daylight.
 
 Press **J** for the [598 m hotel approach](docs/ArrivalDrive.md). The Cruiser passes through the arch at Street 110, crosses the bridge and climbs to the St Regis entrance. Allow about two minutes. Press **N** during any drive for [night lighting](docs/Night.md). Press it again to restore daylight, or choose a different sun position with **L**.
 

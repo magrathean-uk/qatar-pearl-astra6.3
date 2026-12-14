@@ -1,5 +1,5 @@
 #!/bin/bash
-# Portable checks for V/G measured starts (docs/DriveStarts.md): canonical
+# Portable checks for V/G/E/F/K measured starts (docs/DriveStarts.md): canonical
 # table, --venezia/--gateway parse and manifests, a short autopilot run from
 # each point, and the shared capture-flag checks in CameraTrackTest.cpp.
 set -eu

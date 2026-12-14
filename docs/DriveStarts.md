@@ -1,6 +1,6 @@
 # Measured hands-free drives
 
-The four keys start the normal hands-free driver at measured points. The car follows the street network in live traffic. Press **F** for the east park, the cobalt road sign and the Floresta fountain. On **E**, the car approaches the Viva Bahriya circle from Street 181.
+The five keys start the normal hands-free driver at measured points. The car follows the street network in live traffic. Press **F** for the east park, the cobalt road sign and the Floresta fountain. On **E**, the car approaches the Viva Bahriya circle from Street 181. **K** starts before the blue kiosks. The parallel road at **2** runs alongside them and **0** starts further down Al Safliya Street.
 
 | Key | Flag | Point (x, z, yaw) | Drive |
 | --- | --- | --- | --- |
@@ -8,17 +8,20 @@ The four keys start the normal hands-free driver at measured points. The car fol
 | G (key code 5) | `--gateway` | -1264.1, -179.92, 37 | From the Porto garden east along the slip over the merge |
 | E (key code 14) | `--eastbound` | 39.25, -163.41, 108 | East past the coral corner, the paired speed signs and the gardens into the Viva Bahriya circle |
 | F (key code 3) | `--floresta` | 795.37, -200.93, 100.2 | From the eastern exit of the water garden past Giardino Village to the Floresta fountain |
+| K (key code 40) | `--safliya` | -2253.0791, -348.2090, 99.549 | Al Safliya Street past the blue kiosks towards the Abraj towers |
 
 `src/DriveStarts.hpp` is the single source of keys, flags and points. The
 points are stored as the literal `--pose` words and go through the same
 parser, so `--venezia` is bit for bit `--pose -638.58 -730.6 180 --demo` and
 `--gateway` is `--pose -1264.1 -179.92 37 --demo` and `--eastbound` is
 `--pose 39.25 -163.41 108 --demo`. The fourth point `--floresta` uses
-`--pose 795.37 -200.93 100.2 --demo`.
+`--pose 795.37 -200.93 100.2 --demo`. The fifth, `--safliya`, uses
+`--pose -2253.0791 -348.2090 99.549 --demo`. Its name in the start table is
+Kiosks so the measurement tools read K. S remains the brake and reverse control.
 
 ## In the app
 
-- **V**, **G**, **E** or **F** end the current tour or drive, clear look and orbit
+- **V**, **G**, **E**, **F** or **K** end the current tour or drive, clear look and orbit
   offsets, place the car at the point, centre the view and start the P
   autopilot. Night, haze, blue sky, the L sun, the camera choice (C) and
   mute stay as they were.
@@ -31,7 +34,7 @@ parser, so `--venezia` is bit for bit `--pose -638.58 -730.6 180 --demo` and
 
 ## Command line
 
-`--venezia`, `--gateway`, `--eastbound` and `--floresta` work in the live app
+`--venezia`, `--gateway`, `--eastbound`, `--floresta` and `--safliya` work in the live app
 and with `--shot`, `--shots` manifest lines, `--video`, `--benchmark`, `--track`,
 `--eye ... --show-car`, `--time` and the light flags. A launch with one of
 them is a plain `--pose --demo` run, so Delete restarts at the point.
@@ -46,6 +49,7 @@ Examples, from the app bundle's `Contents/MacOS`:
 ./Pearl --venezia
 ./Pearl --gateway --blue-sky
 ./Pearl --eastbound
+./Pearl --safliya --time 7 --shot abraj.png
 ./Pearl --floresta --blue-sky --time 26 --shot park.png
 ./Pearl --eastbound --shot bahriya-45s.png --time 45
 ./Pearl --venezia --shot venezia-30s.png --time 30
@@ -84,17 +88,18 @@ plain-spawn.png
   F follows the same key event path. The test compares the launch pose with
   `--floresta`, drives east for 20 seconds, then holds S to brake and reverse.
   It also checks switching between E and F, stopping with P and resetting with Delete.
+  The K test covers the first 20 seconds, taking over with Down, reversing and changing to F.
 
 ## Measurement (Linux, 120 Hz)
 
-`tools/measure/drive.cpp` takes `V`, `G`, `E` or `F` as its start key beside `0`-`9`
+`tools/measure/drive.cpp` takes `V`, `G`, `E`, `F` or `K` as its start key beside `0`-`9`
 and starts from the same `--pose` words through the app's parser (no
 `assets/spawns.txt` row). `tools/measure/endurance.sh` takes an optional
-fifth argument for the key list. Numbered keys keep `summary.txt`, V, G, E and F write
-`V-*.log`, `G-*.log`, `E-*.log`, `F-*.log` and `summary-starts.txt` with the same columns:
+fifth argument for the key list. Numbered keys keep `summary.txt`, V, G, E, F and K write
+`V-*.log`, `G-*.log`, `E-*.log`, `F-*.log`, `K-*.log` and `summary-starts.txt` with the same columns:
 
 ```
-bash tools/measure/endurance.sh 1500 "2026 12345" 1 4 "V G E F"
+bash tools/measure/endurance.sh 1500 "2026 12345" 1 4 "V G E F K"
 ```
 
 Every drive also snapshots `debugState` after a 45 s standstill, beside the

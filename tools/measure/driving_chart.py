@@ -167,7 +167,7 @@ for n, (k, v) in enumerate(
         ("C / drag", "Switch view / look around"),
         ("P", "Hands-free driving"),
         ("T / I", "Canal tour / Isola Dana"),
-        ("J", "St Regis arrival"),
+        ("J / K", "St Regis arrival / Al Safliya"),
         ("V / G", "Venezia / Porto gateway"),
         ("E / F", "Viva Bahriya / Floresta Gardens"),
         ("Delete", "Reset car"),

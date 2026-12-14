@@ -688,6 +688,73 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
           "F leaves light, camera and mute as found");
   }
 
+  // K (docs/DriveStarts.md): key code 40, exactly "--pose -2253.0791 -348.2090 99.549 --demo" at
+  // the Al Safliya entrance; moving within 2 s with no input, 20 s on with the normal traffic,
+  // road walls and fixtures, then Down brakes and backs up.
+  {
+    const Key kKey{40, @"k"}, fKey{3, @"f"};
+    auto same = [](const Pose &a, const Pose &b) { return std::memcmp(&a, &b, sizeof(Pose)) == 0; };
+    Options kPose, kFlag;
+    check(capture::parse({"--pose", "-2253.0791", "-348.2090", "99.549", "--demo"}, kPose) && capture::parse({"--safliya"}, kFlag),
+          "parse --safliya and its --pose --demo form");
+    e.prepare(kPose);
+    const Pose kRef = e.motion.player();
+    e.prepare(kFlag);
+    check(same(e.motion.player(), kRef) && e.opt.demo && e.opt.pose && !e.driveStart, "--safliya launch places exactly the --pose --demo start");
+    for (int i = 0; i < 240; ++i) e.step();
+    tap(w, resetKey);
+    check(same(e.motion.player(), kRef) && e.opt.demo && !e.driveStart, "Delete in a --safliya launch restarts there");
+    e.prepare(Options{});
+    tap(w, resetKey);
+    const Pose parked = e.motion.player();
+    auto onStart = [&](const char *label) {
+      check(e.opt.demo && same(e.motion.player(), kRef) && e.driveStart == 5 && !e.opt.tour && !e.opt.causeway &&
+                !e.opt.arrival && !e.director.active() && !e.lookYaw && !e.lookPitch && !e.orbitYaw && !e.stickYaw,
+            label);
+    };
+    [w sendEvent:event(w, kKey, NSEventTypeKeyDown, false, NSEventModifierFlagCommand)];
+    [w sendEvent:event(w, kKey, NSEventTypeKeyDown, true)];
+    check(!e.opt.demo && !e.driveStart && same(e.motion.player(), parked), "Command-K and K autorepeat are not game keys");
+    [v mouseDragged:drag()];
+    press(w, kKey);
+    onStart("K places exactly the --safliya pose before any tick, view centred");
+    [w sendEvent:event(w, kKey, NSEventTypeKeyDown, true)];
+    release(w, kKey);
+    onStart("held K repeat is ignored");
+    int offRoad = 0;
+    float early = 0;
+    for (int i = 0; i < 20 * 120; ++i) {
+      e.step();
+      offRoad += !e.motion.telemetry().onRoad;
+      if (i == 239) early = e.motion.player().speed;
+    }
+    const Pose park = e.motion.player();
+    const int kHits = e.motion.telemetry().hits;
+    fprintf(stderr, "K after 20 s: x=%.3f z=%.3f speed=%.3f m/s at 2 s %.3f hits=%d off_road_ticks=%d\n", park.p.x,
+            park.p.z, park.speed, early, kHits, offRoad);
+    check(e.opt.demo && e.driveStart == 5 && early > 2 && park.p.x - kRef.p.x > 60 && !offRoad && !kHits,
+          "K drives hands-free from the Al Safliya entrance with road walls and fixtures, no hits or off-road");
+    const bool moving = std::fabs(park.speed) >= reverseinput::kStill;
+    press(w, down);
+    check(!e.opt.demo && !e.driveStart && same(e.motion.player(), park), "Down takes over K in place, no teleport");
+    e.step();
+    check(moving ? e.controls.brake == 1 && !e.controls.throttle && !e.controls.reverse
+                 : e.controls.reverse && e.controls.throttle == 1,
+          "Down brakes the moving K car (or backs up at once from rest)");
+    for (int n = 0; n < 1500 && !(e.motion.player().speed < -.5f); ++n) e.step();
+    check(e.motion.player().speed < -.5f && e.motion.telemetry().gear == -1 && e.motion.telemetry().hits == kHits,
+          "held Down after the K stop backs up without a hit");
+    release(w, down);
+    tap(w, fKey);
+    check(e.driveStart == 4 && e.opt.demo, "F replaces K");
+    tap(w, kKey);
+    onStart("K replaces F");
+    tap(w, resetKey);
+    check(!e.opt.demo && !e.driveStart && !e.opt.pose && e.holdAtStart && length(e.motion.player().p - parked.p) < .02f,
+          "Delete ends K at the default start");
+    parkedAtStart();
+  }
+
   press(w, aKey);
   [w makeFirstResponder:nil];
   check(!e.keys[0], "resigning keyboard focus releases steering");

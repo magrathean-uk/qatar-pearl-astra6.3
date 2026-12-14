@@ -87,8 +87,8 @@ struct Engine {
   // S or Down backs up from rest (src/ReverseInput.hpp); cleared by every reset.
   reverseinput::State reverser;
   bool reverseStop = false; // plain P braking a rolling reverse down to a true stop
-  // Interactive V, G, E or F drive in progress (src/DriveStarts.hpp id), 0 for none.
-  // The command-line --venezia, --gateway, --eastbound and --floresta are plain --pose --demo runs.
+  // Interactive V, G, E, F or K drive in progress (src/DriveStarts.hpp id), 0 for none.
+  // The command-line --venezia, --gateway, --eastbound, --floresta and --safliya are plain --pose --demo runs.
   int driveStart = 0;
   SoundParameters sound;
   SoundScene soundScene;
@@ -225,7 +225,7 @@ struct Engine {
     opt.demo = opt.arrival = true;
     regisLook.enabled = true;
   }
-  // V, G, E and F: the measured start of "--pose x z yaw --demo" (docs/DriveStarts.md).
+  // V, G, E, F and K: the measured start of "--pose x z yaw --demo" (docs/DriveStarts.md).
   // Ends any other drive, centres the view and arms the plain P autopilot.
   // Light, camera choice and audio stay; Delete returns to the launch start.
   void startDrive(const drivestarts::Start &s) {
@@ -630,7 +630,7 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     engine->startCauseway();
   if (k == 38)
     engine->startArrival();
-  if (const auto *start = drivestarts::byKey(k)) // V (9) Venezia, G (5) Gateway, E (14) Eastbound, F (3) Floresta
+  if (const auto *start = drivestarts::byKey(k)) // V (9) Venezia, G (5) Gateway, E (14) Eastbound, F (3) Floresta, K (40) Al Safliya
     engine->startDrive(*start);
   if (k == 45) // N restores the last daylight setting on a second press
     engine->night = !engine->night;
@@ -1108,7 +1108,7 @@ int main(int argc, const char **argv) {
       fprintf(stderr,
               "Usage: Pearl [--pose x z yaw-degrees] [--size W H] [--30fps | --60fps] "
               "[--shot file.png | --shots manifest] [--benchmark frames] "
-              "[--demo | --tour | --causeway | --arrival | --venezia | --gateway | --eastbound | --floresta] [--time seconds] "
+              "[--demo | --tour | --causeway | --arrival | --venezia | --gateway | --eastbound | --floresta | --safliya] [--time seconds] "
               "[--vfov degrees] [--eye x y z yaw pitch [--show-car]] "
               "[--video file.mp4 [--audio file.wav] --seconds N --fps N] "
               "[--track file] [--sun x y z] [--haze] [--blue-sky] [--night]\n");
