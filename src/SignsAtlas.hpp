@@ -64,6 +64,32 @@ constexpr AtlasPanel kAtlas[] = {
   {"teatro_resident", "teatro", 833, 1929, 440, 108},
   {"teatro_parking", "teatro", 1287, 1929, 440, 108},
   {"teatro_arrow", "plaque", 1741, 1929, 104, 108},
+  {"tow_no_parking", "noparking", 1862, 10, 176, 74},
+  {"tow_plaque", "towplaque", 1862, 104, 176, 124},
+  {"fasht_legend", "fasht", 2064, 4036, 2016, 50},
+  {"safliya_pearl", "pearlcrest", 16, 710, 172, 76},
+  {"safliya_fork", "islandfork", 220, 710, 144, 76},
+  {"entry_weight", "weightlimit", 385, 710, 126, 76},
+  {"entry_bike", "nobike", 531, 710, 76, 76},
+  {"entry_hours", "nighthours", 627, 710, 38, 76},
 };
 constexpr size_t kAtlasCount = sizeof(kAtlas) / sizeof(kAtlas[0]);
+struct AtlasLine { const char* name; const char* panel; int x, y, w, h; float left, y0; };
+constexpr AtlasLine kAtlasLines[] = {
+  {"fasht_en1", "fasht_legend", 2064, 4036, 392, 25, -0.9366f, 3.6110f},
+  {"fasht_ar1", "fasht_legend", 2456, 4036, 268, 25, -0.9366f, 3.7950f},
+  {"fasht_en2", "fasht_legend", 2724, 4036, 247, 25, -0.9366f, 3.1570f},
+  {"fasht_ar2", "fasht_legend", 2971, 4036, 158, 25, -0.9366f, 3.3550f},
+  {"fasht_en3", "fasht_legend", 3129, 4036, 266, 25, -0.9366f, 2.6810f},
+  {"fasht_ar3", "fasht_legend", 3395, 4036, 195, 25, -0.9366f, 2.8930f},
+  {"fasht_en4", "fasht_legend", 3590, 4036, 267, 25, -1.6826f, 1.9780f},
+  {"fasht_ar4", "fasht_legend", 3857, 4036, 189, 25, -1.6826f, 2.1680f},
+  {"fasht_en5", "fasht_legend", 2064, 4061, 226, 25, -1.6826f, 1.5090f},
+  {"fasht_ar5", "fasht_legend", 2290, 4061, 147, 25, -1.6826f, 1.7070f},
+  {"fasht_en6", "fasht_legend", 2437, 4061, 168, 25, 0.6394f, 1.9780f},
+  {"fasht_ar6", "fasht_legend", 2605, 4061, 115, 25, 0.6394f, 2.1680f},
+  {"fasht_ten", "fasht_legend", 2720, 4061, 168, 25, -0.4286f, 4.4680f},
+  {"fasht_tar", "fasht_legend", 2888, 4061, 101, 25, -0.2577f, 4.6150f},
+};
+constexpr size_t kAtlasLineCount = sizeof(kAtlasLines) / sizeof(kAtlasLines[0]);
 }

@@ -37261,7 +37261,7 @@ name	Qatar Cool
 name:en	Qatar Cool
 osm	way
 pearl	building
-pearl:height	9
+pearl:height	30.9
 pearl:min_height	0.0
 W 489619959 1 30 11
 P 243.53 -74.06 253.79 -56.5 260.17 -59.91 268.22 -62.04 274.54 -63.12 283.5 -61.48 292.65 -57.15 298.61 -52.08 303.76 -46.91 307.58 -39.97 309.33 -31.73 308.84 -21.13 307.26 -11.61 345.1 22.17 360.98 6.18 351.28 -1.74 349.98 -0.22 330.43 -18.8 330.3 -26.63 329.9 -33.52 328.52 -41.96 322.28 -54.97 318.5 -60.44 321.09 -62.8 304.52 -77.23 302.45 -74.55 292.06 -79.08 280.18 -82.23 268.8 -82.76 246.19 -76.14
@@ -42420,7 +42420,7 @@ building:levels	7
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	30.7
 pearl:min_height	0.0
 W 1035313296 1 4 5
 P -2964.61 758.67 -2949.23 749.26 -2948.64 715.83 -2963.26 707.92
@@ -44401,7 +44401,7 @@ P 1163.05 183.85 1186.78 267.56 1195.78 306.71 1201.98 363.46 1263.06 368.71 126
 building	yes
 osm	way
 pearl	building
-pearl:height	10.0
+pearl:height	16.0
 pearl:min_height	0.0
 W 1430846539 1 17 5
 P 1033.94 709.39 1070.06 748.27 1084.68 749.84 1135.45 696.82 1172.6 652.44 1196.39 612.23 1222.81 558.2 1234.81 526.86 1227.19 524.78 1230.86 519.3 1221.14 513.81 1229.24 491.09 1225.82 479.35 1195.38 486.1 1158.11 546.79 1114.79 619.9 1086.44 662.03
@@ -44423,7 +44423,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	27.5
 pearl:min_height	0.0
 W 1430847212 1 4 6
 P 842.73 -234.81 861.33 -227.24 873.72 -257.34 855.14 -264.9
@@ -44431,7 +44431,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	29.0
 pearl:min_height	0.0
 W 1430847213 1 4 6
 P 873.89 -226.02 927.93 -208.94 934.42 -229.24 880.37 -246.32
@@ -44439,7 +44439,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	26.3
 pearl:min_height	0.0
 W 1430847214 1 4 6
 P 936.52 -204.22 959.26 -194.6 971.42 -223.07 948.68 -232.68
@@ -44447,7 +44447,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	25.9
 pearl:min_height	0.0
 W 1430847215 1 4 6
 P 966.2 -189.63 985.45 -179.98 996.66 -202.13 977.4 -211.78
@@ -44455,7 +44455,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	26.4
 pearl:min_height	0.0
 W 1430847216 1 4 6
 P 995.72 -176.96 1007.5 -169.93 1026.41 -201.34 1014.62 -208.35
@@ -44463,7 +44463,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	26.5
 pearl:min_height	0.0
 W 1430847217 1 5 6
 P 745.37 -294.16 766.8 -266.44 794.44 -245.98 813.32 -265 764.24 -313.17
@@ -44471,7 +44471,7 @@ building	yes
 building:levels	35
 osm	way
 pearl	building
-pearl:height	120.0
+pearl:height	30.0
 pearl:min_height	0.0
 W 1430847218 1 4 7
 P 1103.67 -99.38 1124.41 -81.72 1141.87 -102.02 1121.13 -119.66
@@ -44480,7 +44480,7 @@ building:levels	7
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	30.5
 pearl:min_height	0.0
 W 1430847219 1 5 6
 P 1052.47 -199.46 1082.06 -178.52 1096.69 -198.96 1082.62 -208.92 1054.19 -205.26
@@ -44527,7 +44527,7 @@ building	yes
 height	35
 osm	way
 pearl	building
-pearl:height	35.0
+pearl:height	30.2
 pearl:min_height	0.0
 W 1430847225 1 4 5
 P 1276.18 4.26 1296.16 6.14 1299.51 -29.2 1279.53 -31.07
@@ -45619,7 +45619,7 @@ building:part	yes
 height	110
 osm	way
 pearl	buildingpart
-pearl:height	110.0
+pearl:height	83.0
 pearl:min_height	0.0
 W 1430846536 1 8 6
 P 1172.97 170.74 1180.96 194.62 1188.34 196.7 1210.05 190.14 1214.79 182.84 1206.25 155.52 1200.74 153.25 1175.72 162.56
@@ -45627,7 +45627,7 @@ building:part	yes
 height	110
 osm	way
 pearl	buildingpart
-pearl:height	110.0
+pearl:height	84.0
 pearl:min_height	0.0
 W 1430846537 1 8 6
 P 1197.93 271.75 1201.46 296.65 1208.34 300.02 1230.9 297.47 1236.88 291.14 1233.41 262.73 1228.41 259.51 1202.12 264.17
@@ -45635,7 +45635,7 @@ building:part	yes
 height	110
 osm	way
 pearl	buildingpart
-pearl:height	110.0
+pearl:height	86.0
 pearl:min_height	0.0
 W 1430846538 1 8 6
 P 1213.93 322.94 1215.76 348.03 1222.4 351.87 1245.08 350.84 1251.48 344.92 1249.96 316.35 1245.19 312.8 1218.64 315.67
@@ -45643,7 +45643,7 @@ building:part	yes
 height	110
 osm	way
 pearl	buildingpart
-pearl:height	110.0
+pearl:height	86.0
 pearl:min_height	0.0
 W 1476379586 1 19 7
 P -2669.95 -831.25 -2669.63 -822.27 -2668.28 -816.57 -2665.51 -810.69 -2660.52 -804.65 -2656.27 -801.42 -2650.18 -798.6 -2642.96 -797.26 -2634.89 -797.26 -2632.98 -804.52 -2632.77 -809.87 -2634.39 -818.6 -2635.94 -823.79 -2638.29 -828.23 -2642.89 -833.1 -2649.62 -837.32 -2655.49 -839.15 -2661.51 -839.92 -2667.92 -838.49

@@ -27,3 +27,24 @@ A 2,560 × 1,440 offscreen run used two 390-frame trials per setting per route, 
 ## Evidence
 
 The build records retain the trial shaders, matched stills and measurements in `lowbeam19/midday23`, `nextGate23`, `adaptGate23` and `adaptRun23`. The analysis scripts and readings in `builds/scripts` are `photoScore23`, `secondMetric23`, `measureReal23`, `meterDelta23` and `motionExposure23`. The packaged app needs none of these. The native probe is `tests/native-streetexposure.sh`.
+
+## The open slip in afternoon light
+
+I placed a test sun at azimuth 223° clockwise from north, 26.5° above the horizon. The estimate comes from the direction and reach of the palm shadows on the slip in [Drive 23](BoulevardDrive.md). Crown height, the exact casting point and road profile are uncertain. On film the road in clear sky stayed brighter than its counterpart in the simulator. The first pass got the shadows near the right positions but made the asphalt read like charcoal.
+
+The correction runs inside the clear daylight path on upward-facing asphalt and grass. It fades with the existing shelter meter, below the afternoon range and towards the overhead sun. It leaves the dark, marine haze and other daylight modes alone. The road texture stays the same. Changing its crack and grain mix gave too little improvement across four frequency bands to justify changing the other views.
+
+I rendered 32 registered positions at 1,664 × 936 with the sun held fixed. At each station I projected a grid 4.7–24 m ahead onto the road, within 1.81 m of its centre on the right and 1.85 m on the left, away from the white stripes. The comparison uses the mean absolute difference between per-view lightness percentiles in CIE Lab. Each camera includes a mix of shadow and direct sun. Camera response, moving traffic and different tree shapes affect these measurements.
+
+| Probe | Original | Revised |
+| --- | ---: | ---: |
+| Asphalt, bright end (85th percentile) | 12.88 | 2.73 |
+| Asphalt, dark end (10th percentile) | 12.12 | 7.18 |
+| Garden, bright end | 21.34 | 12.11 |
+| Garden, dark end | 19.96 | 20.13 |
+
+Before realigning the hedge, too much of the lawn is in shade. That remaining difference is visible in the last row. The adjusted road's median lightness across frames is 53.73, against 51.76 on film and 41.18 in the first pass. This set informed the fit.
+
+I also repeated the six-region comparison above on the same build with the correction toggled. The results for Nobili were 17.644 both ways, Corso 19.448 to 19.436 and the original Boulevard light 14.961 to 14.953. The new afternoon viewpoint set changed from 15.671 to 14.389 overall, with the near carriageway moving from 13.67 to 7.45. The night and normal daylight controls were pixel-identical. These are working comparisons on f628791 with the calibration shader, before the hotel and final light bake. The original controls above used an earlier build.
+
+The small synthetic field test now covers the direct and indirect RGB gains, view angle and protected cases. It passed all 84 comparisons. The retained records are under rc23mac/porto25/streetDay0 and sealCheck, with the scripts roadNet25.py and sealNet25.py in the build records.

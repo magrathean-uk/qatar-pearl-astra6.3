@@ -1,9 +1,8 @@
 #pragma once
-#include "LandmarksKit.hpp"
+#include "HiltonFront.hpp"
 
 namespace pearl::landmarks {
 constexpr Color alabaster{.934f,.856f,.741f}, sandstone{.832f,.727f,.598f};
-constexpr float roomHeight=3.705f;
 
 // Raised serif letters on the offset parapet above the stacked balconies.
 inline void hiltonName(Geo& g) {
@@ -62,6 +61,85 @@ inline void terrace(Geo& slab,Geo& rail,float x,float w,float z,float projection
     }
 }
 
+inline void hiltonLobby(Geo& mass) {
+    for(int i=0;i<8;++i)
+        panel(mass,-9.02f+3.814f*i,.206f,9.94f,3.591f,5.42f,pane,Glass);
+    mass.box({.711f,5.676f,10.273f},{26.61f,.45f,5.97f},ivory,Stone);
+    for(float x:{-10.54f,-5.63f,6.51f,11.48f}) {
+        mass.tube({x,-.27f,12.36f},{x,5.619f,12.36f},.277f,alabaster,Stone,12);
+        mass.tube({x,-.28f,12.36f},{x,.49f,12.36f},.35f,bronze,Metal,12);
+    }
+    for(int k=-6;k<=6;++k)
+        mass.box({.711f+k*1.962f,5.398f,11.617f},{.144f,.177f,3.376f},bronze,Wood);
+}
+
+// Keep the north rooms and lettering and the east balcony return in the
+// original two distance bands. Neither continues round the west spine.
+inline void hiltonNorth(Geo& mass,Geo& top,Geo& slab,Geo& rail) {
+    constexpr float sky=hilton_front::level(36);
+    auto m=mass.mark(),t=top.mark(),p=slab.mark(),d=rail.mark();
+    for(float sign:{-1.f,1.f}) {
+        float x=sign*20.874f;
+        mass.box({x,70.94f,8.98f},{3.887f,142.68f,4.71f},alabaster,Stone);
+        panel(mass,x,.673f,11.359f,1.803f,138.72f,pane,Glass);
+        for(float row:{6.13f,65.62f,69.22f,116.73f,133.8f})
+            mass.box({x,row,11.31f},{2.418f,.764f,.238f},alabaster,Stone);
+        slab.box({x,.166f,11.36f},{1.86f,.446f,.18f},alabaster,Stone);
+    }
+    // Broad left-hand stair core. Its lower section rises above the
+    // switch from the recessed middle loggias to the upper balconies.
+    mass.box({-15.13f,52.2f,10.167f},{7.88f,104.95f,3.61f},alabaster);
+    mass.box({-16.79f,120.866f,9.693f},{4.53f,32.471f,3.82f},alabaster);
+    for(int i=0;i<4;++i) {
+        panel(mass,-16.52f,106.21f+7.44f*i,11.633f,2.626f,6.402f,pane,Glass);
+        mass.box({-16.52f,109.39f+7.44f*i,11.687f},{.129f,6.418f,.169f},steel,Metal);
+        mass.box({-16.52f,109.51f+7.44f*i,11.673f},{2.652f,.18f,.145f},steel,Metal);
+    }
+    for(float x:{-17.26f,-13.823f}) {
+        panel(mass,x,7,12.019f,1.693f,96.82f,blueRail,Glass);
+        for(int i=0;i<13;++i)
+            mass.box({x,8.1f+i*7.389f,12.081f},{1.776f,.973f,.217f},alabaster,Stone);
+    }
+    mass.box({13.962f,68.189f,10.067f},{1.275f,137.168f,3.936f},alabaster);
+    mass.box({18.43f,30.561f,10.247f},{1.687f,61.968f,4.11f},ivory,Stone);
+    mass.box({13.74f,63.374f,10.114f},{2.651f,2.758f,4.721f},ivory,Stone);
+    mass.box({-15.12f,104.56f,10.388f},{8.91f,.659f,3.946f},ivory,Stone);
+    for(int i=0;i<8;++i) {
+        float x=-9.727f+i*3.794f;
+        panel(slab,x,.218f,9.892f,3.04f,3.207f,i%3?pane:jade,Glass);
+        rail.box({x,1.797f,9.973f},{.091f,3.162f,.099f},bronze,Metal);
+        if(i==2 || i==5)
+            rail.box({x-1.713f,1.875f,10.81f},{.182f,3.652f,2.492f},ivory,Stone);
+    }
+    terrace(slab,rail,1.074f,24.653f,11.644f,1.138f,8);
+    terrace(slab,rail,16.453f,3.913f,11.936f,0,2);
+    hiltonLobby(mass);
+    for(int i=0;i<6;++i)
+        panel(top,-17.9f+3.751f*i,sky+.241f,10.451f,2.673f,2.117f,pane,Glass);
+    mass.transform(m,{},pi); top.transform(t,{},pi);
+    slab.transform(p,{},pi); rail.transform(d,{},pi);
+}
+
+inline void hiltonEast(Geo& mass,Geo& slab,Geo& rail) {
+    // Narrow side. The deep reveals and the two-height boxed frame
+    // interrupt the regular run of ribbons at the sky terrace.
+    auto side=slab.mark(),bars=rail.mark();
+    terrace(slab,rail,0,12.22f,22.956f,.284f,4);
+    for(float x:{-4.635f,-1.545f,1.545f,4.635f}) {
+        panel(slab,x,.231f,21.063f,2.482f,3.2f,jade,Glass);
+        rail.box({x,1.841f,21.166f},{.071f,3.161f,.074f},bronze,Metal);
+    }
+    slab.transform(side,{},-pi/2);
+    rail.transform(bars,{},-pi/2);
+    for(float z:{-6.596f,6.596f}) {
+        mass.box({22.15f,69.48f,z},{2.167f,139.742f,.954f},alabaster,Stone);
+        mass.box({22.721f,36.46f,z},{2.37f,73.548f,1.771f},ivory,Stone);
+    }
+    mass.box({22.83f,73.87f,0},{2.341f,1.638f,15.024f},ivory,Stone);
+    for(int i=-1;i<=1;++i)
+        mass.box({21.083f,2.897f,i*3.733f},{.128f,5.58f,3.326f},pane,Glass);
+}
+
 inline void hilton(Scene& s,const Way& w) {
     Vec3 origin=centre(w);
     Vec3 longEdge{};
@@ -72,96 +150,25 @@ inline void hilton(Scene& s,const Way& w) {
     if(longEdge.x<0) longEdge=-longEdge;
     float yaw=angle(longEdge);
     Geo mass,top,slab,rail;
-    constexpr float base=6.064f, sky=base+36*roomHeight;
-    // One double-height lobby, 36 room floors and the sky lounge.
+    constexpr float sky=hilton_front::level(36);
     mass.box({0,sky/2-.19f,0},{42.06f,sky+.38f,19.74f},sandstone);
-    for(float a:{0.f,pi}) {
-        auto m=mass.mark(),t=top.mark(),p=slab.mark(),d=rail.mark();
-        for(float sign:{-1.f,1.f}) {
-            float x=sign*20.874f;
-            mass.box({x,70.94f,8.98f},{3.887f,142.68f,4.71f},alabaster,Stone);
-            panel(mass,x,.673f,11.359f,1.803f,138.72f,pane,Glass);
-            for(float row:{6.13f,65.62f,69.22f,116.73f,133.8f})
-                mass.box({x,row,11.31f},{2.418f,.764f,.238f},alabaster,Stone);
-            slab.box({x,.166f,11.36f},{1.86f,.446f,.18f},alabaster,Stone);
-        }
-        // Broad left-hand stair core. Its lower section rises above the
-        // switch from the recessed middle loggias to the upper balconies.
-        mass.box({-15.13f,52.2f,10.167f},{7.88f,104.95f,3.61f},alabaster);
-        mass.box({-16.79f,120.866f,9.693f},{4.53f,32.471f,3.82f},alabaster);
-        for(int i=0;i<4;++i) {
-            panel(mass,-16.52f,106.21f+7.44f*i,11.633f,2.626f,6.402f,pane,Glass);
-            mass.box({-16.52f,109.39f+7.44f*i,11.687f},{.129f,6.418f,.169f},steel,Metal);
-            mass.box({-16.52f,109.51f+7.44f*i,11.673f},{2.652f,.18f,.145f},steel,Metal);
-        }
-        for(float x:{-17.26f,-13.823f}) {
-            panel(mass,x,7,12.019f,1.693f,96.82f,blueRail,Glass);
-            for(int i=0;i<13;++i)
-                mass.box({x,8.1f+i*7.389f,12.081f},{1.776f,.973f,.217f},alabaster,Stone);
-        }
-        mass.box({13.962f,68.189f,10.067f},{1.275f,137.168f,3.936f},alabaster);
-        mass.box({18.43f,30.561f,10.247f},{1.687f,61.968f,4.11f},ivory,Stone);
-        mass.box({13.74f,63.374f,10.114f},{2.651f,2.758f,4.721f},ivory,Stone);
-        mass.box({-15.12f,104.56f,10.388f},{8.91f,.659f,3.946f},ivory,Stone);
-        for(int i=0;i<8;++i) {
-            float x=-9.727f+i*3.794f;
-            panel(slab,x,.218f,9.892f,3.04f,3.207f,i%3?pane:jade,Glass);
-            rail.box({x,1.797f,9.973f},{.091f,3.162f,.099f},bronze,Metal);
-            if(i==2 || i==5)
-                rail.box({x-1.713f,1.875f,10.81f},{.182f,3.652f,2.492f},ivory,Stone);
-        }
-        terrace(slab,rail,1.074f,24.653f,11.644f,1.138f,8);
-        terrace(slab,rail,16.453f,3.913f,11.936f,0,2);
-        for(int i=0;i<8;++i)
-            panel(mass,-9.02f+3.814f*i,.206f,9.94f,3.591f,5.42f,pane,Glass);
-        mass.box({.711f,5.676f,10.273f},{26.61f,.45f,5.97f},ivory,Stone);
-        for(float x:{-10.54f,-5.63f,6.51f,11.48f}) {
-            mass.tube({x,-.27f,12.36f},{x,5.619f,12.36f},.277f,alabaster,Stone,12);
-            mass.tube({x,-.28f,12.36f},{x,.49f,12.36f},.35f,bronze,Metal,12);
-        }
-        for(int k=-6;k<=6;++k)
-            mass.box({.711f+k*1.962f,5.398f,11.617f},{.144f,.177f,3.376f},bronze,Wood);
-        for(int i=0;i<6;++i)
-            panel(top,-17.9f+3.751f*i,sky+.241f,10.451f,2.673f,2.117f,pane,Glass);
-        auto text=top.mark();
-        hiltonName(top);
-        top.transform(text,{6.37f,sky+.093f,10.456f},0,0,0,{1.31f,.982f,1});
-        // Narrow side. The deep reveals and the two-height boxed frame
-        // interrupt the regular run of ribbons at the sky terrace.
-        auto side=slab.mark(),bars=rail.mark();
-        terrace(slab,rail,0,12.22f,22.956f,.284f,4);
-        for(float x:{-4.635f,-1.545f,1.545f,4.635f}) {
-            panel(slab,x,.231f,21.063f,2.482f,3.2f,jade,Glass);
-            rail.box({x,1.841f,21.166f},{.071f,3.161f,.074f},bronze,Metal);
-        }
-        slab.transform(side,{},-pi/2);
-        rail.transform(bars,{},-pi/2);
-        for(float z:{-6.596f,6.596f}) {
-            mass.box({22.15f,69.48f,z},{2.167f,139.742f,.954f},alabaster,Stone);
-            mass.box({22.721f,36.46f,z},{2.37f,73.548f,1.771f},ivory,Stone);
-        }
-        mass.box({22.83f,73.87f,0},{2.341f,1.638f,15.024f},ivory,Stone);
-        for(int i=-1;i<=1;++i)
-            mass.box({21.083f,2.897f,i*3.733f},{.128f,5.58f,3.326f},pane,Glass);
-        mass.transform(m,{},a); top.transform(t,{},a);
-        slab.transform(p,{},a); rail.transform(d,{},a);
-    }
-    top.box({0,sky+1.298f,0},{44.222f,3.29f,20.843f},alabaster);
-    top.box({-10.25f,143.344f,-2.31f},{18.11f,2.744f,12.44f},sandstone);
-    top.box({-10.25f,147.242f,-2.31f},{17.21f,5.237f,10.54f},gunmetal,Metal);
-    for(float side:{-1.f,1.f}) {
-        for(int i=0;i<6;++i) {
-            float x=-18.91f+i*2.899f,z=-2.31f+side*5.45f;
-            for(float sign:{-1.f,1.f})
-                top.beam({x+1.445f,144.56f,z},{x+1.445f+sign*1.45f,149.81f,z},.183f,.23f,steel);
-        }
-    }
-    top.box({-10.25f,149.861f,-2.31f},{18.068f,.278f,11.19f},alabaster,Stone);
+    hiltonNorth(mass,top,slab,rail);
+    hiltonEast(mass,slab,rail);
+    hiltonLobby(mass);
+    hilton_front::west(mass);
+    hilton_front::southPiers(mass);
+    hilton_front::stacks(s,origin,yaw);
+    hilton_front::crown(top);
     put(s,mass.finish(s),origin,yaw);
     put(s,top.finish(s),origin,yaw);
+    Geo letters;
+    hiltonName(letters);
+    auto name=letters.finish(s);
+    put(s,name,origin+turn({7.74f,137.62f,11.56f},yaw),yaw,6000,{1.32f,1.09f,1.46f});
+    put(s,name,origin+turn({-6.37f,sky+.093f,-10.456f},yaw),yaw+pi,6000,{1.31f,.982f,1});
     auto floor=slab.finish(s),balcony=rail.finish(s);
     for(int i=0;i<36;++i) {
-        Vec3 pos=origin+up*(base+roomHeight*i);
+        Vec3 pos=origin+up*hilton_front::level(i);
         put(s,floor,pos,yaw,3600);
         put(s,balcony,pos,yaw,545);
     }

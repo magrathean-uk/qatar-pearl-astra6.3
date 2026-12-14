@@ -38,6 +38,23 @@ kernel void probe(texture2d<float> streets [[texture(0)]], device float* out [[b
     out[j++]=wall.x;
     streetIndirect(wall,{0,0},Asphalt,1,false);
     out[j++]=wall.x;
+    // A sunlit road, slanted view, open turf, then unaffected controls.
+    for (uint m : {uint(Asphalt),uint(Grass),uint(Stone)}) {
+        float3 d(1.f),i(1.f);
+        clearRoadLight(d,i,{1.f,0.f},m,1.f,.09f,.425f);
+        out[j++]=d.x; out[j++]=d.y; out[j++]=d.z;
+        out[j++]=i.x; out[j++]=i.y; out[j++]=i.z;
+    }
+    float3 d(1.f),i(1.f);
+    clearRoadLight(d,i,{1.f,0.f},Asphalt,1.f,.35f,.425f);
+    out[j++]=d.y; out[j++]=i.y;
+    d=i=float3(1.f);
+    clearRoadLight(d,i,{1.f,1.f},Asphalt,1.f,1.f,.425f);
+    clearRoadLight(d,i,{0.f,0.f},Grass,1.f,1.f,.425f);
+    clearRoadLight(d,i,{1.f,0.f},Grass,.48f,1.f,.425f);
+    clearRoadLight(d,i,{1.f,0.f},Asphalt,1.f,1.f,.19f);
+    clearRoadLight(d,i,{1.f,0.f},Asphalt,1.f,1.f,.6f);
+    out[j++]=d.x; out[j++]=i.z;
 }
 EOF
 xcrun -sdk macosx metal -Isrc -c "$out/probe.metal" -o "$out/probe.air"
@@ -65,7 +82,7 @@ int main(int, char** argv) { @autoreleasepool {
     auto tex=[d newTextureWithDescriptor:[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:
               MTLPixelFormatRGBA8Unorm width:w height:h mipmapped:NO]];
     [tex replaceRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0 withBytes:field.data() bytesPerRow:4*w];
-    auto buf=[d newBufferWithLength:256 options:MTLResourceStorageModeShared];
+    auto buf=[d newBufferWithLength:384 options:MTLResourceStorageModeShared];
     auto queue=[d newCommandQueue];
     auto cb=[queue commandBuffer];
     auto enc=[cb computeCommandEncoder];
@@ -85,6 +102,11 @@ int main(int, char** argv) { @autoreleasepool {
         1,1.69f,2.38f};                     // sun gate
     for (float k : {.66f,.4488f,.4488f,.4488f,1.17f,1.f,1.f}) expected.insert(expected.end(),3,k);
     expected.insert(expected.end(),2,1.f);
+    expected.insert(expected.end(),{2.30f,2.10f,2.09f,1.49f,1.38f,1.40f,
+                                    1.78f,1.65f,1.68f,2.65f,2.49f,2.46f});
+    expected.insert(expected.end(),6,1.f);
+    expected.insert(expected.end(),{2.309f,1.4522f,1.f,1.f});
+    if (expected.size()*sizeof(float)>buf.length) return 1;
     auto values=static_cast<const float*>(buf.contents);
     for (size_t i=0;i<expected.size();++i) {
         float tolerance=i==31 ? .005f : .00001f; // slightly non-square texels

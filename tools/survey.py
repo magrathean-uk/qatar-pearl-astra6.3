@@ -379,6 +379,20 @@ def main(src, dst, report=None):
         912649423: (-4.90, -0.55, 21.8), 912649422: (-4.80, -0.50, 21.8),
         539858476: (0., 0., 201.), 548147178: (0., 0., 201.)
     }
+    # EastFaces26, including the upper bands and roofs. See docs/GiardinoRow.md.
+    giardino_roofs = {1430847211: 27.5, 1430847212: 29.0, 1430847213: 26.3,
+                      1430847214: 25.9, 1430847215: 26.4, 1430847216: 26.5}
+    # The pair opposite the outdoor pool, face31 rectifications and EastFaces26.
+    # Top lips of the raised wings and the high centre. See docs/GiardinoPair.md.
+    giardino_pair = {1035280664: 30.7, 1430847218: 30.5}
+    # The curved corner before the last roundabout. Gold pilaster caps; the
+    # curve's coping is at 27.8 m. See docs/GiardinoBend.md.
+    giardino_bend = {1430847224: 30.2}
+    # Floresta Gardens, elev32 rectifications. Coping of the two front towers
+    # (measured), an estimate for the two behind and the parking deck of the
+    # base. See docs/FlorestaRow.md.
+    floresta = {1430846534: 16.0, 1430846535: 83.0, 1430846536: 84.0,
+                1430846537: 86.0, 1430846538: 86.0}
     def register(i, pts, tags):
         # Video 03 and the CGIS plan, docs/GewanFork.md. Replace only the
         # surveyed approach. Keep the through node, last six points and deck.
@@ -407,6 +421,49 @@ def main(src, dst, report=None):
             dx, dz, h = corrections[i]
             pts = [(round(x, 2) + dx, round(z, 2) + dz) for x, z in pts]
             tags = dict(tags, **{'pearl:height':str(h)})
+        # Giardino, docs/GiardinoCourt.md. The two street elevations put
+        # the crown near 30 m. Keep the source levels and any future survey.
+        if (i == 1430847217 and tags.get('osm') == 'way' and tags.get('pearl') == 'building'
+                and tags.get('building') == 'yes' and tags.get('building:levels') == '35'
+                and tags.get('pearl:height') == '120.0' and tags.get('pearl:min_height') == '0.0'
+                and not (tags.get('height') or tags.get('building:height'))):
+            tags = dict(tags, **{'pearl:height': '30.0'})
+        if (i in giardino_roofs and tags.get('osm') == 'way' and tags.get('pearl') == 'building'
+                and tags.get('building') == 'yes' and tags.get('height') == '35'
+                and tags.get('pearl:height') == '35.0' and tags.get('pearl:min_height') == '0.0'
+                and not (tags.get('building:height') or tags.get('building:levels'))):
+            tags = dict(tags, **{'pearl:height': str(giardino_roofs[i])})
+        if (i in giardino_pair and len(pts) == 4 and tags.get('osm') == 'way'
+                and tags.get('pearl') == 'building' and tags.get('building') == 'residential'
+                and tags.get('height') == '35' and tags.get('building:levels') == '7'
+                and tags.get('pearl:height') == '35.0' and tags.get('pearl:min_height') == '0.0'
+                and not tags.get('building:height')):
+            tags = dict(tags, **{'pearl:height': str(giardino_pair[i])})
+        if (i in giardino_bend and len(pts) == 12 and tags.get('osm') == 'way'
+                and tags.get('pearl') == 'building' and tags.get('building') == 'yes'
+                and tags.get('height') == '35' and tags.get('pearl:height') == '35.0'
+                and tags.get('pearl:min_height') == '0.0'
+                and not (tags.get('building:height') or tags.get('building:levels'))):
+            tags = dict(tags, **{'pearl:height': str(giardino_bend[i])})
+        # Floresta Gardens, docs/FlorestaRow.md. Raw height tags stay.
+        if (i in floresta and len(pts) == 8 and tags.get('osm') == 'way'
+                and tags.get('pearl:min_height') == '0.0' and not tags.get('building:height')
+                and ((i == 1430846534 and tags.get('pearl') == 'building'
+                      and tags.get('building') == 'yes' and not tags.get('height')
+                      and tags.get('pearl:height') == '10.0')
+                     or (i != 1430846534 and tags.get('pearl') == 'buildingpart'
+                         and tags.get('building:part') == 'yes' and tags.get('height') == '110'
+                         and tags.get('pearl:height') == '110.0'))):
+            tags = dict(tags, **{'pearl:height': str(floresta[i])})
+        # Street 181, docs/CoolCorner.md. The industrial default misses
+        # the recessed upper wing. A source height or level count wins.
+        if (i == 489605875 and len(pts) == 14 and tags.get('osm') == 'way'
+                and tags.get('pearl') == 'building' and tags.get('building') == 'industrial'
+                and tags.get('name') == 'Qatar Cool' and tags.get('pearl:height') == '9'
+                and tags.get('pearl:min_height') == '0.0'
+                and not any(tags.get(k) for k in ('height', 'building:height', 'building:levels',
+                                                  'roof:height', 'roof:levels'))):
+            tags = dict(tags, **{'pearl:height': '30.9'})
         return pts, tags
     with open(dst, 'w', encoding='utf-8', newline='\n') as f:
         f.write('PEARLMAP 1\n')

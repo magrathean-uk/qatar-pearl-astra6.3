@@ -137,6 +137,10 @@ int main() try {
     for (auto& p:kAtlas) {
         if (std::string_view(p.kind)=="fascia" || std::string_view(p.kind)=="enamel")
             require(names.count(p.name),"unused shop artwork "+std::string(p.name));
+        // Only the new bilingual legend occupies the spare strip below the shop fascias.
+        else if (std::string_view(p.name)=="fasht_legend")
+            require(std::string_view(p.kind)=="fasht" && p.x==2064 && p.y==4036 && p.w==2016 && p.h==50,
+                    "Floresta legend moved outside its reserved strip");
         else require(p.x+p.w<=2048 && p.y+p.h<=2048,"road atlas repacked outside original sheet");
     }
     Shot shots[]{

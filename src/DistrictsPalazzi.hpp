@@ -128,7 +128,7 @@ struct Quarter : Elevation {
                 float x=(i-(n-1)*.5f)*(rosePair?3.117f:1.917f);
                 float h=top?2.312f:2.063f;
                 int swatch=(j*3+i*2+int(type))%7;
-                window(x,y+.275f,1.197f,h,swatch<4?swatch%2:swatch==4?-1:-3,chalk);
+                window(x,y+.275f,1.197f,h,swatch<4?swatch%2:swatch==4?-1:-3,chalk,Plaster);
                 if (!rosePair && !top) {
                     arch(x,y+2.438f,.607f,.583f,.124f,chalk,salmon);
                     if (corso && !j) awning(x,y+2.995f,1.777f,{.699f,.417f,.449f},true);
@@ -143,7 +143,7 @@ struct Quarter : Elevation {
     // recessed between pilasters on the street and bridge-facing returns.
     void villa() {
         if (type==Bay::GardenPair)
-            for (float x : {-1.12f,1.12f}) window(x,.468f,1.218f,2.074f,1);
+            for (float x : {-1.12f,1.12f}) window(x,.468f,1.218f,2.074f,1,ivory,Plaster);
         if (type!=Bay::Garden && type!=Bay::GardenPair) for (int j=0;j<rows;++j) {
             float y=j*floorPitch;
             bool timber=type==Bay::Timber, arches=type==Bay::Venetian;
@@ -152,7 +152,7 @@ struct Quarter : Elevation {
             for (int i=0;i<n;++i) {
                 float x=(i-(n-1)*.5f)*(n==2?3.203f:1.891f);
                 float h=arches?1.914f:2.137f;
-                window(x,y+.28f,1.195f,h,(i+j)%3-1,chalk);
+                window(x,y+.28f,1.195f,h,(i+j)%3-1,chalk,Plaster);
                 if (arches) {
                     arch(x,y+2.299f,.6f,.642f,.162f,ivory,pane,ArchShape::Round,.259f,true,true);
                     if (!far) arch(x,y+2.236f,.816f,.71f,.122f,chalk,{},ArchShape::Round,.507f,false);

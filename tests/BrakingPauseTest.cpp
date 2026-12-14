@@ -51,7 +51,7 @@ int main() {
       Controls manual;
       if (route) { manual.throttle = 1; manual.reverse = true; }
       else manual.brake = 1;
-      Controls c = reverseinput::drive(rs, manual, !route, m.player().speed, dt, park);
+      Controls c = reverseinput::drive(rs, manual, !route, 0, m.player().speed, m.telemetry().gear, dt, park);
       m.step(dt, c);
       ++ticks;
     }

@@ -4,7 +4,8 @@
 // shot offsets. The five static shots ignore their capture audio and get synthesised ambience. Every random draw is its own
 // statement so GCC and Clang render the same events.
 // Build: c++ -std=c++20 -O2 -ffp-contract=off tools/film/VeneziaSound.cpp -o venezia-sound
-// Use:   venezia-sound SHOTS_DIR OUT.wav [--fps 30] [--stems DIR] [--seed N] [--target LUFS]
+// Use:   venezia-sound SHOTS_DIR OUT.wav [--fps 30] [--stems DIR] [--seed N] [--target LUFS] [--bahriya]
+// --bahriya swaps in the eastern Bahriya scene mix (own seed, scenes, levels and clip perspectives) on the same keys and timing.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -686,9 +687,85 @@ void sceneAlhambra(Scene& s) {  // low over the dark fountain basin in the plaza
   s.layer("market", -12, [&](Buf& b) { market(s, b, 0.4); stereo(b, Activity(s.sd(6)), Activity(s.sd(7)), fixed(0.4, 0, 2000, 0.6, 0.4)); });
   s.layer("birds", -15, [&](Buf& b) { sparrow(b, s.sd(40), 55.4, 3, 1.0, -0.6, 0.25, 6000); sparrow(b, s.sd(41), 57.6, 2, 0.8, 0.5, 0.25, 6000); });
 }
+// ---------------- Bahriya scenes (--bahriya) ----------------
+// The eastern trip over the same nine keys and timings: Viva pool fountain, pool clock, the LC300 on the open
+// boulevard, the roundabout, the marina, one low jet over blue tiles, then a wide sunset crane over the gardens.
+bool BAH = false;
+// A car pulling away from the camera along a bearing: tyre band and hum falling with distance, slightly flat (Doppler).
+void recede(Buf& b, Rng& r, double t0, double dur, double d0, double d1, double p0, double p1, double amp, double send) {
+  long n0 = long(t0 * SR), len = long(dur * SR);
+  double fc = r.range(650, 850) * 0.97, brown = 0;
+  Biquad tb(BP, fc, 0.8), lp, hm(LP, 140, 0.7), hp(HP, 60, 0.7);
+  for (long i = 0; i < len; i++) {
+    double u = double(i) / len, d = lerp(d0, d1, smooth(0, 1, 0.5 + 0.5 * u) * 2 - 1);
+    if ((i & 31) == 0) lp.set(LP, std::max(1500.0, 9000 - 220 * d), 0.7);
+    double w = r.white();
+    brown = 0.995 * brown + 0.05 * w;
+    double env = (6.0 / d) * smooth(0, 0.05, u) * (1 - smooth(0.75, 1, u));
+    emit(b, n0 + i, hp.run(lp.run(tb.run(w) * 1.8 + hm.run(brown) * 1.2)) * env * amp, lerp(p0, p1, u), send);
+  }
+}
+void bahBay(Scene& s) {  // crane rising over the Viva pool fountain: one central jet, palms, a far town, two birds
+  Gusts g(s.sd(1), s.mix.t0(), s.mix.t1());
+  auto rise = [&](double t) { return smooth(0, 7, t); };
+  s.layer("air", -6, [&](Buf& b) { stereo(b, Air(s.sd(2), &g, 0, 1.05, 0.07), Air(s.sd(3), &g, 0.17, 1.05, 0.07), fixed(1, 0, 14000, 0.45, 0.05)); });
+  s.layer("fountain", -2, [&](Buf& b) { stereo(b, Jet(s.sd(4), 0.7), Jet(s.sd(5), 0.7), [&](double t) { return at(lerp(9, 21, rise(t)), lerp(0.12, 0.02, rise(t)), 0.1, 0.1); }); });
+  s.layer("splashes", -9, [&](Buf& b) { Rng r(s.sd(6)); poisson(r, b.t0(), b.t1(), 5.0, [&](double t) { double a = r.logr(0.5, 1.2) * (1 - 0.5 * rise(t)); double p = r.range(-0.1, 0.25); plop(b, r, t, a, p, 0.1, 9000); }); });
+  s.layer("pool", -12, [&](Buf& b) { Rng r(s.sd(7)); poisson(r, b.t0(), b.t1(), 1.2, [&](double t) { double a = 0.5 * r.range(0.6, 1.1); double p = r.range(-0.8, 0.8); lap(b, r, t, a, p, 0.08, 3000, 0.2); }); });
+  s.layer("town", -12, [&](Buf& b) { stereo(b, Hum(s.sd(8), 0.6), Hum(s.sd(9), 0.6), fixed(1, -0.1, 2200, 0.6, 0.08)); });
+  s.layer("birds", -16, [&](Buf& b) { dove(b, s.sd(20), 2.1, 0.8, -0.6, 0.2); sparrow(b, s.sd(21), 4.9, 2, 0.8, 0.5, 0.12, 6000); });
+}
+void bahWatch(Scene& s) {  // low over the still pool towards the clock: soft edge laps, the fountain behind, palms
+  Gusts g(s.sd(1), s.mix.t0(), s.mix.t1());
+  s.layer("water", -6, [&](Buf& b) { stereo(b, Swell(s.sd(2), 0.9), Swell(s.sd(3), 0.9), fixed(0.7, 0, 6000, 0.7, 0.06)); });
+  s.layer("laps", -5, [&](Buf& b) { Rng r(s.sd(4)); poisson(r, b.t0(), b.t1(), 1.3, [&](double t) { double a = 0.7 * r.range(0.6, 1.2); double p = r.range(-0.85, 0.85); lap(b, r, t, a, p, 0.08, 3200, 0.15); }); });
+  s.layer("fountain", -8, [&](Buf& b) { stereo(b, Jet(s.sd(5), 0.6), Jet(s.sd(6), 0.6), fixed(0.5, -0.55, 7000, 0.1, 0.15)); });
+  s.layer("air", -8, [&](Buf& b) { stereo(b, Air(s.sd(7), &g, 0, 0.9, 0.06), Air(s.sd(8), &g, 0.17, 0.9, 0.06), fixed(1, 0, 12000, 0.45, 0.05)); });
+  s.layer("town", -12, [&](Buf& b) { stereo(b, Hum(s.sd(9), 0.6), Hum(s.sd(10), 0.6), fixed(1, 0.15, 2200, 0.55, 0.06)); });
+  s.layer("birds", -17, [&](Buf& b) { bulbul(b, s.sd(20), 9.4, 0.9, 0.55, 0.15, 5000); });
+}
+void bahPass(Scene& s) {  // camera ahead of the LC300 on the open boulevard; a blue sedan pulls away on the left
+  Gusts g(s.sd(1), s.mix.t0(), s.mix.t1());
+  s.layer("air", -7, [&](Buf& b) { stereo(b, Air(s.sd(2), &g, 0, 1.0, 0.05), Air(s.sd(3), &g, 0.17, 1.0, 0.05), fixed(1, 0, 13000, 0.5, 0.04)); });
+  s.layer("town", -8, [&](Buf& b) { stereo(b, Hum(s.sd(4), 0.6), Hum(s.sd(5), 0.6), fixed(1, 0, 2400, 0.6, 0.04)); });
+  s.layer("cars", -14, [&](Buf& b) { Rng r(s.sd(6)); poisson(r, b.t0(), b.t1(), 0.3, [&](double t) { double a = r.logr(0.5, 1.0); carPass(b, r, t, a, 0.05); }); });
+  s.layer("sedan", -9, [&](Buf& b) { Rng r(s.sd(7)); recede(b, r, s.s0() - 0.3, 3.6, 7, 34, -0.3, -0.85, 1.0, 0.05); });
+}
+void bahDisc(Scene& s) {  // above and behind at the roundabout; garden fountains to the left
+  Gusts g(s.sd(1), s.mix.t0(), s.mix.t1());
+  s.layer("air", -4, [&](Buf& b) { stereo(b, Air(s.sd(2), &g, 0, 1.05, 0.1), Air(s.sd(3), &g, 0.17, 1.05, 0.1), fixed(1, 0, 14000, 0.5, 0.06)); });
+  s.layer("fountains", -6, [&](Buf& b) {
+    stereo(b, Jet(s.sd(4), 0.5), Jet(s.sd(5), 0.5), fixed(1, -0.62, 8000, 0.08, 0.14));
+    stereo(b, Jet(s.sd(6), 0.4), Jet(s.sd(7), 0.4), fixed(0.6, -0.85, 6500, 0.05, 0.16));
+  });
+  s.layer("town", -8, [&](Buf& b) { stereo(b, Hum(s.sd(8), 0.6), Hum(s.sd(9), 0.6), fixed(1, 0.1, 2400, 0.6, 0.1)); });
+  s.layer("birds", -16, [&](Buf& b) { sparrow(b, s.sd(20), 38.2, 3, 0.9, 0.55, 0.12, 6000); });
+}
+void bahRunnel(Scene& s) {  // one low jet a metre off, falling on a film of water over blue tiles; nothing else close
+  Gusts g(s.sd(1), s.mix.t0(), s.mix.t1());
+  auto u = [&](double t) { return smooth(s.s0(), s.s1(), t); };
+  s.layer("jet", -2, [&](Buf& b) { stereo(b, Jet(s.sd(2), 0.32), Jet(s.sd(3), 0.32), [&](double t) { return at(lerp(1.5, 1.05, u(t)), lerp(0.1, 0.0, u(t)), 0.12, 0.06, 16000); }); });
+  s.layer("tiles", -7, [&](Buf& b) { Rng r(s.sd(4)); poisson(r, b.t0(), b.t1(), 9.0, [&](double t) { double a = r.logr(0.3, 0.9); double p = r.range(-0.35, 0.4); plop(b, r, t, a, p, 0.05, 13000); }); });
+  s.layer("film", -11, [&](Buf& b) { stereo(b, Babble(s.sd(5)), Babble(s.sd(6)), fixed(1, 0, 7000, 0.5, 0.06)); });
+  s.layer("air", -15, [&](Buf& b) { stereo(b, Air(s.sd(7), &g, 0, 0.8, 0.04), Air(s.sd(8), &g, 0.17, 0.8, 0.04), fixed(1, 0, 10000, 0.5, 0.04)); });
+  s.layer("town", -19, [&](Buf& b) { stereo(b, Hum(s.sd(9), 0.5), Hum(s.sd(10), 0.5), fixed(1, 0, 1800, 0.6, 0.05)); });
+}
+void bahAlhambra(Scene& s) {  // wide crane over the gardens to the sunset towers: breeze, far traffic, the fountain falling away
+  Gusts g(s.sd(1), s.mix.t0(), s.mix.t1());
+  auto u = [&](double t) { return smooth(s.s0() - 0.3, s.s1(), t); };
+  s.layer("breeze", -4, [&](Buf& b) { stereo(b, Air(s.sd(2), &g, 0, 1.1, 0.12), Air(s.sd(3), &g, 0.17, 1.1, 0.12), fixed(1, 0, 14000, 0.55, 0.06)); });
+  s.layer("traffic", -6, [&](Buf& b) { stereo(b, Hum(s.sd(4), 0.7), Hum(s.sd(5), 0.7), fixed(1, 0.2, 2000, 0.65, 0.12)); });
+  s.layer("cars", -14, [&](Buf& b) { Rng r(s.sd(6)); poisson(r, b.t0(), b.t1(), 0.4, [&](double t) { double a = r.logr(0.4, 0.8); carPass(b, r, t, a, 0.12); }); });
+  s.layer("fountain", -6, [&](Buf& b) { stereo(b, Jet(s.sd(7), 0.8), Jet(s.sd(8), 0.8), [&](double t) { Look k = at(lerp(9, 30, u(t)), lerp(-0.1, -0.35, u(t)), 0.1, lerp(0.12, 0.3, u(t)), 12000); k.gain *= db(-6 * u(t)); return k; }); });
+  s.layer("birds", -21, [&](Buf& b) { dove(b, s.sd(20), 56.1, 0.7, -0.5, 0.3); });
+}
+constexpr double AMB_B[9] = {-23.5, -23.5, -31.5, -25.0, -32.5, -25.0, -22.5, -21.5, -23.0};
+constexpr double CAR_B[9] = {0, 0, -19.0, -21.5, -19.0, -21.5, 0, 0, 0};
 struct SceneSpec { double rt, wet, damp; };
 constexpr SceneSpec ROOM[9] = {{0.7, 0.5, 0.45}, {0.8, 0.6, 0.45}, {0.3, 0, 0.4}, {1.0, 0.9, 0.4}, {0.3, 0, 0.4},
                                {0.6, 0.4, 0.45}, {1.0, 0.8, 0.42}, {1.2, 1.0, 0.4}, {1.3, 1.1, 0.4}};
+constexpr SceneSpec ROOM_B[9] = {{0.7, 0.45, 0.45}, {0.8, 0.5, 0.45}, {0.3, 0, 0.4}, {0.6, 0.35, 0.45}, {0.3, 0, 0.4},
+                                 {0.6, 0.4, 0.45}, {1.0, 0.8, 0.42}, {0.7, 0.4, 0.42}, {0.8, 0.45, 0.45}};
 
 // ---------------- Simulator clips ----------------
 struct Clip { std::string path; long frames = 0; int rate = 0, channels = 0, bits = 0; std::vector<double> l, r; std::string err; };
@@ -726,14 +803,18 @@ Clip readWav(const std::string& path) {
 // Exterior perspective for a clip recorded at the car: distance level, air low-pass, pan.
 struct Persp { double gain, pan, lp; };
 Persp passView(double u) {  // kerbside camera; the LC300 approaches from about 29 m to 8 m, drifting right
+  if (BAH) {  // Bahriya: camera ahead of the car on the open boulevard, 25 m closing to 8.6 m, nearly on axis
+    double f = lerp(25, 8.6, u / 6), lat = lerp(0.3, 1.0, u / 6), d = std::sqrt(f * f + lat * lat);
+    return {8.6 / d, 0.9 * lat / d, 5000 + 7000 * clamp01(1 - (d - 8.6) / 17)};
+  }
   double f = lerp(28.6, 8.2, u / 6), lat = lerp(0.2, 1.9, u / 6), d = std::sqrt(f * f + lat * lat);
   return {8.4 / d, 0.9 * lat / d, 4500 + 7000 * clamp01(1 - (d - 8) / 21)};
 }
 Persp discView(double u) {  // crane about 21 m behind and above; the car bears left at the end
-  return {1.0, -0.28 * smooth(3.8, 6, u), 5200};
+  return {1.0, (BAH ? 0.28 : -0.28) * smooth(3.8, 6, u), 5200};  // Bahriya: the car bears right
 }
 // Under the stone footbridge in nobili, about 2.8 to 4.1 s into the clip: soffit reflections on the cabin sound.
-double bridge(double u) { return smooth(2.6, 3.0, u) * (1 - smooth(3.9, 4.3, u)); }
+double bridge(double u) { return BAH ? 0.0 : smooth(2.6, 3.0, u) * (1 - smooth(3.9, 4.3, u)); }
 
 // The simulator's clips swell in from silence over their first half second. Lift that swell back to the settled level
 // (at most +12 dB, gone by 0.6 s) so a cut between two driving shots does not dip.
@@ -798,8 +879,9 @@ void placeClip(int k, const Clip& c, std::vector<double>& L, std::vector<double>
     b.l[size_t(i)] = float(xl); b.r[size_t(i)] = float(xr);
   }
   inLufs = loudness(b, sh.start, sh.start + sh.dur);
-  double g = inLufs > -150 ? db(CAR[k] - inLufs) : 0.0;
-  gainDb = inLufs > -150 ? CAR[k] - inLufs : 0.0;
+  const double car = BAH ? CAR_B[k] : CAR[k];
+  double g = inLufs > -150 ? db(car - inLufs) : 0.0;
+  gainDb = inLufs > -150 ? car - inLufs : 0.0;
   // Exact picture sync: sample 0 of the clip is the first sample of the shot, with a 3 ms safety ramp. The clip ends at
   // its cut on a short tail mirrored about the last sample, so the next shot's swell-in never leaves a gap.
   const long rin = long(0.003 * SR), tail = long((k == 5 ? 0.3 : 0.12) * SR);
@@ -833,7 +915,7 @@ bool writeWav(const std::string& path, const std::vector<double>& l, const std::
   bool ok = std::fwrite(buf.data(), 1, buf.size(), f) == buf.size();
   return std::fclose(f) == 0 && ok;
 }
-int usage() { std::fprintf(stderr, "usage: venezia-sound SHOTS_DIR OUT.wav [--fps N] [--stems DIR] [--seed N] [--target LUFS]\n"); return 2; }
+int usage() { std::fprintf(stderr, "usage: venezia-sound SHOTS_DIR OUT.wav [--fps N] [--stems DIR] [--seed N] [--target LUFS] [--bahriya]\n"); return 2; }
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -844,11 +926,14 @@ int main(int argc, char** argv) {
     else if (a == "--stems" && i + 1 < argc) stems = argv[++i];
     else if (a == "--seed" && i + 1 < argc) seed = std::strtoull(argv[++i], nullptr, 0);
     else if (a == "--target" && i + 1 < argc) target = std::atof(argv[++i]);
+    else if (a == "--bahriya") BAH = true;
     else if (!a.empty() && a[0] != '-' && dir.empty()) dir = a;
     else if (!a.empty() && a[0] != '-' && out.empty()) out = a;
     else return usage();
   }
   if (dir.empty() || out.empty() || fps < 1 || fps > 240 || target < -40 || target > -6) return usage();
+  if (BAH && seed == 0x56454e455a49ull) seed = 0x424148524959ull;
+  const char* mode = BAH ? "bahriya" : "venezia";
 
   // Load and check the four synchronised driving clips first; the static shots' capture audio is never read.
   Clip clips[9];
@@ -865,7 +950,18 @@ int main(int argc, char** argv) {
   std::vector<std::string> notes;
   for (int k = 0; k < 9; k++) {
     Scene s(k, seed);
-    switch (k) {
+    if (BAH) switch (k) {
+      case 0: bahBay(s); break;
+      case 1: bahWatch(s); break;
+      case 2: sceneCabin(s, 1.0); break;
+      case 3: bahPass(s); break;
+      case 4: sceneCabin(s, 0.5); break;
+      case 5: bahDisc(s); break;
+      case 6: sceneAft(s); break;
+      case 7: bahRunnel(s); break;
+      default: bahAlhambra(s); break;
+    }
+    else switch (k) {
       case 0: sceneBay(s); break;
       case 1: sceneWatch(s); break;
       case 2: sceneCabin(s, 1.0); break;
@@ -876,14 +972,15 @@ int main(int argc, char** argv) {
       case 7: sceneRunnel(s); break;
       default: sceneAlhambra(s); break;
     }
-    if (ROOM[k].wet > 0) reverb(s.mix, ROOM[k].rt, ROOM[k].wet, ROOM[k].damp);
+    const SceneSpec& room = BAH ? ROOM_B[k] : ROOM[k];
+    if (room.wet > 0) reverb(s.mix, room.rt, room.wet, room.damp);
     {  // keep sub-bass rumble out of the ambience; the vehicle clips carry the low end
       Biquad a1(HP, 55, 0.6), a2(HP, 55, 0.6), b1(HP, 55, 0.6), b2(HP, 55, 0.6);
       for (long i = 0; i < s.mix.len; i++) { s.mix.l[size_t(i)] = float(a2.run(a1.run(s.mix.l[size_t(i)]))); s.mix.r[size_t(i)] = float(b2.run(b1.run(s.mix.r[size_t(i)]))); }
     }
     if (k == 4)  // the cabin outside sound also lifts slightly under the footbridge
       for (long i = 0; i < s.mix.len; i++) { double u = double(s.mix.n0 + i) / SR - SHOTS[4].start, g = 1 + 0.4 * bridge(u); s.mix.l[size_t(i)] *= float(g); s.mix.r[size_t(i)] *= float(g); }
-    double m = loudness(s.mix, s.s0(), s.s1()), g = db(AMB[k] - m);
+    double m = loudness(s.mix, s.s0(), s.s1()), g = db((BAH ? AMB_B[k] : AMB[k]) - m);
     for (long i = 0; i < s.mix.len; i++) { long n = s.mix.n0 + i; double e = sceneEnv(k, double(n) / SR) * g; AL[size_t(n)] += s.mix.l[size_t(i)] * e; AR[size_t(n)] += s.mix.r[size_t(i)] * e; }
     std::string line = std::string("scene ") + SHOTS[k].key;
     char tmp[96];
@@ -911,7 +1008,7 @@ int main(int argc, char** argv) {
     for (int pass = 0; pass < 2; pass++) {
       const auto& sl = pass ? VL : AL; const auto& sr = pass ? VR : AR;
       for (long n = 0; n < N; n++) { double f = masterFade(n) * gain; l[size_t(n)] = sl[size_t(n)] * f; r[size_t(n)] = sr[size_t(n)] * f; }
-      std::string p = stems + (pass ? "/venezia-vehicles.wav" : "/venezia-ambience.wav");
+      std::string p = stems + "/" + mode + (pass ? "-vehicles.wav" : "-ambience.wav");
       if (!writeWav(p, l, r, nullptr)) { std::fprintf(stderr, "venezia-sound: cannot write %s\n", p.c_str()); return 1; }
     }
   }
@@ -926,7 +1023,7 @@ int main(int argc, char** argv) {
   for (size_t i = 15; i + 1 < mom.size() && double(i + 4) / 10 < TAIL0; i++) { double d = std::fabs(mom[i + 1] - mom[i]); if (d > step) { step = d; stepAt = double(i + 1) / 10 + 0.4; } }
   long headZero = 0;
   while (headZero < N && L[size_t(headZero)] == 0 && R[size_t(headZero)] == 0) headZero++;
-  std::printf("file=%s samples=%ld rate=%d bits=16 channels=2 fps=%d\n", out.c_str(), N, SR, fps);
+  std::printf("file=%s samples=%ld rate=%d bits=16 channels=2 fps=%d%s\n", out.c_str(), N, SR, fps, BAH ? " mode=bahriya" : "");
   std::printf("integrated_lufs=%.2f raw_lufs=%.2f gain_db=%.2f\n", gated(h, 0, h.size()), raw, 20 * std::log10(gain));
   std::printf("peak_dbfs=%.2f peak_at=%.3f limited_samples=%ld\n", 20 * std::log10(peak), peakAt, limited);
   std::printf("rms_left_db=%.2f rms_right_db=%.2f correlation=%.3f\n", 10 * std::log10(sl / N), 10 * std::log10(sr / N), slr / std::sqrt(sl * sr));

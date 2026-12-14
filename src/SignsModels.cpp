@@ -1,12 +1,20 @@
 // Sign and roadside fitting templates (Signs worker). Local frame: ground at y=0, face towards +z. See Signs.hpp.
 #include "Geo.hpp"
 #include "BoulevardSigns.hpp"
+#include "EastSpeed.hpp"
 #include "GewanSplitter.hpp"
 #include "MarinaGate.hpp"
+#include "MedinaHeads.hpp"
 #include "ParkMarker.hpp"
+#include "ParkTow.hpp"
+#include "FashtPanel.hpp"
+#include "SafliyaArch.hpp"
+#define PEARL_ENTRYPOSTS_MESH
+#include "EntryPosts.hpp"
 #include "Signs.hpp"
 #include "SignsAtlas.hpp"
 #include "TeatroPosts.hpp"
+#include "VivaPointers.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -274,6 +282,146 @@ void boulevardPost(Geo& g,const std::string& key) {
   }
   park::print(g,panel.field,kWhite,outlines);
 }
+// Drive 23 Q_8664: the 0.92 m 80 / 60 disc on a black cast standard, the
+// dark back of a plate facing the other carriageway, a white and dark
+// roadside column and two striped pins. See docs/EastSpeed.md.
+namespace east {
+namespace es=eastspeed;
+namespace bs=boulevardsigns;
+constexpr Color iron{.05f,.052f,.058f}, strap{.34f,.38f,.42f}, plate{.075f,.08f,.085f}, rim{.14f,.15f,.155f};
+constexpr Color white{.92f,.92f,.9f}, yellow{.95f,.74f,.05f}, housing{.09f,.095f,.1f}, lens{.06f,.07f,.1f};
+
+// The Q_8004 plate has the same layout (car beside 80 over lorry beside
+// 60). Scale it about its centre to the measured 0.92 m and raise it.
+bs::Loop fit(bs::Loop q) {
+  const double k=double(es::radius)/bs::radius;
+  for (auto& v:q) { v.x*=k; v.y=(v.y-bs::centre)*k+es::centre; }
+  return q;
+}
+void disc(Geo& g) {
+  const float c=es::centre, top=c+es::radius;
+  // Flared cast foot, ring, fluted lower shaft, turned collar, slim column, acorn finial.
+  g.lathe({},{0,1,0},{{0,-.04f},{es::foot,-.04f},{es::foot,.035f},{.15f,.085f},{.118f,.13f},
+      {.096f,.19f},{.082f,.30f},{.096f,.335f},{.074f,.37f},{.068f,.56f},{.088f,.60f},{.064f,.66f},
+      {.039f,.75f},{.039f,top+.02f},{.052f,top+.045f},{.03f,top+.085f},{.037f,top+.14f},{.016f,top+.23f},
+      {0,es::finial}},iron,Paint,10);
+  for (float h:{c-.17f,c+.17f}) g.box({0,h,.045f},{h>c ? .22f : .40f,.04f,.038f},strap,Metal);
+  auto panel=bs::dualLimit();
+  bs::Loop edge=fit(panel.edge), ring=fit(panel.rim), field=fit(panel.field);
+  park::backing(g,edge);
+  park::print(g,edge,park::iron,{ring});
+  park::print(g,ring,{.87f,.04f,.095f},{field});
+  std::vector<bs::Loop> outlines;
+  for (const auto& mark:panel.marks) {
+    bs::Loop outline=fit(mark.outline);
+    std::vector<bs::Loop> holes;
+    for (const auto& h:mark.holes) holes.push_back(fit(h));
+    park::print(g,outline,kBlackPaint,holes);
+    for (const auto& opening:holes) park::print(g,opening,kWhite);
+    outlines.push_back(outline);
+  }
+  park::print(g,field,kWhite,outlines);
+  // Dark plate behind the standard, seen from the east as a framed back.
+  const float y=es::plateY, w=es::plateW, h=es::plateH;
+  g.box({0,y,-.06f},{w,h,.02f},plate,Paint);
+  for (float s:{-1.f,1.f}) {
+    // Inset 1 mm so no frame face shares a plane with the plate edge.
+    g.box({0,y+s*(h*.5f-.016f),-.047f},{w-.002f,.03f,.01f},rim,Paint);
+    g.box({s*(w*.5f-.016f),y,-.047f},{.03f,h-.064f,.01f},rim,Paint);
+    g.box({0,y+s*.12f,-.036f},{.10f,.04f,.032f},strap,Metal);
+  }
+}
+void column(Geo& g) {
+  std::vector<Vec3> ring;
+  for (int i=0;i<=10;++i) {
+    float a=kPi*float(i)/10.f;
+    ring.push_back({es::columnHalfW*std::cos(a),0,es::columnFront*std::sin(a)});
+  }
+  ring.push_back({-es::columnHalfW,0,-es::columnBack});
+  ring.push_back({es::columnHalfW,0,-es::columnBack});
+  g.prism(ring,{},-.04f,es::columnH+.04f,iron,Paint);
+  std::vector<Vec3> lid;
+  for (Vec3 p:ring) lid.push_back(p*1.04f);
+  g.prism(lid,{},es::columnH,.02f,iron,Paint);
+  // White side panels from the plinth to just under the cap.
+  for (float s:{-1.f,1.f})
+    g.box({s*(es::columnHalfW+.004f),1.86f,-.105f},{.016f,2.40f,.21f},white,Paint);
+  // Two dark housings and a slotted grille on the face to oncoming traffic.
+  g.box({0,2.52f,.19f},{.17f,.15f,.07f},housing,Paint);
+  g.disc({0,2.52f,.2255f},.035f,{0,0,1},lens,Glass,12);
+  g.box({0,2.08f,.185f},{.20f,.15f,.07f},housing,Paint);
+  g.quad({-.08f,2.03f,.2205f},{.08f,2.03f,.2205f},{.08f,2.13f,.2205f},{-.08f,2.13f,.2205f},lens,Glass);
+  for (int i=0;i<4;++i) g.box({-.045f+.03f*float(i),2.95f,.195f},{.012f,.12f,.02f},kBlackPaint,Paint);
+}
+void pin(Geo& g) {
+  const float r=es::pinR;
+  const float bands[]={-.03f,.24f,.38f,.54f,.68f,.84f};
+  for (int i=0;i+1<6;++i)
+    g.lathe({},{0,1,0},{{r,bands[i]},{r,bands[i+1]}},i%2 ? kBlackPaint : yellow,Paint,12);
+  g.lathe({},{0,1,0},{{r,.84f},{r,.93f},{.085f,.97f},{.05f,.993f},{0,es::pinH}},kBlackPaint,Paint,12);
+}
+void model(Geo& g,const std::string& key) {
+  if (key==es::disc) disc(g);
+  else if (key==es::column) column(g);
+  else pin(g);
+}
+}  // namespace east
+// Street 100, Beach Centrale (Q_9102 to Q_9114): the small black cast post
+// with its fluted plinth, bulb and finial, the 0.63 m blue no-parking disc
+// with one red rising stroke, the cream bilingual panel and the white tow
+// plaque. Faces look along +z at the eastbound driver. See docs/ParkTow.md.
+namespace tow {
+namespace pt=parktow;
+constexpr Color iron{.035f,.036f,.04f}, backing{.06f,.062f,.066f};
+constexpr Color red{.80f,.06f,.09f}, blue{.04f,.20f,.62f};
+// Sixteen shallow flutes on a tapering cast plinth, outward normals.
+void fluted(Geo& g,float y0,float y1,float r0,float r1) {
+  constexpr int n=32;
+  auto at=[&](int k,float y,float r) {
+    float a=2*kPi*float(k)/n, s=(k%2) ? .88f : 1.f;
+    return Vec3{r*s*std::cos(a),y,r*s*std::sin(a)};
+  };
+  for (int k=0;k<n;++k)
+    g.quad(at(k+1,y0,r0),at(k,y0,r0),at(k,y1,r1),at(k+1,y1,r1),iron,Paint);
+}
+void flatDisc(Geo& g,Vec3 c,float r,Color colour,float z) {
+  auto start=g.mark();
+  g.disc({c.x,c.y,z},r,{0,0,1},colour,Sign,48);
+  for (size_t i=start.v;i<g.m.v.size();++i) g.m.v[i].u=g.m.v[i].v=.5f;
+}
+void model(Geo& g) {
+  const float c=pt::centre, top=c+pt::discR;
+  // Cast standard: foot ring, fluted plinth, collar, bulb, slim shaft, finial.
+  g.lathe({},{0,1,0},{{0,-.03f},{pt::foot,-.03f},{pt::foot,.02f}},iron,Paint,32);
+  fluted(g,.02f,.30f,.145f,.072f);
+  g.lathe({},{0,1,0},{{.072f,.30f},{.088f,.32f},{.088f,.345f},{.06f,.37f},{.075f,.43f},{.088f,.50f},{.08f,.56f},
+      {.055f,.61f},{.046f,.64f},{.058f,.66f},{.058f,.685f},{pt::shaftR,.70f},{pt::shaftR,top+.015f},{.052f,top+.03f},
+      {.052f,top+.05f},{.03f,top+.065f},{.034f,top+.09f},{.022f,top+.13f},{0,pt::finial}},iron,Paint,16);
+  // Disc: dark back and rolled edge, red field, blue centre, one rising stroke.
+  const float z=pt::face;
+  g.tube({0,c,z-.008f},{0,c,z-.0005f},pt::discR,backing,Metal,48);
+  flatDisc(g,{0,c,0},pt::discR,red,z);
+  flatDisc(g,{0,c,0},pt::discR*.77f,blue,z+.0015f);
+  {
+    const float h=pt::discR*.77f*.985f, w=.072f*.5f;    // lower left to upper right, seen from the road
+    Vec3 d=Vec3{1,1,0}*(1/std::sqrt(2.f)), n{-d.y,d.x,0};
+    Vec3 a=Vec3{0,c,z+.003f}-d*h, b=Vec3{0,c,z+.003f}+d*h;
+    // Square ends stay inside the blue field: corner radius sqrt(h*h+w*w) < 0.77 R.
+    g.quadUV(a-n*w,b-n*w,b+n*w,a+n*w,red,Sign,.5f,.5f,.5f,.5f);
+  }
+  for (float h:{c-.13f,c+.13f}) g.box({0,h,.024f},{.10f,.035f,.02f},backing,Metal);
+  // Cream bilingual panel and white tow plaque on black plates, clamped to the shaft.
+  struct Board { const char* panel; float w,y; };
+  for (Board b:{Board{"tow_no_parking",pt::panelW,pt::panelY},Board{"tow_plaque",pt::plaqueW,pt::plaqueY}}) {
+    const AtlasPanel* p=findPanel(b.panel);
+    if (!p) continue;
+    float h=b.w*float(p->h)/float(p->w);
+    g.box({0,b.y,.034f},{b.w+.012f,h+.012f,.016f},backing,Metal);
+    texQuad(g,{0,b.y,.0435f},{1,0,0},{0,1,0},b.w,h,*p);
+    for (float s:{-1.f,1.f}) g.box({0,b.y+s*h*.3f,.017f},{.11f,.03f,.014f},backing,Metal);
+  }
+}
+}  // namespace tow
 void yieldPost(Geo& g) {
   float S = 0.9f, H = S * 0.866f, top = 2.55f, bot = top - H;
   post(g, 0, -0.05f, top - 0.18f, 0.04f, kGalv, Metal);
@@ -441,24 +589,104 @@ void unitBack(Geo& g) {
 }
 } // namespace gewan
 
-void gantry(Geo& g, float span) {
-  const AtlasPanel& pl = *findPanel("gantry_pearl"); const AtlasPanel& pr = *findPanel("gantry_porto");
-  float hx = span * 0.5f;
-  for (float s : {-1.f, 1.f}) {
-    g.box({s * hx, 3.6f, 0.0f}, {0.5f, 7.4f, 0.5f}, kGalv, Metal);
-    g.box({s * hx, -0.05f, 0.0f}, {1.3f, 0.4f, 1.3f}, Color{0.62f, 0.60f, 0.56f}, Concrete);
-    g.box({s * hx, 7.3f, 0.0f}, {0.62f, 0.1f, 0.62f}, kGalv, Metal);
+// Pearl Boulevard portal truss (docs/PortalTruss.md, Q_12720..12730): twin round grey posts each side on a concrete plinth,
+// an open rectangular frame of verticals between two pairs of chords with dark lane-signal boxes inset in its lower bay,
+// both brown prints raised upright above the frame, a top rail on the right and a caged maintenance ladder outboard of
+// the right support. Nothing between the posts is lower than kLow - 0.08 m. Thin members are two-sided strips.
+namespace truss {
+const Color kSteel{0.64f, 0.66f, 0.68f}, kDark{0.07f, 0.075f, 0.08f}, kLens{0.17f, 0.17f, 0.15f}, kPlinth{0.62f, 0.60f, 0.56f};
+constexpr float kPZ = .45f, kPR = .17f, kLow = 5.75f, kTop = 6.9f, kMid = 6.3f;   // stock templates stay under 8.6 m
+// Surveyed truss (portalFid36): steel underside 8.05 m, top 10.22 m; prints {centre x, width, height}, left then right.
+constexpr float kSurveyLow = 8.05f, kSurveyTop = 10.22f;
+constexpr float kSurveyPrint[2][3] = {{-.85f, 5.5f, 3.4f}, {5.15f, 3.8f, 3.5f}};
+void strip(Geo& g, Vec3 p0, Vec3 p1, Vec3 n, float w, Color col = kSteel, Material m = Metal) {   // band p0 -> p1 facing n
+  Vec3 s = unit(cross(p1 - p0, n)) * (w * .5f); g.quad(p0 - s, p0 + s, p1 + s, p1 - s, col, m);
+}
+void both(Geo& g, Vec3 p0, Vec3 p1, float w) {   // the same band on the front (+z) and back (-z) faces of the frame
+  strip(g, p0 + Vec3{0, 0, kPZ}, p1 + Vec3{0, 0, kPZ}, {0, 0, 1}, w); strip(g, p0 - Vec3{0, 0, kPZ}, p1 - Vec3{0, 0, kPZ}, {0, 0, -1}, w);
+}
+void pipe(Geo& g, float x, float z, float y0, float y1, float r, int n = 10) {   // smooth round post, open ends (capped by plates)
+  uint32_t b0 = uint32_t(g.m.v.size());
+  for (int k = 0; k <= n; k++) {
+    float a = 2 * kPi * float(k) / float(n); Vec3 nr{std::cos(a), 0, std::sin(a)};
+    g.vtx({x + r * nr.x, y0, z + r * nr.z}, nr, float(k) / float(n), y0, kSteel, Metal);
+    g.vtx({x + r * nr.x, y1, z + r * nr.z}, nr, float(k) / float(n), y1, kSteel, Metal);
   }
-  g.box({0, 7.1f, 0.0f}, {span + 0.5f, 0.55f, 0.55f}, kGalv, Metal);                              // box girder
-  g.beam({-hx, 6.82f, 0.0f}, {hx, 6.82f, 0.0f}, 0.08f, 0.08f, kGalv, Metal);                    // lower chord
-  g.beam({-hx, 7.45f, 0.0f}, {hx, 7.45f, 0.0f}, 0.06f, 0.06f, kGalv, Metal);                     // handrail
-  float pw = 4.9f, ph = pw * float(pl.h) / float(pl.w), cy = 6.78f - ph * 0.5f - 0.05f;
+  for (uint32_t k = 0; k < uint32_t(n); k++) g.quad4(b0 + 2 * k + 2, b0 + 2 * k, b0 + 2 * k + 1, b0 + 2 * k + 3);
+}
+}  // namespace truss
+void gantry(Geo& g, float span) {
+  using namespace truss;
+  const AtlasPanel& pl = *findPanel("gantry_pearl"); const AtlasPanel& pr = *findPanel("gantry_porto");
+  const float hx = span * 0.5f;
+  // The surveyed span (gantry_233, docs/PortalTruss.md) is the taller filmed truss: steel from 8.05 m to 10.22 m, three
+  // full-height lane indicators, a plated underside and the two prints at their measured sizes. Every other span is the
+  // stock template, unchanged and under 8.6 m.
+  const bool surveyed = std::fabs(span - 23.3f) < .01f;
+  const float ch = surveyed ? .2f : .16f;                                   // chord section
+  const float yB = surveyed ? kSurveyLow + ch * .5f : kLow, yT = surveyed ? kSurveyTop - ch * .5f : kTop;   // chord centres
+  const float seat = surveyed ? kSurveyTop : kTop + .08f;                  // where posts and rails above the frame start
+  for (float s : {-1.f, 1.f}) {
+    const float x = s * hx; const Vec3 out{s, 0, 0};
+    g.box({x, -0.02f, 0}, {1.5f, 0.3f, 1.8f}, kPlinth, Concrete);
+    for (float z : {-kPZ, kPZ}) pipe(g, x, z, 0.f, yT + .1f, kPR);
+    g.box({x, yT + .14f, 0}, {.5f, .08f, 2 * kPZ + .3f}, kSteel, Metal);                      // cap plate over the pair
+    for (float y : {2.2f, 4.4f}) strip(g, {x, y, -kPZ}, {x, y, kPZ}, out, .1f);                // ties between the twin posts
+    strip(g, {x, 2.2f, -kPZ}, {x, 4.4f, kPZ}, out, .07f); strip(g, {x, 4.4f, kPZ}, {x, yB, -kPZ}, out, .07f);
+  }
+  for (float y : {yB, yT}) for (float z : {-kPZ, kPZ}) g.beam({-hx - .3f, y, z}, {hx + .3f, y, z}, ch, ch, kSteel);   // chords
+  const int bays = std::max(3, int(std::lround(span / 1.17f)));
+  const float vw = surveyed ? .13f : .08f;                                  // verticals read as steel sections on the survey
+  for (int k = 1; k < bays; k++) { float x = -hx + span * float(k) / float(bays); both(g, {x, yB + ch * .5f, 0}, {x, yT - ch * .5f, 0}, vw); }
+  const float pw[2] = {surveyed ? kSurveyPrint[0][1] : 4.9f, surveyed ? kSurveyPrint[1][1] : 4.9f};
+  const float ph[2] = {surveyed ? kSurveyPrint[0][2] : pw[0] * float(pl.h) / float(pl.w), surveyed ? kSurveyPrint[1][2] : pw[1] * float(pr.h) / float(pr.w)};
+  const float cx[2] = {surveyed ? kSurveyPrint[0][0] : -std::max(2.6f, .446f * hx), surveyed ? kSurveyPrint[1][0] : std::max(2.6f, .258f * hx)};
+  const float base = (surveyed ? kSurveyTop : kTop) + .2f;                  // bottom edge of both prints
+  if (surveyed) {
+    // Plated underside a hair above the chord soffit, dark under the frame, and three square lane indicators filling the
+    // frame between the chords, one over each 3.4 m lane of the 10.2 m carriageway (centre d 0 is local x -0.97).
+    g.box({0, kSurveyLow + .035f, 0}, {span - 1.8f, .05f, 2 * kPZ + .1f}, Color{0.33f, 0.34f, 0.36f}, Metal);
+    const float yc = (kSurveyLow + kSurveyTop) * .5f, sq = (kSurveyTop - kSurveyLow) - 2 * ch - .06f;
+    for (float x : {-4.37f, -.97f, 2.43f}) {
+      g.box({x, yc, 0}, {sq, sq, .7f}, kDark, Paint);
+      g.quad({x - .55f, yc - .55f, .356f}, {x + .55f, yc - .55f, .356f}, {x + .55f, yc + .55f, .356f}, {x - .55f, yc + .55f, .356f}, kLens, Paint);
+    }
+  } else {
+    both(g, {-hx, kMid, 0}, {hx, kMid, 0}, .06f);                                              // mid rail over the signal bay
+    // up to seven lane-signal boxes in the bays nearest the middle of the two prints
+    const float xm = (cx[0] + cx[1]) * .5f; std::vector<std::pair<float, float>> bay;
+    for (int k = 1; k + 1 < bays; k++) { float x = -hx + span * (float(k) + .5f) / float(bays); bay.push_back({std::fabs(x - xm), x}); }
+    std::sort(bay.begin(), bay.end()); bay.resize(std::min<size_t>(bay.size(), 7));
+    for (auto [d, x] : bay) {
+      (void)d; const float y0 = kLow + .1f, y1 = kMid - .07f, w = .3f, z = .3f;
+      g.quad({x - w, y0, z}, {x + w, y0, z}, {x + w, y1, z}, {x - w, y1, z}, kDark, Paint);
+      g.quad({x + w, y0, -z}, {x - w, y0, -z}, {x - w, y1, -z}, {x + w, y1, -z}, kDark, Paint);
+      strip(g, {x, y0, -z}, {x, y0, z}, {0, -1, 0}, 2 * w, kDark, Paint);
+      const float yc = (y0 + y1) * .5f; g.quad({x - .11f, yc - .11f, z + .005f}, {x + .11f, yc - .11f, z + .005f}, {x + .11f, yc + .11f, z + .005f}, {x - .11f, yc + .11f, z + .005f}, kLens, Paint);
+    }
+  }
   const AtlasPanel* ps[2] = {&pl, &pr};
-  for (int i = 0; i < 2; i++) {
-    float cx = (i ? 1.f : -1.f) * (hx * 0.5f - 0.1f);
-    g.box({cx, cy, 0.34f}, {pw + 0.1f, ph + 0.1f, 0.07f}, Color{0.55f, 0.35f, 0.18f}, Metal);   // brown backing plate
-    texQuad(g, {cx, cy, 0.3765f}, {1, 0, 0}, {0, 1, 0}, pw, ph, *ps[i], false, 3.f);
-    for (float hxo : {-pw * 0.4f, pw * 0.4f}) g.beam({cx + hxo, cy + ph * 0.5f, 0.3f}, {cx + hxo, 6.83f, 0.3f}, 0.06f, 0.06f, kGalv, Metal);
+  for (int i = 0; i < 2; i++) {   // the two existing prints, upright, frontmost, on two posts each above the top chord
+    const float cy = base + ph[i] * .5f;
+    g.box({cx[i], cy, .58f}, {pw[i] + .1f, ph[i] + .1f, .07f}, Color{0.55f, 0.35f, 0.18f}, Metal);
+    texQuad(g, {cx[i], cy, .6165f}, {1, 0, 0}, {0, 1, 0}, pw[i], ph[i], *ps[i], false, 3.f);
+    for (float o : {-pw[i] * .4f, pw[i] * .4f}) strip(g, {cx[i] + o, seat, .5f}, {cx[i] + o, cy + ph[i] * .5f - .05f, .5f}, {0, 0, 1}, .09f);
+  }
+  {   // top rail on the walkway, right of the right print to the right support
+    const float x0 = cx[1] - pw[1] * .5f, y0 = seat, top = seat - .08f; const int n = std::max(2, int(std::lround((hx - x0) / 1.2f)));
+    for (float y : {top + .55f, top + 1.05f}) strip(g, {x0, y, -.2f}, {hx, y, -.2f}, {0, 0, 1}, .05f);
+    for (int k = 0; k <= n; k++) { float x = x0 + (hx - x0) * float(k) / float(n); strip(g, {x, y0, -.2f}, {x, top + 1.08f, -.2f}, {0, 0, 1}, .045f); }
+  }
+  {   // caged ladder outboard of the right support (plane x = hx + .32, cage out to hx + .95)
+    const float xl = hx + .32f, xo = hx + .95f, zl = .2f, zc = .35f, yL = yT + .1f;
+    for (float z : {-zl, zl}) strip(g, {xl, .13f, z}, {xl, yL, z}, {0, 0, 1}, .05f);
+    for (float y = .45f; y < yL - .1f; y += .45f) strip(g, {xl, y, -zl}, {xl, y, zl}, {1, 0, 0}, .035f);
+    for (float y = 2.5f; y < yL; y += 1.f) {
+      strip(g, {xo, y, -zc}, {xo, y, zc}, {1, 0, 0}, .05f);
+      for (float z : {-zc, zc}) strip(g, {xl, y, z}, {xo, y, z}, {0, 0, z > 0 ? 1.f : -1.f}, .05f);
+    }
+    strip(g, {xo, 2.5f, 0}, {xo, yL, 0}, {1, 0, 0}, .05f);
+    for (float z : {-zc, zc}) strip(g, {xo, 2.5f, z}, {xo, yL, z}, {0, 0, z > 0 ? 1.f : -1.f}, .05f);
   }
 }
 void shelter(Geo& g) {   // bus shelter, open front towards +z (the carriageway), bench and a bilingual stop sign beside it
@@ -677,21 +905,7 @@ void marinaForecourt(Geo& g) {
   g.transform(mark,marina::wallOriginInKit());
 }
 
-void booth(Geo& g, bool leftHand) {   // twin arrival booth: blue walls, yellow trim and roof, big window to +z, door on the end
-  const Color blue{0.03f, 0.26f, 0.68f}, yellow{0.95f, 0.74f, 0.08f}, glass{0.04f, 0.06f, 0.09f};
-  float W = 2.3f, D = 2.0f, H = 2.45f;
-  g.box({0, 0.09f, 0}, {W + 0.35f, 0.18f, D + 0.35f}, Color{0.66f, 0.63f, 0.58f}, Stone);
-  g.box({0, 0.18f + H * 0.5f, 0}, {W, H, D}, blue, Paint);
-  for (float x : {-W / 2, W / 2}) g.box({x, 0.18f + H * 0.5f, D / 2}, {0.12f, H, 0.12f}, yellow, Paint);
-  g.box({0, 0.18f + 0.12f, D / 2 + 0.005f}, {W, 0.24f, 0.02f}, yellow, Paint);
-  g.box({0, 0.18f + H * 0.5f + 0.1f, D / 2 + 0.01f}, {1.32f, 1.05f, 0.03f}, glass, Glass);      // window
-  g.box({0, 0.18f + H * 0.5f - 0.43f, D / 2 + 0.05f}, {1.42f, 0.05f, 0.14f}, yellow, Paint);   // sill
-  float sx = leftHand ? -1.f : 1.f;
-  g.box({sx * (W / 2 + 0.01f), 0.18f + 1.05f, 0.1f}, {0.03f, 1.95f, 0.78f}, Color{0.02f, 0.20f, 0.56f}, Paint);   // door
-  g.box({sx * (W / 2 + 0.04f), 0.18f + 1.0f, 0.38f}, {0.04f, 0.05f, 0.12f}, Color{0.8f, 0.8f, 0.82f}, Chrome);
-  g.roundedBox({0, 0.18f + H + 0.16f, 0}, {W + 0.5f, 0.42f, D + 0.5f}, 0.17f, yellow, Paint, 0, 3);   // rounded yellow roof
-  g.box({0, 0.18f + H + 0.38f, 0}, {W - 0.3f, 0.06f, D - 0.3f}, Color{0.8f, 0.62f, 0.07f}, Paint);
-}
+#include "BlueBooth.hpp"   // twin Abraj arrival booths, booth(Geo&, bool); docs/BlueBooth.md
 void flagpole(Geo& g) {
   const AtlasPanel& fl = *findPanel("flag_qatar");
   const Color pole{0.30f, 0.31f, 0.34f};
@@ -755,7 +969,14 @@ Mesh makeTemplate(const std::string& key) {
   if (key == "ped_post") pedPost(g, true);
   else if (key == "ped_plain") pedPost(g, false);
   else if (key == "round_post") roundPost(g);
+  else if (vivapointers::owns(key)) return vivapointers::model(key);
   else if (boulevardsigns::owns(key)) boulevardPost(g,key);
+  else if (eastspeed::owns(key)) east::model(g,key);
+  else if (parktow::owns(key)) tow::model(g);
+  else if (fashtpanel::owns(key)) return fashtpanel::model();
+  else if (safliyaarch::owns(key)) return safliyaarch::model(key);
+  else if (entryposts::owns(key)) return entryposts::model(key);
+  else if (medinaheads::owns(std::string_view(key))) return medinaheads::mastMesh(key);
   else if (has("teatro_")) teatroposts::model(g,key);
   else if (key == "park_round_100") park::countdown(g);
   else if (key == "park_screen") park::screen(g);

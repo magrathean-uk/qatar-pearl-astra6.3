@@ -1359,8 +1359,29 @@ void placeMedinaBowls(Ctx& c, Scene& sc) {
 #include "BoulevardGarden.hpp"   // Pearl Boulevard west slip: divider bed and lawn (docs/BoulevardGarden.md)
 #define PEARL_BOULEVARDLAMPS_PLACE
 #include "BoulevardLamps.hpp"   // the six swan-necks left of the same slip (docs/BoulevardLamps.md)
+#define PEARL_CANALLAMPS_PLACE
+#include "CanalLamps.hpp"   // Street 201 crest: measured west lanterns, garden path lantern (docs/CanalLamps.md)
+#define PEARL_CANALVERGE_PLACE
+#include "CanalVerge.hpp"   // Street 201 east of the Qanat bridge: hedge on the approach, understorey beyond the water (docs/CanalVerge.md)
+#define PEARL_EASTDATES_PLACE
+#include "EastDates.hpp"   // Pearl Boulevard east median: surveyed dates and dressed standards (docs/EastDates.md)
+#define PEARL_SEVILLALAMP_PLACE
+#include "SevillaLamp.hpp"   // the dressed standard at the Street 181 mouth (docs/SevillaLamp.md)
+#define PEARL_VIVAPALMS_PLACE
+#include "VivaPalms.hpp"   // Viva Bahriya roundabout island: the eight measured dates (docs/VivaPalms.md)
+#define PEARL_PARKDATES_PLACE
+#include "ParkDates.hpp"   // Street 100 park edge after the water garden: paving clearance, surveyed dates (docs/ParkDates.md)
+#define PEARL_POOLCLEAR_PLACE
+#include "PoolClear.hpp"   // park 1033522181 pool site: generic kit off the deck and out of the fence (docs/PoolClear.md)
+#define PEARL_FASHTPALMS_PLACE
+#include "FashtPalms.hpp"   // Floresta fountain: four drum dates, hedge collars, four topiary trees (docs/FashtPalms.md)
+#define PEARL_SIGNVERGE_PLACE
+#include "SignVerge.hpp"   // Floresta approach right verge: walk, lane and fringe clear of kit, standards kept (docs/SignVerge.md)
+#define PEARL_ABRAJAPRON_PLACE
+#include "AbrajApron.hpp"   // Al Safliya Street at the Abraj towers: kit off the measured booths, arch legs, board and kiosks
 namespace pearl {
 namespace {
+#include "BoulevardMedian.hpp"
 // Corso Venezia from the canal bridge to the split island (NobiliGarden.hpp). Runs after every other
 // selection, so placements elsewhere keep their order, spacing and thinning. Generic trees, palms and
 // lamps on both pavements and every lamp on the island give way to the surveyed fixtures; low plants
@@ -1513,6 +1534,8 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   thin(c);
   auto uprights = marsa_palms::place(c, scene);
   bool gardenFork = garden201::place(c, scene);
+  canallamps_place::place(c);   // after Garden201, whose near west standard is head e
+  canalverge_place::place(c, scene);   // after the crest lamps and Garden201 stems it keeps clear of
   // Resolve only the intersecting Corso trees, after all site selections.
   if (c.lions) {
     const Vec3 from = venezia::houses::frontPit(), to = venezia::houses::rearPit();
@@ -1549,6 +1572,15 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   if (westGarden)
     westgarden::build(scene, c.kit, c.solids, c.st, [&](Vec3 p) { return c.carNear(xz(p)); });
   boulevard_site::finish(scene, boulevardBeds);   // after every other mesh
+  boulevard_median::place(c, scene);
+  eastdates_place::place(c, scene, o0);   // last: replaces only the generic median kit on its measured stretch
+  sevillalamp_place::place(c, scene, o0);   // then the one standard at the Street 181 mouth, on the same kit and dressing
+  vivapalms_place::place(c, scene, o0);   // then the roundabout island: generic kit out, eight measured dates in
+  parkdates_place::place(c, scene, o0);   // then the right park edge after the water garden: paving clear, dates in
+  poolclear_place::place(c, scene, o0);   // then the pool site behind it: generic kit off the deck and the fence line
+  fashtpalms_place::place(c, scene, o0);   // then the Floresta fountain island: generic kit out, drum dates and topiary in
+  signverge_place::place(c, scene, o0);   // then the Floresta approach right verge: walk and lane clear, fringe palms out
+  abrajapron_place::place(c, scene, o0);   // then Al Safliya Street at the Abraj towers: open walk round booths, arch, board, kiosks
   for (LandscapeSolid& s : c.solids) s.p.y += c.crestLift(xz(s.p));   // solids report the same graded base as their instances
   g_solids = std::move(c.solids); g_avoid.clear();
   Layer layer{m0, c.st, {}};

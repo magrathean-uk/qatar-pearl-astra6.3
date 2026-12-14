@@ -33,7 +33,7 @@ struct Options {
   // --blue-sky: optional cloudless daylight sky (Frame.blueSky,
   // docs/BlueSky.md), inherited by manifest lines like --haze.
   bool blueSky = false;
-  // --venezia or --gateway (src/DriveStarts.hpp): the id of the measured start
+  // --venezia, --gateway or --eastbound (src/DriveStarts.hpp): the id of the measured start
   // that set pose and demo, 0 for none. Only used to reject conflicts.
   int driveStart = 0;
 

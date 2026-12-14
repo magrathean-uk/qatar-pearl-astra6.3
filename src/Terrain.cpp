@@ -2,8 +2,12 @@
 // Portable C++20. Depends on Pearl.hpp, World.hpp, Map.hpp, MotionRoad.hpp, Roads.hpp (RoadFootprint) and Geo.hpp.
 #include "Terrain.hpp"
 #include "CanalArch.hpp"
+#include "EastLawn.hpp"
+#include "EastWalk.hpp"
 #include "FarCoast.hpp"
+#include "FashtBasin.hpp"
 #include "Geo.hpp"
+#include "LawnFringe.hpp"
 #include "Map.hpp"
 #include "MarinaCourtSurface.hpp"
 #include "MedinaFountains.hpp"
@@ -11,7 +15,10 @@
 #include "MotionRoad.hpp"
 #include "QanatGardens.hpp"
 #include "ParkGrade.hpp"
+#include "ParkPool.hpp"
 #include "Roads.hpp"
+#include "TerrainPack.hpp"
+#include "VivaWall.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -308,6 +315,7 @@ struct World {
   verge201::Grade park{map};
   PolySet land, beach, grass, paved, beds, bare, buildings, waterA, waterB, waterC;
   medina_fountains::Sites fountains;
+  fashtbasin::Site fasht{map};  // Floresta fountain, pool 1035280668 in roundabout 151530851 (FashtBasin.hpp)
   std::vector<const Way*> landWays;
   Cutter cut;                 // tunnel corridors and sea-level / lagoon water cut out of the ground
   Cutter trench;              // tunnel corridors only (also cuts the sea)
@@ -332,6 +340,7 @@ struct World {
         else if (t == WLagoon) waterB.add(w.pts, clockPond(w));
         else {
           if (t == WFountain) fountains.record(w, waterC.rings.size());
+          if (t == WPool) fasht.record(w, waterC.rings.size());
           waterC.add(w.pts, t);
         }
       } else if (k == "area" || k == "plaza") {
@@ -884,6 +893,7 @@ struct Builder {
       const auto& r = W.waterC.rings[ri]; bool fountain = W.waterC.tag[ri] == WFountain;
       if (fountain) st.inlandWater++; else st.pools++;
       if (fountain && W.fountains.build(scene, ri)) continue;
+      if (!fountain && W.fasht.owns(ri)) { fashtbasin::build(scene, W.fasht); continue; }  // replaces the generic pool
       float wy = fountain ? 0.34f : kPool, top = fountain ? 0.44f : 0.035f;
       std::vector<uint32_t> t = Geo::triangulate(r);
       for (size_t i = 0; i + 2 < t.size(); i += 3) emitChunked(water, {r[t[i]], r[t[i + 1]], r[t[i + 2]]}, wy, fountain ? lagoon : pool);
@@ -1172,7 +1182,9 @@ struct Builder {
     s.m.clear();
   }
   void finish(size_t meshStart) {
+    const size_t groundStart = scene.meshes.size();
     flush(near, &st.groundChunks); flush(farG, &st.farChunks);
+    terrain_pack::pack(std::span(scene.meshes).subspan(groundStart));  // TerrainPack hook: exact ground vertex packing
     st.farChunks += farcoast::append(scene, W.land.rings, kLand, kFarDrop, kSea);
     size_t waterStart = scene.meshes.size(); flush(water, nullptr); st.waterMeshes = scene.meshes.size() - waterStart;
     for (size_t i = waterStart; i < scene.meshes.size(); i++) st.waterBytes += scene.meshes[i].v.size() * sizeof(Vertex) + scene.meshes[i].i.size() * 4;
@@ -1213,6 +1225,12 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   qanat::build(scene, map);
   medina_splash::build(scene, map);
   marinacourt::build(scene, map);
+  eastlawn::build(scene, eastlawn::Surface(w));
+  eastwalk::build(scene, eastwalk::Surface(w));  // EastWalk hook: Street 100 right park edge
+  vivawall::build(scene, w);
+  lawnfringe::build(scene, map);  // LawnFringe hook: Street 201 kerbed grass tips
+  parkpool::build(scene, parkpool::Surface(map));  // ParkPool hook: Drive 23 pool in park 1033522181
+  if (!w.fasht.ok) b.st.notes.push_back(w.fasht.why);  // FashtBasin hook: generic pool kept
   b.finish(m0);
   b.st.instances = scene.objects.size() - o0;
   return b.st;
@@ -1223,7 +1241,10 @@ void buildTerrain(Scene& scene, const MapData& map) { (void)buildTerrainStats(sc
 struct TerrainField::Impl {
   World w;
   marinacourt::detail::Surface court;
-  explicit Impl(const MapData& m) : w(m), court(m) {}
+  eastlawn::Surface boulevard;
+  eastwalk::Surface walk;
+  parkpool::Surface pool;
+  explicit Impl(const MapData& m) : w(m), court(m), boulevard(w), walk(w), pool(m) {}
 };
 TerrainField::TerrainField(const MapData& m) : m(std::make_unique<Impl>(m)) {}
 TerrainField::~TerrainField() = default;
@@ -1243,16 +1264,22 @@ static Ground groundKind(const World& w, float x, float z, float* lagoonLevel = 
 }
 Ground TerrainField::kind(float x, float z) const {
   Ground kind; float height;
+  if (m->pool.sample(x,z,kind,height)) return kind;
+  if (m->walk.sample(x,z,kind,height)) return kind;
+  if (m->boulevard.sample(x,z,kind,height)) return kind;
   return m->court.sample(x,z,kind,height) ? kind : groundKind(m->w, x, z);
 }
 float TerrainField::height(float x, float z) const {
   Ground kind; float height;
+  if (m->pool.sample(x,z,kind,height)) return height;
+  if (m->walk.sample(x,z,kind,height)) return height;
+  if (m->boulevard.sample(x,z,kind,height)) return height;
   if (m->court.sample(x,z,kind,height)) return height;
   float lagoonLevel = kLagoon;
   switch (groundKind(m->w, x, z, &lagoonLevel)) {
     case Ground::Sea: case Ground::Canal: return kSea;
     case Ground::Lagoon: return lagoonLevel;
-    case Ground::Pool: return kPool;
+    case Ground::Pool: { float y; return m->w.fasht.sample(x, z, y) ? y : kPool; }  // FashtBasin: rendered top
     case Ground::Beach: return kBeach;
     case Ground::Grass: {
       const auto& park=m->w.park;

@@ -398,11 +398,117 @@ struct TileData { float4 means[Count+2], modulation[Count+2]; }; // + Merchants,
 #include "LeafLight.metal.h"
 #include "MarsaStone.metal.h"
 #include "AlhambraStone.metal.h"
+#include "MarkWear.metal.h"
+#include "VergeWater.metal.h"
+#include "ParkApron.metal.h"
+#include "Aggregate.metal.h"
+#include "PoolLight.metal.h"
+#if PEARL_AGGREGATE
+// The ordinary material pipeline (including standalone probes) needs no
+// aggregate code or texture. Only the road pipeline opts in at creation.
+constant bool roadAggregate [[function_constant(1)]];
+constant bool useAggregate = is_function_constant_defined(roadAggregate) ? roadAggregate : false;
+#endif
 // Carriageway UVs repeat every four metres. The survey tile spans 2.35 m.
 // Tagged date palm trunks (DateTrunk.metal.h) sample the standard bark mapping.
 inline float2 surfaceUV(uint m,float2 uv) {
     return m==Asphalt ? uv*1.702128f : (m==Bark ? dateTrunk::plain(uv) : uv);
 }
+// Hanging basket flower balls (EastBaskets.hpp kBloomV): solid Leaves, U .5, V -24576
+// on every vertex. World-locked bougainvillea: a warped, rotated three-octave clump field sets
+// where the pink masses and the leaf gaps sit; two jittered 3D petal layers on unaligned
+// rotated lattices (about 4 cm bract clusters, then 2.4 cm bracts overlapping them) carry
+// raspberry to light pink with white flecks, leaf where the clump thins or the vertex tint is
+// green. Gaps are shaded bract or leaf, never black. Each layer and octave fades to its mean as
+// its lattice approaches a pixel, so nothing shimmers or shows a grid.
+namespace basketBloom {
+inline bool tagged(float2 uv) { return uv.y<-24000.f && uv.y>-25000.f && uv.x>=0.f && uv.x<=1.f; }
+inline float3 hash(float3 c) {
+    uint3 q=uint3(int3(c)+int3(1<<20))*uint3(1597334677u,3812015801u,2798796415u);
+    uint h=(q.x^q.y^q.z)*1597334677u;
+    return float3(uint3(h,h*747796405u,h*2891336453u)>>8)*(1.f/16777216.f);
+}
+// Two orthonormal turns that keep every lattice off the world axes and off each other.
+inline float3x3 turnA() { return float3x3(float3(0.f,.8f,.6f),float3(-.8f,.36f,-.48f),float3(-.6f,-.48f,.64f)); }
+inline float3x3 turnB() { return float3x3(float3(.6f,0.f,-.8f),float3(.48f,.8f,.36f),float3(.64f,-.6f,.48f)); }
+inline float vnoise(float3 x) {
+    float3 i=floor(x), f=fract(x), u=f*f*(3.f-2.f*f);
+    float a=hash(i).x, b=hash(i+float3(1,0,0)).x, c=hash(i+float3(0,1,0)).x, d=hash(i+float3(1,1,0)).x;
+    float e=hash(i+float3(0,0,1)).x, g=hash(i+float3(1,0,1)).x, h=hash(i+float3(0,1,1)).x, k=hash(i+float3(1,1,1)).x;
+    return mix(mix(mix(a,b,u.x),mix(c,d,u.x),u.y),mix(mix(e,g,u.x),mix(h,k,u.x),u.y),u.z);
+}
+// Three rotated, offset octaves; each fades to its mean .5 as its lattice nears a pixel (w).
+inline float fbm(float3 x, float w) {
+    float v=0.f, a=.5f, sum=0.f;
+    for (int o=0; o<3; ++o) {
+        v+=a*mix(vnoise(x),.5f,smoothstep(.3f,.8f,w));
+        sum+=a; a*=.5f; w*=2.03f;
+        x=turnA()*x*2.03f+float3(17.3f,-5.1f,9.7f);
+    }
+    return v/sum;
+}
+// Jittered 3D feature points, nearest of the 2x2x2 surrounding cells: nearest and second distance,
+// and the nearest cell for its colour. A surface slicing 3D points gives petals of varied size.
+struct Petal { float d1, d2; float3 cell; };
+inline Petal petals(float3 x) {
+    float3 b=floor(x-.5f);
+    Petal r={9.f,9.f,b};
+    for (int k=0; k<8; ++k) {
+        float3 o=b+float3(float(k&1),float((k>>1)&1),float((k>>2)&1));
+        float d=length(x-(o+.2f+.6f*hash(o)));
+        if (d<r.d1) { r.d2=r.d1; r.d1=d; r.cell=o; } else r.d2=min(r.d2,d);
+    }
+    return r;
+}
+inline float3 tone(float t) {   // raspberry, magenta, hot pink, light pink (linear)
+    t=saturate(t);
+    return t<.4f ? mix(float3(.46f,.018f,.10f),float3(.66f,.03f,.26f),t*2.5f)
+         : t<.8f ? mix(float3(.66f,.03f,.26f),float3(.86f,.09f,.40f),(t-.4f)*2.5f)
+                 : mix(float3(.86f,.09f,.40f),float3(.92f,.34f,.58f),(t-.8f)*5.f);
+}
+inline float3 leafTone(float t) { return mix(float3(.030f,.062f,.018f),float3(.080f,.130f,.036f),saturate(t)); }
+// One petal layer at lattice x: bract (or leaf) blobs over gap, with petal outlines, white flecks.
+inline float3 layer(float3 x, float leafy, float tilt, float white, float3 gap, thread float& mask) {
+    Petal c=petals(x);
+    float3 id=hash(c.cell+53.f);
+    float r=.42f+.2f*id.z;
+    mask=1.f-smoothstep(r*.5f,r,c.d1);
+    bool leaf=id.x<leafy;
+    float3 col=leaf ? leafTone(id.y)*(.85f+.3f*id.z) : tone(id.y*.85f+tilt)*(.88f+.24f*id.z);
+    if (!leaf && fract(id.y*7.31f+id.z)<white) col=mix(col,float3(.84f,.82f,.80f),1.f-smoothstep(.05f,.12f,c.d1));
+    col*=mix(.8f,1.f,smoothstep(0.f,.16f,c.d2-c.d1));
+    return mix(gap,col,mask);
+}
+inline float3 surface(float3 p, float3 tint, thread float& cavity) {
+    float green=smoothstep(-.03f,.03f,tint.g-tint.r);
+    float pale=smoothstep(.55f,.85f,min(tint.r,min(tint.g,tint.b)));
+    // domain warp: a 9 cm field nudges both petal lattices by up to 2 cm
+    float3 wq=p*11.f;
+    float3 warp=float3(vnoise(wq),vnoise(turnB()*wq+3.1f),vnoise(turnA()*wq-7.7f))-.5f;
+    float3 pw=p+warp*(.045f*(1.f-smoothstep(.3f,.8f,length(fwidth(wq)))));
+    // clump density from 12 cm down: pink masses, thinner leafy patches, soft cavities between
+    float3 cq=turnB()*pw*8.3f;
+    float clump=fbm(cq,length(fwidth(cq)));
+    float leafy=saturate(.16f+.55f*green+1.3f*(.5f-clump));
+    float tilt=.35f*(clump-.5f)+.08f;
+    float white=.18f+.5f*pale;
+    float3 cellMean=mix(tone(.47f+tilt),leafTone(.5f),leafy);
+    float3 gap=mix(tone(.15f+tilt)*.55f,leafTone(.35f)*.8f,leafy);
+    // bract clusters, then smaller bracts overlapping them on another turn and offset
+    float3 x1=turnA()*pw*25.f+float3(.37f,-.11f,.53f), x2=turnB()*pw*41.f-float3(1.9f,.7f,-2.3f);
+    float f1=1.f-smoothstep(.35f,.9f,length(fwidth(x1))), f2=1.f-smoothstep(.35f,.9f,length(fwidth(x2)));
+    float m1=0.f, m2=0.f;
+    float3 mean1=mix(gap,cellMean,.72f);
+    float3 c=mean1;
+    if (f1>0.f) c=mix(mean1,layer(x1,leafy,tilt,white,gap,m1),f1);
+    float3 top=cellMean;
+    if (f2>0.f) top=mix(cellMean,layer(x2,leafy*1.1f,tilt+.1f,white,cellMean,m2),f2);
+    c=mix(c,top,mix(.55f,.9f*m2,f2));
+    float m=mix(.72f,max(m1,m2),f1);
+    cavity=mix(.82f,1.f,smoothstep(.25f,.6f,clump))*mix(.86f,1.f,m);
+    return c;
+}
+}  // namespace basketBloom
 fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer(0)]],
                           texture2d<float> noise [[texture(0)]],
                           texture2d_array<float> albedos [[texture(1)]],
@@ -411,6 +517,9 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
                           texture2d<float> streets [[texture(4)]],
                           texture2d<float> signs [[texture(5)]],
                           texture2d<float> shore [[texture(6)]],
+#if PEARL_AGGREGATE
+                          texture2d<float> aggregateField [[texture(7), function_constant(useAggregate)]],
+#endif
                           constant TileData& stats [[buffer(1)]]) {
     if (i.mat==passenger::marked) passenger::decode(i,view);
     if (i.mat==traffic::marked) traffic::decode(i,view);
@@ -500,6 +609,11 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             break;
         }
         case Leaves:
+            if (basketBloom::tagged(i.uv)) {
+                base=basketBloom::surface(p,base,cavity);
+                rough=.62f;
+                break;
+            }
             base *= 1+.32f*stain+.16f*grain+.28f*(fine.r-.5f);
             bump = micro*.29f;
             rough = .57f+.24f*pores;
@@ -524,8 +638,13 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
             cavity = .95f-.22f*smoothstep(.69f,.91f,fine.a+grain*.2f);
             rough = .68f;
             bump = micro*.07f;
+            markWear::apply(i,view,noise,rotated,coarse,fine,base,rough);
             break;
         case Water: {
+            if (poolLight::tagged(i.uv)) {  // PoolLight hook: Beach Centrale pool (docs/PoolLight.md)
+                poolLight::apply(i.uv,i.p,p,coarse.r,view,noise,base,n,rough);
+                break;
+            }
             float shelter = 0;
             if(view.pad0 & 2u) {
                 float open = pearlStreetLighting(streets,p,float3(0,1,0),0).visibility;
@@ -691,8 +810,13 @@ fragment GBuffer material(Pixel i [[stage_in]], constant ViewData& view [[buffer
         }
     }
     if (trunk) base *= trunkTint;
+#if PEARL_AGGREGATE
+    if (useAggregate) aggregate::apply(i,view,aggregateField,base,n,rough);
+#endif
     marsaStone::apply(i,view,coarse,fine,base,cavity,n,rough);
     alhambraStone::apply(i,view,coarse,fine,base,cavity,n,rough);
+    parkApron::apply(i,view,p,coarse,fine,base,n,rough);
+    vergeWater::apply(i,view,p,fine,base,n,rough);
     // One spare code in the two-bit alpha distinguishes static reflectors
     // from the car. Both stay below the existing .5 temporal exclusion.
     float motionClass=i.dynamicObject ? 0.f : 1.f;
@@ -1284,6 +1408,23 @@ inline void streetIndirect(thread float3& indirect, StreetExposure e, uint m, fl
     if (m==Leaves || m==Grass || m==Bark) indirect*=1.f-.32f*e.noon;
     if (m==Asphalt) indirect*=1.f+.17f*e.noon;
 }
+inline void clearRoadLight(thread float3& direct, thread float3& indirect,
+                           StreetExposure exposure, uint m, float up, float nv, float sunY) {
+    // The afternoon film shows a broad, warm diffuse lift on open roads and turf.
+    // Fade the correction out near sunset, at midday and inside tight streets.
+    if ((m==Asphalt || m==Grass) && exposure.noon>0.f) {
+        float open = exposure.noon*(1.f-exposure.meter)*smoothstep(.59f,.96f,up);
+        float weight = open*smoothstep(.26f,.425f,sunY)*(1.f-smoothstep(.425f,.59f,sunY));
+        if (m==Asphalt) {
+            weight *= 1.f+.19f*smoothstep(.09f,.35f,nv);
+            direct   *= 1.f+weight*float3(1.30f,1.10f,1.09f);
+            indirect *= 1.f+weight*float3(.49f,.38f,.40f);
+        } else {
+            direct   *= 1.f+weight*float3(.78f,.65f,.68f);
+            indirect *= 1.f+weight*float3(1.65f,1.49f,1.46f);
+        }
+    }
+}
 // The high bits on a petal carry its pigment, never recess coverage.
 inline void dayResponse(thread float3& albedo, thread float3& direct, thread float3& indirect,
                         float4 paint, uint m, float3 n, float shadow, float signedNL,
@@ -1436,6 +1577,7 @@ fragment float4 lighting(float4 frag [[position]], constant ViewData& v [[buffer
     }
     dayResponse(albedo,direct,indirect,paint,m,n,shadow,signedNL,sun,dust,lowSun);
     streetIndirect(indirect,exposure,m,n.y,ownColour || iron);
+    clearRoadLight(direct,indirect,exposure,m,n.y,nv,sun.y);
     float3 light = albedo*(indirect+direct*(1-f0));
     if(m==Water) light *= 1.06f;
     if (leaf) {
@@ -1583,6 +1725,7 @@ float3 localEnvironment(float3 fallback, float3 p, float3 n, float3 r, constant 
 }
 
 #include "LagoonSpray.metal.h"
+#include "LawnSpray.metal.h"
 #include "Windscreen.metal.h"
 float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m, float3 base,
                     constant ViewData& v, depth2d<float> depth, texture2d<float> light,
@@ -1672,6 +1815,11 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
     if (raw>0) {
         float4 paint = colour.read(px);
         uint m = gMaterial(paint.a);
+        if (vergeWater::road(m) && vergeWater::nearby(v)) {
+            float z=eyeDepth(raw,v);
+            if (vergeWater::inDepthRange(z,v))
+                vergeWater::reflectFilm(scene,rayAt(uv,v)*z,z,px,v,depth,light,surface,skySpec,golden);
+        }
         if (m==Water || m==Glass || m==Facade || m==Metal || m==Chrome || m==Paint) {
             float4 s = surface.read(px);
             if (m==Water) s.xyz=water::unpack(s.xyz);
@@ -1687,6 +1835,9 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
     }
     if (v.pad0&lagoonSpray::flag)
         scene=lagoonSpray::apply(scene,uv,raw,raw>0 ? gMaterial(colour.read(px).a) : uint(Count),v);
+#if PEARL_LAWN_SPRAY
+    scene=lawnSpray::apply(scene,uv,raw,v);
+#endif
     // Keep a scalar from actual scene radiance (including traced highlights)
     // in the otherwise unused film alpha. It never enters temporal history.
     float energy=1;

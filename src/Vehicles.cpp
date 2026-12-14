@@ -643,7 +643,27 @@ struct Nearby {
   }
 };
 
-void pushCar(std::vector<Instance>& out, const Fleet& f, uint32_t s, const Pose& p, Color paint, bool braking, bool taxi, bool full, float farD) {
+// Ground under each rigid wheel centre, NaN where unusable (non-finite, other tier). False when no wheel is usable.
+bool wheelGround(const WheelGround& g, const Spec& S, const Pose& p, float h[4]) {
+  if (!std::isfinite(p.p.x + p.p.y + p.p.z + p.yaw + p.pitch + p.roll)) return false;
+  Pose q = p; q.roll = bodyRoll(p); bool any = false;
+  for (int w = 0; w < 4; w++) {
+    Vec3 at = carToWorld(q, wheelCentre(S, w));
+    float y = g.height(g.ctx, at, p.p.y), gap = at.y - S.wr - y;
+    bool ok = std::isfinite(y) && std::fabs(gap) < kWheelTier;
+    h[w] = ok ? y : NAN; any |= ok;
+  }
+  return any;
+}
+// Traffic pitch carries acceleration only: add the axle ground difference over the wheelbase.
+void gradeBody(const Spec& S, Pose& p, const float h[4]) {
+  auto axle = [&](int a) { return std::isfinite(h[a]) && std::isfinite(h[a + 1]) ? .5f * (h[a] + h[a + 1]) : std::isfinite(h[a]) ? h[a] : h[a + 1]; };
+  float rise = axle(0) - axle(2);
+  if (std::isfinite(rise)) p.pitch += clampf(std::atan2(rise, S.wheelbase), -kGradeMax, kGradeMax);
+}
+
+void pushCar(std::vector<Instance>& out, const Fleet& f, uint32_t s, const Pose& p, Color paint, bool braking, bool taxi, bool full, float farD,
+             const float* seat = nullptr) {
   const Spec& S = spec(s);
   float roll = bodyRoll(p);
   if (!full) { out.push_back(inst(f.extra[kLod + s], p.p, p.yaw, paint, 0, farD, p.pitch, roll)); return; }
@@ -656,12 +676,14 @@ void pushCar(std::vector<Instance>& out, const Fleet& f, uint32_t s, const Pose&
     Vec3 wc = wheelCentre(S, w); bool leftSide = wc.x < 0, frontAxle = w < 2;
     float yaw = p.yaw + (frontAxle ? p.steer : 0.f) + (leftSide ? kPi : 0.f);
     float spin = std::fmod(p.spin, 2 * kPi);
-    out.push_back(inst(f.wheels[s], carToWorld(q, wc), yaw, {1, 1, 1}, 0, farD, leftSide ? spin : -spin, 0));
+    Vec3 at = carToWorld(q, wc);
+    if (seat && std::isfinite(seat[w])) at.y = clampf(seat[w] + S.wr, at.y - kWheelTravel, at.y + kWheelTravel);
+    out.push_back(inst(f.wheels[s], at, yaw, {1, 1, 1}, 0, farD, leftSide ? spin : -spin, 0));
   }
 }
 }  // namespace
 
-void drawFleet(Frame& f, const Fleet& fl, const Pose& player, const std::vector<TrafficCar>& traffic, bool cockpit) {
+void drawFleet(Frame& f, const Fleet& fl, const Pose& player, const std::vector<TrafficCar>& traffic, bool cockpit, const WheelGround* g = nullptr) {
   f.drivingLights={};
   if (!built(fl)) return;
   const Vec3 cam = f.camera.p;
@@ -669,6 +691,10 @@ void drawFleet(Frame& f, const Fleet& fl, const Pose& player, const std::vector<
   f.dynamic.reserve(f.dynamic.size() + 8 + traffic.size() * 8);
   const bool hidden = !(std::fabs(player.p.x) < 1e6f && std::fabs(player.p.z) < 1e6f);
   Nearby nearby;
+  if (g && !g->height) g = nullptr;
+  const float reach = g ? std::max(0.f, std::min(g->reach, g_state.lodStart)) : 0.f;
+  std::vector<TrafficCar> graded;   // near traffic with its ground pitch; reserved so Nearby pointers stay valid
+  if (g) graded.reserve(traffic.size());
   if (!hidden) {
     if (f.night) appendLight(f,player,1,g_state.braking,cockpit,1.f,1.f);
     if (cockpit) {
@@ -677,7 +703,10 @@ void drawFleet(Frame& f, const Fleet& fl, const Pose& player, const std::vector<
       float wheelAngle = clampf(player.steer * 11.f, -3.2f, 3.2f);
       f.dynamic.push_back(inst(fl.steering, carToWorld(player, kHub), player.yaw, {1, 1, 1}, 0, 1e9f, player.pitch - kWheelTilt, player.roll + wheelAngle));
     } else {
-      pushCar(f.dynamic, fl, 1, player, g_state.paint, g_state.braking, false, true, 1e9f);
+      float h[4], h0 = g ? g->height(g->ctx, player.p, player.p.y) : NAN;
+      bool airborne = std::isfinite(h0) && player.p.y - h0 > kWheelAir;
+      bool seat = g && !airborne && wheelGround(*g, spec(1), player, h);
+      pushCar(f.dynamic, fl, 1, player, g_state.paint, g_state.braking, false, true, 1e9f, seat ? h : nullptr);
     }
   }
   // Simulated cars have stable IDs. Only anonymous test or preview inputs need position matching.
@@ -699,11 +728,18 @@ void drawFleet(Frame& f, const Fleet& fl, const Pose& player, const std::vector<
     }
     Vec3 d = c.pose.p - cam; float d2 = dot(d, d);
     if (d2 > far2) continue;
-    if (f.night) nearby.consider(c,d2);
-    pushCar(f.dynamic, fl, s, c.pose, paintColour(s, seed), c.braking, isTaxi(s, seed), d2 < lod2, g_state.farCull + 60.f);
+    const TrafficCar* car = &c; float h[4]; bool seat = false;
+    if (g && d2 < reach * reach && wheelGround(*g, spec(s), c.pose, h)) {
+      graded.push_back(c); gradeBody(spec(s), graded.back().pose, h); car = &graded.back(); seat = true;
+    }
+    if (f.night) nearby.consider(*car,d2);
+    pushCar(f.dynamic, fl, s, car->pose, paintColour(s, seed), c.braking, isTaxi(s, seed), d2 < lod2, g_state.farCull + 60.f, seat ? h : nullptr);
   }
   if (f.night) nearby.append(f);
   T.erase(std::remove_if(T.begin(), T.end(), [&](const State::Track& t) { return !t.used && f.time - t.seen > 1.0f; }), T.end());
+}
+void drawVehicles(Frame& fr, const Fleet& fl, const Pose& pl, const std::vector<TrafficCar>& t, bool cockpit, const WheelGround& g) {
+  drawFleet(fr, fl, pl, t, cockpit, &g);
 }
 }  // namespace pearl::vehicles
 

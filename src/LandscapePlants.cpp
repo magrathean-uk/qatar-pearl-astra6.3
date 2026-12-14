@@ -7,7 +7,162 @@ using namespace kit;
 namespace {
 // A foliage mass: one spray cluster at the end of a scaffold branch. Several masses with clear sky between them make the
 // crown (broad summer specimen) instead of one ellipsoid; the layout is drawn before any LOD-dependent work so all LODs agree.
-struct Mass { Vec3 c, rad; Color tint; float weight; };
+struct Mass { Vec3 c, rad; Color tint; float weight; Vec3 tips[3]; int end; };
+
+// A non-negative anchor is the index of one fixed corner of a near card.
+constexpr int freeSpray = -1, fixedSpray = -2;
+struct Spray {
+  Vec3 root, up, side;
+  float width, height;
+  Leaf leaf;
+  Color colour;
+  Vec3 normal;
+  float bend;
+  bool mirror;
+  int anchor = freeSpray;
+  Vec3 centre() const { return root + up * (.5f * height); }
+  void draw(Geo& g, int rows) const {
+    card(g, root, up, side, width, height, leaf, colour, normal, .55f, bend, mirror, rows);
+  }
+};
+
+// Landscape.cpp fits the low crown to lanes using cumulative radial maxima.
+// Keep the actual shoots responsible for those maxima and the surveyed peak.
+// Other sprays may be trained up or in, without changing which trees are planted.
+struct CrownFit {
+  struct Limit { float value = 0; int shoot = -1; int vertex = -1; };
+  Limit reach[32][12]{}, peak;
+  static int sector(Vec3 p) {
+    float a = std::atan2(p.z, p.x);
+    if (a < 0) a += 2 * PI;
+    return std::min(31, int(a / (2 * PI) * 32));
+  }
+  Geo trial;
+  const std::vector<Vertex>& corners(const Spray& s) {
+    trial.m.v.clear();
+    trial.m.i.clear();
+    s.draw(trial, 2);
+    return trial.m.v;
+  }
+  void record(const Spray& s, int i) {
+    int j = -1;
+    for (const auto& v : corners(s)) {
+      ++j;
+      Vec3 p = v.p;
+      if (p.y > peak.value) peak = {p.y, i, j};
+      if (p.y >= 6) continue;
+      auto& ray = reach[sector(p)];
+      float radius = std::hypot(p.x, p.z);
+      for (int b = std::max(0, int(2*p.y)); b < 12; ++b)
+        if (radius > ray[b].value) ray[b] = {radius, i, j};
+    }
+  }
+  // Translate the whole twig vertically. Never flatten the bottom row of
+  // a card or cut it off at the branch line.
+  bool seat(Spray& s, float tolerance) {
+    float lift = -tolerance, ceiling = tolerance;
+    for (const auto& v : corners(s)) {
+      Vec3 p = v.p;
+      // Allow for rounding when the offset is added to the card's root.
+      float margin = tolerance > 0 ? .002f : 0.f;
+      ceiling = std::min(ceiling, peak.value-margin-p.y);
+      if (p.y-tolerance < 6) {
+        auto& ray = reach[sector(p)];
+        float r = std::hypot(p.x,p.z);
+        int b = std::max(0,int(2*(p.y-tolerance)));
+        while (b < 12 && r > ray[b].value) ++b;
+        lift = std::max(lift,.5f*b+margin-p.y);
+      }
+      if (lift > ceiling) return false;
+    }
+    s.root.y += std::clamp(0.f,lift,ceiling);
+    return true;
+  }
+};
+
+void shapeSprays(const TreeSpec& s, const Mass& m, Vec3 fork, Rng& leaf,
+                 CrownFit& fit, std::vector<Spray>& shoots, int start) {
+  int end = m.end;
+  // Break the shell into three terminal sprays. The lowest lateral
+  // carries a hanging fringe, with small leaves beyond the main clump.
+  bool joined[3]{};
+  for (int i = start; i < end; ++i) {
+    Spray& original = shoots[i];
+    if (original.anchor == fixedSpray) continue;
+    if (original.anchor >= 0) {
+      // A single limiting corner can stay fixed as the other corners
+      // contract towards it. Leave more of the upper spray to meet its twig.
+      Vec3 p = fit.corners(original)[original.anchor].p;
+      Spray finer = original;
+      float scale = p.y > m.c.y ? .88f : .54f;
+      finer.root = p + (original.root-p)*scale;
+      finer.width *= scale;
+      finer.height *= scale;
+      if (fit.seat(finer,0)) original = finer;
+      continue;
+    }
+    // One inward spray for every three outward tips.
+    int j = (i-start)%4;
+    Vec3 tip = j == 3 ? m.c*.84f + fork*.16f : m.tips[j];
+    bool trailing = j < 3 && tip.y < m.c.y;
+    float size = leaf.r(.46f,.74f) * (s.leaf == Leaf::Sidra ? 1.21f : 1.f);
+    Spray spr = original;
+    Vec3 growth = unit(tip-m.c);
+    if (j < 3 && !joined[j]) {
+      spr.up = growth;
+      spr.height = length(tip-m.c)*1.1f;
+      spr.width = spr.height*.68f;
+      spr.root = m.c;
+      if (fit.seat(spr,.15f*s.cardSize)) {
+        original = spr;
+        joined[j] = true;
+        continue;
+      }
+    }
+    spr.height = original.height * size;
+    spr.width = original.width * size * (trailing ? .72f : .92f);
+    spr.up = unit(original.up*.57f + growth*.54f + Vec3{0,trailing ? -.95f : .24f,0});
+    float spread = (i-start)%8 < 4 ? .64f : 1.08f;
+    spr.root = m.c + (tip-m.c)*spread + (original.centre()-m.c)*.46f - spr.up*(spr.height*.33f);
+    if (!fit.seat(spr,.38f*s.cardSize)) {
+      spr.root = original.centre() + Vec3{0,.25f*s.cardSize,0} - spr.up*(spr.height*.45f);
+      if (!fit.seat(spr,.36f*s.cardSize)) continue;
+    }
+    original = spr;
+  }
+}
+
+// The same greedy order at both lower detail levels makes the distant
+// representatives a subset of the middle ones, separately for each arm.
+void drawDistant(Geo& g, const TreeSpec& s, int lod, const Mass& m, CrownFit& fit,
+                 const std::vector<Spray>& shoots, int start, int count) {
+  int end = m.end;
+  float h = s.cardSize * (lod == 1 ? 1.11f : 1.42f) * (s.leaf == Leaf::Sidra ? 1.12f : 1.f);
+  std::vector<float> gap(end-start, s.cardSize*s.cardSize);
+  for (int k = 0; k < count; ++k) {
+    int pick = start;
+    float best = -1;
+    for (int i = start; i < end; ++i) {
+      float score = gap[i-start] * shoots[i].height;
+      if (score > best) { best = score; pick = i; }
+    }
+    Spray spr = shoots[pick];
+    for (int i = start; i < end; ++i) {
+      Vec3 d = shoots[i].centre() - spr.centre();
+      gap[i-start] = std::min(gap[i-start], dot(d,d));
+    }
+    gap[pick-start] = -1;
+    Vec3 centre = spr.centre()*.88f + m.c*.12f;
+    for (float scale : {1.f,.85f,.7f}) {
+      Spray broad = spr;
+      broad.width = h * scale * .94f;
+      broad.height = h * scale;
+      broad.root = centre - spr.up*(broad.height*.5f);
+      if (fit.seat(broad,h*.25f)) { spr = broad; break; }
+    }
+    spr.draw(g,1);
+  }
+}
 
 // Branch from a to b, bowed upwards by bow (fraction of its length), tapering r0 -> r1. Returns the path.
 std::vector<Vec3> bough(Geo& g, Vec3 a, Vec3 b, float r0, float r1, float bow, int nodes, int sides, Color bark) {
@@ -27,7 +182,6 @@ std::vector<Vec3> bough(Geo& g, Vec3 a, Vec3 b, float r0, float r1, float bow, i
 Mesh makeTree(const TreeSpec& s, int lod) {
   Geo g; Rng r(s.seed);
   int cards = lod == 0 ? s.cards : lod == 1 ? std::max(60, s.cards / 4) : std::max(30, s.cards / 7);
-  float csz = s.cardSize * (lod == 0 ? 1.f : lod == 1 ? 1.7f : 2.2f);
   int rows = lod == 0 ? 2 : 1;
   int trunkSides = lod == 0 ? 11 : lod == 1 ? 7 : 5;
   g.reserve(size_t(cards) * (rows == 2 ? 9 : 6) + 3200, size_t(cards) * (rows == 2 ? 8 : 4) + 3400);
@@ -54,7 +208,11 @@ Mesh makeTree(const TreeSpec& s, int lod) {
   Vec3 F = P.back();
   float rF = R.back();
   Vec3 C = F + Vec3{std::cos(phiA), 0, std::sin(phiA)} * (s.asym * s.crownR * 0.22f) + Vec3{0, s.crownH * 0.5f, 0};
-  Vec3 Ltop = F + (C - F) * 0.35f + Vec3{0, s.crownH * 0.42f, 0};   // leader tip, inside the upper masses
+  // The west garden's separate flowering tree binds its panicles to
+  // particular leaf vertices and has a fitted gap for a lantern.
+  bool flowering = lod == 0 && s.seed == 866 && s.cards == 196;
+  Vec3 Ltop = flowering ? F + (C - F) * .35f + Vec3{0, s.crownH * .42f, 0}
+                        : F + (C - F) * 1.22f + Vec3{0, s.crownH * .12f, 0};
   bough(g, F - Vec3{0, 0.05f, 0}, Ltop, rF * 0.78f, 0.04f, 0.0f, lod == 0 ? 5 : 3, std::max(4, trunkSides - 3), bark);
 
   // ---- mass layout (LOD independent)
@@ -85,19 +243,53 @@ Mesh makeTree(const TreeSpec& s, int lod) {
     m.weight = m.rad.x * m.rad.z;
     M.push_back(m);
   }
-  // scaffold boughs from the fork or the leader to every mass, twigs into the larger ones (near LOD)
-  int boughSides = lod == 0 ? 6 : lod == 1 ? 4 : 3;
+  // A tilted leader with staggered shoulders. Close pairs share the first
+  // part of an arm. Only an arm present at all distances can carry a fork.
+  int boughSides = lod == 0 ? 5 : lod == 1 ? 4 : 3;
+  Rng limbs(s.seed ^ 0x5107ull);
+  std::vector<Vec3> elbows;
   for (size_t i = 0; i < M.size(); i++) {
-    if (lod == 2 && i % 2) continue;
-    const Mass& m = M[i];
-    float ht = std::clamp((m.c.y - F.y) / std::max(0.5f, Ltop.y - F.y) - 0.45f, 0.f, 0.8f);
-    Vec3 a = F + (Ltop - F) * ht;
+    Mass& m = M[i];
     Vec3 b = m.c - Vec3{0, m.rad.y * 0.25f, 0};
-    float r0 = std::max(0.035f, rF * (0.62f - 0.35f * ht) * std::sqrt(m.weight) / s.crownR * 1.6f);
-    std::vector<Vec3> path = bough(g, a, b, std::min(r0, rF * 0.7f), 0.025f, rm.r(0.12f, 0.28f), lod == 0 ? 6 : 4, boughSides, bark);
-    if (lod == 0) for (int k = 0; k < 2; k++) {
-      Vec3 tip = m.c + Vec3{rm.s() * m.rad.x, rm.r(-0.1f, 0.6f) * m.rad.y, rm.s() * m.rad.z} * 0.8f;
-      bough(g, path[3 + size_t(k) % 2], tip, 0.03f, 0.012f, 0.15f, 3, 3, bark);
+    if (flowering) {
+      float ht = std::clamp((m.c.y - F.y) / std::max(.5f, Ltop.y - F.y) - .45f, 0.f, .8f);
+      float r0 = std::max(.035f, rF * (.62f - .35f * ht) * std::sqrt(m.weight) / s.crownR * 1.6f);
+      auto path = bough(g, F + (Ltop - F) * ht, b, std::min(r0, rF*.7f), .025f, rm.r(.12f,.28f), 6, 6, bark);
+      for (int k = 0; k < 2; ++k) {
+        Vec3 tip = m.c + Vec3{rm.s()*m.rad.x, rm.r(-.1f,.6f)*m.rad.y, rm.s()*m.rad.z} * .8f;
+        bough(g, path[3+k], tip, .03f, .012f, .15f, 3, 3, bark);
+      }
+      continue;
+    }
+    Vec3 out = unit(Vec3{m.c.x-F.x,0,m.c.z-F.z}), across{-out.z,0,out.x};
+    float rise = limbs.r(-1.f, 1.25f);
+    float lift = s.cardSize * limbs.r(-.15f,.41f);
+    for (int j = 0; j < 3; ++j) {
+      float side = float(j-1);
+      m.tips[j] = m.c + across * (m.rad.x * side * .80f)
+          + out * (m.rad.z * (j == 1 ? .95f : -.26f))
+          + Vec3{0,lift + m.rad.y * (j == 1 ? rise : .18f + side * .67f),0};
+    }
+    float ht = std::clamp((m.c.y - F.y) / std::max(0.5f, Ltop.y - F.y) * limbs.r(.25f,.75f), 0.f, .85f);
+    Vec3 a = F + (Ltop - F) * ht;
+    float best = .70f;
+    for (size_t k = 0; k < i; k += 2) {
+      float align = dot(unit(m.c-F), unit(M[k].c-F));
+      if (align > best && elbows[k].y < m.c.y && length(elbows[k]-F) < .7f*length(m.c-F)) {
+        a = elbows[k];
+        best = align;
+      }
+    }
+    float bow = limbs.r(.11f,.37f);
+    // Midpoint on the quadratic, independent of the tessellation.
+    elbows.push_back((a+b)*.5f + Vec3{0,.5f*bow*length(b-a),0});
+    if (lod == 2 && i % 2) continue;
+    float r0 = rF * (best > .70f ? .25f : .52f - .19f * ht);
+    std::vector<Vec3> path = bough(g, a, b, r0, .018f, bow, lod == 0 ? 5 : 3, boughSides, bark);
+    if (lod == 0) {
+      bough(g, path[2], m.tips[0], .022f, .008f, .15f, 3, 3, bark);
+      bough(g, path[3], m.tips[2], .022f, .008f, .15f, 3, 3, bark);
+      bough(g, path[4], m.tips[1], .018f, .007f, .12f, 3, 3, bark);
     }
   }
   // small dark cores keep each mass from reading hollow; they stay inside the sprays so the gaps between masses stay open
@@ -110,12 +302,16 @@ Mesh makeTree(const TreeSpec& s, int lod) {
   float wsum = 0; for (const Mass& m : M) wsum += m.weight;
   Color inner{0.30f, 0.42f, 0.22f};
   float yLo = F.y + s.crownH * 0.16f, yHi = F.y + s.crownH * 0.9f;
+  CrownFit fit;
+  std::vector<Spray> shoots;
+  shoots.reserve(std::max(0, s.cards));
   int placed = 0;
   for (size_t mi = 0; mi < M.size(); mi++) {
     const Mass& m = M[mi];
-    int n = mi + 1 == M.size() ? cards - placed : int(float(cards) * m.weight / wsum + 0.5f);
-    n = std::max(0, std::min(n, cards - placed));
+    int n = mi + 1 == M.size() ? s.cards - placed : int(float(s.cards) * m.weight / wsum + 0.5f);
+    n = std::max(0, std::min(n, s.cards - placed));
     placed += n;
+    M[mi].end = placed;
     for (int i = 0; i < n; i++) {
       Vec3 d = randDir(r);
       if (d.y < 0 && r.f() < 0.55f) d.y = -d.y * 0.6f;            // pads: more sprays on the top and outside than underneath
@@ -123,11 +319,10 @@ Mesh makeTree(const TreeSpec& s, int lod) {
       float rho = wisp ? r.r(1.0f, 1.35f) : 0.6f + 0.4f * std::sqrt(r.f());
       Vec3 p = m.c + Vec3{d.x * m.rad.x, d.y * m.rad.y, d.z * m.rad.z} * rho;
       Vec3 outM = unit(p - m.c), outC = unit(p - C);
-      p = p - outM * ((csz - s.cardSize) * 0.6f);                 // larger far-LOD sprays sit deeper: same crown outline at every LOD
       p.y = std::max(p.y, F.y - 0.2f);
       Vec3 up = unit(outM * 0.6f + unit(m.c - F) * 0.35f + Vec3{0, 0.25f, 0} + randDir(r) * 0.4f);
       Vec3 side = unit(cross(up, randDir(r)));
-      float hh = csz * r.r(0.72f, 1.18f) * (wisp ? 0.62f : rho > 0.8f ? 1.f : 0.85f), ww = hh * r.r(0.85f, 1.05f);
+      float hh = s.cardSize * r.r(0.72f, 1.18f) * (wisp ? 0.62f : rho > 0.8f ? 1.f : 0.85f), ww = hh * r.r(0.85f, 1.05f);
       Vec3 rootP = p - up * (hh * 0.3f);
       float hs = 0.74f + 0.26f * sstep(yLo, yHi, p.y);             // lower masses sit in their own shade
       float lit = sstep(-0.1f, 0.8f, outM.y * 0.7f + outC.y * 0.3f);
@@ -138,8 +333,34 @@ Mesh makeTree(const TreeSpec& s, int lod) {
       Leaf lf = s.leaf;
       if (s.leaf == Leaf::Ficus && r.f() < 0.12f) lf = Leaf::Sidra;
       Vec3 shadeN = unit(outM * 0.55f + outC * 0.45f + Vec3{0, 0.25f, 0});
-      card(g, rootP, up, side, ww, hh, lf, col, shadeN, 0.55f, r.r(0.03f, 0.16f), r.f() < 0.5f, rows);
+      auto save = [&](float bend, bool mirror) {
+        Spray spray{rootP, up, side, ww, hh, lf, col, shadeN, bend, mirror};
+        if (flowering) { spray.draw(g,2); return; }
+        fit.record(spray, int(shoots.size()));
+        shoots.push_back(spray);
+      };
+      // Keep the original bend and mirror draws in their call positions.
+      save(r.r(.03f,.16f), r.f() < .5f);
     }
+  }
+  if (flowering) return std::move(g.m);
+  for (const auto& ray : fit.reach) for (auto limit : ray) if (limit.shoot >= 0) {
+    int& j = shoots[limit.shoot].anchor;
+    j = j == freeSpray || j == limit.vertex ? limit.vertex : fixedSpray;
+  }
+  if (fit.peak.shoot >= 0) shoots[fit.peak.shoot].anchor = fixedSpray;
+  Rng leaf(s.seed ^ 0xb0a9ull);
+  int start = 0, emitted = 0;
+  for (const Mass& m : M) {
+    shapeSprays(s, m, F, leaf, fit, shoots, start);
+    if (lod == 0) {
+      for (int i = start; i < m.end; ++i) shoots[i].draw(g,2);
+    } else if (s.cards > 0) {
+      int target = int(std::round(float(m.end) * std::min(cards,s.cards) / s.cards));
+      drawDistant(g, s, lod, m, fit, shoots, start, target-emitted);
+      emitted = target;
+    }
+    start = m.end;
   }
   return std::move(g.m);
 }
@@ -147,7 +368,8 @@ Mesh makeTree(const TreeSpec& s, int lod) {
 
 namespace {
 // One date palm frond in the LOD-independent crown layout.
-struct Frond { float a, e0, D, len, w, roll; int grp; Color col; bool mir; };
+enum class Age { Spear, Opening, Arch, Low, Spent };
+struct Frond { float a, lift, bend, len, w, roll; Age age; Color col; bool mir; };
 
 // Cut leaf bases (boots) left on the upper trunk of a groomed date palm: short wedge stubs pointing up and out,
 // densest just under the crown and thinning down the trunk, so the trunk turns into the crown without a hard collar.
@@ -209,80 +431,117 @@ Mesh makePalm(const PalmSpec& s, int lod) {
     const int slot = datetrunk::slotFor(s.baseR * 0.85f, s.seed);
     for (size_t k = trunk0; k < g.m.v.size(); k++) g.m.v[k].u = datetrunk::tagU(g.m.v[k].u, slot);
   }
-  // ---- date palm (Phoenix dactylifera): dense dark olive crown of arching feather fronds, Q_12848 and Q_12816.
-  // Layout is drawn once from its own generator so every LOD shows the same crown; lower LODs keep a stride of it.
+  // Phoenix, Q_7935 to Q_8034. Keep the spiral and the spear draws: surveyed
+  // instances scale the whole stem from the height of the tallest young tip.
   Rng rf(s.seed * 0x2545F491ull + 77);
-  const int variety = int((s.seed / 3) % 3);   // 0 full round crown, 1 groomed (skirt cut, lifted), 2 heavy old crown
+  const int variety = int((s.seed / 3) % 3);   // 0 full, 1 groomed, 2 heavy old crown
   const int N0 = s.fronds + (variety == 2 ? 10 : variety == 0 ? 6 : 0);
   const float a0 = rf.r(0, 2 * PI), ca = rf.r(0, 2 * PI), asym = rf.r(0.08f, 0.22f);
   const int nSpent = variety == 1 ? 0 : std::max(2, N0 / (variety == 2 ? 6 : 10));
   const int nOld = N0 * (variety == 1 ? 8 : 20) / 100, nIn = N0 * 18 / 100, nMid = N0 * 30 / 100;
-  std::vector<Frond> L;
-  for (int i = 0; i < N0; i++) {
-    Frond f{};
-    f.grp = i < nSpent ? 4 : i < nSpent + nOld ? 3 : i < nSpent + nOld + nIn ? 0 : i < nSpent + nOld + nIn + nMid ? 1 : 2;
-    f.a = a0 + 2.39996f * float(i) + rf.r(-0.35f, 0.35f);
-    float side = std::cos(f.a - ca);                       // the crown is fuller and lower on one side
-    f.len = s.frondLen * rf.r(0.86f, 1.1f) * (1 + asym * side);
-    switch (f.grp) {
-      case 0: f.e0 = rf.r(1.05f, 1.3f); f.D = rf.r(0.25f, 0.55f); f.len *= 0.72f; f.col = {0.74f, 0.74f, 0.62f}; break;   // young, upright
-      case 1: f.e0 = rf.r(0.55f, 0.85f) + (variety == 1 ? 0.12f : 0.f); f.D = rf.r(0.8f, 1.15f); f.len *= 0.95f; f.col = {0.66f, 0.64f, 0.56f}; break;
-      case 2: f.e0 = rf.r(0.2f, 0.45f); f.D = rf.r(1.25f, 1.65f) + (variety == 2 ? 0.25f : 0.f); f.col = {0.62f, 0.60f, 0.53f}; break;
-      case 3: f.e0 = rf.r(-0.15f, 0.15f); f.D = rf.r(1.0f, 1.4f); f.len *= 0.92f; f.col = {0.68f, 0.60f, 0.45f}; break;   // older, greyer, low
-      default: f.e0 = rf.r(-1.25f, -0.85f); f.D = rf.r(0.1f, 0.3f); f.len *= 0.62f; f.col = {0.50f, 0.38f, 0.22f}; break;   // spent, hanging
-    }
-    f.e0 -= 0.10f * asym * side * (f.grp == 4 ? 0.f : 1.f);
-    f.col = mulc(f.col, rf.r(0.9f, 1.06f));
-    f.w = f.len * rf.r(0.50f, 0.60f) * (f.grp == 4 ? 0.7f : 1.f);
-    f.roll = rf.r(-0.45f, 0.45f);
-    f.mir = rf.f() < 0.5f;
-    L.push_back(f);
-  }
+  const bool shortStem = H < 6.f;
   const int N = lod == 0 ? N0 : lod == 1 ? std::max(16, N0 * 3 / 5) : std::max(12, N0 / 2);
-  const float wScale = lod == 0 ? 1.f : std::min(1.45f, 0.95f * std::sqrt(float(N0) / float(N)));
+  const float wScale = lod == 0 ? 1.f : std::min(1.45f, std::sqrt(float(N0) / float(N)));
   const int rowsF = lod == 0 ? 8 : lod == 1 ? 4 : 2;
   // fibrous crown shaft: wraps the frond bases so no bare stalk or pole shows between them
   g.cone(T - Vec3{0, 0.75f, 0}, T + Vec3{0, 0.22f, 0}, R.back() * 1.06f, R.back() * 1.5f, {0.31f, 0.25f, 0.16f}, Bark, lod == 0 ? 10 : lod == 1 ? 6 : 5);
   if (lod < 2) { Rng rb(s.seed + 13); bootStubs(g, rb, P, R, H, lod); }
-  { // dark solid core: the crown stays dense where cutouts thin out in the mip chain; larger at range, always inside the fronds
+  { // A small olive heart inside the stalks. The old wide, flat core
+    // read as a black disc from the driver's seat, especially at LOD2.
     Rng rl(s.seed + 5);
-    float k = lod == 0 ? 0.20f : lod == 1 ? 0.27f : 0.34f;
-    lump(g, T - Vec3{0, 0.05f, 0}, Vec3{s.frondLen * k, s.frondLen * k * 0.42f, s.frondLen * k}, {0.10f, 0.12f, 0.07f}, rl, lod == 0 ? 8 : 6, lod == 0 ? 5 : 4, 0.18f);
+    float radius = s.frondLen * (0.11f + 0.04f * lod);
+    lump(g, T + Vec3{0, 0.08f, 0}, {radius, 0.34f + 0.05f * lod, radius},
+         {0.32f, 0.30f, 0.17f}, rl, lod == 0 ? 8 : 6, lod == 0 ? 5 : 4, 0.18f);
   }
   Atl at = atl(Leaf::Frond);
-  for (int q = 0; q < N; q++) {
-    const Frond& f = L[size_t(q * N0 / N)];
-    Vec3 side{-std::sin(f.a), 0, std::cos(f.a)}, outH{std::cos(f.a), 0, std::sin(f.a)};
-    std::vector<Vec3> path{T + outH * (R.back() * 0.9f) + Vec3{0, f.grp == 4 ? -0.25f : 0.02f, 0}};
-    std::vector<Vec3> tang;
-    float seg = f.len / rowsF;
-    for (int j = 0; j < rowsF; j++) {
-      float t = float(j) / rowsF;
-      float e = f.e0 - f.D * std::pow(t + 0.06f, 1.5f);
-      Vec3 d{std::cos(e) * std::cos(f.a), std::sin(e), std::cos(e) * std::sin(f.a)};
-      tang.push_back(d);
-      path.push_back(path.back() + d * seg);
+  int extra = N0 / 4;
+  for (int i = 0; i < N0; i++) {
+    Frond f{};
+    int rank = i - nSpent - nOld;
+    f.age = i < nSpent ? Age::Spent : rank < 0 ? Age::Low : rank < nIn ? Age::Spear :
+            rank < nIn + nMid ? Age::Opening : Age::Arch;
+    // On tall groomed dates the old leaves still hang in a broad skirt.
+    // Borrow the last turn of the spiral from the outer tier.
+    if (variety == 1 && !shortStem && i >= N0 - N0 / 5) f.age = Age::Low;
+    f.a = a0 + 2.39996f * float(i) + rf.r(-0.35f, 0.35f);
+    float bias = asym * std::cos(f.a - ca);               // fuller and lower on one side
+    f.len = s.frondLen * rf.r(0.86f, 1.1f) * (1 + bias);
+    switch (f.age) {
+      case Age::Spear:
+        f.lift = rf.r(1.05f, 1.3f); f.bend = rf.r(0.25f, 0.55f);
+        f.len *= 0.72f; f.col = {0.60f, 0.70f, 0.69f}; break;
+      case Age::Opening: {
+        bool rising = rank - nIn < nMid * 2 / 5;
+        f.lift = rising ? rf.r(0.89f, 1.13f) : rf.r(0.55f, 0.89f);
+        f.bend = rf.r(0.86f, 1.24f) - (rising ? 0.23f : 0.f);
+        f.len = std::min(f.len, s.frondLen * 1.06f) * (rising ? 0.83f : 1.04f);
+        f.col = {0.62f, 0.69f, 0.64f}; break;
+      }
+      case Age::Arch:
+        f.lift = rf.r(0.20f, 0.45f); f.bend = rf.r(1.25f, 1.65f) + (variety == 2 ? 0.15f : 0.f);
+        if (!shortStem) f.len *= 1.04f;
+        f.col = {0.72f, 0.69f, 0.58f}; break;
+      case Age::Low:
+        f.lift = rf.r(-0.15f, 0.15f); f.bend = rf.r(1.f, 1.4f);
+        f.len *= variety == 2 ? 0.87f : 0.92f; f.col = {0.81f, 0.70f, 0.52f}; break;
+      case Age::Spent:
+        f.lift = rf.r(-0.79f, -0.42f); f.bend = rf.r(0.62f, 0.86f);
+        f.len *= 0.69f; f.col = {0.77f, 0.62f, 0.44f}; break;
     }
-    tang.push_back(tang.back());
-    float w = f.w * wScale, fold = 0.13f * w;
+    f.lift -= 0.10f * bias;
+    if (!shortStem && f.age >= Age::Arch) {
+      f.len = std::min(f.len, s.frondLen * (f.age == Age::Arch ? 1.12f : 1.02f));
+      if (f.age == Age::Low) f.lift -= 0.15f;
+      f.bend = std::min(f.bend, f.lift + 1.57f);
+    }
+    // The lower, older ranks sit below the sunlit tips. Fitted on the Gateway slip.
+    constexpr float tone[] = {0.935f, 0.960f, 0.735f, 0.565f, 0.460f};
+    f.col = mulc(f.col, tone[int(f.age)] * rf.r(0.9f, 1.06f));
+    f.w = f.len * rf.r(0.50f, 0.60f);
+    f.roll = rf.r(-0.45f, 0.45f);
+    f.mir = rf.f() < 0.5f;
+    // Thin only after all draws. Keep alternate fronds at distance and
+    // distribute the middle band's extra fronds evenly among the gaps.
+    if (lod && i % 2) {
+      extra += N - (N0 + 1) / 2;
+      if (extra < N0 / 2) continue;
+      extra -= N0 / 2;
+    }
+    Vec3 side{-std::sin(f.a), 0, std::cos(f.a)}, outH{std::cos(f.a), 0, std::sin(f.a)};
+    const bool low = !shortStem && f.age >= Age::Low;
+    const float drop = f.age == Age::Spent ? 0.24f : low ? 0.12f : -0.02f;
+    Vec3 p = T + outH * (R.back() * 0.9f) - Vec3{0, drop, 0};
+    // Integrate the same eight segments at all distances. Sampling the
+    // slopes just twice used to lose most of the tip sag on the far mesh.
+    constexpr int steps = 8;
+    const float sweep = (f.mir ? -1.f : 1.f) * (0.045f + 0.09f * std::abs(f.roll));
     uint32_t base = uint32_t(g.m.v.size());
-    for (int j = 0; j <= rowsF; j++) {
-      float t = float(j) / rowsF;
-      Vec3 d = tang[size_t(j)];
-      Vec3 front = unit(cross(side, d));
-      if (front.y < 0 && f.grp != 4) front = -front;
-      Vec3 sd = unit(cross(d, front));
-      sd = sd * (dot(sd, side) < 0 ? -1.f : 1.f);
-      Vec3 fr = unit(cross(sd, d));
-      Vec3 sdR = unit(sd * std::cos(f.roll) + fr * std::sin(f.roll));   // fronds twist: no two lie in the same plane
+    Vec3 d{};
+    for (int j = 0; j <= steps; j++) {
+      float t = float(j) / steps;
+      if (j) p += d * (f.len / steps);
+      if (j < steps) {
+        float u = t + 0.06f;
+        float e = f.lift - f.bend * (low ? u : std::pow(u, 1.5f));
+        d = outH * std::cos(e) + Vec3{0, std::sin(e), 0};
+      }
+      if (j % (steps / rowsF)) continue;
+      Vec3 fr = cross(side, d);
+      float roll = f.roll * (0.35f + 0.65f * t);
+      Vec3 sdR = unit(side * std::cos(roll) + fr * std::sin(roll));
       Vec3 frR = unit(cross(sdR, d));
-      // pinnae ride in a V along the rachis and the inner third sits in the crown's own shade
-      Color cc = mulc(f.col, 0.72f + 0.28f * sstep(0.f, 0.45f, t));
+      // Lane fitting sees only LOD0. Keep the short stock's low tip
+      // bearings and widths fixed even when the middle of the card widens.
+      Vec3 rib = p + side * (sweep * f.len * t * (shortStem ? 2.f * (1.f - t) : t));
+      float w = f.w * (shortStem && j == steps ? 1.f : wScale) * (0.45f + 0.55f * sstep(0.f, 0.38f, t));
+      if (!shortStem && f.age != Age::Spear) w *= 1.f - 0.18f * sstep(0.72f, 1.f, t);
+      float fold = 0.13f * w * (1 - 0.3f * t);
+      Color cc = mulc(f.col, 0.84f + 0.16f * sstep(0.f, 0.55f, t));
       for (int c = 0; c < 3; c++) {
         float x = (float(c) - 1) * 0.5f;
-        Vec3 p = path[size_t(j)] + sdR * (x * w) - (frR * 0.7f + Vec3{0, 0.6f, 0}) * (c == 1 ? 0.f : fold * (1 - 0.3f * t));
+        Vec3 blade = rib + sdR * (x * w) - (frR * 0.7f + Vec3{0, 0.6f, 0}) * (c == 1 ? 0.f : fold);
         Vec3 n = unit(frR * 0.55f + Vec3{0, 1, 0} * 0.45f + sdR * (x * 0.5f));
-        g.vtx(p, n, at.u0 + (at.u1 - at.u0) * (f.mir ? 1.f - 0.5f * c : 0.5f * c), at.v1 + (at.v0 - at.v1) * t, cc, Leaves);
+        g.vtx(blade, n, at.u0 + (at.u1 - at.u0) * (f.mir ? 1.f - 0.5f * c : 0.5f * c), at.v1 + (at.v0 - at.v1) * t, cc, Leaves);
       }
     }
     // winding: choose by facing so the geometric normal agrees with the vertex normal

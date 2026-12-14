@@ -64,7 +64,7 @@ sampled results for these drives. They cannot guarantee clearance for all seeds.
 
 ## Regression and reproduction
 
-`bash tests/check-meet.sh` runs three real starts at normal density. It checks encounters,
+`bash tests/check-meet.sh` runs three real starts at normal density (see the witnesses below for the encounters). It checks encounters,
 full-size body separation, travel past the conflict, stop duration and hits. Each case failed
 against the original driver.
 
@@ -100,3 +100,71 @@ and 8 were stationary at the end. Queue follow-up should start with these observ
 Key 7 lost 717.2 m against the original drive despite avoiding its 27 hit reports. Key 2
 lost 41.2 m. On the additional seeds, both Al Safliya and Corso Venezia still held, as did
 Medina Centrale on seed 3201. Broader queue handling is separate from this change.
+
+## Al Safliya after the sealed-ring guard
+
+From 8c720ea the natural key 0 drive no longer brings an adjacent pair beside the Cruiser:
+the guard ([Ring access](RingAccess.md)) keeps traffic off inside entry lane 254. Linux,
+13 December 2026: 2,002.3 m, no hits, longest stop 0.16 s, passed, player gap 0.252 m,
+encounter 0. The natural drive keeps every threshold except the encounter.
+
+`tests/MeetTest.cpp` replays the pair recorded on Linux at c2978bf, the last build before the
+guard (key 0, seed 12345, 127.750 s). Car 79 is on outside lane 255, car 108 waits at the line
+of lane 254, and the pair formed 218 steps later as the Cruiser reached path 185 s 0.37. The test
+finds that arrival on today's natural drive, clears traffic within 45 m of the clock 218 steps
+earlier, places both cars and runs normal steps with the same box, thresholds and 240 s run.
+The two cars must form the near-player pair, stay apart for the whole run and leave their lanes.
+The pair scan includes every neighbour within 7 m of a car near the Cruiser, not only those with
+a higher id. Without that, the encounter depends on spawn order: car 79 came 9.97 m from the
+Cruiser on the old build and 10.55 m now, because today's pilot laps the ring at about 5.4 m/s
+instead of 4.4 m/s. A negative control repeats the clearance without the pair. It fails only
+on the encounter.
+
+| Run | Distance | Encounter | Player gap | Pair gap | Longest stop |
+|---|---:|---:|---:|---:|---:|
+| Natural | 2,002.3 m | 0 | 0.252 m | none | 0.16 s |
+| Replay | 2,069.0 m | 1 (the recorded pair) | 0.252 m | 1.260 m (1.114 m whole run) | 0.16 s |
+| Control, no pair | 2,050.9 m | 0, fails | 0.252 m | none | 1.16 s |
+
+Car 108 stands on lane 254, which no new traffic can now reach. The runtime still drives a car
+that is already there, so the replay remains a valid test of clearance and exit at this merge.
+
+## Bend and merge witnesses independent of the traffic draw
+
+From 3c998bb the natural key 1 draw brings no oncoming car within 10 m in the Qanat bend box
+(nearest 45.6 m), so the bend case passed every threshold except the encounter. The Corso
+Venezia merge still met two cars, but by the same draw. Both cases now follow the Al Safliya
+pattern. The natural drives keep the box, travel past the conflict, distance, player gap, pair gap,
+hits and 15 s stop limits, are not injected, and print their encounter count without requiring it.
+Each encounter is required from a replay of a recorded opposing car in the same box.
+
+* Qanat bend, key 1: car 156, recorded on Linux at 8c720ea (06ad519 identical) at 277.892 s on
+  lane 3805 s 8.72, 4 s before it met the Cruiser at path 2584 s 0.403 (9.96 m, closest 3.13 m).
+* Corso Venezia merge, key 6: car 141, recorded at 31e1c10 (src identical to 3c998bb) on lane 4572
+  s 10.91 as it stopped to give way (reason 6), 4 s before the Cruiser entered the box at path 4574
+  s 4.641 (3.48 m). On 8c720ea the same wait was car 150 at 3.41 m.
+
+The survey drive gives the Cruiser's arrival at that path and its first step in the box. The replay
+places the recorded car 480 steps before arrival and keeps every other car out of 45 m round the
+encounter from a second before the Cruiser enters the box (or from placement) until 6 s after
+arrival, so a car drawn from elsewhere can neither supply nor hide the encounter. The replayed car
+must be met within 10 m with every original threshold, and must leave its lane. The control clears
+the same area over the same steps without the car and must fail on the encounter alone.
+
+| Linux, 13 Dec 2026 | Run | Distance | Oncoming within 10 m | Player gap | Longest stop | Result |
+|---|---|---:|---:|---:|---:|---|
+| 31e1c10 key 1 | Natural | 2,185.6 m | 0 | none | 0.16 s | pass |
+| | Replay | 2,184.7 m | 1 (recorded car) | 1.114 m | 0.16 s | pass |
+| | Control | 2,185.6 m | 0 | none | 0.16 s | fails on encounter only |
+| 31e1c10 key 6 | Natural | 1,126.9 m | 2 | 0.784 m | 1.35 s | pass |
+| | Replay | 1,126.9 m | 1 (recorded car) | 0.784 m | 1.35 s | pass |
+| | Control | 1,126.9 m | 0 | none | 1.35 s | fails on encounter only |
+| 8c720ea key 1 | Natural | 2,187.8 m | 1 | 1.114 m | 0.16 s | pass |
+| | Replay | 2,187.2 m | 1 (recorded car) | 1.115 m | 0.16 s | pass |
+| 8c720ea key 6 | Natural | 1,046.2 m | 2 | 0.715 m | 4.17 s | pass |
+| | Replay | 1,047.7 m | 1 (recorded car) | 0.778 m | 4.17 s | pass |
+
+Both controls also fail on the encounter alone at 8c720ea. Without the hold, the merge control there
+met a car arriving after placement (5.63 m gap) and passed, which is why the area stays clear over the
+encounter. Al Safliya is unchanged: one clearance at placement, its replay and control pass on both
+builds. `bash tests/check-bendproof.sh` runs the whole file on Linux.

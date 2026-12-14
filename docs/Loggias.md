@@ -48,6 +48,8 @@ At 32 m the camera sees much more of the slab tops and soffits at the edges of t
 
 ## Integration checks
 
+Towers 8 to 12 carry surveyed replacement frontages registered in `Districts.cpp`. For each of them the check first builds a copy renamed "Unsurveyed" and runs every generic shaft check on that original tower. It then requires that exactly these five towers differ from their generic control. A piece counts as surveyed only if its mesh is absent from the control build. On Towers 9, 10 and 11 the generic checks run on every other piece of the real tower, and each such placement must match the control exactly. The surveyed pieces must be present and glazed in all four bands, keep their glass behind their own masonry front by more than 25 cm in the first three bands, avoid foliage outside the atlas, and use storey-sized panes within 215 m. From 215 m Tower 9 backs each stack with one pane behind its stone courses, and Tower 10's flat 938 m shell sets its panes 2 cm proud of the stone. `tests/MarinaNineTest.cpp`, `tests/MarinaTenTest.cpp` and `tests/MarinaElevenTest.cpp` check those elevations in detail. `tests/check-loggiaproof.sh` runs the loggia check with all three. Tower 8 passes the generic checks unchanged. Tower 12 keeps the Corso Venezia assembly check.
+
 The Linux Hostman checks are `tests/check-loggias.sh`, `tests/check-districts.sh`, `tests/check-marina.sh` and `tests/check-portico.sh`. The new check projects 24 views and inspects four bands of all 31 residential shafts for pane size, depth, tint variation and underside shade. The existing checks cover 236 elevation projections, podium joins, plot limits, seven roof profiles and the assembled 4K visibility counts below.
 
 | Districts opaque pass | Original | Revised | Budget |

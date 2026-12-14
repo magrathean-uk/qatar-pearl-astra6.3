@@ -3,6 +3,8 @@
 #include "CaptureOptions.hpp"
 #include "Causeway.hpp"
 #include "DriveStarts.hpp"
+#include "MedinaCycle.hpp"
+#include "MedinaHeads.hpp"
 #include "Motion.hpp"
 #include "WorldObstacles.hpp"
 #include "Pearl.hpp"
@@ -85,12 +87,15 @@ struct Engine {
   // S or Down backs up from rest (src/ReverseInput.hpp); cleared by every reset.
   reverseinput::State reverser;
   bool reverseStop = false; // plain P braking a rolling reverse down to a true stop
-  // Interactive V or G drive in progress (src/DriveStarts.hpp id), 0 for none.
-  // The command-line --venezia and --gateway are plain --pose --demo runs.
+  // Interactive V, G, E, F or K drive in progress (src/DriveStarts.hpp id), 0 for none.
+  // The command-line --venezia, --gateway, --eastbound, --floresta and --safliya are plain --pose --demo runs.
   int driveStart = 0;
   SoundParameters sound;
   SoundScene soundScene;
   int soundUpdate = 0;
+  // Street 181 crossroads heads (docs/MedinaHeads.md): meshes built once, lenses from the Motion signal clock.
+  medinaheads::Meshes medinaHeads;
+  bool medinaCycle = false;
   // Once per simulation step: engine, rolling surface, bridge decks, spans overhead and nearby traffic for the cabin
   // acoustics (src/AppAudio.hpp, docs/Audio.md). Live audio and offline WAV read the same State.
   void updateSound() { sound.store(soundScene.update(motion)); }
@@ -141,6 +146,8 @@ struct Engine {
     buildLandmarks(scene, map);
     buildLandscape(scene, map);
     buildStreetLife(scene, map);
+    medinaHeads = medinaheads::build(scene, map);
+    medinaCycle = medinacycle::present(map);
     buildVehicles(scene, fleet);
     soundScene.build(map);
     camera = o.camera;
@@ -218,7 +225,7 @@ struct Engine {
     opt.demo = opt.arrival = true;
     regisLook.enabled = true;
   }
-  // V and G: the measured start of "--pose x z yaw --demo" (docs/DriveStarts.md).
+  // V, G, E, F and K: the measured start of "--pose x z yaw --demo" (docs/DriveStarts.md).
   // Ends any other drive, centres the view and arms the plain P autopilot.
   // Light, camera choice and audio stay; Delete returns to the launch start.
   void startDrive(const drivestarts::Start &s) {
@@ -298,7 +305,7 @@ struct Engine {
   void step(GCExtendedGamepad *g = nil) {
     Controls manual = keyboard();
     const bool back = keys[1] || keys[125]; // S or Down; the left trigger stays a pure brake
-    float lookX = 0, lookY = 0;
+    float pad = 0, lookX = 0, lookY = 0;    // pad: left trigger, kept apart so it vetoes S reverse
     if (g) {
       // Dead zones remove resting stick and trigger drift.
       manual.turn = std::clamp(
@@ -306,8 +313,8 @@ struct Engine {
           -1.f, 1.f);
       manual.throttle = std::max(manual.throttle,
                                  tour::deadZone(g.rightTrigger.value, .06f));
-      manual.brake =
-          std::max(manual.brake, tour::deadZone(g.leftTrigger.value, .06f));
+      pad = tour::deadZone(g.leftTrigger.value, .06f);
+      manual.brake = std::max(manual.brake, pad);
       manual.handbrake |= g.buttonA.pressed;
       manual.reverse |= g.buttonB.pressed;
       lookX = g.rightThumbstick.xAxis.value;
@@ -328,7 +335,8 @@ struct Engine {
     Controls pilot = opt.arrival ? regisDrive.step(motion, dt)
                      : opt.causeway ? isola.step(motion, dt)
                      : opt.demo ? motion.autopilot()
-                                : reverseinput::drive(reverser, manual, back, motion.player().speed, dt, park);
+                                : reverseinput::drive(reverser, manual, back, pad, motion.player().speed,
+                                                      motion.telemetry().gear, dt, park);
     Controls c = director.step(motion.player(), pilot, dt);
     // Plain P taking over a car still rolling backwards (S, Down or R + W) brakes
     // it with no thrust down to a true stop (signed speed exactly 0) first; the
@@ -413,15 +421,28 @@ struct Engine {
     vehicles::setPlayerBraking(controls.brake > .05f || controls.handbrake);
     if ((opt.eye || filmed) && opt.showCar)
       // Frame the real player at its pose from the independent eye.
-      drawVehicles(f, fleet, p, motion.traffic(), false);
+      vehicles::drawVehicles(f, fleet, p, motion.traffic(), false, vehicles::groundOf(motion));
     else if (opt.eye || filmed) {
       // Request the fleet with an out-of-sight player while retaining traffic.
       Pose hidden = p;
       hidden.p = {1e8f, 1e8f, 1e8f};
-      drawVehicles(f, fleet, hidden, motion.traffic(), false);
+      vehicles::drawVehicles(f, fleet, hidden, motion.traffic(), false, vehicles::groundOf(motion));
     } else
-      drawVehicles(f, fleet, p, motion.traffic(), camera == 0);
+      // Wheels sit on Motion's ground for this draw only (docs/TyreGap.md).
+      vehicles::drawVehicles(f, fleet, p, motion.traffic(), camera == 0, vehicles::groundOf(motion));
     animateStreetLife(f, f.camera, time);
+    if (medinaHeads.ready) {
+      // One clock for play and capture; dark heads if the controller is not registered on this map.
+      const float t = motion.medinaSignalTime();
+      auto aspect = [&](bool boulevard) {
+        if (!medinaCycle) return medinaheads::Aspect::Dark;
+        const medinacycle::Lamp l = medinacycle::lamp(boulevard, t);
+        return l == medinacycle::Lamp::Red     ? medinaheads::Aspect::Red
+               : l == medinacycle::Lamp::Amber ? medinaheads::Aspect::Amber
+                                               : medinaheads::Aspect::Green;
+      };
+      medinaheads::draw(f.dynamic, medinaHeads, aspect(true), aspect(false));
+    }
     return f;
   }
 };
@@ -609,7 +630,7 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     engine->startCauseway();
   if (k == 38)
     engine->startArrival();
-  if (const auto *start = drivestarts::byKey(k)) // V (9) Venezia, G (5) Gateway
+  if (const auto *start = drivestarts::byKey(k)) // V (9) Venezia, G (5) Gateway, E (14) Eastbound, F (3) Floresta, K (40) Al Safliya
     engine->startDrive(*start);
   if (k == 45) // N restores the last daylight setting on a second press
     engine->night = !engine->night;
@@ -1087,7 +1108,7 @@ int main(int argc, const char **argv) {
       fprintf(stderr,
               "Usage: Pearl [--pose x z yaw-degrees] [--size W H] [--30fps | --60fps] "
               "[--shot file.png | --shots manifest] [--benchmark frames] "
-              "[--demo | --tour | --causeway | --arrival | --venezia | --gateway] [--time seconds] "
+              "[--demo | --tour | --causeway | --arrival | --venezia | --gateway | --eastbound | --floresta | --safliya] [--time seconds] "
               "[--vfov degrees] [--eye x y z yaw pitch [--show-car]] "
               "[--video file.mp4 [--audio file.wav] --seconds N --fps N] "
               "[--track file] [--sun x y z] [--haze] [--blue-sky] [--night]\n");

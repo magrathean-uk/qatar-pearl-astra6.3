@@ -2,8 +2,10 @@
 // the real application, motion clock and capture paths run without the city.
 #include "Renderer.hpp"
 #include "World.hpp"
+#include "Vehicles.hpp"
 #include "WorldObstacles.hpp"
 #import <Metal/Metal.h>
+#include <cassert>
 #include <memory>
 namespace pearl {
 const std::vector<LandscapeSolid>& landscapeSolids() {
@@ -40,8 +42,10 @@ void buildSigns(Scene &, const MapData &) {}
 void buildStreetLife(Scene &, const MapData &) {}
 void buildVehicles(Scene &, Fleet &) {}
 void buildParked(Scene &, const Fleet &, const std::vector<TrafficCar> &) {}
-void drawVehicles(Frame &, const Fleet &, const Pose &,
-                  const std::vector<TrafficCar> &, bool) {}
+void vehicles::drawVehicles(Frame &, const Fleet &, const Pose &,
+                            const std::vector<TrafficCar> &, bool, const vehicles::WheelGround &ground) {
+  assert(ground.height && ground.ctx);
+}
 void animateStreetLife(Frame &, const Camera &, float) {}
 struct Renderer::Impl {
   id<MTLCommandQueue> queue;

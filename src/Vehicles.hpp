@@ -44,6 +44,23 @@ void setPlayerBraking(bool on);          // lights the player's brake lamps in 3
 void setPlayerPaint(Color c);            // default pearl white {0.93,0.93,0.91}
 void setViewerDistances(float lodStart, float farCull);  // defaults 60 m / 450 m for moving cars
 
+// Optional wheel contact for ONE draw (docs/TyreGap.md). height(ctx, p, hintY) returns the road under p, e.g.
+// Motion::groundHeight; ctx is borrowed only for the call. With it, the exterior player keeps its body pose and each
+// visible wheel sits at contact + tyre radius (travel clamped to the sprung position); full-detail traffic within reach
+// also gets the front/rear ground difference added to its acceleration pitch. Rejected per wheel: non-finite heights,
+// another bridge tier (|gap| >= 0.5 m) and an airborne player. A null height draws exactly as pearl::drawVehicles.
+struct WheelGround {
+  float (*height)(const void* ctx, Vec3 p, float hintY) = nullptr;
+  const void* ctx = nullptr;
+  float reach = 60.f;      // metres from the camera for traffic; never beyond the LOD start
+};
+// Adapter for any object with groundHeight(Vec3, float) const (Motion), without linking it here.
+template <class Q> WheelGround groundOf(const Q& q, float reach = 60.f) {
+  return {[](const void* c, Vec3 p, float y) { return static_cast<const Q*>(c)->groundHeight(p, y); }, &q, reach};
+}
+void drawVehicles(Frame&, const Fleet&, const Pose& player, const std::vector<TrafficCar>&, bool cockpit, const WheelGround&);
+constexpr float kWheelTravel = 0.12f, kWheelTier = 0.5f, kWheelAir = 0.15f, kGradeMax = 0.35f;
+
 struct CarParts { Mesh paint, trim, brake, parked, lod, wheel; };
 CarParts buildCar(uint32_t style);       // all meshes in car space
 Mesh buildCockpit();

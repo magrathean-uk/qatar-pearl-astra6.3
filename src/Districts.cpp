@@ -1,16 +1,27 @@
 #include "World.hpp"
 #include "DistrictReuse.hpp"
+#include "DistrictPack.hpp" // DistrictPack hook
 #include "AbrajBay.hpp"
 #include "AbrajPodium.hpp"
 #include "AndaluciaHomes.hpp"
 #include "BayShowroom.hpp"
 #include "DistrictsPalazzi.hpp"
 #include "CanalColours.hpp"
+#include "CoolCorner.hpp"
 #include "EntranceMosque.hpp"
+#include "GiardinoCourt.hpp"
+#include "GiardinoRow.hpp"
+#include "GiardinoPair.hpp"
+#include "GiardinoBend.hpp"
+#include "FlorestaRow.hpp"
 #include "MalazLodge.hpp"
+#include "MarinaEight.hpp"
+#include "MarinaNine.hpp"
+#include "MarinaEleven.hpp"
 #include "MarinaThirty.hpp"
 #include "MarinaTowers.hpp"
 #include "MarinaTwelve.hpp"
+#include "MarinaTen.hpp"
 #include "MarsaPortal.hpp"
 #include "MarsaShowroom.hpp"
 #include "MedinaGalleries.hpp"
@@ -19,10 +30,14 @@
 #include "PearlGarages.hpp"
 #include "PortoArcades.hpp"
 #include "PortoDriveways.hpp"
+#include "SevillaCurve.hpp"
 #include "Shopfronts.hpp"
 #include "StreetSetbacks.hpp"
 #include "TeatroFront.hpp"
+#include "VivaArcade.hpp"
 #include "VivaArrivals.hpp"
+#include "VivaCrown.hpp"
+#include "BahriyaLantern.hpp"
 #include <map>
 #include <optional>
 #include <tuple>
@@ -66,7 +81,9 @@ struct Site {
     Style style;
     const marina::Residence* residence=nullptr;
     Head head=Head::Belvedere;
-    bool shopping=false, tiled=false, twelveFront=false;
+    bool shopping=false, tiled=false, twelveFront=false, eightBend=false, nineSlip=false;
+    bool tenFaces=false; // Tower 10 slip flank and head, MarinaTen.hpp
+    bool elevenEnd=false;
     bool tower() const { return style>=Style::Porto; }
     bool street201() const { return id==10711129 || id==614021972 || id==912649423; }
     bool gate() const { return id==772666904 || id==772666905; }
@@ -97,6 +114,7 @@ struct Site {
         // Register the canal skyline in the map so its light bake and visible eaves agree.
         float span=top-base;
         levels=std::clamp(int(tagFloat(w,"building:levels",std::round(span/3.54f))),1,86);
+        if (giardino::surveyed(w)) levels=giardino::storeys;
         if (span>52) {
             if (p.x>=319 && p.x<1260 && p.z>=-79 && p.z<821) {
                 style=Style::Viva;
@@ -115,6 +133,13 @@ struct Site {
             crownHeight=residence ? marina::height(residence->crest) :
                         head==Head::Lattice || head==Head::Lantern ? 12.29f :
                         head==Head::Belvedere ? 6.76f : head==Head::Screen ? 8.84f : 9.12f;
+            // VB6..VB11 step their crown up from a lower shaft (VivaCrown.hpp).
+            if (style==Style::Viva && vivacrown::fits(id) && top>vivacrown::shaftTop+15)
+                crownHeight=top-vivacrown::shaftTop;
+            // VB18 and VB19 step their lantern dome up from a lower shaft (BahriyaLantern.hpp).
+            if (style==Style::Viva && bahriyalantern::fits(id) && top>bahriyalantern::shaftTop+11 &&
+                top<bahriyalantern::shaftTop+18 && bahriyalantern::fit(Geo::cleanRing(w.pts)))
+                crownHeight=top-bahriyalantern::shaftTop;
             top-=crownHeight;
             if (w.get("building:levels").empty()) levels=residence?25:int(std::round((top-base)/3.904f));
             levels=std::max(penthouseRows()+4,levels);
@@ -213,6 +238,7 @@ struct Library {
     std::map<marina::Crest,std::array<uint32_t,2>> crests;
     std::map<std::pair<portico::Part,int>,std::array<uint32_t,4>> terraces;
     std::map<std::pair<int,int>,Geo> blocks, details;
+    std::optional<std::array<uint32_t,2>> vivaCrown, bahriyaLantern;
 
     explicit Library(Scene& s):scene(s) {}
 
@@ -286,6 +312,27 @@ struct Library {
         float cut=h==Head::Flue?114.f:318.f;
         scene.objects.push_back({it->second[0],p,yaw,scale,{1,1,1},0,cut});
         scene.objects.push_back({it->second[1],p,yaw,scale,{1,1,1},cut,h==Head::Flue?965.f:horizon});
+    }
+    // VivaCrown.hpp. One shared pair of meshes, made on first use.
+    bool vivaCrownCap(const Ring& ring,float top) {
+        auto fit=vivacrown::fit(ring);
+        if (!fit) return false;
+        if (!vivaCrown) vivaCrown=storeVariants<2>(scene,{vivacrown::crown(true),vivacrown::crown(false)});
+        Vec3 p=fit->centre+up*top, scale{fit->scale,1,fit->scale};
+        scene.objects.push_back({(*vivaCrown)[0],p,fit->yaw,scale,{1,1,1},0,vivacrown::cut});
+        scene.objects.push_back({(*vivaCrown)[1],p,fit->yaw,scale,{1,1,1},vivacrown::cut,horizon});
+        return true;
+    }
+    // BahriyaLantern.hpp. One shared pair of meshes for VB18 and VB19.
+    bool bahriyaLanternCap(const Ring& ring,float top) {
+        auto fit=bahriyalantern::fit(ring);
+        if (!fit) return false;
+        if (!bahriyaLantern)
+            bahriyaLantern=storeVariants<2>(scene,{bahriyalantern::crown(true),bahriyalantern::crown(false)});
+        Vec3 p=fit->centre+up*top;
+        scene.objects.push_back({(*bahriyaLantern)[0],p,fit->yaw,{1,1,1},{1,1,1},0,bahriyalantern::cut});
+        scene.objects.push_back({(*bahriyaLantern)[1],p,fit->yaw,{1,1,1},{1,1,1},bahriyalantern::cut,horizon});
+        return true;
     }
     void stack(marina::Stack kind,int rows,Vec3 p,float yaw,float width,float height,Color tint,
                bool waterside=false,int pattern=0) {
@@ -781,6 +828,9 @@ void marinaBase(Library& lib,const Site& s,Segment wall,float hiddenTo,bool spli
     using marina::Stack;
     float top=podiumTop(s), low=std::max(hiddenTo,s.base>0?s.base:-.25f);
     if (low>=top) return;
+    if (s.eightBend && wall.out.x<-.6f) return; // built with the matching upper galleries
+    if (s.nineSlip && wall.out.x<-.6f) return;
+    if (s.elevenEnd && eleven::surveyed(wall.out)) return;
     if (s.twelveFront && wall.out.z<-.95f && low<=s.base) {
         twelve::podium(lib.scene,lib.block(wall.at(wall.length*.5f)),wall,top,storeVariants<4>);
         return;
@@ -794,7 +844,7 @@ void marinaBase(Library& lib,const Site& s,Segment wall,float hiddenTo,bool spli
         if (length(wall.at(wall.length)-fork)<.01f &&
             dot(wall.along,unit(fork-joint))>.999f) wall=Segment(wall.a,joint);
     }
-    Color tint=s.residence->tint;
+    Color tint=s.tenFaces && ten::street(wall.out)?ten::stone:s.residence->tint;
     float span=wall.length;
     auto& g=lib.block(wall.at(span*.5f));
     // Only the ground course turns into the covered drives. The three
@@ -1027,6 +1077,16 @@ void marinaTower(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool sp
     }
     roofSlab(shell,shaft,s.shoulder(),limestone,Stone);
     roofSlab(shell,upper,s.top,limestone,Stone);
+    std::optional<eight::Kit> bend;
+    if (s.eightBend) bend.emplace(lib.scene,lib.detail(anchor),podiumTop(s),s.towerPitch(),storeVariants<4>);
+    std::optional<nine::Kit> slip;
+    if (s.nineSlip) slip.emplace(lib.scene,lib.detail(anchor),podiumTop(s),s.towerPitch(),
+                                storeVariants<4>,storeVariants<3>,storeVariants<2>);
+    std::optional<ten::Kit> head;
+    if (s.tenFaces) head.emplace(lib.scene,lib.detail(anchor),s.ground,s.towerPitch(),s.top,
+                                 storeVariants<4>,storeVariants<2>);
+    std::optional<eleven::Kit> end;
+    if (s.elevenEnd) end.emplace(lib.scene,podiumTop(s),s.towerPitch(),storeVariants<3>,storeVariants<2>);
     Vec3 toBasin=unit(Vec3{-605,0,65}-anchor);
     size_t front=0;
     float widest=0;
@@ -1034,7 +1094,11 @@ void marinaTower(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool sp
         Segment e(shaft[j],shaft[(j+1)%n]), cap(upper[j],upper[(j+1)%n]);
         float facing=dot(e.out,toBasin);
         if (facing>.7071f && cap.length>widest) {widest=cap.length; front=j;}
-        marinaWall(lib,s,Segment(foot[j],foot[(j+1)%n]),e,cap,facing);
+        if (bend && e.out.x<-.6f) bend->build(shell,Segment(ring[j],ring[(j+1)%n]),e);
+        else if (slip && e.out.x<-.6f) slip->build(shell,Segment(ring[j],ring[(j+1)%n]),e,cap);
+        else if (head && ten::street(e.out)) head->build<Segment>(shell,ring,shaft,j);
+        else if (end && eleven::surveyed(e.out)) end->build(shell,Segment(ring[j],ring[(j+1)%n]),e,cap);
+        else marinaWall(lib,s,Segment(foot[j],foot[(j+1)%n]),e,cap,facing);
     }
     size_t n=upper.size();
     Segment e(upper[front],upper[(front+1)%n]);
@@ -1110,7 +1174,7 @@ void towerWall(Library& lib,const Site& s,const Segment& wall,const Segment& upp
         }
     }
     Geo& g=lib.block(wall.at(length*.5f));
-    if (s.head==Head::Lattice && upper.length>=22.f) {
+    if (s.head==Head::Lattice && upper.length>=22.f && !vivacrown::fits(s.id)) {
         float size=std::min(1.06f,upper.length*.032f);
         lib.cap(Head::Attic,upper.at(upper.length*.5f,s.top,.674f),upper.yaw,size);
     }
@@ -1201,6 +1265,9 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
         Vec3 p=cap.centre+up*s.top;
         if (s.tower()) {
             float footprintScale=std::clamp(cap.radius/15.61f,.14f,1.41f);
+            if (s.style==Style::Viva && vivacrown::fits(s.id) && lib.vivaCrownCap(ring,s.top)) return;
+            if (s.style==Style::Viva && bahriyalantern::fits(s.id) &&
+                std::abs(s.top-bahriyalantern::shaftTop)<.01f && lib.bahriyaLanternCap(ring,s.top)) return;
             lib.cap(s.head,p,cap.yaw,footprintScale);
             if (s.style==Style::Porto && s.head==Head::Belvedere && s.seed%2==0 && cap.radius>12.f) {
                 for (float side : {-1.f,1.f})
@@ -1229,6 +1296,7 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
 } // namespace
 
 void populate(Scene& scene,const MapData& map) {
+    const size_t packFrom=scene.meshes.size(); // DistrictPack hook
     Library lib(scene);
     venezia::Kit veneziaKit{scene,storeVariants<3>};
     const Way* teatro=teatrofront::fit(map);
@@ -1265,14 +1333,25 @@ void populate(Scene& scene,const MapData& map) {
         }
     }
     garages::Kit garages(scene,map,storeVariants<2>);
+    giardinorow::Kit giardinoRow(scene,storeVariants<2>);
+    giardinopair::Kit giardinoPair(scene,storeVariants<2>);
+    giardinobend::Kit giardinoBend(scene,storeVariants<2>);
+    florestarow::Kit florestaRow(scene,storeVariants<2>);
     const driveways::Kit<Segment> drives(lib,map,storeVariants<2>);
     arrivals::Kit<Segment> viva(scene,storeVariants<2>);
+    vivaarcade::Kit vivaArcade(scene,storeVariants<3>);
     for (const Way& w:map.ways) if (owned(w)) {
         if (medinaGalleries.replaces(w)) continue;
         Ring ring=Geo::cleanRing(w.pts);
         passage.join(w.id,ring);
         if (ring.size()<3 || !groups.contains(w.id) || buildingHeight(w)<=buildingMinHeight(w)) continue;
         if (groups.at(w.id).count==1 && garages.build(w,ring)) continue;
+        if (groups.at(w.id).count==1 && coolcorner::build(scene,w,ring,storeVariants<2>)) continue;
+        if (groups.at(w.id).count==1 && giardino::build(scene,w,ring,storeVariants<2>)) continue;
+        if (groups.at(w.id).count==1 && giardinoRow.build(w,ring)) continue;
+        if (groups.at(w.id).count==1 && giardinoPair.build(w,ring)) continue;
+        if (groups.at(w.id).count==1 && giardinoBend.build(w,ring)) continue;
+        if (groups.at(w.id).count==1 && florestaRow.build(w,ring)) continue;
         if (groups.at(w.id).count==1 && souq::fits(w,ring)) {
             souq::build(scene,ring,storeVariants<2>);
             continue;
@@ -1288,6 +1367,7 @@ void populate(Scene& scene,const MapData& map) {
         if (groups.at(w.id).count==1 && podium::build(scene,w)) continue;
         if (groups.at(w.id).count==1 && abrajBay.build(w,ring)) continue;
         if (groups.at(w.id).count==1 && bayshowroom::build(scene,w,ring,storeVariants<2>)) continue;
+        if (groups.at(w.id).count==1 && sevillacurve::build(scene,w,ring,storeVariants<2>)) continue;
         Vec3 centre{};
         for (Vec3 p:ring) centre+=p;
         centre=centre/float(ring.size());
@@ -1298,6 +1378,10 @@ void populate(Scene& scene,const MapData& map) {
         Site site(w,centre);
         const auto& group=groups.at(w.id);
         site.twelveFront=group.count==1 && twelve::fits(w,ring);
+        site.tenFaces=group.count==1 && ten::fits(w,ring);
+        site.eightBend=group.count==1 && eight::fits(w,ring);
+        site.nineSlip=group.count==1 && nine::fits(w,ring);
+        site.elevenEnd=group.count==1 && eleven::fits(w,ring);
         const auto plot=group.count==1?venezia::fit(w,ring):venezia::Plot::Other;
         if (plot==venezia::Plot::Teatro) site.top=venezia::high;
         if (group.count==1 && w.id==showroom::plot)
@@ -1319,6 +1403,7 @@ void populate(Scene& scene,const MapData& map) {
         if (group.count==1 && portico::build<Segment>(lib,site,ring)) continue;
         const auto arrival=site.style==Style::Viva && group.count==1 && site.base==0
             ? viva.fit(lib,map,site.id,ring,site.ground,site.paint(site.seed)) : arrivals::Plan{};
+        if (group.count==1 && vivaArcade.build(w,ring,arrival,lib)) continue;
         // Close only the area exposed below the original upper outline.
         // The returns and soffit outlive all three storefront detail bands.
         const auto plan=group.count==1 && site.base==0 ? setbacks::Plan(site.id,ring) : setbacks::Plan{};
@@ -1418,6 +1503,7 @@ void populate(Scene& scene,const MapData& map) {
     }
     lib.flush();
     medinaGalleries.build(scene,storeVariants<2>);
+    packMeshes(scene,packFrom); // DistrictPack hook
 }
 } // namespace pearl::districts
 

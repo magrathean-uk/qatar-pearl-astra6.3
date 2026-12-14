@@ -1,6 +1,7 @@
 // Offline software preview for the signs layer (not part of the game): draws the road surface for context and the sign placements
-// through a z-buffer, sampling the real Sign.png atlas, from a driver camera. Dump the atlas first:
+// through a z-buffer, sampling the real Sign.png atlas, from a driver camera. Dump the atlas first (tools/signs/preview.sh does):
 //   ffmpeg -i assets/textures/Sign.png -pix_fmt rgb24 -f rawvideo atlas.rgb
+// The dump must be exactly kAtlasSize x kAtlasSize rgb24 (src/SignsAtlas.hpp); any other size is refused, never padded.
 // Usage: preview atlas.rgb assets/pearl.map out.ppm x z yawDeg [eye=1.635] [pitchDeg=0] [fovDeg=58] [W=1280] [H=720] [maxDist=300]
 #include "Geo.hpp"
 #include "Map.hpp"
@@ -10,14 +11,31 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <string>
 using namespace pearl;
 struct V { Vec3 p; float u, v; Color c; Vec3 n; uint32_t mat; };
 static int W = 1280, H = 720; static std::vector<float> zb; static std::vector<unsigned char> img, atlas;
 static Vec3 camP, camF, camR, camU; static float tanH, aspect;
 
+constexpr int kN = pearl::signs::kAtlasSize;
+constexpr size_t kAtlasBytes = size_t(kN) * kN * 3;
+// Reads the raw rgb24 dump; false with a reason when it is missing, truncated or of another size (such as an old 2048 dump).
+static bool loadAtlas(const char* path, std::string& err) {
+  std::ifstream f(path, std::ios::binary | std::ios::ate);
+  if (!f) { err = std::string("cannot open atlas ") + path; return false; }
+  const std::streamoff n = f.tellg();
+  if (n < 0 || size_t(n) != kAtlasBytes) {
+    err = std::string("atlas ") + path + " has " + std::to_string(n) + " bytes, expected " + std::to_string(kAtlasBytes) + " (" + std::to_string(kN) + " x " + std::to_string(kN) + " rgb24)";
+    return false;
+  }
+  atlas.assign(kAtlasBytes, 0); f.seekg(0);
+  if (!f.read(reinterpret_cast<char*>(atlas.data()), std::streamsize(kAtlasBytes))) { atlas.clear(); err = std::string("short read on atlas ") + path; return false; }
+  return true;
+}
+// Nearest texel of the Sign atlas for a mesh UV (u = 2 + x/kN, v = y/kN, top left origin), clamped to the sheet.
 static Color sample(float u, float v) {
-  float fx = std::clamp((u - 2.f) * pearl::signs::kAtlasSize, 0.f, 2047.f), fy = std::clamp(v * pearl::signs::kAtlasSize, 0.f, 2047.f);
-  int x = int(fx), y = int(fy); const unsigned char* p = &atlas[(size_t(y) * 2048 + x) * 3];
+  const int x = std::clamp(int(std::floor((u - 2.f) * kN)), 0, kN - 1), y = std::clamp(int(std::floor(v * kN)), 0, kN - 1);
+  const unsigned char* p = &atlas[(size_t(y) * kN + x) * 3];
   return {p[0] / 255.f, p[1] / 255.f, p[2] / 255.f};
 }
 static void drawTri(const V& a, const V& b, const V& c, float tint) {
@@ -47,7 +65,7 @@ static void drawTri(const V& a, const V& b, const V& c, float tint) {
       float izp = w0 * iz[0] + w1 * iz[1] + w2 * iz[2], z = 1.f / izp; size_t o = size_t(y) * W + x; if (z >= zb[o]) continue;
       float u = (w0 * t3[0]->u * iz[0] + w1 * t3[1]->u * iz[1] + w2 * t3[2]->u * iz[2]) * z, v = (w0 * t3[0]->v * iz[0] + w1 * t3[1]->v * iz[1] + w2 * t3[2]->v * iz[2]) * z;
       Color col = (t3[0]->col * (w0 * iz[0]) + t3[1]->col * (w1 * iz[1]) + t3[2]->col * (w2 * iz[2])) * z;
-      if (t3[0]->src->mat == Sign && u >= 2.f) col = sample(u, v);
+      if (t3[0]->src->mat == Sign && u >= 2.f && u <= 3.f && v >= 0.f && v <= 1.f) col = sample(u, v);
       zb[o] = z;
       Color f = col * lit; if (t3[0]->src->mat == Lamp) f = col;
       for (int ch = 0; ch < 3; ch++) img[o * 3 + ch] = (unsigned char)std::clamp(f.x * (ch == 0) * 255.f + f.y * (ch == 1) * 255.f + f.z * (ch == 2) * 255.f, 0.f, 255.f);
@@ -56,11 +74,14 @@ static void drawTri(const V& a, const V& b, const V& c, float tint) {
 }
 int main(int argc, char** argv) {
   if (argc < 7) { std::fprintf(stderr, "usage: preview atlas.rgb map out.ppm x z yawDeg [eye pitch fov W H maxDist]\n"); return 1; }
-  { std::ifstream f(argv[1], std::ios::binary); atlas.assign(2048 * 2048 * 3, 0); f.read(reinterpret_cast<char*>(atlas.data()), atlas.size()); }
+  if (std::string err; !loadAtlas(argv[1], err)) { std::fprintf(stderr, "preview: %s\n", err.c_str()); return 2; }
   MapData map = loadMap(argv[2]);
   float x = std::atof(argv[4]), z = std::atof(argv[5]), yaw = std::atof(argv[6]) * 3.14159265f / 180.f;
   float eye = argc > 7 ? std::atof(argv[7]) : 1.635f, pitch = (argc > 8 ? std::atof(argv[8]) : 0.f) * 3.14159265f / 180.f, fov = (argc > 9 ? std::atof(argv[9]) : 58.f) * 3.14159265f / 180.f;
-  if (argc > 10) W = std::atoi(argv[10]); if (argc > 11) H = std::atoi(argv[11]); float maxD = argc > 12 ? std::atof(argv[12]) : 300.f;
+  if (argc > 10) W = std::atoi(argv[10]);
+  if (argc > 11) H = std::atoi(argv[11]);
+  float maxD = argc > 12 ? std::atof(argv[12]) : 300.f;
+  if (W <= 0 || H <= 0 || W > 16384 || H > 16384) { std::fprintf(stderr, "preview: bad image size %d x %d\n", W, H); return 1; }
   zb.assign(size_t(W) * H, 1e30f); img.assign(size_t(W) * H * 3, 0);
   for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < W; xx++) { float t = float(yy) / H; unsigned char* p = &img[(size_t(yy) * W + xx) * 3]; p[0] = (unsigned char)(150 + 70 * t); p[1] = (unsigned char)(185 + 40 * t); p[2] = (unsigned char)(225 + 20 * t); }
   camP = {x, eye, z}; camF = {std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch)}; camR = {std::cos(yaw), 0, std::sin(yaw)}; camU = cross(camR, camF);
@@ -79,6 +100,9 @@ int main(int argc, char** argv) {
       drawTri(a, b, c, 1.f);
     }
   }
-  FILE* f = std::fopen(argv[3], "wb"); std::fprintf(f, "P6\n%d %d\n255\n", W, H); std::fwrite(img.data(), 1, img.size(), f); std::fclose(f);
+  FILE* f = std::fopen(argv[3], "wb");
+  if (!f) { std::fprintf(stderr, "preview: cannot write %s\n", argv[3]); return 3; }
+  std::fprintf(f, "P6\n%d %d\n255\n", W, H); const bool ok = std::fwrite(img.data(), 1, img.size(), f) == img.size();
+  if (std::fclose(f) != 0 || !ok) { std::fprintf(stderr, "preview: short write to %s\n", argv[3]); return 3; }
   return 0;
 }

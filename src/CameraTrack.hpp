@@ -330,14 +330,18 @@ inline bool sunDirection(Vec3 in, Vec3 &out) {
 }
 
 // Interactive L cycle: 0 clear morning (Frame default or --sun), 1 low dawn,
-// 2 late afternoon.
-constexpr int sunPresets = 3;
+// 2 late afternoon, 3 clear Boulevard afternoon (docs/BoulevardDrive.md):
+// azimuth 223 degrees from north, elevation 26.5 degrees, estimated from the
+// palm shadows on the Gateway slip in drive 23. Then back to 0.
+constexpr int sunPresets = 4;
 inline Vec3 sunPreset(int slot) {
   Vec3 out = Frame{}.sun;
   if (slot == 1)
     sunDirection({.94f, .135f, -.274f}, out);
   else if (slot == 2)
     sunDirection({-.968f, .11f, -.21f}, out);
+  else if (slot == 3)
+    sunDirection({-.610344f, .446198f, .654514f}, out);
   return out;
 }
 } // namespace pearl::film

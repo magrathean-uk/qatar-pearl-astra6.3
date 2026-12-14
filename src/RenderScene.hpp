@@ -3,6 +3,7 @@
 #include "RenderTypes.h"
 #include <algorithm>
 #include <array>
+#include <limits>
 
 namespace pearl::render {
 
@@ -28,15 +29,36 @@ inline Basis rotation(float yaw, float pitch, float roll) {
 
 struct Bounds {
     Vec3 centre;
-    float radius;
+    float radius = 0;
     bool water = false;
+
+    // Outward-rounded AABB half sizes, in 1/128ths of the sphere radius.
+    // Use the three padding bytes. All zero means sphere only (including
+    // hand-built bounds). A rotated box may extend beyond the sphere.
+    std::array<uint8_t,3> box{};
+
+    void setBox(Vec3 half) {
+        if (!(radius > 0 && std::isfinite(radius))) return;
+        const auto encode = [&](float a) { return std::ceil((a/radius)*128.f); };
+        const float x=encode(half.x), y=encode(half.y), z=encode(half.z);
+        if (x>=0 && x<=255 && y>=0 && y<=255 && z>=0 && z<=255)
+            box={uint8_t(x),uint8_t(y),uint8_t(z)};
+    }
+    Vec3 halfSize() const {
+        return Vec3{float(box[0]),float(box[1]),float(box[2])}*(radius/128.f);
+    }
 };
+inline Vec3 absComponents(Vec3 v) { return {std::abs(v.x),std::abs(v.y),std::abs(v.z)}; }
 inline Bounds bounds(const Mesh& mesh) {
     if (mesh.v.empty()) return {};
     Vec3 low = mesh.v.front().p, high = low;
-    bool water = false;
+    bool water = false, rigid = true;
     for (const auto& vertex : mesh.v) {
         water |= vertex.mat==Water;
+        // Breeze and Medina spray move vertices. Keep the road pipeline's
+        // batch selection and the depth-biased markings untouched too.
+        rigid &= vertex.mat!=Leaves && vertex.mat!=Paint && vertex.mat!=RoadMark &&
+                 vertex.mat!=Asphalt && vertex.mat<Count;
         Vec3 p = vertex.p;
         low = {std::min(p.x,low.x), std::min(p.y,low.y), std::min(p.z,low.z)};
         high = {std::max(p.x,high.x), std::max(p.y,high.y), std::max(p.z,high.z)};
@@ -47,7 +69,12 @@ inline Bounds bounds(const Mesh& mesh) {
         const Vec3 d = vertex.p-centre;
         squared = std::max(squared,dot(d,d));
     }
-    return {centre,std::sqrt(squared),water};
+    Bounds result{centre,std::sqrt(squared),water};
+    if (rigid && !water) {
+        const Vec3 a=high-centre, b=centre-low;
+        result.setBox({std::max(a.x,b.x),std::max(a.y,b.y),std::max(a.z,b.z)});
+    }
+    return result;
 }
 
 // Mirror face tags are part of the cockpit UV contract, not a new material.
@@ -177,7 +204,7 @@ struct Placement {
     uint32_t mesh;
 };
 
-inline Placement place(const Instance& i, Bounds local) {
+inline Placement placeSphere(const Instance& i, Bounds local) {
     Basis m = rotation(i.yaw,i.pitch,i.roll);
     m.x = m.x*i.scale.x;
     m.y = m.y*i.scale.y;
@@ -186,6 +213,18 @@ inline Placement place(const Instance& i, Bounds local) {
     const ObjectData gpu{row(m.x,i.p.x), row(m.y,i.p.y), row(m.z,i.p.z), row(i.tint,1)};
     return {gpu, {i.p+m*local.centre,local.radius*s,local.water}, std::max(i.nearD,0.f)*std::max(i.nearD,0.f),
             std::max(i.farD,0.f)*std::max(i.farD,0.f), i.mesh};
+}
+
+// Cache the world AABB once per fixed placement. The scaled columns already
+// include roll, pitch and yaw. Moving objects only need the original sphere.
+inline Placement place(const Instance& i, Bounds local) {
+    Placement p=placeSphere(i,local);
+    if (!local.water && local.box!=std::array<uint8_t,3>{}) {
+        const Vec3 h=local.halfSize();
+        const ObjectData& m=p.data;
+        p.world.setBox(absComponents(xyz(m.x))*h.x + absComponents(xyz(m.y))*h.y + absComponents(xyz(m.z))*h.z);
+    }
+    return p;
 }
 
 inline constexpr std::array<float,CascadeCount> splits{26, 105, 440};
@@ -261,11 +300,38 @@ struct View {
         lightRadii[Overhead] = {1/half,1/half,1/64.f};
     }
 
-    bool inCamera(Vec3 d, float radius) const {
-        const float z = dot(d,front);
-        return z+radius >= nearPlane &&
-            std::abs(dot(d,rightAxis)) <= z*data.right.w+radius*xRadius &&
-            std::abs(dot(d,upAxis)) <= z*data.up.w+radius*yRadius;
+    bool inCamera(Vec3 d, float radius, const Placement* fixed = nullptr) const {
+        const float z=dot(d,front);
+        if (!(z+radius>=nearPlane)) return false;
+        const float x=dot(d,rightAxis), width=z*data.right.w;
+        if (!(std::abs(x)<=width+radius*xRadius)) return false;
+        const float y=dot(d,upAxis), height=z*data.up.w;
+        if (!(std::abs(y)<=height+radius*yRadius)) return false;
+        if (!fixed || (z>=nearPlane && std::abs(x)<=width && std::abs(y)<=height)) return true;
+        return !outsideBox(x,y,z,*fixed);
+    }
+    // Called only for fixed opaque sphere hits with an outside centre.
+    // Only planes which exclude the centre can separate the whole box.
+    bool outsideBox(float x, float y, float z, const Placement& p) const {
+        if (p.world.box==std::array<uint8_t,3>{}) return false;
+        const float dx=std::abs(x)-z*data.right.w, dy=std::abs(y)-z*data.up.w;
+        const Vec3 h=p.world.halfSize();
+        // The GPU subtracts the eye before adding the rotated local vertex.
+        // Include the original translations even when they nearly cancel.
+        const Vec3 origin{p.data.x.w,p.data.y.w,p.data.z.w};
+        const Vec3 scale=absComponents(origin)+absComponents(eye)+absComponents(p.world.centre);
+        const float guard=32*std::numeric_limits<float>::epsilon()*
+                          (1+p.world.radius+scale.x+scale.y+scale.z);
+        if (nearPlane-z > dot(absComponents(front),h)+guard) return true;
+        auto separated = [&](float gap, float side, Vec3 axis, float slope, float jitter) {
+            if (gap<=0) return false;
+            const Vec3 normal=axis*(side<0 ? -1.f : 1.f)-front*slope;
+            // Mixed surfaces can get any fraction of the temporal jitter.
+            const float shift=2*std::abs(jitter)*(std::abs(z)+p.world.radius);
+            return gap > dot(absComponents(normal),h)+guard*(1+slope)+slope*shift;
+        };
+        return separated(dx,x,rightAxis,data.right.w,data.jitter.x*data.viewport.z) ||
+               separated(dy,y,upAxis,data.up.w,data.jitter.y*data.viewport.w);
     }
     bool inSun(int i, Vec3 d, float radius) const {
         const SunMap& m = data.cascades[i];
@@ -360,7 +426,7 @@ struct DrawList {
     std::vector<ObjectData> instances;
     std::vector<Batch> batches;
     void clear() { instances.clear(); batches.clear(); }
-    void add(uint32_t mesh, ObjectData data) {
+    void add(uint32_t mesh, const ObjectData& data) {
         if (batches.empty() || batches.back().mesh != mesh)
             batches.push_back({mesh, uint32_t(instances.size()), 0});
         instances.push_back(data);
@@ -373,7 +439,7 @@ inline void collectRear(const View& view,const std::vector<Placement>& fixed,
                         int cabin,int steering,DrawList& out) {
     out.clear();std::vector<Placement> moving;moving.reserve(dynamic.size());
     for(size_t i=0;i<dynamic.size();++i)
-        if(int(i)!=cabin && int(i)!=steering && dynamic[i].mesh<models.size())moving.push_back(place(dynamic[i],models[dynamic[i].mesh]));
+        if(int(i)!=cabin && int(i)!=steering && dynamic[i].mesh<models.size())moving.push_back(placeSphere(dynamic[i],models[dynamic[i].mesh]));
     std::sort(moving.begin(),moving.end(),[](const Placement& a,const Placement& b){return a.mesh<b.mesh;});
     auto emit=[&](const Placement& p,bool animated) {
         Vec3 d=p.world.centre-view.eye;float d2=dot(d,d);
@@ -411,25 +477,34 @@ struct Visibility {
         for (auto& list : shadows) list.clear();
         moving.clear();
         for (const auto& i : dynamic)
-            if (i.mesh < models.size()) moving.push_back(place(i,models[i.mesh]));
+            if (i.mesh < models.size()) moving.push_back(placeSphere(i,models[i.mesh]));
         sortByMesh(moving);
-        auto emit = [&](const Placement& p, bool dynamicObject) {
-            Vec3 d = p.world.centre-view.eye;
-            float d2 = dot(d,d);
-            if (d2<p.start2 || d2>=p.end2) return;
-            ObjectData gpu = p.data;
-            gpu.tint.w = dynamicObject ? 0.f : 1.f;
-            gpu.x.w -= view.eye.x;
-            gpu.y.w -= view.eye.y;
-            gpu.z.w -= view.eye.z;
+        auto draw = [&](const Placement& p, Vec3 d, bool dynamicObject) {
+            // Many distant LOD hits miss every pass. Only read the instance
+            // rows and translate them for a draw that actually survives.
+            auto add = [&](DrawList& list) {
+                list.add(p.mesh,p.data);
+                auto& gpu = list.instances.back();
+                gpu.tint.w = dynamicObject ? 0.f : 1.f;
+                gpu.x.w -= view.eye.x;
+                gpu.y.w -= view.eye.y;
+                gpu.z.w -= view.eye.z;
+            };
             const float r = p.world.radius;
-            if (view.inCamera(d,r)) {
-                opaque.add(p.mesh,gpu);
+            if (view.inCamera(d,r,dynamicObject ? nullptr : &p)) {
+                add(opaque);
                 seesWater |= p.world.water;
             }
-            if (view.inReflection(d,r)) reflection.add(p.mesh,gpu);
+            if (view.inReflection(d,r)) add(reflection);
             for (int i=0; i<ShadowCount; ++i)
-                if (view.inSun(i,d,r)) shadows[i].add(p.mesh,gpu);
+                if (view.inSun(i,d,r)) add(shadows[i]);
+        };
+        // Keep the common distance rejection in the traversal loop.
+        auto emit = [&](const Placement& p, bool dynamicObject) {
+            const Vec3 d = p.world.centre-view.eye;
+            const float d2 = dot(d,d);
+            if (d2<p.start2 || d2>=p.end2) return;
+            draw(p,d,dynamicObject);
         };
         auto next = moving.begin();
         for (const auto& p : fixed) {

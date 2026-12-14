@@ -1,13 +1,22 @@
 // Sign placement plan and scene builder (Signs worker). See Signs.hpp and docs/Signs.md.
 #include "Signs.hpp"
 #include "BoulevardSigns.hpp"
+#include "EastSpeed.hpp"
+#include "AbrajApron.hpp"
+#include "FashtPanel.hpp"
 #include "Geo.hpp"
 #include "GewanSplitter.hpp"
 #include "MarinaGate.hpp"
+#include "MedinaHeads.hpp"
 #include "MotionRoad.hpp"
 #include "ParkMarker.hpp"
+#include "ParkTow.hpp"
 #include "Roads.hpp"
+#include "SafliyaArch.hpp"
+#define PEARL_ENTRYPOSTS_PLACE
+#include "EntryPosts.hpp"
 #include "TeatroPosts.hpp"
+#include "VivaPointers.hpp"
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
@@ -275,10 +284,29 @@ struct Planner {
   void gantryOnRoute() {
     auto it = net.byId.find(563391868); if (it == net.byId.end()) return;
     const RoadRef& r = net.roads[it->second];
+    if (portalTruss(r)) return;   // surveyed site; any other map keeps the stock span at 42 percent
     float s = r.L * 0.42f; Vec3 c, t; pointAt(r, s, c, t);
     float span = 2 * (r.hw + 1.7f); int dm = int(std::round(span * 10));
     Vec3 p = c; p.y = deckY(r, s) + 0.02f;
     add("gantry_" + std::to_string(dm), p, yawOf(t), r.w->id, 0, "Pearl gantry, inbound route", true);
+  }
+  // Surveyed portal truss (docs/PortalTruss.md): three-view fit of Q_12720..12728 (scanGantry36) on this way's chainage,
+  // right support s 158.15 d +12.64, left s 160.0 d -10.70 (d right of travel). Square to the last segment at s 158.0,
+  // centred d +0.97, span 23.3 m: feet land within 2 cm of both fits. Fails closed to the stock span unless the way is the
+  // surveyed 8-node, 10.2 m one-way with its first and last two nodes on the centimetre, and every post, the ladder cage
+  // and a 1 m margin round each stand clear of every carriageway and trench.
+  bool portalTruss(const RoadRef& r) {
+    constexpr float kS = 158.f, kRight = 12.64f, kLeft = -10.70f, kHalfZ = .45f;
+    const auto& P = r.w->pts; auto cm = [](Vec3 a, float x, float z) { return std::fabs(a.x - x) < .005f && std::fabs(a.z - z) < .005f; };
+    if (P.size() != 8 || !r.oneway || r.w->get("pearl:width") != "10.2" || std::fabs(r.L - 208.35f) > .05f || !cm(P[0], -2353.82f, -382.14f) ||
+        !cm(P[6], -2260.65f, -371.79f) || !cm(P[7], -2151.18f, -339.6f)) return false;
+    Vec3 c, t; pointAt(r, kS, c, t);
+    const int dm = int(std::round((kRight - kLeft) * 10)); const float hx = float(dm) / 20.f, mid = (kRight + kLeft) * .5f;
+    Vec3 p = c + rightOf(t) * mid; p.y = deckY(r, kS) + 0.02f;
+    for (float x : {-hx, hx, hx + .64f}) for (float z : {-kHalfZ, 0.f, kHalfZ}) {
+      Vec3 q = p + rightOf(t) * x - t * z; if (!clear(q, 1.f)) return false;
+    }
+    return add("gantry_" + std::to_string(dm), p, yawOf(t), r.w->id, 0, "Pearl gantry, inbound route, surveyed Q_12720..12728", true);
   }
   // ---- Abraj arrival: twin blue and yellow booths, flags and a pennant post along Al Safliya Street (key 2) ----
   void abrajBooths() {
@@ -292,16 +320,42 @@ struct Planner {
       if (!clear(pr, 1.6f) || !clear(pl, 1.6f)) continue;
       add("booth_R", pr, yawFacing(-rightOf(t)), r.w->id, 615999327, "Abraj arrival booth, right of the carriageway", true);
       add("booth_L", pl, yawFacing(rightOf(t)), r.w->id, 615999327, "Abraj arrival booth, left of the carriageway", true);
-      for (float sgn : {1.f, -1.f}) {   // flags on both verges just beyond the booths, faces towards the road
-        float s2 = s + 13.f; Vec3 c2, t2; pointAt(r, s2, c2, t2);
-        Vec3 p = c2 + rightOf(t2) * (sgn * verge(r, 0.9f)); p.y = deckY(r, s2) + 0.1f;
-        add("flagpole", p, yawFacing(-rightOf(t2) * sgn), r.w->id, 615999327, "Qatar flag at the arrival booths");
-      }
-      float s3 = s + 30.f; Vec3 c3, t3; pointAt(r, s3, c3, t3);
-      Vec3 p3 = c3 + rightOf(t3) * verge(r, 1.0f); p3.y = deckY(r, s3) + 0.1f;
-      add("pennant", p3, yawOf(t3), r.w->id, 615999327, "pennant post");
+      // Flags 13 m and the pennant 30 m beyond the booths on the contiguous 618291767 -> 615999327 reference
+      // (porchPoints35, docs/BoothFlags.md). Past the booth way's end a station carries on along 615999327 from their
+      // exact shared node; without that continuation nothing is placed (pointAt would clamp both onto one spot).
+      // A post slides at most 3 m along it while its 0.3 m disc touches a carriageway or comes within 0.4 m of a fitting.
+      auto post = [&](const char* key, float st, float sgn, float extra, bool face, const char* why) {
+        for (float slide : {0.f, 1.f, -1.f, 2.f, -2.f, 3.f, -3.f}) {
+          const RoadRef* q = &r; float sq = st + slide;
+          if (sq > r.L) {
+            auto nx = net.byId.find(615999327); if (r.w->id != 618291767 || nx == net.byId.end()) return;
+            q = &net.roads[nx->second]; sq -= r.L;
+            Vec3 a = r.w->pts.back(), b = q->w->pts.front(); if (a.x != b.x || a.z != b.z) return;
+          }
+          if (sq < 0 || sq > q->L) continue;
+          Vec3 c2, t2; pointAt(*q, sq, c2, t2);
+          Vec3 p = c2 + rightOf(t2) * (sgn * verge(*q, extra)); p.y = deckY(*q, sq) + 0.1f;
+          bool berth = std::none_of(out.begin(), out.end(), [&](const Placement& o) {
+            return std::hypot(o.p.x - p.x, o.p.z - p.z) < (o.key.starts_with("booth_") ? 1.5f : .3f) + .7f; });
+          if (berth && add(key, p, face ? yawFacing(-rightOf(t2) * sgn) : yawOf(t2), q->w->id, 615999327, why, false, .3f)) return;
+        }
+      };
+      for (float sgn : {1.f, -1.f}) post("flagpole", s + 13.f, sgn, .9f, true, "Qatar flag at the arrival booths");   // faces the road
+      post("pennant", s + 30.f, 1.f, 1.f, false, "pennant post");
       break;
     }
+    // Upstream kiosk before the arch, driver's left (checkPods35, Q_12730..38, 12744): the booth_L template at the measured
+    // AbrajApron seat, same yaw as the downstream booth_L. Fails closed if the frame, way, side, lanes, verge or seat drifts.
+    namespace ap = abrajapron; const ap::Frame f = ap::frame(map); const ap::Site k = ap::kSites[5];
+    int nL = 0; float yawL = 0; for (const Placement& q : out) if (q.key == "booth_L") { nL++; yawL = q.yaw; }
+    if (!f.ok || nL != 1 || k.s != -35.f || k.d != -5.6f) return;
+    Vec3 p = f.at(k.s, k.d); Hit u = nearest(net, p, [](const RoadRef& x) { return x.w->id == ap::kWay; }, 12.f);
+    if (u.road < 0) return;
+    const RoadRef& ru = net.roads[u.road]; p.y = deckY(ru, u.s) + 0.1f;
+    if (-u.side - k.r < ru.hw || -u.side > ap::kOut - k.r || dot(u.t, f.t) < .999f ||
+        std::fabs(std::remainder(yawL - yawFacing(rightOf(u.t)), 6.2831853f)) > .01f || !clear(p, 1.f)) return;
+    for (const Placement& q : out) if (std::hypot(q.p.x - p.x, q.p.z - p.z) < k.r + 1.f) return;
+    add("booth_L", p, yawL, ru.w->id, 615999327, "Abraj arrival kiosk before the arch, left of the carriageway", true);
   }
   // Video 03, Q_12772..85. Only the surveyed fork has these paving seats.
   void gewanFork() {
@@ -374,11 +428,13 @@ struct Planner {
   }
   // ---- signals, cameras, bus shelters at mapped nodes ----
   void nodes() {
+    const bool medina = medinaheads::site(map);   // registered crossroads: bespoke masts replace the generic heads
     for (const Way& w : map.ways) {
       if (w.pts.size() != 1) continue;
       std::string hw = w.get("highway"), kind = w.get("pearl");
       bool sig = kind == "signal" || hw == "traffic_signals", cam = hw == "speed_camera", bus = hw == "bus_stop" || (w.get("amenity") == "shelter" && w.get("shelter_type") != "sun_shelter");
       if (!sig && !cam && !bus) continue;
+      if (sig && medina && medinaheads::owns(w.id)) continue;
       if (bus && w.get("amenity") == "shelter" && w.get("shelter_type") == "sun_shelter") continue;
       Hit h = nearest(net, w.pts[0], [](const RoadRef& r) { return r.rank <= 6 && !r.round; }, bus ? 25.f : 14.f); if (h.road < 0) continue;
       const RoadRef& r = net.roads[h.road];
@@ -393,6 +449,7 @@ struct Planner {
       if (cam) add("camera", p, yawOf(d), r.w->id, w.id, "speed camera");
       else add((hash32(uint64_t(w.id)) & 1) ? "signal_r" : "signal_g", p, yawOf(d), r.w->id, w.id, "traffic signal");
     }
+    for (const auto& e : medinaheads::plan(map)) add(e.key, e.p, e.yaw, 0, e.node, e.why, true);
   }
 };
 }  // namespace
@@ -411,8 +468,15 @@ std::vector<Placement> planSigns(const MapData& map) {
   p.speeds();
   p.spawnSpeed();
   p.crossings();
+  vivapointers::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   boulevardsigns::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   teatroposts::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
+  fashtpanel::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
+  safliyaarch::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
+  entryposts::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
+  // Before EastSpeed, whose exit disc stays the last placement (tests/EastSpeedTest.cpp).
+  parktow::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
+  eastspeed::append(map,p.out,[&](Vec3 q,float margin) { return p.clear(q,margin); });
   return std::move(p.out);
 }
 
@@ -420,9 +484,18 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
   std::vector<Obstacle> o;
   for (const Placement& p : plan) {
     auto at = [&](float lx, float lz, float r, float h) { Vec3 w = {p.p.x + lx * std::cos(p.yaw) - lz * std::sin(p.yaw), p.p.y, p.p.z + lx * std::sin(p.yaw) + lz * std::cos(p.yaw)}; o.push_back({w, r, h, p.key}); };
-    if (p.key.rfind("gantry_", 0) == 0) { float hx = std::atof(p.key.c_str() + 7) / 20.f; at(-hx, 0, 0.45f, 7.4f); at(hx, 0, 0.45f, 7.4f); }
+    if (p.key.rfind("gantry_", 0) == 0) { float hx = std::atof(p.key.c_str() + 7) / 20.f; at(-hx, 0, 0.45f, 7.4f); at(hx, 0, 0.45f, 7.4f);
+      for (float s : {-1.f, 1.f}) for (float z : {-.45f, .45f}) at(s * hx, z, .25f, 7.4f);   // twin round posts, r .17 (docs/PortalTruss.md)
+      at(hx + .64f, 0, .5f, 7.4f); }   // caged ladder outboard of the right support
+    else if (safliyaarch::owns(p.key)) safliyaarch::contacts(p.key,at);   // before the generic gate_ branch
     else if (p.key.starts_with("teatro_")) teatroposts::contacts(p.key,at);
+    else if (vivapointers::owns(p.key)) vivapointers::contacts(p.key,at);
     else if (boulevardsigns::owns(p.key)) at(0,0,boulevardsigns::foot,boulevardsigns::height(p.key));
+    else if (eastspeed::owns(p.key)) eastspeed::contacts(p.key,at);
+    else if (parktow::owns(p.key)) parktow::contacts(at);
+    else if (fashtpanel::owns(p.key)) fashtpanel::contacts(at);
+    else if (entryposts::owns(p.key)) entryposts::contacts(p.key,at);
+    else if (medinaheads::owns(std::string_view(p.key))) at(0, 0, medinaheads::radius(p.key), medinaheads::height(p.key));
     else if (p.key == "park_round_100") at(0,0,.15f,parkmarker::finial);
     else if (p.key == "park_screen") {
       parkmarker::perimeter([&](Vec3 q) { at(q.x,q.z,parkmarker::radius,q.y); return true; });
@@ -442,7 +515,7 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
 Stats buildSignsStats(Scene& scene, const MapData& map) {
   Stats st; std::vector<Placement> plan = planSigns(map); st.placements = plan.size();
   std::unordered_map<std::string, uint32_t> ids; std::unordered_map<std::string, size_t> counts;
-  auto far = [](const std::string& k) { return k.rfind("gantry_", 0) == 0 ? 900.f : k == "shelter" ? 420.f : k.rfind("booth_", 0) == 0 ? 700.f : k == "flagpole" ? 600.f : k == "pennant" ? 420.f : 330.f; };
+  auto far = [](const std::string& k) { return fashtpanel::owns(k) || safliyaarch::owns(k) ? 700.f : k.rfind("gantry_", 0) == 0 ? 900.f : k == "shelter" ? 420.f : k.rfind("booth_", 0) == 0 ? 700.f : k == "flagpole" ? 600.f : k == "pennant" ? 420.f : medinaheads::owns(std::string_view(k)) ? 520.f : 330.f; };
   for (const Placement& p : plan) {
     auto it = ids.find(p.key);
     if (it == ids.end()) {

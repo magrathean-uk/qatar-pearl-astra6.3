@@ -64,6 +64,8 @@ Eye 1.6 m on Ras Saihan, 60 degree cone, 320 m (`tests/IsolaGardenTest.cpp`):
 - The slip deck is over water. Full-detail origins are on land.
 - Pass `plan` as a second argument to write 0.5 m per pixel plan images for review against the aerials.
 
+`stats().firstInstance` and `instances` are recorded when the layer is built, but the later EastDates and VivaPalms passes compact `scene.objects` in place. Both carry the range through `eastdates::KeptRange`: the start moves down by the objects they actually remove before it and the count shrinks by any they remove inside it. `tests/check-gardenrange.sh` covers the helper (nonzero prefix, empty range, removals after) and checks on the real map that the reported range is exactly the run of Isola meshes after 507 removals ahead of it.
+
 Hostman runs: check-isolagarden 2,050 checks and 0 failures; check-landscape 64,254 and 0; check-fixtures ok (0 hits on all ten keys and the tour); check-isola ok (drive to the turning circle, 0 hits).
 
 ## Compromises

@@ -14,6 +14,9 @@
 #include "MedinaLife.hpp"
 #include "DebsTerrace.hpp"
 #include "WestBerths.hpp"
+#include "LawnHeads.hpp"
+#include "SevillaGate.hpp"
+#include "ParkChat.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -478,13 +481,28 @@ Stats buildStats(Scene& sc, const MapData& map) {
     for (size_t i = 0; i < posts.size(); i++) {
       Vec3 dd; wayPoint(*s201, snapTo(*s201, posts[i].x, posts[i].z).s, &dd);
       prop(PropKind::ChainPost, posts[i], yawOf(dd));
-      if (i + 1 < posts.size()) {
+      // no chain over a skipped post: the service-drive openings stay clear of the 2.2 m links
+      if (i + 1 < posts.size() && lawnheads::linkable(posts[i], posts[i + 1])) {
         std::vector<Vec3> ch;
         Vec3 p0 = posts[i] + Vec3{0, 0.77f, 0}, p1 = posts[i + 1] + Vec3{0, 0.77f, 0};
         for (int k = 0; k <= 10; k++) { float t = k / 10.f; Vec3 q = p0 + (p1 - p0) * t; q.y -= 0.14f * 4 * t * (1 - t); ch.push_back(q); }
         furniture.at(p0).pipe(ch, 0.011f, {0.03f, 0.03f, 0.03f}, Metal, 5);
       }
     }
+    // pop-up sprinkler heads on the east lawn by drive 771916794 (Q_0869 .. Q_0878), grass only, visual only
+    bool drive = false;
+    for (const Way& way : map.ways) drive |= way.id == lawnheads::kDrive && way.get("pearl") == "road";
+    if (!drive) st.notes.push_back("street 201 drive 771916794 missing");
+    else for (Vec3 c : lawnheads::kHeads) {
+      if (fp.onCarriageway(c.x, c.z, c.y)) { st.notes.push_back("lawn head on carriageway"); continue; }
+      lawnheads::head(furniture.at(c), c);
+    }
+  }
+  // Sevilla Street mouth piers and the UDC slab on the eastbound Pearl Boulevard verge (docs/SevillaGate.md)
+  if (const auto sg = sevillagate::locate(map); !sg.ok) st.notes.push_back("sevilla gate anchors changed");
+  else {
+    for (const auto& s : sg.pier) sevillagate::pier(furniture.at(s.p), s);
+    sevillagate::panel(furniture.at(sg.panel.p), sg.panel);
   }
   // ---------------- key 2, Pearl Boulevard eastbound under the tower footbridge (f3205): cones and a queue at the kerb
   const Way* pb = findWay(map, 151542337);
@@ -629,6 +647,8 @@ Stats buildStats(Scene& sc, const MapData& map) {
     }
     for (const auto& ms2 : medina::standers()) { Person p; p.sp = ms2.p; p.syaw = ms2.yaw; p.outfit = ms2.outfit; p.talk = ms2.talk; p.scale = ms2.scale; w.people.push_back(p); }
   }
+  // four adults talking on the eastern park lawn (src/ParkChat.hpp), standing, before the sweep
+  for (const auto& m : parkchat::members(map)) { Person p; p.sp = m.p; p.syaw = m.yaw; p.outfit = m.outfit; p.talk = m.talk; p.scale = m.scale; w.people.push_back(p); }
   {  // sweep every schedule over a full cycle; drop anyone who would leave walkable ground (corners between samples)
     const auto terrace = debs::build(sc, map, fp);
     auto walkable = [&](Vec3 q) { return !fp.onCarriageway(q.x, q.z, q.y + 0.5f) && !w.buildings.contains(q.x, q.z) && !water(q.x, q.z) && !quays::blocked(q.x, q.z) && !medina::blocked(q.x, q.z) && !terrace.blocked(q); };

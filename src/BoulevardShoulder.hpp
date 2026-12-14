@@ -76,7 +76,7 @@ struct BoulevardShoulder {
     for (auto& r:rows) {
       if (r.s<=start || r.s>=end || (side<0 && r.s>nose)) continue;
       // Keep the original back edge (1.70 + .24 + 1.50) and its
-      // height. The narrow coping leaves the full plinth on pavers.
+      // height for the left plinths and the two right lawn handoffs.
       float f=amount(r.s);
       r.kerbW=kKerbW+(.09f-kKerbW)*f;
       float lost=(half-mapped)*f+r.kerbW-kKerbW;

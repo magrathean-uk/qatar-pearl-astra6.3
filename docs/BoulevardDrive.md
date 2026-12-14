@@ -30,6 +30,20 @@ For each photograph the test selects blue regions within the middle 85% of the i
 
 Errors are on a 0–255 scale. The reduction in mean RGB error is 66.3% in these sky regions. The second set helped select the final version, so it is not an unseen evaluation. All frames come from one recording. This says nothing about the accuracy of the road, shadows or buildings. In five additional camera positions each, the two settings gave identical frames at night, in marine haze and with the sun below the clear-sky threshold. All five ordinary daylight controls changed. The test used the integrated build with the new divider garden, before the bridge and lamp updates.
 
+## Afternoon light on L
+
+The fourth **L** setting uses a clear afternoon sun estimated from this film. It stands 223° clockwise from north, in the south-west, and 26.5° above the horizon. The direction vector is (-0.610344, 0.446198, 0.654514) in map axes, +x east, +y up and +z south.
+
+The estimate comes from the direction and reach of the palm shadows on the lawn of the Gateway slip. They fall to the north-east, about twice as long as the palms are tall. Palm heights, the slope of the lawn, the kerbs that cut off shadow tips and the camera pose all limit it, so allow a few degrees either way in each angle. It is not checked against an independent source. The recording's date and clock time are unknown, so the setting makes no claim about the time of day.
+
+From a fresh start:
+
+1. Press **G** to set off from the Porto gateway along the slip.
+2. Press **L** three times. The order is clear morning (or the `--sun` direction given at launch), dawn, low evening, Boulevard afternoon. A fourth press returns to the first setting.
+3. Press **B** for the clear blue sky. With B on, this is the light of the matched film captures. B on its own leaves the sun where it is.
+
+**N** switches to night and keeps the setting, so a second N restores the Boulevard afternoon. L at night returns to daylight on the next setting, which from the Boulevard afternoon is the first one. H, B, G, V, district jumps and Delete leave the setting alone. No launch option starts in this setting. For offline captures pass the same direction with `--sun -0.610344 0.446198 0.654514`, and add `--blue-sky` to match.
+
 ## What the road survey shows
 
 - Near 22:06 the slip climbs beside a low parapet. A single ornamental lamp curves out over the carriageway. The lamps on the main carriageway farther left carry twin heads.

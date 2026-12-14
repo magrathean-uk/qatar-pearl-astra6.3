@@ -3,6 +3,7 @@
 #define main pearlApplicationMain
 #include "../src/App.mm"
 #undef main
+#include <cassert>
 #include <memory>
 
 namespace pearl {
@@ -39,8 +40,9 @@ void buildSigns(Scene &, const MapData &) {}
 void buildStreetLife(Scene &, const MapData &) {}
 void buildVehicles(Scene &, Fleet &) {}
 void buildParked(Scene &, const Fleet &, const std::vector<TrafficCar> &) {}
-void drawVehicles(Frame &, const Fleet &, const Pose &player,
-                  const std::vector<TrafficCar> &, bool cockpit) {
+void vehicles::drawVehicles(Frame &, const Fleet &, const Pose &player,
+                            const std::vector<TrafficCar> &, bool cockpit, const vehicles::WheelGround &ground) {
+  assert(ground.height && ground.ctx);
   std::fprintf(stderr, "mock vehicles hidden=%d cockpit=%d\n",
                player.p.x > 1e7f ? 1 : 0, cockpit ? 1 : 0);
 }
@@ -101,8 +103,10 @@ static NSEvent *key(unsigned short code, NSString *text, NSEventType type,
        charactersIgnoringModifiers:text isARepeat:repeat keyCode:code];
 }
 
-// L on the live responder: light only. Camera, car, controls, demo and other
-// keys are untouched; repeats are ignored; the cycle returns to the start.
+// L on the live responder: light only. Camera, car, controls, demo, haze, blue
+// sky, night and other keys are untouched; repeats are ignored; the four
+// slots (start, dawn, evening, Boulevard afternoon) wrap back to the start,
+// which is --sun when given. B, N, G and Delete keep the selected slot.
 static int sunCycle(bool override) {
   @autoreleasepool {
     [NSApplication sharedApplication];
@@ -124,14 +128,21 @@ static int sunCycle(bool override) {
     const Pose pose = e.motion.player();
     const Vec3 start = override ? Vec3{0, .70710677f, .70710677f} : Frame{}.sun;
     check(same(before.sun, start), "initial sun");
-    const Vec3 expect[] = {film::sunPreset(1), film::sunPreset(2), start,
-                           film::sunPreset(1)};
-    for (int i = 0; i < 4; ++i) {
+    check(film::sunPresets == 4, "four L slots");
+    auto slotSun = [&](int slot) { return slot ? film::sunPreset(slot) : start; };
+    const bool haze0 = e.haze, blue0 = e.blueSky, night0 = e.night;
+    // Two full turns and one more: 1 2 3 0 1 2 3 0 1.
+    for (int i = 0; i < 2 * film::sunPresets + 1; ++i) {
       [view keyDown:key(37, @"l", NSEventTypeKeyDown)];
       [view keyDown:key(37, @"l", NSEventTypeKeyDown, true)]; // auto-repeat
       [view keyUp:key(37, @"l", NSEventTypeKeyUp)];
       Frame f = e.frame();
-      check(same(f.sun, expect[i]), "L cycle sun");
+      const int slot = (i + 1) % film::sunPresets;
+      check(e.sunSlot == slot, "L slot order");
+      check(same(f.sun, slotSun(slot)), "L cycle sun");
+      check(e.haze == haze0 && e.blueSky == blue0 && e.night == night0 &&
+                f.haze == haze0 && f.blueSky == blue0 && f.night == night0,
+            "L leaves haze, blue sky and night");
       check(same(f.camera, before.camera), "L leaves the camera");
       Controls k = e.keyboard();
       check(!k.throttle && !k.brake && !k.turn && !k.handbrake && !k.reverse,
@@ -143,6 +154,50 @@ static int sunCycle(bool override) {
     [view keyDown:key(29, @"0", NSEventTypeKeyDown)];
     [view keyUp:key(29, @"0", NSEventTypeKeyUp)];
     check(same(e.frame().sun, film::sunPreset(1)), "0 key leaves the light");
+
+    auto tap = [&](unsigned short code, NSString *text) {
+      [view keyDown:key(code, text, NSEventTypeKeyDown)];
+      [view keyUp:key(code, text, NSEventTypeKeyUp)];
+    };
+    const Vec3 boulevard = film::sunPreset(3);
+    check(std::abs(boulevard.x + .610344f) < 2e-6f && std::abs(boulevard.y - .446198f) < 2e-6f &&
+              std::abs(boulevard.z - .654514f) < 2e-6f,
+          "slot 3 is the measured Boulevard sun");
+    tap(37, @"l");
+    tap(37, @"l");
+    check(e.sunSlot == 3 && same(e.frame().sun, boulevard), "L reaches the Boulevard afternoon");
+    // B: blue sky on and off without moving the sun; kept across the wrap.
+    tap(11, @"b");
+    check(e.blueSky != blue0 && e.frame().blueSky != blue0 && e.sunSlot == 3 &&
+              same(e.frame().sun, boulevard),
+          "B keeps the Boulevard sun");
+    tap(37, @"l");
+    check(e.sunSlot == 0 && same(e.frame().sun, start) && e.blueSky != blue0, "L wraps with B kept");
+    for (int i = 1; i < film::sunPresets; ++i)
+      tap(37, @"l");
+    check(e.sunSlot == 3 && same(e.frame().sun, boulevard) && e.blueSky != blue0, "B kept round the cycle");
+    tap(11, @"b");
+    check(e.blueSky == blue0 && same(e.frame().sun, boulevard), "B restores without moving the sun");
+    // N: night keeps slot 3; a second N restores it; L from night selects the
+    // next daylight slot, here the wrap to the start (and --sun when given).
+    tap(45, @"n");
+    check(e.night != night0 && e.frame().night != night0 && e.sunSlot == 3, "N keeps slot 3");
+    tap(45, @"n");
+    check(e.night == night0 && e.sunSlot == 3 && same(e.frame().sun, boulevard), "second N restores slot 3");
+    tap(45, @"n");
+    tap(37, @"l");
+    check(!e.night && !e.frame().night && e.sunSlot == 0 && same(e.frame().sun, start),
+          "L after N wraps to the start light");
+    for (int i = 1; i < film::sunPresets; ++i)
+      tap(37, @"l");
+    // G (Porto gateway drive) and Delete keep the selected light.
+    tap(5, @"g");
+    check(e.sunSlot == 3 && same(e.frame().sun, boulevard) && e.opt.demo, "G keeps slot 3");
+    tap(51, @"\x7f");
+    check(e.sunSlot == 3 && same(e.frame().sun, boulevard), "Delete keeps slot 3");
+    check(e.haze == haze0 && e.blueSky == blue0 && e.night == night0, "light flags as found");
+    tap(37, @"l");
+    check(e.sunSlot == 0 && same(e.frame().sun, start), "final wrap restores the start light");
     std::fprintf(stderr, "sun cycle %s\n", failures ? "failed" : "passed");
     return failures ? 1 : 0;
   }

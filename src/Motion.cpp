@@ -1,4 +1,6 @@
 #include "Motion.hpp"
+#include "MedinaCycle.hpp"
+#include "CanalDeck.hpp"
 #include "LaneSupply.hpp"
 #include "PilotTravel.hpp"
 #include "RouteClearance.hpp"
@@ -16,6 +18,7 @@
 #include "TurnStand.hpp"
 #include "ShoulderLock.hpp"
 #include "ForkHold.hpp"
+#include "TurnClash.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -153,7 +156,8 @@ inline bool satSeg(const Obb& o, const Solid& s, V2& n, float& depth) {
 struct Edge {
   int way = -1; std::vector<V2> pts; std::vector<float> h, cum; float len = 0;
   int from = -1, to = -1, rev = -1, nLanes = 1; float lw = 3, half = 3, speed = 10; int rank = 5; bool ring = false, oneway = false, aisle = false;
-  bool bridge = false;
+  bool bridge = false, canal = false;
+  int8_t medina = -1;  // incoming way at the Street 181 signals
   int loopSlots = 0;  // public one-way turning loop split by driveways, shared across its links
   int minor = 0;  // 0 public road, 1 private or plain service, 2 driveway / parking aisle / track
   std::vector<int> lane;
@@ -254,7 +258,8 @@ struct Motion::Impl {
   std::vector<SegRef> segRefs; Grid pathGrid{24};
   struct RSeg { V2 a, b; float ha, hb, half; int edge; };
   std::vector<RSeg> rsegs; Grid roadGrid{24};
-  bool hasRasSaihanHead = false, hasRegisDrive = false;
+  canaldeck::Surface canal;
+  bool hasRasSaihanHead = false, hasRegisDrive = false, hasMedina = false;
   std::vector<Solid> solids; Grid solidGrid{32};
   std::vector<TrafficCar> parkedPub; std::vector<Obb> parkedObb; Grid parkGrid{24};
   std::vector<int> lanePaths;
@@ -282,6 +287,7 @@ struct Motion::Impl {
     uint32_t waitingFor = 0;
     int follow = -1;
     float backLeft = 0;  // metres still to back off a nose-to-nose lock (unlockBack)
+    float creepLeft = 0;  // metres still to crawl forward out of a waiting driver's turn (BendRelief.inl)
     float giveWay = 0;
     float stoppedFor = 0;
     uint32_t yieldTo = 0;  // driver using this gap while we remain stopped
@@ -456,13 +462,15 @@ struct Motion::Impl {
 
   // ===========================================================================================
   void init(const MapData& map) {
+    hasMedina = medinacycle::present(map);
     hasRasSaihanHead = turning::matches(map);
     hasRegisDrive = regis::matches(map);
     court = hasRegisDrive && arrivalparking::hotelPresent(map) ? std::make_unique<Court>() : nullptr;
     edges.clear(); paths.clear(); segRefs.clear(); pathGrid.clear(); rsegs.clear(); roadGrid.clear(); solids.clear(); solidGrid.clear();
-    parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear();
+    parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear(); passHolds.clear(); backMarks.clear();
     laneFits = connFits = islandCuts = 0;
     buildRoads(map); buildSolids(map); finishRoutes(); buildParked(map);
+    buildMedinaRoutes();
     fixtures.clear(); fixGrid.clear(); fixMaxR = 0; fixStats = FixtureStats();
     walls.clear(); wallGrid.clear();
     ready = true;
@@ -475,6 +483,7 @@ struct Motion::Impl {
   }
 
   void buildRoads(const MapData& map) {
+    canal = {};
     struct W { const Way* w; std::vector<V2> pts; bool closed; };
     std::vector<W> roads;
     std::unordered_map<int64_t, int> cnt;
@@ -494,6 +503,7 @@ struct Motion::Impl {
     }
     for (const W& r : roads) {
       const Way& w = *r.w;
+      canal.add(w);
       const size_t n = r.pts.size();
       auto isJ = [&](size_t i) { if (!r.closed && (i == 0 || i + 1 == n)) return true; return cnt[nodeKey(r.pts[i])] >= 2; };
       std::vector<size_t> cuts;
@@ -530,10 +540,12 @@ struct Motion::Impl {
         bool one = isOneway(w);
         auto mk = [&](bool fwd) {
           Edge e; e.way = int(&w - map.ways.data());
+          if (hasMedina) e.medina = medinaApproach(w.id);
           e.pts = g; e.h = hh; if (!fwd) { std::reverse(e.pts.begin(), e.pts.end()); std::reverse(e.h.begin(), e.h.end()); }
           e.from = fwd ? fa : fb; e.to = fwd ? fb : fa;
           e.nLanes = lanesPerDirection(w); e.lw = laneWidth(w); e.half = roadHalfWidth(w); e.speed = speedLimit(w); e.rank = roadRank(w);
           e.ring = isRoundabout(w); e.oneway = one; e.aisle = w.get("service") == "parking_aisle"; e.minor = routeClass(w); e.bridge = isBridge(w);
+          e.canal = canaldeck::crossing(w) || canaldeck::sideRoad(w);
           if (r.closed && one && !e.ring && !e.minor && runs.size() > 1)
             e.loopSlots = std::max(1, int(total / 17.0f));
           return e;
@@ -1534,16 +1546,19 @@ struct Motion::Impl {
     if (hasRegisDrive && regis::sample({q.x, 0, q.z}, deck)) return deck;
     if (court && court->paved(q)) return regis::upper.y;
     roadGrid.query(q, 0, qbuf);
-    float best = 0, bc = 1e9f; bool found = false;
+    float best = 0, bc = 1e9f; int edge = -1;
     for (int i : qbuf) {
       float t; float d = segDist(q, rsegs[i].a, rsegs[i].b, &t);
       if (d > rsegs[i].half + 2.5f) continue;
       V2 ab = rsegs[i].b - rsegs[i].a; float l = len(ab);
       float run = l > 1e-6f ? dot(q - rsegs[i].a, ab) / l : 0, over = std::max(0.0f, std::max(-run, run - l));
       float h = rsegs[i].ha + (rsegs[i].hb - rsegs[i].ha) * t, c = std::fabs(h - hint) + d * 0.02f + over * kOverrun;
-      if (c < bc) { bc = c; best = h; found = true; }
+      if (c < bc) { bc = c; best = h; edge = rsegs[i].edge; }
     }
-    return found ? best : 0.0f;
+    // Choose the tier first. A driveway's shoulder can win on the height
+    // hint while the wheel is still on the through carriageway.
+    if (edge >= 0 && edges[edge].canal) return canal.height({q.x,0,q.z},best);
+    return best;
   }
 
   // ===========================================================================================
@@ -1639,6 +1654,21 @@ struct Motion::Impl {
     float Fx = Fxb - drag - roll - grav;
     float uPrev = p.u;
     p.u += (Fx / (M * 1.08f) + p.v * p.r) * h;
+    // Keep the original flat-road stop and creep response on gentle slopes.
+    const bool gentle = std::fabs(grav) < M * G * 0.06f;
+    if (!gentle) {
+      // Static brake hold. sgnU fades the brakes towards zero speed, so a braked car crept down any grade its faded
+      // force could not hold (0.09 m/s on the 16% St Regis fork). Apply the faded share as Coulomb friction instead:
+      // it opposes motion up to the traction-limited service and parking brake force and stops the car within the
+      // step without reversing it, so a car stays still while gravity and drive are below that force and rolls off
+      // when they exceed it. It is zero without brake or handbrake and fades out linearly by 0.25 m/s (above the
+      // 0.09 m/s creep) so ordinary braking from speed is unchanged. Throttle fades it out over the idle creep band, so
+      // overlapping pedals (the autopilot's pull-away) keep the faded brake.
+      float holdF = std::min(bf, mu * Fzf * 0.98f) * cd + std::min(br + hb, mu * Fzr * 0.98f);
+      float holdDu = holdF * (1 - std::fabs(sgnU)) * clampf(1 - std::fabs(p.u) / 0.25f, 0, 1) *
+                     clampf(1 - p.thr / 0.04f, 0, 1) * h / (M * 1.08f);
+      p.u = std::fabs(p.u) <= holdDu ? 0.0f : p.u - std::copysign(holdDu, p.u);
+    }
     p.v += (Fyb / M - p.u * p.r) * h;
     p.r += (N / IZ - 0.15f * p.r) * h;
     // low-speed kinematic blend (removes singularities, kills creep slides)
@@ -1649,7 +1679,7 @@ struct Motion::Impl {
     }
     bool holding = p.brk > 0.05f || c.handbrake;
     if (uPrev * p.u < 0 && (holding || std::fabs(drive) < 400)) p.u = 0;
-    if (std::fabs(p.u) < 0.04f && (holding || std::fabs(drive) < 150) && std::fabs(grav) < M * G * 0.06f) p.u = 0;
+    if (std::fabs(p.u) < 0.04f && (holding || std::fabs(drive) < 150) && gentle) p.u = 0;
     p.aLong += ((Fx / M) - p.aLong) * std::min(1.0f, 8 * h);
     p.aLat += ((Fyb / M) - p.aLat) * std::min(1.0f, 8 * h);
     V2 f = fwd2(p.yaw), rg = rgt2(p.yaw);
@@ -1747,7 +1777,7 @@ struct Motion::Impl {
     Obb o = mkObb(p.p, p.yaw, HL + 0.25f, HW + 0.25f);
     for (Car& c : cars) {
       if (std::fabs(c.p.x - p.p.x) > 7 || std::fabs(c.p.z - p.p.z) > 7 || std::fabs(groundAt(c.p) - c.h) > 1.3f) continue;
-      V2 n; float d; if (satObb(o, mkObb(c.p, c.yaw, c.hl, c.hw), n, d)) c.stun = 1.0f;
+      V2 n; float d; if (satObb(o, mkObb(c.p, c.yaw, c.hl, c.hw), n, d) && !passCreepFree(c)) c.stun = 1.0f;
     }
   }
 
@@ -1781,6 +1811,8 @@ struct Motion::Impl {
 #include "PilotTravel.inl"
 #include "LaneSupply.inl"
 #include "FinalBay.inl"
+#include "MedinaCycle.inl"
+#include "RingAccess.inl"
 
   int pickNext(int path, bool goalMode, float goal, int ringCount, PilotTravel* actual = nullptr) const {
     const Path& P_ = paths[path];
@@ -1841,6 +1873,7 @@ struct Motion::Impl {
   int chooseRandom(int path) {
     const Path& P_ = paths[path];
     if (P_.nexts.empty()) return -1;
+    if (ringAccessFork(path)) return chooseOpenRandom(path);
     float tot = 0, w[16]; int n = std::min<int>(16, int(P_.nexts.size()));
     for (int i = 0; i < n; i++) { float t = paths[P_.nexts[i]].turn; w[i] = std::fabs(t) < 0.45f ? 6.0f : (t > 0 ? 2.5f : 2.0f); tot += w[i]; }
     float r = rng.f() * tot;
@@ -2049,6 +2082,7 @@ struct Motion::Impl {
 #include "ShortCrossing.inl"
 #include "CrossApproach.inl"
 #include "TurnStand.inl"
+#include "RingGhost.inl"
 
   void brakeForTraffic(DrvOut& o) const {
     if (pilotSweep.empty()) return;
@@ -2058,9 +2092,10 @@ struct Motion::Impl {
       if (shortCrossingSkip(c)) continue;
       if (len(c.p - P.p) > 8 + u * 0.25f + sq(u) / 8 + c.speed) continue;
       float gap = c.speed > 1.0f ? std::min(mergingGap(c, u), crossApproachGap(c)) : pilotContact(mkObb(c.p, c.yaw, c.hl, c.hw), c.h, 0.15f);
+      if (pilotLeaves(c, gap)) continue;  // RingGhost.inl
       // When a waiting driver already sees the Cruiser as its obstacle,
       // leave enough space for that driver's swept corner to clear us.
-      if (c.speed < 0.5f && c.leaderDbg == -1 && c.backLeft <= 0 && gap < 6)
+      if (c.speed < 0.5f && c.leaderDbg == -1 && c.backLeft <= 0 && gap < 6 && !(ap.passId == c.id && passOpens(int(i))))
         gap = std::min(gap, pilotContact(mkObb(c.p, c.yaw, c.hl, c.hw), c.h, 0.55f));
       if (c.backLeft > 0 && std::fabs(groundAt(c.p) - c.h) <= 1.3f &&
           (ap.leaderDbg == int(i) || dot(fwd2(c.yaw), fwd2(P.yaw)) < -0.5f))
@@ -2123,7 +2158,7 @@ struct Motion::Impl {
       if (b.ghost || b.owner == d.self) continue;
       V2 r = b.p - e;
       if (b.owner < 0) {
-        if (len(r) < 4.5f) return true;
+        if (len(r) < 4.5f && !thirdWaitRoom(d, conn, es, b)) return true;  // ThirdWait.inl
         continue;
       }
       if (C.ring && b.owner < int(cars.size()) && paths[cars[b.owner].path].ring) continue;  // circulating: car-following
@@ -2198,7 +2233,7 @@ struct Motion::Impl {
   }
   mutable int roomDbg = -1;
   mutable int meterDbg = -2;  // car a full two-way turning loop waits on when why == 7, -1 the Cruiser, -2 none
-  mutable int whyDbg = 0;  // 2 no room, 3 ring full, 4 dead end full, 5 exit swept, 6 meeting, 7 loop full, 100000+conn occupied, 200000/300000+car gap
+  mutable int whyDbg = 0;  // 2 no room, 3 ring full, 4 dead end full, 5 exit swept, 6 meeting, 7 loop full, 8 Medina signal, 9 oncoming waiter (CrossWait), 100000+conn occupied, 200000/300000+car gap
   // Don't block the box. A car queued at the give-way line of a short link whose tail still stands in the junction
   // behind it, across the path of a stopped car bound elsewhere, closes a loop: the five links of the gyratory at
   // -440,-566 (6974, 5964, 6976, 6975, 5965, 1 to 5 m of standing room each) locked when car 113 waited on 5965 for
@@ -2304,6 +2339,8 @@ struct Motion::Impl {
     const Path& C = paths[conn];
     float myEta = std::max(0.1f, dStopLane / std::max(d.speed, 1.5f));
     for (int c2 : C.conflicts) if (occupiedConn(c2, B, d.self)) { whyDbg = 100000 + c2; return true; }
+    if (turnForkBlocked(d, conn, B)) return true;
+    if (circleEntryBlocked(d, conn)) return true;
     if (loopFull(d, C)) { whyDbg = 7; return true; }
     if (d.self < int(cars.size()) && deadEndFull(d.self, conn)) { whyDbg = 4; return true; }
     int follow = d.self == int(cars.size()) ? ap.follow : cars[d.self].follow;
@@ -2311,6 +2348,7 @@ struct Motion::Impl {
     if (exitBlocked(d, conn, dStopLane, B)) { whyDbg = 5; return true; }
     if (d.self < int(cars.size()) && crossesPlayer(C)) { roomDbg = -1; whyDbg = 5; return true; }
     if (ringFull(d.self, conn)) { whyDbg = 3; return true; }
+    if (crossWaitHold(d, conn)) { whyDbg = 9; return true; }  // oncoming driver reached the narrow part first (CrossWait.inl)
     // Opposite left turns at the two ends of a short link may swing
     // across one another even though they have different junction nodes.
     // Reserve the link for a turn already in progress.
@@ -2379,6 +2417,7 @@ struct Motion::Impl {
       if (waitsOn(int(i), d.self == int(cars.size()) ? -1 : d.self)) continue;
       if (std::find(C.conflicts.begin(), C.conflicts.end(), o.nextConn) == C.conflicts.end()) continue;
       float dB = OP.len - paths[o.nextConn].inTrim - o.s; if (dB < -0.5f || dB > 45) continue;
+      if (queuedBehindSubject(int(i), d.self)) continue;  // queued behind our body short of its line (QueuePriority.inl)
       // waitsOn stops at the Cruiser. Its stationary follower cannot take
       // the gap while the pilot is stopped for us. Recheck both bodies
       // along our chosen turn until we enter it, even as we start moving.
@@ -2486,6 +2525,16 @@ struct Motion::Impl {
 #include "MergePocket.inl"
 #include "ShoulderLock.inl"
 #include "ForkHold.inl"
+#include "TripleYield.inl"
+#include "ThirdWait.inl"
+#include "PlayerInterlock.inl"
+#include "LoopPair.inl"
+#include "CrossWait.inl"
+#include "PassCreep.inl"
+#include "BrakeWatch.inl"
+#include "ClosedSpur.inl"
+#include "PlayerWake.inl"
+#include "QueuePriority.inl"
 
   // Two turns at the same junction can put a rear corner across the
   // other car between half-metre samples. Subdivide those sweeps when
@@ -2554,8 +2603,10 @@ struct Motion::Impl {
     }
     if (c.passId) {  // keep the pass until the other car is no longer alongside
       for (const Car& q : cars) if (q.id == c.passId) {
+        if (transferTriplePass(self, k, q)) return;
         if (stalePassBehind(self, q, k)) break;
         if ((sideBy(c.p, c.yaw, c.hl, q.p, true) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, true)) && !facingPassVoid(self, q)) return;
+        if (loopPairKeep(self, q)) return;  // LoopPair.inl
         // After a withdrawal the waiting approach can be outside both
         // corridors. Keep a skew pass while that approach stays stopped
         // at this junction and the turn still clears it.
@@ -2617,6 +2668,7 @@ struct Motion::Impl {
         (sideBy(c.p, c.yaw, c.hl, q.p, false) || headOn(c.p, c.yaw, c.hl, q.p, q.yaw, false)) &&
         sweepClear(self, q) && (c.id < q.id || !sweepClear(k, c))) c.passId = q.id;
     else if (exitOverlapPass(self, k)) c.passId = q.id;
+    else if (loopPairPass(self, k, o)) c.passId = q.id;  // LoopPair.inl
   }
   // Nose-to-nose locks that no pass can break. Two bodies that hold each other as leader where neither swept path is
   // clear (sweepClear) cannot both go forward: overlapping lanes where a dual carriageway's one-way ways meet at a
@@ -2683,7 +2735,8 @@ struct Motion::Impl {
       Loc l = behind(c, x);
       if (!paths[l.path].conn && l.s < 0.3f) return 0;
       auto [p, yaw, h_] = backPose(c, x);
-      if (!reverseClear(self, mkObb(p, yaw, c.hl + 0.3f, c.hw + 0.3f), h_)) return 0;
+      if (!reverseClear(self, mkObb(p, yaw, c.hl + 0.3f, c.hw + 0.3f), h_) && !(k == -1 && openingBackStep(self, x, p, yaw, h_)) &&
+          !(k >= 0 && connectorPairStep(self, x, 0.3f, true))) return 0;  // ConnectorPair.inl
       if (k >= 0) {
         const float step = meetingStep(c, cars[k]);
         if (sweepClear(k, p, yaw, c.hl, c.hw, 0.3f, step) && forkClear(k, p, yaw, c.hl, c.hw, 0.3f, step)) return x;
@@ -2692,7 +2745,7 @@ struct Motion::Impl {
       Obb stop = mkObb(p, yaw, c.hl, c.hw); V2 n; float dp;
       bool clear = pilotContact(stop, h_, 0.4f) > 1e8f;
       for (const FS& f : pf) if (std::fabs(h_ - f.h) <= 1.3f && satObb(mkObb(f.p, yawOf(f.t), HL + 0.3f, HW + 0.3f), stop, n, dp)) { clear = false; break; }
-      if (clear) return x;
+      if (clear && openedEnough(self, p, yaw, h_, pf)) return x;
     }
     return 0;
   }
@@ -2750,7 +2803,8 @@ struct Motion::Impl {
         Loc l = behind(q, x);
         auto [p, yaw, h] = backPose(q, x);
         if (!paths[l.path].conn && l.s < 0.3f) return;
-        if (!reverseClear(j, mkObb(p, yaw, q.hl + 0.3f, q.hw + 0.3f), h, line, x) && !forkLineClear(j, line, x)) return;
+        if (!reverseClear(j, mkObb(p, yaw, q.hl + 0.3f, q.hw + 0.3f), h, line, x) && !forkLineClear(j, line, x) &&
+            !partnerGapClear(j, partner, line, x)) return;
         const float step = partner == -1 ? 0 : sustained ? 0.125f : meetingStep(head, cars[partner]);
         if (partner == -1 ? pilotContact(mkObb(p, yaw, q.hl, q.hw), h, 0.5f) < 1e8f :
                            !sweepClear(partner, p, yaw, q.hl, q.hw, 0.4f, step) ||
@@ -2794,7 +2848,7 @@ struct Motion::Impl {
       if (c.backLeft > 0) return;
     }
     float x = backRoom(self, k);
-    if (x > 0) c.backLeft = x;
+    if (x > 0) { c.backLeft = x; holdForCruiser(c, k); }
   }
   DrvOut evalDrv(const Drv& d, const std::vector<Body>& B, bool goalMode, float goal, int ringCount) const {
     DrvOut o; const Path& cur = paths[d.path];
@@ -2828,6 +2882,7 @@ struct Motion::Impl {
           // A car on another level (a ramp or deck over the road, no shared node) is not in the way. Abraj: lanes
           // 2231 and 2664 cross at -1278,-205 a deck apart and a queue on each waited on the other for good.
           if (std::fabs(b.h - f.h) > 2.5f) continue;
+          if (playerWakeClear(d, b, f)) continue;  // the Cruiser's straight ghost off its own curved sweep (PlayerWake.inl)
           float g = std::max(0.0f, f.d - 1.0f);
           limit = i;
           gap = g;
@@ -2838,6 +2893,7 @@ struct Motion::Impl {
       }
       if (!limit) break;
     }
+    playerWakeBrakeWatch(d, fs, B, goalMode, goal, ringCount, gap, o.leader, vl);  // bodies hidden between corridor samples on bends (BrakeWatch.inl)
     o.gap = gap; o.leaderV = vl; o.vt = vt;
     const float amax = 2.2f, bdec = kComfortBrake, s0 = kStandstillGap;
     float u = std::max(d.speed, 0.0f);
@@ -2851,7 +2907,9 @@ struct Motion::Impl {
     if (stopConn >= 0 && dStop >= -0.5f && dStop < 50.0f) {
       const float brake = u * u / (2 * 5.5f);
       bool committed = (dStop - d.hl) < brake && u > 2.0f;
+      if (committed && circleEntryMustStop(d, stopConn, dStop)) committed = false;
       bool yield = !committed && mustYield(d, stopConn, std::max(0.0f, dStop), B);
+      if (yield) circleEntryHold(d, stopConn, brake, dStop);
       if (!committed && (circleMeter(d, stopConn, brake, dStop) || yield)) {
         o.yielding = true; o.dStop = dStop;
         acc = std::min(acc, idm((std::max(0.0f, dStop) - d.hl) + 1.2f, 0));
@@ -2861,6 +2919,7 @@ struct Motion::Impl {
       float dE = cur.len - d.s - 1.0f;
       acc = std::min(acc, idm((dE - d.hl) + 1.2f, 0));
     }
+    if (hasMedina) brakeForMedina(d, o, acc);
     o.acc = clampf(acc, -9.5f, amax);
     return o;
   }
@@ -2879,7 +2938,7 @@ struct Motion::Impl {
     B.clear();
     for (size_t i = 0; i < cars.size(); i++) { const Car& c = cars[i]; B.push_back({c.p, fwd2(c.yaw) * c.speed, c.yaw, c.hl, c.hw, int(i), false, c.h}); }
     size_t nc = cars.size();
-    for (size_t i = 0; i < nc; i++) { const Car& c = cars[i]; if (c.speed > 2.0f) B.push_back({c.p + fwd2(c.yaw) * (c.speed * 0.6f), fwd2(c.yaw) * c.speed, c.yaw, c.hl, c.hw, int(i), true, c.h}); }
+    for (size_t i = 0; i < nc; i++) { const Car& c = cars[i]; if (c.speed > 2.0f) B.push_back(pinchGhostBody(c, int(i))); }
     V2 v = fwd2(P.yaw) * P.u + rgt2(P.yaw) * P.v;
     B.push_back({P.p, v, P.yaw, HL, HW, -1, false, pose.p.y});
     if (len(v) > 1.0f) for (float t : {0.7f, 1.4f}) B.push_back({P.p + v * t, v, P.yaw, HL, HW, -1, true, pose.p.y});
@@ -2918,6 +2977,7 @@ struct Motion::Impl {
   // gap between bounding circles is a lower bound on distance to contact
   // with the present body, including through a curved merge.
   void fitSpawnSpeed(Car& c) const {
+    if (hasMedina) fitMedinaSpawn(c);
     for (const Car& q : cars) {
       V2 r = q.p - c.p;
       if (dot(r, fwd2(c.yaw)) <= 0 || !forecastOverlap(c, q, -kPairBrake, Forecast::Brake)) continue;
@@ -2925,12 +2985,14 @@ struct Motion::Impl {
       float room = std::max(0.0f, gap - kStandstillGap);
       c.speed = std::min(c.speed, std::sqrt(2 * kPairBrake * room));
     }
+    circleEntrySpawn(c);
   }
 
   bool trySpawn(float rIn, float rOut) {
     if (nearSegs.empty()) return false;
     for (int tries = 0; tries < 10; tries++) {
       const SegRef& r = segRefs[nearSegs[rng.u() % nearSegs.size()]]; const Path& P_ = paths[r.path];
+      if (ringTrapped(r.path)) continue;
       float s = P_.cum[r.i] + rng.f() * (P_.cum[r.i + 1] - P_.cum[r.i]);
       if (s < 3 || s > P_.len - std::min(30.0f, 0.6f * P_.len)) continue;
       Smp sm = sampleAt(P_, s); float dp = len(sm.p - P.p);
@@ -3015,6 +3077,8 @@ struct Motion::Impl {
       bool terminal = o.yielding && whyDbg == 2 && roomDbg >= 0 && c.nextConn >= 0 &&
                       cars[roomDbg].path == paths[c.nextConn].to &&
                       paths[cars[roomDbg].path].nexts.empty() && cars[roomDbg].idle >= 3;
+      // One lane deeper: a spur whose every way on is a full dead end, all of it standing (ClosedSpur.inl).
+      if (!terminal && o.yielding && whyDbg == 2) terminal = closedSpurStalled(c, roomDbg);
       if (!terminal && cycleLength(c.id) < 3 && !inPilotWaitCycle(c.id)) return;
     }
     int reason = whyDbg, room = roomDbg;
@@ -3148,6 +3212,22 @@ struct Motion::Impl {
     return false;
   }
 
+#include "TurnClash.inl"
+#include "InsideTurn.inl"
+#include "CircleEntry.inl"
+#include "LanePinch.inl"
+#include "TurnFork.inl"
+#include "BendMeet.inl"
+#include "PartnerGap.inl"
+#include "BendRelief.inl"
+#include "PassHold.inl"
+#include "ParallelPinch.inl"
+#include "MergeGrid.inl"
+#include "BackingPeer.inl"
+#include "TurnPromise.inl"
+#include "ExitWeave.inl"
+#include "ConnectorPair.inl"
+
   // On a short link a turn can be inside stopping distance at the
   // instant the route becomes known. If that turn would put the car
   // across a neighbour even under braking, take a clear through lane.
@@ -3158,7 +3238,7 @@ struct Motion::Impl {
     auto blocked = [&](int n) {
       Car test = c;
       test.nextConn = n;
-      if (turnClipsPlayer(test)) return true;
+      if (turnClipsPlayer(test) || turnClashPlayer(test) || insideTurnClash(test) || bridgeWaitArcHeld(test)) return true;  // BridgeWait.inl
       for (const Car& q : cars)
         if (c.id != q.id && q.backLeft <= 0 && forecastOverlap(test, q, c.acc, Forecast::Turn)) return true;
       return false;
@@ -3219,6 +3299,7 @@ struct Motion::Impl {
           if (q.waitingFor == c.id && q.acc <= -kPairBrake && q.gapDbg <= kStandstillGap &&
               forecastOverlap(c, q, o.acc, paths[q.path].conn ? Forecast::Turn : Forecast::Brake)) meeting = true;
           if (tightExitConflict(c, q, turn, o.acc)) meeting = true;
+          if (o.leader == j && lanePinch(c, q)) meeting = true;
         }
       }
       if (!meeting && (!forecastOverlap(c, q, o.acc, Forecast::Brake) ||
@@ -3308,7 +3389,7 @@ struct Motion::Impl {
   }
 
   void stepTraffic(float dt) {
-    if (!ready || lanePaths.empty()) { cars.clear(); publish(); return; }
+    if (!ready || lanePaths.empty()) { cars.clear(); passHolds.clear(); backMarks.clear(); publish(); return; }
     simTime += dt;
     PairGrid grid(cars);
     ap.held = !pilotSweep.empty() && std::fabs(P.u) < 0.3f ? ap.held + dt : 0;
@@ -3341,23 +3422,31 @@ struct Motion::Impl {
         leaveQueue(c, d, o, B);
         yieldMeeting(int(i), o);
         brakeForPair(int(i), o);
+        parallelPinch(int(i), o);
+        mergeGridHold(int(i), o);
+        backingPeerHold(int(i), o);
+        exitWeaveHold(int(i), o, B);  // ExitWeave.inl: slow for, then stand before, an exit drawn too late to give way
         c.waitingFor = dependency(o);
         followQueue(d, o, c.idle, c.follow);
         c.roomDbg = roomDbg; c.why = o.yielding ? whyDbg : 0; c.yielding = o.yielding; c.gapDbg = o.gap; c.leaderDbg = o.leader; c.acc = o.acc; c.braking = o.acc < -0.7f || (o.yielding && c.speed < 1.0f);
         bypassCheck(c, o, B, 0.05f);
         sideLockCheck(c, o);
+        bendMeetPass(c, o);
+        turnPromiseKeep(c);  // TurnPromise.inl: a reversing car takes no pass over its retreat partner
         if (c.giveWay <= 0) unlockBack(c, o);
         easeBack(int(i));
+        bendReliefPlan(int(i));
         if (c.speed < 0.2f && (o.yielding || o.gap < 4.0f || (c.nextConn < 0))) c.idle += 0.05f; else c.idle = 0;
       }
       if (c.stun > 0) { c.stun -= dt; c.acc = -8.0f; c.braking = true; }
+      if (bendReliefStep(int(i), dt, B, grid)) continue;
       if (c.backLeft > 0) {  // creep back along its own path at 1 m/s, then stand; the lock partner goes past
         c.speed = 0; c.acc = 0; c.braking = false;
         float mv = std::min(c.backLeft, 1.0f * dt);
         // Another car can move into the space after the manoeuvre was planned.
         auto [next, yaw, h] = backPose(c, mv);
         if ((!reverseClear(int(i), mkObb(next, yaw, c.hl + 0.1f, c.hw + 0.1f), h) && !exitBackStep(int(i), next, yaw, h) &&
-             !shoulderBackStep(int(i), next, yaw, h)) ||
+             !shoulderBackStep(int(i), next, yaw, h) && !connectorPairStep(int(i), mv, 0.1f, false)) ||
             sweptBlocker(int(i), next, yaw, h, B, grid) >= 0) {
           c.backLeft = 0; c.braking = true; c.decT = 0;
           continue;
@@ -3377,6 +3466,7 @@ struct Motion::Impl {
         c.p = next; c.h = h; c.yaw = yaw;
         continue;
       }
+      passHold(int(i), dt);
       if (c.giveWay > 0) { c.giveWay -= dt; c.acc = std::min(c.acc, 0.0f); c.braking = true; }
       else c.yieldTo = 0;
       // advance can enter a new lane and draw its turn. Commit the
@@ -3415,7 +3505,11 @@ struct Motion::Impl {
     for (size_t i = 0; i < cars.size();) {
       Car& c = cars[i]; float dp = len(c.p - P.p);
       bool kill = dp > 300.0f || (c.idle > 6.0f && c.nextConn < 0 && dp > 40.0f) || (c.idle > 60.0f && dp > 120.0f);
-      if (kill) { cars[i] = cars.back(); cars.pop_back(); } else i++;
+      if (kill) {
+        std::erase_if(passHolds, [&](const PassHoldMem& h) { return h.id == c.id || h.partner == c.id; });
+        std::erase_if(backMarks, [&](const BackMark& h) { return h.id == c.id; });
+        cars[i] = cars.back(); cars.pop_back();
+      } else i++;
     }
     spawnT -= dt;
     if (spawnT <= 0) { spawnT = 0.4f; refreshNear(100.0f, 230.0f); int target = std::min(kFleetLimit, int(nearLen / 110.0f * density)); if (int(cars.size()) < target) trySpawn(100.0f, 230.0f); }
@@ -3502,6 +3596,7 @@ struct Motion::Impl {
         ap.passId = q.id; o = evalDrv(d, B, true, ap.goal, ap.ringCount);
       }
     }
+    if (!ap.passId && P.u < 0.5f && openingPass(o.leader)) { ap.passId = cars[o.leader].id; o = evalDrv(d, B, true, ap.goal, ap.ringCount); }  // PlayerInterlock.inl
     if (ap.passId && o.leader >= 0 && o.leader < int(cars.size()) && ap.waitingFor == cars[o.leader].id &&
         inPilotWaitCycle(ap.waitingFor)) {
       Car& q = cars[o.leader];
@@ -3657,7 +3752,10 @@ Motion::Motion(Motion&&) noexcept = default;
 Motion& Motion::operator=(Motion&&) noexcept = default;
 void Motion::init(const MapData& map) { m->init(map); }
 void Motion::reset(Vec3 position, float yaw) {
-  m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->spawnT = 0;
+  m->medinaTicks = 0;
+  m->thirdWaitReset();  // ThirdWait.inl: no episode survives a reset
+  m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->passHolds.clear(); m->backMarks.clear(); m->spawnT = 0;
+  m->mergeGridCommits.clear();  // a new trip reuses car ids: no hold commits carry over (MergeGrid.inl)
   m->ap = Impl::Ap(); m->pilotSweep.clear(); m->ap.goal = yaw; m->resetPlayer({position.x, position.z}, yaw, position.y);
   { FixtureStats& f = m->fixStats; f.passes = f.pairTests = f.contacts = f.hits = 0; f.maxPairs = 0; }
   m->populate(true); m->publish();
@@ -3665,7 +3763,9 @@ void Motion::reset(Vec3 position, float yaw) {
 void Motion::step(float dt, const Controls& c) {
   dt = std::clamp(dt, 0.0f, 0.1f); if (dt <= 0) return;
   m->stepTraffic(dt); m->stepPlayer(dt, c);
+  m->advanceMedina(dt);
 }
+float Motion::medinaSignalTime() const { return m->medinaTime(); }
 Pose Motion::player() const { return m->pose; }
 const std::vector<TrafficCar>& Motion::traffic() const { return m->pub; }
 Pose Motion::spawnNear(Vec3 a, float b) const { return m->spawnNear(a, b); }

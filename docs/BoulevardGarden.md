@@ -12,7 +12,7 @@ All positions are slip stations s (metres from the first node) and offsets d fro
 | Bed planting | on the mulch | A continuous clipped hedge, 1.2 m wide and 0.55 m above the mulch, on the boulevard side. The slip side follows the real sequence of Q_7986 to Q_8040 (see Bed planting below): clipped green to the hedge, red and white mounds, clipped green, yellow mounds, clipped green, red and white mounds. The middle holds four clipped balls, one cone and two small frangipani-like crowns (tree family 11). |
 | Taper | x > -1015 | Left clear. No geometry of the site lies left of the slip east of the taper station. |
 | Lawn palms | garden 1036003536, s 66 to 450 | 21 feather date palms (stocks 1 and 4, booted trunks), with crowns 8.9 to 11.8 m high in groups of 2 to 5 (Q_7944, Q_7956, Q_8004, Q_8022, between the towers, and the Q_8094 row). The lawn under the towers stays open from s 300 to 345 and 362 to 418. |
-| Lawn hedge and beds | d 6.0 to 6.4, and d 4.9 in front | Low box hedge in 4 m pieces over four runs, with gaps at every trunk, and six 2 x 1 m beds of pink, white and orange-red. |
+| [Lawn hedge](SlipHedges.md) | Five runs beside the right verge, with the open gap at s 146–166 | Clipped planting bends back into the lawn. The six isolated low flower patches were removed after the stereo survey. |
 | Lawn trees | s 160, 292, 301 | One pruned small tree (Q_7980) and two irregular broadleaf crowns (Q_8040). |
 
 The site stops 8.9 m short of the bridge (east limit x -892.9). The welcome garden west of s 55 (PortoGarden, PortoWelcome water and signs), the roads, the green islands and the Hayr Al Khirregana verge row and lamps are untouched.
@@ -39,7 +39,7 @@ No mesh is added and no shader changes. The cone at s 211 and the ball at s 292 
 
 ## Integration
 
-Landscape.cpp includes the header once, defining `PEARL_BOULEVARDGARDEN_PLACE` so the Ctx section compiles there only. `boulevard_site::place` runs right after `placeNobili`, after every other selection and the thinning, so nothing elsewhere changes order or spacing. `boulevard_site::finish` appends the two bed templates after all other meshes, including the West Garden's, and adds the bed and palm instances.
+Landscape.cpp includes the header once, defining `PEARL_BOULEVARDGARDEN_PLACE` so the Ctx section compiles there only. `boulevard_site::place` runs right after `placeNobili`, after every other selection and the thinning, so nothing elsewhere changes order or spacing. `boulevard_site::finish` appends the two bed templates after the West Garden's meshes and adds the bed and palm instances. Later passes (the east median dressing in EastDates.hpp) append their own meshes after the pair, so the pair is not necessarily last; the test finds it by exact identity.
 
 Generic placements give way only in the two zones: everything except lamps and benches on the divider between the bed start and the taper, and on the lawn the area-pass datum (y -0.04) within 17 m, plus any generic stem within 12 m of the slip. Their solids go with them.
 
@@ -52,13 +52,15 @@ Reuse: the hedges, ribbons, cones, balls, beds, trees and palms are shared kit m
 Run `bash tests/check-boulevardgarden.sh` on Linux. It builds Map, Terrain, Roads and the Landscape layer and compares the real map with a control that differs only in the slip's maxspeed, a tag Landscape never reads. Measured on 13 December 2026:
 
 - Registration accepts the real map and rejects an empty map, a missing slip, a duplicated boulevard, a moved slip node, a cropped slip, a widened boulevard, a moved boulevard node, an opened lawn ring, a retagged lawn and a two-way slip. The empty map places nothing.
-- Builds are identical when repeated, including a rebuild after the control. Only skyline chunks over the site change among the shared meshes.
-- 56 generic instances were removed (18 LOD0 stems), all inside the two zones and none of them lamps. Every addition lies inside the site.
-- Low planting and kerbs are at least 1.29 m from any lane edge. Trunks and crowns below 4.5 m are at least 1.79 m from a lane edge, and new stems at least 3.32 m. The stem gap to every other solid is at least 1.34 m. Lamp count is unchanged.
+- Builds are identical when repeated, including a rebuild after the control. The two private templates are found by exact identity with `bedBody()` and `bedCap()` (one adjacent pair, none in the control, cross-checked against the longest common mesh prefix and suffix). Every other control mesh maps to the same content at its index, shifted by two after the pair; only skyline chunks over the site may differ. Placements are compared with control mesh ids mapped the same way.
+- Re-measured on 13 December 2026 at 1ef2825: 86 generic instances were removed (28 LOD0 stems), all inside the two zones and none of them lamps. Every addition lies inside the site. 24 bed bodies, 2 caps, 23 palms, 12 trees, 104 hedge pieces, 169 low pieces.
+- Low planting and kerbs are at least 1.29 m from any lane edge. Trunks and crowns below 4.5 m are at least 1.79 m from a lane edge, and new stems at least 3.68 m (35 new stems). The stem gap to every other solid is at least 2.61 m. Lamp count is unchanged.
 - Each bed piece sits on Terrain Land at y -0.10. Each palm sits on Terrain Grass at its exact height.
-- Mesh data changes by -22,368 bytes, because the private templates add 9,072 and the removed generic crowns leave the chunks. Instances change by +404 (the flat ribbons gave +376). The layer has 64,547 instances and 36,651,888 bytes.
+- Mesh data changes by -28,560 bytes, because the private templates add 9,072 and the removed generic crowns leave the chunks. Instances change by +398. The layer has 64,445 instances and 36,680,052 bytes.
 
-The layer is close to its ceilings. With the site in place 48,272 bytes, 15 site instances (cap 420) and 153 layer instances (ClockGardenTest, 64,700) remain, so any further planting here has to free placements first.
+The layer is close to its ceilings. With the site in place 20,108 bytes, 22 site instances (cap 420) and 255 layer instances (ClockGardenTest, 64,700) remain, so any further planting here has to free placements first.
+
+Run `bash tests/check-gardenproof.sh` on Linux to prove the test itself: the real build passes, and five negative controls built with `GARDENPROOF_PERTURB` (the two meshes after the pair swapped, one of their vertices moved, one east-median placement moved 0.5 m, a third bed template, a cropped shared mesh) each fail on their own assertion.
 
 Run `bash tests/check-boulevardbloom.sh` on Linux for the bed planting. Its zones are read from the real frames and kept apart from BoulevardBloom.hpp, so the same test measures any planting. Measured on 13 December 2026 (the earlier ribbons in brackets):
 

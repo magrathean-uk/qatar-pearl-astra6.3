@@ -17,8 +17,10 @@ arrow_right	arrow	256	256			right
 bus_stop	busstop	384	256	Bus stop	موقف حافلات	
 flag_qatar	flag	640	256			
 go	go	256	256	GO	سر	
-gantry_pearl	gantry	992	272	The Pearl-Qatar	اللؤلؤة قطر	up
-gantry_porto	gantry	992	272	Porto Arabia	بورتو أرابيا	up
+# The surveyed Pearl Boulevard portal prints (Q_12720 to Q_12728): opt "tab" is the 5.5 x 3.4 m left board, "exit" the
+# 3.8 x 3.5 m right one; lines split on '|' (tab, left, right / upper, lower, exit band). See docs/GantryInk.md.
+gantry_pearl	gantry	992	272	Qanat Quartier|Viva Bahriya|Medina Centrale	قناة كارتيه|فيفا بحرية|مدينا سنترال	tab
+gantry_porto	gantry	992	272	Porto Arabia|Gewan Island|EXIT	بورتو ارابيا|جزيرة جيوان|مخرج	exit
 gantry_marsa	gantry	992	272	Marsa Malaz	مرسى ملاذ	right
 gantry_lusail	gantry	992	272	Lusail Street	شارع لوسيل	left
 blade_street_201	blade	480	128	Street 201	شارع 201	
@@ -63,3 +65,36 @@ marina_stripe	stripe	224	96
 teatro_resident	teatro	440	108	RESIDENTIAL PARKING ENTRANCE	مدخل مواقف السكان	resident	6
 teatro_parking	teatro	440	108	PARKING ENTRANCE	مدخل المواقف	parking	0
 teatro_arrow	plaque	104	108				0
+# Street 100 Beach Centrale no-parking post (Q_9102 to Q_9114). An eighth column "@x,y" pins a late panel to the
+# free road-quadrant corner right of warn_hump, clear of every older panel and bleed. The plaque's opt is its second English line.
+tow_no_parking	noparking	176	74	No Parking	ممنوع الوقوف		@1862,10
+tow_plaque	towplaque	176	124	No Parking	ممنوع الوقوف|منطقة سحب المركبات	Tow Away Zone	@1862,104
+# Floresta circle approach sign, 50 m before the circle on Pearl Boulevard (fashtPanel33, blueFrame33 c26/c36, Q_9178).
+# "=x,y" pins a panel to a free rectangle anywhere on the 4096 sheet (here the empty strip under the fascias); "^panel" rows are
+# legend lines packed inside it (w and h come from CoreText; opt is the line's left edge and centre height on the sign in metres,
+# "c," centres it). See docs/FashtPanel.md.
+fasht_legend	fasht	2016	50				=2064,4036
+fasht_en1	fashtline	0	0	LA PLAGE VILLAS (SOUTH & EAST)		-0.906,3.611	^fasht_legend
+fasht_ar1	fashtline	0	0		لا بلاج فيلا (جنوب وشرق)	-0.906,3.795	^fasht_legend
+fasht_en2	fashtline	0	0	FLORESTA GARDENS		-0.906,3.157	^fasht_legend
+fasht_ar2	fashtline	0	0		حدائق فلورستا	-0.906,3.355	^fasht_legend
+fasht_en3	fashtline	0	0	BAHRI VILLAS (SOUTH)		-0.906,2.681	^fasht_legend
+fasht_ar3	fashtline	0	0		بحري فيلا (جنوب)	-0.906,2.893	^fasht_legend
+fasht_en4	fashtline	0	0	BAHRI VILLAS (NORTH)		-1.652,1.978	^fasht_legend
+fasht_ar4	fashtline	0	0		بحري فيلا (شمال)	-1.652,2.168	^fasht_legend
+fasht_en5	fashtline	0	0	GIARDINO VILLAGE		-1.652,1.509	^fasht_legend
+fasht_ar5	fashtline	0	0		قرية جياردينو	-1.652,1.707	^fasht_legend
+fasht_en6	fashtline	0	0	VIVA BAHRIYA		0.670,1.978	^fasht_legend
+fasht_ar6	fashtline	0	0		فيفا بحرية	0.670,2.168	^fasht_legend
+fasht_ten	fashttitle	0	0	THE PEARL QATAR		c,4.468	^fasht_legend
+fasht_tar	fashttitle	0	0		اللؤلؤة قطر	c,4.615	^fasht_legend
+# Al Safliya Street entrance arch (Q_12736 to Q_12741): the crest on the arch and the island fork sign beside it, pinned in the
+# strip between the speed and arrow rows (one bleed of clearance; older texels win where the bleeds meet).
+safliya_pearl	pearlcrest	172	76	THE PEARL QATAR	اللؤلؤة قطر		@16,710
+safliya_fork	islandfork	144	76	The Pearl Island|Gewan Island	جزيرة اللؤلؤة|جزيرة جيوان		@220,710
+# Al Safliya Street entrance verge posts by the gate booths (Q_12728 to Q_12734): weight limit plate, no-motorcycle disc and
+# its 9PM-7AM time plate. Stored sideways in the free strip right of safliya_fork: drawn upright, turned 90 degrees clockwise,
+# so each sign's top faces +x on the sheet (tile w = sign height). See docs/EntryPrint.md.
+entry_weight	weightlimit	126	76	WEIGHT LIMIT|40T|40T|32T			@385,710
+entry_bike	nobike	76	76				@531,710
+entry_hours	nighthours	38	76	9PM-7AM			@627,710

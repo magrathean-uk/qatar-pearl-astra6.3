@@ -1,5 +1,6 @@
 // Landscape layer checks: template validity and atlas UV rule, budgets, placement against the real map, Street 201 key 1.
 // Build: c++ -std=c++20 -O2 -Isrc tests/LandscapeTest.cpp src/Landscape*.cpp src/Map.cpp ; run from the repo root (tests/check-landscape.sh).
+#include "FashtPalms.hpp"
 #include "Geo.hpp"
 #include "Landscape.hpp"
 #include "Map.hpp"
@@ -219,7 +220,9 @@ int main(int argc, char** argv) {
     if (onCarriageway(x, z, 0.05f)) onRoad++;
     for (Vec3 c : cross) if (std::hypot(x - c.x, z - c.z) < 2.5f) { nearCrossing++; break; }
     for (const Way* b : blds) if (pointInRing(b->pts, x, z)) { inBuilding++; break; }
-    for (const Way* b : waters) if (pointInRing(b->pts, x, z)) { inWater++; break; }
+    // the Floresta fountain dates, collars and topiary stand on stone drums and plinths inside pool 1035280668
+    const bool fixture = fashtpalms::stats().registered && fashtpalms::onFixture(i.p);
+    for (const Way* b : waters) if (!(fixture && b->id == 1035280668) && pointInRing(b->pts, x, z)) { inWater++; break; }
     for (const Way* b : parks) if (pointInRing(b->pts, x, z)) { inParking++; break; }
     if (!isLand(map, x, z)) offLand++;
   }
@@ -325,7 +328,8 @@ int main(int argc, char** argv) {
       if (s.kind == LandscapeSolidKind::Lamp && s.p.z < -800 && s.p.z > -915) {
         float cx = 0, dd = wayD(crest, s.p.x, s.p.z, &cx), h = qanatCrest(s.p.z);
         if (dd < 5.5f && h > 0.3f && s.p.y < h - 0.05f) crestLow++;
-        if (dd < 5.5f && h > 0.3f && s.p.x < cx - 0.5f) crestWall++;
+        // the measured west lanterns stand on the pavement between kerb (3.34 m) and parapet face (5.74 m): CanalLamps.md
+        if (dd < 5.5f && h > 0.3f && s.p.x < cx - 0.5f && !(dd > 3.34f + s.radius && dd < 5.74f - s.radius)) crestWall++;
       }
       if (wayD(corso, s.p.x, s.p.z) < 8.5f) { if (s.kind == LandscapeSolidKind::Trunk) corsoTrees++; if (s.kind == LandscapeSolidKind::Lamp) corsoLamps++; }
     }

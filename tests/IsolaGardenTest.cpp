@@ -5,6 +5,7 @@
 #include "Map.hpp"
 #include "MotionRoad.hpp"
 #include "World.hpp"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -116,10 +117,24 @@ int main(int argc, char** argv) {
   std::printf("solids %zu: in lane/drive %zu, near Ras Saihan %zu, off land %zu, in building/pool/beach %zu, at turning circle %zu; worst lane gap %.2f m, worst Ras Saihan gap %.2f m\n",
               st.solids.size(), sBad[0], sBad[1], sBad[2], sBad[3], sBad[4], worstLane, worstMain);
   for (size_t k = 0; k < 5; k++) CHECK(sBad[k] == 0, "solid class %zu: %zu", k, sBad[k]);
-  // older solids keep their place and none of ours lands on one
-  { const auto& all = landscapeSolids(); size_t older = all.size() - st.solids.size(), clash = 0;
-    for (size_t i = older; i < all.size(); i++) for (size_t j = 0; j < older; j++) if (std::fabs(all[i].p.x - all[j].p.x) < 3 && std::hypot(all[i].p.x - all[j].p.x, all[i].p.z - all[j].p.z) < all[i].radius + all[j].radius + 0.3f) clash++;
-    CHECK(clash == 0, "%zu isola solids touch older ones", clash); }
+  // Later landscape passes also append solids. Find Isola's actual block, then check both neighbours.
+  { const auto& all = landscapeSolids();
+    const auto first = std::search(all.begin(), all.end(), st.solids.begin(), st.solids.end(),
+      [](const LandscapeSolid& a, const LandscapeSolid& b) {
+        return a.p.x == b.p.x && a.p.z == b.p.z && a.kind == b.kind && a.radius == b.radius;
+      });
+    CHECK(!st.solids.empty() && first != all.end(), "missing or incomplete Isola solid block");
+    if (first != all.end()) {
+      const auto last = first + st.solids.size();
+      size_t clash = 0;
+      for (auto i = first; i != last; ++i) for (auto j = all.begin(); j != all.end(); ++j) {
+        if (j >= first && j < last) continue;
+        if (std::hypot(i->p.x - j->p.x, i->p.z - j->p.z) < i->radius + j->radius + 0.3f) ++clash;
+      }
+      std::printf("Isola solids %zu, earlier %zu, later %zu, clashes %zu\n", st.solids.size(), size_t(first - all.begin()), size_t(all.end() - last), clash);
+      CHECK(clash == 0, "%zu Isola solids touch other layers", clash);
+    }
+  }
   size_t iBad[4] = {0, 0, 0, 0};   // every placed item: inside its plot, on land, off buildings and pools, low items off carriageways
   for (const ig::Item& it : st.items) {
     if (it.kind == ig::Kind::Lawn || it.kind == ig::Kind::Far) continue;
