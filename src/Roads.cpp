@@ -983,7 +983,10 @@ struct Builder {
 
   // Low ornate railing on a foot line (base, outward normals, arc length): optional cream plinth (plinthH) with cream pillars
   // every 3.2 m and black iron bars (01 08:10 Qanat bridges), or a black diamond lattice with no pillars (Corso Venezia).
-  void ironFence(const std::vector<Vec3>& base, const std::vector<Vec3>& nn, const std::vector<float>& al, float plinthH, float h, bool diamond) {
+  // splitCap (Al Safliya promenade rail only, docs/SafliyaRail.md): the top bar's flat cap is two coplanar halves meeting
+  // on the longitudinal centreline at exactly base + kUp * (plinthH + h), so each span's contact line is a rendered edge.
+  void ironFence(const std::vector<Vec3>& base, const std::vector<Vec3>& nn, const std::vector<float>& al, float plinthH, float h, bool diamond,
+                 bool splitCap = false) {
     if (base.size() < 2) return;
     const Color iron{0.045f, 0.045f, 0.05f}, cream{0.93f, 0.90f, 0.82f};
     bool promenade = !diamond && plinthH == 0; // black rails rising straight out of the Abraj pavement
@@ -994,10 +997,20 @@ struct Builder {
                      VX(b + n * w + kUp * hh, kUp, a, 2 * w, c, mt), VX(b + n * w + kUp * hh, n, a, 0, c, mt), VX(b + n * w, n, a, hh, c, mt)}); }
       strip(detail, R, {1, 0, 1, 0, 1}, false, plinthH>0 ? WallBand{faces,0} : WallBand{});
     };
+    // Same bar, cap tessellated in two halves: centre vertex mid-UV (v = w), same kUp normal, colour and material.
+    auto splitProfile = [&](float capY, float hh, float w, Color c, Material mt) {
+      std::vector<std::vector<Vertex>> R;
+      for (size_t k = 0; k < base.size(); k++) { Vec3 m = base[k] + kUp * capY, n = nn[k]; float a = al[k];
+        Vec3 l = m - n * w, r = m + n * w, d = kUp * hh;
+        R.push_back({VX(l - d, -n, a, 0, c, mt), VX(l, -n, a, hh, c, mt), VX(l, kUp, a, 0, c, mt), VX(m, kUp, a, w, c, mt),
+                     VX(r, kUp, a, 2 * w, c, mt), VX(r, n, a, 0, c, mt), VX(r - d, n, a, hh, c, mt)}); }
+      strip(detail, R, {1, 0, 1, 1, 0, 1});
+    };
     if (plinthH > 0) profile(-0.02f, plinthH, 0.16f, cream, Stucco);
     float y0 = plinthH, top = y0 + h;
     profile(y0 + 0.05f, 0.035f, 0.02f, iron, Metal);
-    profile(top - 0.04f, 0.04f, 0.025f, iron, Metal);
+    if (splitCap) splitProfile(top, 0.04f, 0.025f, iron, Metal);
+    else profile(top - 0.04f, 0.04f, 0.025f, iron, Metal);
     auto barQ = [&](Mesh& m, Vec3 a, Vec3 b, Vec3 t, Vec3 n, float w) {  // thin bar, one face each side
       for (int sd = -1; sd <= 1; sd += 2) { Vec3 o = n * (0.009f * sd);
         uint32_t q0 = V(m, a - t * w + o, n * float(sd), 0, 0, iron, Metal), q1 = V(m, a + t * w + o, n * float(sd), 1, 0, iron, Metal);
@@ -3399,7 +3412,7 @@ struct Builder {
     for (size_t i = 0; i < base.size(); ++i)
       nn.push_back(i+1 == base.size() ? joinN : perpR(unit2(base[i+1]-base[i ? i-1 : 0])));
     for (float& a : arc) a -= arc.back();
-    ironFence(base,nn,arc,0,1.04f,false);
+    ironFence(base,nn,arc,0,1.04f,false,true);
     for (size_t i = 1; i < base.size(); ++i) faces.add(base[i-1]+kUp*1.04f,base[i]+kUp*1.04f,base[i-1].y,base[i].y);
   }
 
