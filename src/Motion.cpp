@@ -3739,6 +3739,7 @@ void Motion::reset(Vec3 position, float yaw) {
   m->medinaTicks = 0;
   m->thirdWaitReset();  // ThirdWait.inl: no episode survives a reset
   m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->passHolds.clear(); m->spawnT = 0;
+  m->mergeGridCommits.clear();  // a new trip reuses car ids: no hold commits carry over (MergeGrid.inl)
   m->ap = Impl::Ap(); m->pilotSweep.clear(); m->ap.goal = yaw; m->resetPlayer({position.x, position.z}, yaw, position.y);
   { FixtureStats& f = m->fixStats; f.passes = f.pairTests = f.contacts = f.hits = 0; f.maxPairs = 0; }
   m->populate(true); m->publish();

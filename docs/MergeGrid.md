@@ -1,6 +1,7 @@
 # Merge grid: keep a slow car's exit open at node 261
 
-Owner files: `src/MergeGrid.inl`, `tests/MergeGridTest.cpp`, `tests/check-mergegrid.sh`. Test modes: `check` (probes and
+Owner files: `src/MergeGrid.inl`, `tests/MergeGridTest.cpp`, `tests/check-mergegrid.sh`, `tests/GridHoldTest.cpp`,
+`tests/check-gridhold.sh`. Test modes: `check` (probes and
 witnesses), `check witness off|on key2|G [trace]`, `check drive <key> <seconds> <seed> off|on|scan`.
 Integration: two lines in `src/Motion.cpp` (job `hook.patch`, base 1932927): `#include "MergeGrid.inl"` after
 `PartnerGap.inl`, and `mergeGridHold(int(i), o);` right after `brakeForPair(int(i), o);` in `stepTraffic`.
@@ -122,3 +123,50 @@ located here). G's 36.0 s stop starts at 39.9 s with the Cruiser about 17 m from
   which is retiming and out of scope.
 - The 0.4 m "cannot pass" test is deliberately generous; at other junctions it only ever stops a car earlier behind a
   slow car it could not pass anyway.
+
+## Grid hold (committed hold and convergence-only eligibility)
+Fixes the two failures traced above. No change to tests/MergeGridTest.cpp or tests/check-mergegrid.sh.
+
+### Committed hold
+A hold that has acted for a pair commits to it: owner (arriving car id), other car id, the owner's lane, the junction
+node, start time, last refresh and the id counter at commit. While the commit is refreshed by every decision:
+- the other car still counts as starting off up to kMergeGridSlowHold (2 m/s) instead of 0.5 m/s (key 2: 82 at
+  0.59 m/s no longer releases 110);
+- when the sampled edge steps closer and stopping short would need more than kMergeGridBrake, the car keeps braking at
+  the cap instead of dropping the hold (G: 2 no longer goes back to +1.85 m/s^2);
+- a standing arriving car is held still while the other car's sweep is within its 1 m reach.
+The sweep edge is refined by three bisection steps inside the first blocked 0.1 m sample, and the car aims 0.05 m short
+of it. When the waiting car is already on its connector (its turn under way) the arriving car aims for the 0.4 m skew
+edge where the cap allows: 82's sweep swings towards 472 as it pulls away along 6583, and stopping on the 0.15 m edge
+made 82 yield to 110 again.
+A commit ends when the turn is clear (no sweep within reach, or the arriving car can pass with 0.4 m), when the other car
+leaves the node's connector, after 0.3 s without a refresh (stale or inactive pair), after 12 s (liveness), when the
+clock runs behind it, or when the id counter restarts (reset). A different pair replaces it. With hook.patch,
+Motion::reset also clears all commits, so a new trip with reused car ids never inherits one.
+mergeGridHolds now counts decisions where the hold lowered the acceleration of a moving car, as its comment always said;
+a standing car held still is not braking.
+
+### Eligibility: converging approaches only
+Before, every pair of cars bound for the same junction node within 14 m qualified (crossing traffic and plain parallel
+lanes included; key 2 seed 2011 made 87-224 hold decisions, none at node 261). Now the node must be convergent: two
+approach lanes of different edges end side by side (end headings within 0.6 rad, ends between 0.25 and 1.2 lane
+spacings apart) and the last 12 m of their centrelines cross, i.e. one road crosses the other's lane and lands between
+adjacent lanes. At such a node the two cars' approach lanes must themselves be side by side (same bounds).
+`check-gridhold.sh` lists them: 39 of 1994 junction nodes (node 261: 1207 crosses 472, ends 1.70 m from 471 and 472,
+13.5 degrees). Y merges meeting at one point, junctions of one road, and crossing traffic are excluded.
+
+### Results (Linux, hostman pearl-gridhold, base ddcb742)
+| check | ddcb742 | grid hold |
+|---|---|---|
+| witness key2 110/82 on | inside 5.58 s, lock 5.48 s, release 8.08 s (off 11.99) | inside 0, lock 0, release 4.58 s (+7.41 s), hardest -4.50, gap 0.287 m, 0 hits |
+| witness G 2/50 on | inside 12.07 s, lock 5.48 s (traced earlier: bail-out at 0.45 s) | inside 0, lock 0, release 6.38 s (off 25.93, +19.55 s), hardest -4.50, gap 0.236 m, 0 hits |
+| drive G 3201 180 s on | - | longest 10.2 s (off 50.5), 1955.8 m (off 1555.0), node incursion 17.1 s (off 58.7), 0 hits: pass |
+| drive key 2 2011 285 s on | - | longest 48.8 s ending 253.9 s, 2836.4 m: FAIL; off identical stop (48.8 s ending 253.9 s, 2785.6 m) |
+| check-waitrecovery key 2 5762 | 1591.5 m, stop 187.31 s (FAIL) | 2930.0 m, stop 21.60 s |
+| check-waitrecovery key 2 2011 | 2917.6 m, stop 19.26 s | 2836.4 m, stop 48.85 s (FAIL) |
+| check-routequeue key 7 | 8535.8 m, stop 4.90 s, peak braking 144.32 (FAIL) | 8668.6 m, stop 2.58 s, peak braking 144.32 (FAIL, unchanged) |
+check-meetproof and check-passhold pass. Unit probes 10/10.
+
+Independent red case: key 2 seed 2011 stands 48.8 s ending 253.9 s with the hold switched off entirely (same stop with it
+on); the Cruiser queues on 3543 behind 373 near (110,-144), far from node 261. The old all-junction rule retimed traffic
+there and hid it (19.3 s); limiting the hold to converging approaches, as required, exposes it. It needs its own fix.
