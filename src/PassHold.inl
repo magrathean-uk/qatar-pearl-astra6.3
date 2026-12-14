@@ -37,7 +37,7 @@ bool passHoldOn = true;  // tests switch the hook off for the stock before case
 static constexpr float kSweepAhead = 8.0f;  // m of the passer's route tested
 static constexpr float kSweepNear = 0.6f;   // m: a closing creep counts as risk only below this clearance
 static constexpr float kBackSeen = 0.05f;   // m of retreat between two calls that marks a completed withdrawal
-struct BackMark { uint32_t id = 0; V2 p{}, f{}; bool withdrawn = false; };
+struct BackMark { uint32_t id = 0; float x = 0, z = 0, fx = 0, fz = 0; bool withdrawn = false; };
 std::vector<BackMark> backMarks;
 bool passWithdrawOn = true;  // tests switch only the withdrawal guard off (ablation)
 
@@ -84,11 +84,13 @@ int withdrawPasser(int self, float* nowOut = nullptr, float* aheadOut = nullptr)
 bool backMarkWithdrawn(int self, bool disarm = false) {
   const Car& c = cars[self];
   auto it = std::find_if(backMarks.begin(), backMarks.end(), [&](const BackMark& m) { return m.id == c.id; });
-  if (it == backMarks.end()) { backMarks.push_back({c.id, c.p, fwd2(c.yaw), false}); return false; }
-  const float moved = dot(c.p - it->p, it->f);
-  if (moved < -kBackSeen && moved > -15 && dot(it->f, fwd2(c.yaw)) > 0.9f) it->withdrawn = true;
+  const V2 f = fwd2(c.yaw);
+  if (it == backMarks.end()) { backMarks.push_back({c.id, c.p.x, c.p.z, f.x, f.z, false}); return false; }
+  const V2 prior{it->fx, it->fz};
+  const float moved = dot(c.p - V2{it->x, it->z}, prior);
+  if (moved < -kBackSeen && moved > -15 && dot(prior, f) > 0.9f) it->withdrawn = true;
   else if (c.speed > 0.3f || moved > 0.1f || disarm) it->withdrawn = false;  // moved on, or the sweep is clear
-  it->p = c.p; it->f = fwd2(c.yaw);
+  *it = {c.id, c.p.x, c.p.z, f.x, f.z, it->withdrawn};
   return it->withdrawn;
 }
 

@@ -199,7 +199,8 @@ void place9(Motion& m, const Scene9& sc, float pre712 = -1) {
     placed[sc.slot[k]] = c;
     if (r.id == 712 && pre712 > 0) {  // as the last call before the backing saw it
       Smp pre = sampleAt(s.paths[c.path], pre712);
-      s.backMarks.push_back({r.id, pre.p, fwd2(yawOf(pre.t)), false});
+      const V2 f = fwd2(yawOf(pre.t));
+      s.backMarks.push_back({r.id, pre.p.x, pre.p.z, f.x, f.z, false});
     }
   }
   s.cars = placed;
@@ -310,7 +311,7 @@ int main() {
   }
 
   s.passHolds.push_back({409, 446, 11, 1});
-  s.backMarks.push_back({409, {}, {}, true});
+  s.backMarks.push_back({409, 0, 0, 0, 1, true});
   m.reset(Vec3{kCruiserX, 0, kCruiserZ}, kCruiserYaw);
   check("new drive starts with no give-way history from reused vehicle IDs", s.passHolds.empty() && s.backMarks.empty());
 
