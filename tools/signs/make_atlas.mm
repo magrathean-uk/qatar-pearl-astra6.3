@@ -460,7 +460,7 @@ static void shopTile(const Row& r) {
 
 // Street 100, Beach Centrale (Q_9102 to Q_9114): the cream bilingual No Parking panel and the white tow
 // plaque under the blue no-parking disc. Drawn, not traced. The lower legend is set soft and small, as it
-// reads in the frames; it carries no time limit.
+// reads in the frames: a reconstructed bilingual caption (the frames resolve only its line shapes, not its words).
 static void towFrame(double W, double H, double r, double g0, double b) {
   col(.07, .07, .075); rect(0, 0, W, H);
   CGPathRef p = CGPathCreateWithRoundedRect(CGRectMake(3, 3, W - 6, H - 6), 5, 5, nullptr);
@@ -503,8 +503,10 @@ static void tileTowPlaque(const Row& r) {
     col(.12, .12, .14, .40); drawText(s, font, size, W / 2 + .6, cy + .4, maxW, maxH);
     col(.12, .12, .14, .80); drawText(s, font, size, W / 2, cy, maxW, maxH);
   };
-  soft(r.ar, ARAB, 15, 51, W - 44, 12);
-  soft("فقط", ARAB, 13, 64, 40, 11);
+  // r.ar holds the two Arabic lines split by '|': No Parking over Tow Away Zone, matching r.en over r.opt.
+  const size_t bar = r.ar.find('|');
+  soft(r.ar.substr(0, bar), ARAB, 15, 51, W - 44, 12);
+  soft(bar == std::string::npos ? std::string() : r.ar.substr(bar + 1), ARAB, 13, 64, W - 60, 11);
   soft(r.en, "HelveticaNeue-Bold", 12, 79, W - 52, 9.5);
   soft(r.opt, "HelveticaNeue-Bold", 12, 92, W - 54, 9.5);
   col(.10, .10, .11);

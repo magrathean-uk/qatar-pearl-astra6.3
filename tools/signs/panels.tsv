@@ -66,4 +66,4 @@ teatro_arrow	plaque	104	108				0
 # Street 100 Beach Centrale no-parking post (Q_9102 to Q_9114). An eighth column "@x,y" pins a late panel to the
 # free road-quadrant corner right of warn_hump, clear of every older panel and bleed. The plaque's opt is its second English line.
 tow_no_parking	noparking	176	74	No Parking	ممنوع الوقوف		@1862,10
-tow_plaque	towplaque	176	124	Maximum Waiting	أقصى مدة للانتظار	Obstruction Only	@1862,104
+tow_plaque	towplaque	176	124	No Parking	ممنوع الوقوف|منطقة سحب المركبات	Tow Away Zone	@1862,104
