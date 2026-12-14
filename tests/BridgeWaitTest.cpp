@@ -106,13 +106,14 @@ void scene(Motion& m, const Graph& g, bool choose = true) {
 }
 
 // 738 asked about 7278 with 759 changed by `change`.
-template <class F> bool held(Motion& m, const Graph& g, F change) {
+// arcOnly: the arc test alone, without the short-link class gate.
+template <class F> bool held(Motion& m, const Graph& g, F change, bool arcOnly = false) {
   auto& sim = *m.m;
   scene(m, g, false);
   change(sim);
   Car test = sim.cars[index(sim, 738)];
   test.nextConn = g.turn7278;
-  return sim.bridgeWaitArcHeld(test);
+  return arcOnly ? sim.bridgeWaitArcCrossed(test, false) : sim.bridgeWaitArcHeld(test);
 }
 
 void decisions(Motion& m, const Graph& g) {
@@ -154,19 +155,27 @@ void decisions(Motion& m, const Graph& g) {
   check(!held(m, g, [](Sim& s) { s.cars[index(s, 759)].yielding = false; }), "a car not at a give-way does not hold it");
   check(!held(m, g, [](Sim& s) { s.cars[index(s, 759)].backLeft = .5f; }), "a withdrawing car does not hold it");
   // The same standing waiter queued on 7278's exit lane, lined up with it.
-  check(!held(m, g, [&](Sim& s) {
-    Car& q = s.cars[index(s, 759)];
-    const Path& turn = s.paths[g.turn7278];
-    q.path = turn.to; q.nextConn = -1; q.s = turn.outTrim + 3;
-    const auto sm = sampleAt(s.paths[q.path], q.s); q.p = sm.p; q.yaw = yawOf(sm.t); }),
-        "a waiter lined up on the exit lane (a queue) does not hold it");
+  // The arc test alone (without the short-link gate) separates a queue from
+  // a body across the arc; the exit lane itself is an ordinary lane.
+  auto onExit = [&](float turnBy) {
+    return [&, turnBy](Sim& s) {
+      Car& q = s.cars[index(s, 759)];
+      const Path& turn = s.paths[g.turn7278];
+      q.path = turn.to; q.nextConn = -1; q.s = turn.outTrim + 3;
+      const auto sm = sampleAt(s.paths[q.path], q.s); q.p = sm.p; q.yaw = yawOf(sm.t) + turnBy; };
+  };
+  check(!held(m, g, onExit(0), true), "arc test: a waiter lined up on the exit lane (a queue) does not cross it");
   // ... and the same body turned across that lane at the same spot does.
-  check(held(m, g, [&](Sim& s) {
-    Car& q = s.cars[index(s, 759)];
-    const Path& turn = s.paths[g.turn7278];
-    q.path = turn.to; q.nextConn = -1; q.s = turn.outTrim + 3;
-    const auto sm = sampleAt(s.paths[q.path], q.s); q.p = sm.p; q.yaw = yawOf(sm.t) + PI / 2; }),
-        "the same waiter standing across the exit lane holds it");
+  check(held(m, g, onExit(PI / 2), true), "arc test: the same waiter standing across the exit lane crosses it");
+  {
+    const Path& turn = sim.paths[g.turn7278];
+    std::printf("     738 lane %.2f m, 759 lane %.2f m, 7278 exit lane %.2f m; standing room 738 %.2f m, 759 %.2f m\n",
+                sim.paths[g.lane773].len, sim.paths[g.lane772].len, sim.paths[turn.to].len,
+                sim.standingRoom(2.6f), sim.standingRoom(2.4f));
+    check(sim.bridgeWaitShortLane(g.lane773, 2.6f) && sim.bridgeWaitShortLane(g.lane772, 2.4f), "both bridge lanes are in the short-link class");
+    check(sim.paths[turn.to].len <= sim.standingRoom(2.4f) || !held(m, g, onExit(PI / 2)),
+          "a waiter across an ordinary exit lane is outside the class");
+  }
   check(!held(m, g, [](Sim& s) { s.cars.erase(s.cars.begin() + index(s, 759)); }), "no 759, no hold");
   {
     scene(m, g, false);
@@ -186,6 +195,48 @@ void decisions(Motion& m, const Graph& g) {
   scene(m, g);
   check(sim.cars[index(sim, 738)].nextConn == g.turn7278, "control: 738 keeps 7278");
 #endif
+}
+
+// Ordinary-junction negative controls (key 7 seed 12345, Linux, 14 Dec 2026):
+// before the class gate the hold fired at both, on lanes of 14.25 m and 9.35 m
+// against waiters on 22.12 m and 36.34 m lanes, and the first retimed the
+// plain route into a 112.89 m/s^2 clamp at 75.975 s. Lanes are found by a
+// measured point on them and their length; the arc still crosses the waiter
+// (the old rule's answer), the class gate now keeps the turn.
+struct Arrival { V2 at; float laneLen, s, speed, hl, connLen; V2 qAt; float qLaneLen, qs, qhl, qConnLen; };
+int laneAt(const Sim& sim, V2 at, float s, float length) {
+  for (int i = 0; i < int(sim.paths.size()); ++i) {
+    const auto& p = sim.paths[i];
+    if (!p.conn && std::fabs(p.len - length) < .02f && s <= p.len && len(sampleAt(p, s).p - at) < .08f) return i;
+  }
+  return -1;
+}
+int connFrom(const Sim& sim, int lane, float length) {
+  for (int n : sim.paths[lane].nexts) if (std::fabs(sim.paths[n].len - length) < .02f) return n;
+  return -1;
+}
+void ordinary(Motion& m) {
+  auto& sim = *m.m;
+  const Arrival cases[] = {
+    {{-138.8f, -700.1f}, 14.25f, 6.43f, 4.21f, 2.45f, 7.89f, {-132.8f, -696.7f}, 22.12f, 5.13f, 2.10f, 10.61f},
+    {{-358.6f, -550.2f}, 9.35f, 2.45f, 8.71f, 2.65f, 6.78f, {-371.0f, -540.1f}, 36.34f, 19.29f, 2.47f, 9.90f},
+  };
+  for (const Arrival& a : cases) {
+    const int lane = laneAt(sim, a.at, a.s, a.laneLen), qLane = laneAt(sim, a.qAt, a.qs, a.qLaneLen);
+    const int conn = lane >= 0 ? connFrom(sim, lane, a.connLen) : -1, qConn = qLane >= 0 ? connFrom(sim, qLane, a.qConnLen) : -1;
+    if (conn < 0 || qConn < 0) { check(false, "ordinary junction found on the map"); continue; }
+    sim.cars.clear();
+    Car c, q;
+    c.id = 1; c.path = lane; c.nextConn = conn; c.s = a.s; c.speed = a.speed; c.hl = a.hl;
+    const auto cs = sampleAt(sim.paths[lane], a.s); c.p = cs.p; c.yaw = yawOf(cs.t);
+    q.id = 2; q.path = qLane; q.nextConn = qConn; q.s = a.qs; q.speed = 0; q.idle = 2; q.yielding = true; q.hl = a.qhl;
+    const auto qs = sampleAt(sim.paths[qLane], a.qs); q.p = qs.p; q.yaw = yawOf(qs.t);
+    sim.cars = {c, q};
+    std::printf("     ordinary junction: lane %.2f m (room %.2f), waiter lane %.2f m (room %.2f)\n",
+                sim.paths[lane].len, sim.standingRoom(a.hl), sim.paths[qLane].len, sim.standingRoom(a.qhl));
+    check(sim.bridgeWaitArcCrossed(sim.cars[0], false), "ordinary junction: the waiter does cross the arc (old rule held)");
+    check(!sim.bridgeWaitArcHeld(sim.cars[0]), "ordinary junction: outside the short-link class, no hold");
+  }
 }
 
 void replay(Motion& m, const Graph& g) {
@@ -254,5 +305,8 @@ int main() {
   const Graph g = graph(*m.m);
   decisions(m, g);
   replay(m, g);
+#ifndef BRIDGEWAIT_CONTROL
+  ordinary(m);
+#endif
   return failures ? 1 : 0;
 }

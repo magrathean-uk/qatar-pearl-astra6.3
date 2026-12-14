@@ -21,23 +21,49 @@
 // arc is a queue and stays with car-following. chooseClearTurn then takes
 // the least-turning alternative that is clear on all of its tests, or keeps
 // the original turn when none is. No other check changes.
+//
+// Link class (14 Dec 2026): the hold applies only to a short, overlapping
+// link like that bridge, never to an ordinary junction. Both the arriving
+// car's lane and the lane the waiter stands on (or leaves, when it is
+// already in its connector) must be no longer than one standing car
+// (standingRoom: the car's length plus 2.5 m). Key 7 seed 12345 held car 58
+// on a 14.25 m lane against a waiter on a 22.1 m lane, retiming the plain
+// route into a 112.89 m/s^2 clamp at 76 s; that is now outside the class.
+// Geometry only: lane lengths and car lengths, no places, ids or seeds.
 bool bridgeWaitStands(const Car& q) const {
   return q.speed < 0.3f && q.idle >= 1.5f && q.yielding && q.backLeft <= 0;
 }
+// The lane a car stands on, or the lane its connector leaves.
+int bridgeWaitLane(const Car& q) const {
+  if (q.path < 0) return -1;
+  return paths[q.path].conn ? paths[q.path].from : q.path;
+}
+bool bridgeWaitShortLane(int lane, float hl) const {
+  return lane >= 0 && !paths[lane].conn && paths[lane].len <= standingRoom(hl);
+}
 bool bridgeWaitArcHeld(const Car& c) const {
   if (c.nextConn < 0 || c.path < 0 || paths[c.path].conn) return false;
+  if (!bridgeWaitShortLane(c.path, c.hl)) return false;  // an ordinary lane: not the bridge class
+  return bridgeWaitArcCrossed(c, true);
+}
+// The arc test itself. shortWaiters: only waiters on a short lane count.
+bool bridgeWaitArcCrossed(const Car& c, bool shortWaiters) const {
+  if (c.nextConn < 0 || c.path < 0 || paths[c.path].conn) return false;
+  auto counts = [&](const Car& q) {
+    return q.id != c.id && bridgeWaitStands(q) && (!shortWaiters || bridgeWaitShortLane(bridgeWaitLane(q), q.hl));
+  };
   const Path& C = paths[c.nextConn];
   const float line = std::max(0.0f, paths[c.path].len - std::max(C.inTrim, paths[c.path].stopTrim) - c.s);
   const float reach = line + C.len + 2 * c.hl + 3.0f;
   const V2 at = sampleAt(paths[c.path], c.s).p;
   bool near = false;
   for (const Car& q : cars)
-    if (q.id != c.id && bridgeWaitStands(q) && len(q.p - at) < reach + q.hl + c.hl + 1.0f) { near = true; break; }
+    if (counts(q) && len(q.p - at) < reach + q.hl + c.hl + 1.0f) { near = true; break; }
   if (!near) return false;
   std::vector<FS> fs; float dStop; int stopConn;
   walk(c.path, c.s, c.nextConn, c.lat, reach, 0.5f, false, 0, 0, fs, dStop, stopConn);
   for (const Car& q : cars) {
-    if (q.id == c.id || !bridgeWaitStands(q)) continue;
+    if (!counts(q)) continue;
     const Obb body = mkObb(q.p, q.yaw, q.hl, q.hw);
     for (const FS& f : fs) {
       if (f.d < line - 0.5f || std::fabs(f.h - q.h) > 2.5f) continue;
