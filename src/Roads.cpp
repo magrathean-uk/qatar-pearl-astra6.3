@@ -2774,20 +2774,32 @@ struct Builder {
   }
   Vec3 roundCentre(int ri) { auto it = roundCentres.find(ri); return it == roundCentres.end() ? Vec3{} : it->second; }
   marsa::Site marsaSite;
-  bool paintVivaRing(const Road& r) {
+  // Surveyed rings that keep their real paint and a natural island kerb:
+  // a solid white line .55 m off the kerb and 1.16 m skips at about 2 m
+  // pitch on both lane lines. Each site fails closed on any map drift.
+  struct PaintedRing { int64_t id; size_t nodes; Vec3 centre; float radius; uint32_t shape; Color kerb; };
+  const PaintedRing* paintSurveyRing(const Road& r) {
+    static constexpr PaintedRing kPaintedRings[] = {
+      // Viva Bahriya, Q_8928..8988. Circle fit to the 25 road nodes; their uneven spacing biases the vertex mean by 1.6 m.
+      {151530026, 25, {723.945f, 0, -215.842f}, 29.93f, 0x3cb8a544, {.84f, .78f, .69f}},
+      // Floresta fountain, isolaBend32 Q_9219..9240: 42-node fit; pale cream kerb, a touch greyer than Viva's sandstone.
+      {151530851, 42, {1205.977f, 0, 46.289f}, 29.397f, 0x2ec852cf, {.82f, .80f, .74f}},
+    };
     const Way& w = *r.w;
-    if (w.id != 151530026 || !w.closed || w.pts.size() != 25 || w.get("pearl") != "road" ||
+    if (!w.closed || w.get("pearl") != "road" ||
         w.get("highway") != "secondary" || w.get("surface") != "asphalt" || !r.one || r.bridge || r.tunnel ||
-        r.lanes != 3 || std::abs(r.lw - 3.4f) > .01f || std::abs(r.hw - 5.1f) > .01f) return false;
-    // Circle fit to the 25 road nodes. Their uneven spacing biases the island's vertex mean by 1.6 m.
-    constexpr Vec3 centre{723.945f, 0, -215.842f};
-    constexpr float radius = 29.93f;
+        r.lanes != 3 || std::abs(r.lw - 3.4f) > .01f || std::abs(r.hw - 5.1f) > .01f) return nullptr;
+    const PaintedRing* site = nullptr;
+    for (const auto& s : kPaintedRings) if (s.id == w.id && s.nodes == w.pts.size()) site = &s;
+    if (!site) return nullptr;
+    const Vec3 centre = site->centre;
+    const float radius = site->radius;
     uint32_t shape = 2166136261u;
     for (Vec3 p : w.pts) {
-      if (p.y != 0 || !(std::abs(dist2d(p, centre) - radius) < .1f)) return false;
+      if (p.y != 0 || !(std::abs(dist2d(p, centre) - radius) < .1f)) return nullptr;
       for (float u : {p.x, p.z}) shape = (shape ^ uint32_t(std::lround(u * 100))) * 16777619u;
     }
-    if (shape != 0x3cb8a544) return false;  // ordered centimetres, same trace as EastLawn
+    if (shape != site->shape) return nullptr;  // ordered centimetres, same trace as EastLawn
 
     // The chain pass leaves short pieces of generic skips between junction pads.
     // Retire only white ribbon triangles wholly in either divider band, before draping.
@@ -2827,7 +2839,7 @@ struct Builder {
       float pitch = 2*kPi*rad / count;
       for (int j = 0; j < count; ++j) arc(rad, .14f, j*pitch, 1.16f, 2);
     }
-    return true;
+    return site;
   }
   void buildIslands() {
     for (auto& lst : roundGroups) {
@@ -2873,8 +2885,9 @@ struct Builder {
         flatPoly(marks.at(c), [&] { std::vector<Vec3> r; for (Vec3 p : ring) r.push_back(Vec3{p.x, kMarkY, p.z}); return r; }(), kUp, {0.92f, 0.92f, 0.9f}, RoadMark);
         continue;
       }
-      // Viva Bahriya has unpainted sandstone and turf flush with the back of the apron.
-      const bool viva = lst.size() == 1 && paintVivaRing(roads[lst.front()]);
+      // Surveyed rings have an unpainted natural kerb and turf flush with the back of the apron.
+      const PaintedRing* surveyed = lst.size() == 1 ? paintSurveyRing(roads[lst.front()]) : nullptr;
+      const bool viva = surveyed != nullptr;
       const Material kerb = viva ? Stone : Paint;
       size_t N = ring.size();
       float along = 0;
@@ -2888,7 +2901,7 @@ struct Builder {
           std::vector<std::vector<Vertex>> blk;
           for (int z = 0; z < 2; z++) { Vec3 p = z ? p1 : p0, nn = z ? n1 : n0;
             float s = viva ? along + (z ? t1 : t0) * L : 0;
-            if (viva) col = Color{.84f,.78f,.69f} * (.95f + .08f * vnoise(p.x/3, p.z/3));
+            if (viva) col = surveyed->kerb * (.95f + .08f * vnoise(p.x/3, p.z/3));
             blk.push_back({VX(p, nn, s, 0, col, kerb), VX(p - nn * 0.015f + kUp * 0.15f, nn, s, 0.15f, col, kerb),
                            VX(p - nn * 0.015f + kUp * 0.15f, kUp, s, 0, col, kerb), VX(p - nn * 0.25f + kUp * 0.155f, kUp, s, 0.25f, col, kerb)}); }
           strip(detail, blk, {1, 0, 1});
