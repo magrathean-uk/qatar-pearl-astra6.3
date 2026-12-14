@@ -87,6 +87,15 @@ int main(int argc, char** argv) {
         Sim::DrvOut slip = evalCar(s, k);
         std::printf("  sweep 4 m on toward the car: gap %.2f leader %d acc %.2f\n", slip.gap, slip.leader, slip.acc);
         check(ghostStop(slip), "sweep reaching the car: ghost hit kept");
+        // Same car, same place, heading away from the Cruiser: the sweep test alone still spares it, the bend class does not.
+        s.pilotSweep = sweep;
+        { const float yaw0 = c.yaw; const unsigned ex0 = s.playerWakeExcluded;
+          c.yaw = yaw0 + 3.14159265f;
+          Sim::DrvOut away = evalCar(s, k);
+          c.yaw = yaw0;
+          std::printf("  car heading away: gap %.2f leader %d acc %.2f, excluded pairs %u\n", away.gap, away.leader, away.acc, s.playerWakeExcluded - ex0);
+          check(ghostStop(away) && s.playerWakeExcluded > ex0, "car heading away (sweep test alone would spare): ghost hit kept");
+          s.playerWakeExcluded = ex0; }
         s.pilotSweep = sweep; s.ap.waitingFor = 0;
         Sim::DrvOut free = evalCar(s, k);
         std::printf("  pilot not waiting on it: gap %.2f leader %d acc %.2f\n", free.gap, free.leader, free.acc);
@@ -133,6 +142,33 @@ int main(int argc, char** argv) {
   }
   Drive b = drive(shipped, "shipped", false);
   check(b.hits == 0 && b.odo75 >= 450, "shipped 7/3201: no contact, 450 m at 75 s");
+  // Excluded approach, real world (check-routequeue key 7 / 12345, plain map). At 91.92 s the pilot waits on a car
+  // 32 m ahead crossing its nearly straight course (sweep turns 12 degrees); the ghost meets that car's corridor 24 m down
+  // it. The sweep test alone spared that pair and retimed the fleet into a 144 m/s^2 stop at 262.7 s.
+  {
+    Motion plain; plain.init(map); auto& s = *plain.m;
+    if (!start(plain, 7, 12345)) ok = false;
+    std::vector<float> last; float peak = 0, firstT = -1; uint32_t firstCar = 0;
+    for (int i = 1; i <= 120 * 300; ++i) {
+      auto ctl = plain.autopilot();
+      const unsigned ex0 = s.playerWakeExcluded; const uint32_t waits = s.ap.waitingFor;
+      plain.step(1.f / 120, ctl);
+      if (firstT < 0 && s.playerWakeExcluded > ex0) { firstT = i / 120.f; firstCar = waits; }
+      for (const auto& c : s.cars) {
+        if (c.id < last.size() && last[c.id] >= 0) peak = std::max(peak, 120 * (last[c.id] - c.speed));
+      }
+      std::fill(last.begin(), last.end(), -1.f);
+      for (const auto& c : s.cars) { if (c.id >= last.size()) last.resize(c.id + 1, -1.f); last[c.id] = c.speed; }
+    }
+    std::printf("ROUTE 7/12345 plain map: %.1f m @300 s, hits %d, fleet peak braking %.2f m/s^2\n", s.tel.odometer, s.tel.hits, peak);
+    std::printf("  spared pairs %u, excluded pairs %u, first excluded %.3f s (pilot waiting on car %u)\n", s.playerWakeSpared,
+                s.playerWakeExcluded, firstT, firstCar);
+    check(s.tel.hits == 0 && peak < 9.6f, "route 7/12345: no contact, fleet braking within 9.6 m/s^2");
+    if (kOn) {
+      check(s.playerWakeSpared == 0, "route 7/12345: nothing outside the bend class spared");
+      check(s.playerWakeExcluded > 0 && firstT > 91.5f && firstT < 92.5f, "route 7/12345: the 91.9 s crossing approach reaches the sweep test and is excluded");
+    }
+  }
   std::printf("PLAYERWAKE %s %s\n", kOn ? "ON" : "OFF", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }

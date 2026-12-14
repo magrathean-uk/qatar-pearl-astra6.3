@@ -17,7 +17,7 @@ mkdir -p "$out/lib" "$out/on" "$out/off"
   echo "on tests/PlayerWakeTest.cpp"; echo "off tests/PlayerWakeTest.cpp"; } |
   xargs -n 2 -P "$jobs" bash -ec '
     flags="-std=c++20 -O3 -Isrc -Itests -DPEARL_WORLD_MEASURE"
-    case $1 in on) flags+=" -fno-access-control" ;; off) flags+=" -fno-access-control -DPEARL_PLAYERWAKE_OFF" ;; esac
+    case $1 in on) flags+=" -fno-access-control ${PLAYERWAKE_FLAGS:-}" ;; off) flags+=" -fno-access-control -DPEARL_PLAYERWAKE_OFF" ;; esac
     "$CXX" $flags -c "$2" -o "$out/$1/$(basename "$2").o"' _ || { echo "Build failed"; exit 2; }
 "$CXX" "$out"/lib/*.o "$out"/on/*.o -o "$out/on/check" && "$CXX" "$out"/lib/*.o "$out"/off/*.o -o "$out/off/check" || exit 2
 "$out/off/check" > "$out/off.txt"; offrc=$?
@@ -25,6 +25,9 @@ mkdir -p "$out/lib" "$out/on" "$out/off"
 echo "== Stock rule (PEARL_PLAYERWAKE_OFF)"; cat "$out/off.txt"
 echo "== PlayerWake"; cat "$out/on.txt"
 echo "== Side by side"
-paste -d '\n' <(grep '^DRIVE' "$out/off.txt" | sed 's/^/stock      /') <(grep '^DRIVE' "$out/on.txt" | sed 's/^/playerwake /')
+paste -d '\n' <(grep -E '^(DRIVE|ROUTE)' "$out/off.txt" | sed 's/^/stock      /') <(grep -E '^(DRIVE|ROUTE)' "$out/on.txt" | sed 's/^/playerwake /')
+# Outside the bend class the rule must change nothing: the route drive matches the stock rule.
+[[ $(grep '^ROUTE' "$out/off.txt") == $(grep '^ROUTE' "$out/on.txt") && -n $(grep '^ROUTE' "$out/on.txt") ]] ||
+  { echo "ROUTE DRIVE DIFFERS from the stock rule"; onrc=1; }
 (( offrc == 0 )) || { echo "WITNESS LOST or stock drive failed (exit $offrc)"; exit 4; }
 exit $onrc
