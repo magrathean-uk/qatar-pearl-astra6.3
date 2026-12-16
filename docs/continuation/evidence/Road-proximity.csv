@@ -1,0 +1,14 @@
+OSM class,centreline_km,within_5_m_km,within_10_m_km,within_15_m_km
+living_street,1.1989,0.0,0.0955,0.2755
+primary,2.273,0.0,0.0,0.0
+primary_link,0.7566,0.0,0.0,0.0
+residential,57.994,17.8139,18.9333,20.4109
+secondary,10.809,5.923,6.3788,7.6559
+secondary_link,3.1633,1.6723,2.0708,2.3229
+service,56.9384,1.5341,3.0521,5.0263
+tertiary,6.038,2.0621,2.1379,2.2531
+tertiary_link,1.2138,0.1451,0.3494,0.4144
+trunk,4.259,0.0,0.0,0.0
+trunk_link,2.6138,0.0,0.0,0.0
+unclassified,12.5876,2.8017,3.0623,3.1418
+all,159.8454,31.9521,36.08,41.5009

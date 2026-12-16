@@ -1,0 +1,40 @@
+q290.png --eye -389.34 1.24 -743.64 10.49 4.48 --vfov 25.98 --night
+q300.png --eye -366.90 2.17 -819.42 21.77 8.00 --vfov 25.98 --night
+e3196.png --eye -1991.90 1.47 -275.50 103.36 10.85 --vfov 45.4 --night
+k1.png --pose -383.82 -765.00 13.13 --vfov 50 --night
+k2.png --pose -2316.39 -381.94 94.57 --vfov 50 --night
+k1car.png --camera chase --vfov 48 --night
+front.png --pose -383.82 -765 13.13 --eye -378.62 1.15 -769.2 -129 -1.4 --vfov 34 --show-car --night
+k4t15.png --pose 108.12 130.61 207.00 --vfov 50  --demo --time 15 --night
+a22.png --pose -2110 -310 106 --demo --time 22 --vfov 50 --night
+a33.png --pose -2110 -310 106 --demo --time 33 --vfov 50 --night
+a39.png --pose -2110 -310 106 --demo --time 39 --vfov 50 --night
+r1.png --pose -383.55 -779.4 197 --vfov 50 --night
+w1.png --pose -348.65 -858 26 --vfov 56 --look -82 0 --night
+grade.png --eye -1509.0 8 -189 97 -16 --vfov 57 --night
+s5_27.png --pose 755.87 -103.55 76.89 --demo --time 27 --vfov 50 --night
+dana.png --eye 1800 536 1903 38 -25 --vfov 43 --time 5 --night
+clock.png --eye -1343 14 -217 165.963 2.205 --vfov 27 --time 2 --night
+crown.png --eye -375.45 1.64 -770.95 37.4 20.8 --vfov 41 --time 7 --night
+hotel.png --eye -587 163 534 -1.157 -15.144 --vfov 31 --time 5 --night
+east.png --eye -118 108 242 -73.579 -8.865 --vfov 28 --time 5 --night
+via.png --eye -795 4.1 46 92.454 2.003 --vfov 41 --time 5 --night
+reveal.png --eye -146 91 242 -78.499 -4.528 --vfov 38 --time 4 --night
+end.png --eye 3379 85 -409 -143 -17 --vfov 52 --time 6 --night
+west.png --eye 3379 255 206 -112 -19 --vfov 42 --time 6 --night
+last.png --pose 3125.5 -178.42 28 --vfov 50 --night
+arch.png --eye -648.718 1.635 623.429 -44.205 5 --vfov 48 --night
+exit.png --eye -681.792 1.635 592.823 135.795 5 --vfov 55 --night
+mouth.png --eye -662.662 1.635 609.092 -44.205 2 --vfov 59 --night
+court.png --eye -682.475 1.635 600.462 22.795 6 --vfov 61 --night
+quay.png --eye -701.104 1.65 566.966 141.795 4 --vfov 54 --night
+r5010.png --eye -1033.552 1.320 -59.953 107.839 5.290 --vfov 25.471 --night
+r5041.png --eye -984.237 1.170 -43.650 104.769 5.140 --vfov 25.471 --night
+r5055.png --eye -965.680 1.290 -38.735 106.239 6.100 --vfov 25.471 --night
+r5082.png --eye -929.156 1.330 -26.625 108.989 4.950 --vfov 25.471 --night
+r5276.png --eye -634.406 12.86 54.145 118.778 10.748 --vfov 26.059 --night
+r5286.png --eye -625.95 13.67 59.021 120.559 10.121 --vfov 26.059 --night
+l1_r5276.png --eye -634.406 12.86 54.145 118.778 10.748 --vfov 26.059 --night
+l1_r5286.png --eye -625.95 13.67 59.021 120.559 10.121 --vfov 26.059 --night
+l2_r5276.png --eye -634.406 12.86 54.145 118.778 10.748 --vfov 26.059 --night
+l2_r5286.png --eye -625.95 13.67 59.021 120.559 10.121 --vfov 26.059 --night

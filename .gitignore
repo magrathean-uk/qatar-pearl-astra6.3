@@ -5,3 +5,6 @@ hostman-results/
 __pycache__/
 *.partial
 *.dSYM
+/build/
+/assets/ambient/groundlight.pgl
+/assets/sky/probes.prb

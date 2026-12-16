@@ -1,0 +1,46 @@
+q290.png --eye -389.34 1.24 -743.64 10.49 4.48 --vfov 25.98
+q294.png --eye -382.41 1.22 -773.86 13.91 4.89 --vfov 25.98
+q300.png --eye -366.90 2.17 -819.42 21.77 8.00 --vfov 25.98
+q304.png --eye -353.19 3.28 -850.68 24.08 6.25 --vfov 25.98
+q310.png --eye -329.11 2.36 -896.71 29.52 2.68 --vfov 25.98
+q314.png --eye -312.33 1.42 -922.58 35.23 3.31 --vfov 25.98
+q318.png --eye -299.06 1.32 -939.55 38.6 4.56 --vfov 25.98
+e3188.png --eye -2124.87 1.10 -314.63 103.37 10.50 --vfov 45.4
+e3196.png --eye -1991.90 1.47 -275.50 103.36 10.85 --vfov 45.4
+e3199.png --eye -1938.49 2.02 -260.66 102.53 11.06 --vfov 45.4
+e3200.png --eye -1919.84 2.27 -256.84 101.95 11.13 --vfov 45.4
+e3202.png --eye -1882.75 2.72 -249.99 101.33 11.04 --vfov 45.4
+e3204.png --eye -1849.37 3.04 -242.36 101.24 11.00 --vfov 45.4
+e3208.png --eye -1781.85 3.28 -225.88 100.84 10.85 --vfov 45.4
+e3212.png --eye -1716.73 2.99 -211.46 100.14 10.54 --vfov 45.4
+e3216.png --eye -1646.95 2.15 -198.81 99.22 10.17 --vfov 45.4
+k1.png --pose -383.82 -765.00 13.13 --vfov 50
+k2.png --pose -2316.39 -381.94 94.57 --vfov 50
+k1car.png --camera chase --vfov 48
+front.png --pose -383.82 -765 13.13 --eye -378.62 1.15 -769.2 -129 -1.4 --vfov 34 --show-car
+k4t15.png --pose 108.12 130.61 207.00 --vfov 50  --demo --time 15
+a0.png --pose -2110 -310 106 --demo --time 0 --vfov 50
+a10.png --pose -2110 -310 106 --demo --time 10 --vfov 50
+a22.png --pose -2110 -310 106 --demo --time 22 --vfov 50
+a33.png --pose -2110 -310 106 --demo --time 33 --vfov 50
+a39.png --pose -2110 -310 106 --demo --time 39 --vfov 50
+r1.png --pose -383.55 -779.4 197 --vfov 50
+w1.png --pose -348.65 -858 26 --vfov 56 --look -82 0
+grade.png --eye -1509.0 8 -189 97 -16 --vfov 57
+s5_27.png --pose 755.87 -103.55 76.89 --demo --time 27 --vfov 50
+s8_00.png --pose 1645.92 1004.67 137.87 --demo --time 0 --vfov 50
+s8_27.png --pose 1645.92 1004.67 137.87 --demo --time 27 --vfov 50
+s8_40.png --pose 1645.92 1004.67 137.87 --demo --time 40 --vfov 50
+dana.png --eye 1800 536 1903 38 -25 --vfov 43 --time 5 --sun -.54 .666 -.23
+clock.png --eye -1343 14 -217 165.963 2.205 --vfov 27 --time 2 --sun .91 .35 .144
+crown.png --eye -375.45 1.64 -770.95 37.4 20.8 --vfov 41 --time 7
+hotel.png --eye -587 163 534 -1.157 -15.144 --vfov 31 --time 5
+east.png --eye -118 108 242 -73.579 -8.865 --vfov 28 --time 5
+via.png --eye -795 4.1 46 92.454 2.003 --vfov 41 --time 5
+reveal.png --eye -146 91 242 -78.499 -4.528 --vfov 38 --time 4 --sun -0.957 .134 -.205
+end.png --eye 3379 85 -409 -143 -17 --vfov 52 --time 6
+west.png --eye 3379 255 206 -112 -19 --vfov 42 --time 6
+first.png --pose 2228.2 1233.8 82 --vfov 49
+cross.png --pose 2269 1226.91 80 --vfov 48
+hill.png --pose 2937.44 435.45 16 --vfov 49
+last.png --pose 3125.5 -178.42 28 --vfov 50

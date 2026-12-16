@@ -1,0 +1,446 @@
+﻿OSM type,OSM ID,Part tag,Name if mapped,Building tag,Footprint m²,Map derived height m (renderer may override),Latitude (mean vertex),Longitude (mean vertex),Nearest of six audit streets,Metres to that centreline from mean vertex,Task - no source height or levels,Map record
+way,1073398953,,,yes,4692.6,10.0,25.35822,51.566126,Ras Bu Al Rubbi,3.29,Check local model and source views,https://www.openstreetmap.org/way/1073398953
+way,1051627718,,,service,74.5,4.0,25.372439,51.550952,Street 200,11.01,Check local model and source views,https://www.openstreetmap.org/way/1051627718
+way,1036314394,,,service,109.9,4.0,25.376236,51.553097,Street 200,17.06,Check local model and source views,https://www.openstreetmap.org/way/1036314394
+way,1430847517,,,yes,295.4,10.0,25.372471,51.561636,Street 183,19.92,Check local model and source views,https://www.openstreetmap.org/way/1430847517
+way,1430847227,,,yes,219.3,10.0,25.37132,51.561261,Street 183,20.08,Check local model and source views,https://www.openstreetmap.org/way/1430847227
+way,1430847516,,,yes,295.3,10.0,25.372658,51.561557,Street 183,20.11,Check local model and source views,https://www.openstreetmap.org/way/1430847516
+way,1430847221,,,yes,719.2,10.0,25.371878,51.561414,Street 183,20.47,Check local model and source views,https://www.openstreetmap.org/way/1430847221
+way,1430847518,,,yes,295.6,10.0,25.372362,51.561252,Street 183,20.54,Check local model and source views,https://www.openstreetmap.org/way/1430847518
+way,1430847515,,,yes,295.4,10.0,25.372826,51.561474,Street 183,20.82,Check local model and source views,https://www.openstreetmap.org/way/1430847515
+way,1430847519,,,yes,295.4,10.0,25.372519,51.561174,Street 183,21.4,Check local model and source views,https://www.openstreetmap.org/way/1430847519
+way,1430847514,,,yes,295.6,10.0,25.372988,51.561384,Street 183,21.72,Check local model and source views,https://www.openstreetmap.org/way/1430847514
+way,1430847513,,,yes,295.4,10.0,25.373164,51.56128,Street 183,22.15,Check local model and source views,https://www.openstreetmap.org/way/1430847513
+way,1041354656,,,service,522.3,4.0,25.366982,51.538382,Hayr Al Khirregana,23.38,Check local model and source views,https://www.openstreetmap.org/way/1041354656
+way,1430847527,,,yes,212.5,10.0,25.373705,51.560854,Street 183,23.85,Check local model and source views,https://www.openstreetmap.org/way/1430847527
+way,1430847525,,,yes,212.4,10.0,25.373953,51.560604,Street 183,24.2,Check local model and source views,https://www.openstreetmap.org/way/1430847525
+way,1430847232,,,yes,717.3,10.0,25.373055,51.558248,Street 182,24.21,Check local model and source views,https://www.openstreetmap.org/way/1430847232
+way,1430847526,,,yes,212.3,10.0,25.373829,51.560735,Street 183,24.41,Check local model and source views,https://www.openstreetmap.org/way/1430847526
+way,1430847984,,,yes,206.1,10.0,25.373237,51.553899,Street 180,24.6,Check local model and source views,https://www.openstreetmap.org/way/1430847984
+way,1430847528,,,yes,202.1,10.0,25.373575,51.560993,Street 183,24.74,Check local model and source views,https://www.openstreetmap.org/way/1430847528
+way,1430847529,,,yes,184.5,10.0,25.373416,51.561126,Street 183,24.75,Check local model and source views,https://www.openstreetmap.org/way/1430847529
+way,1430847230,,,yes,717.3,10.0,25.372784,51.55862,Street 182,25.02,Check local model and source views,https://www.openstreetmap.org/way/1430847230
+way,1430847987,,,yes,206.1,10.0,25.373021,51.554338,Street 180,25.35,Check local model and source views,https://www.openstreetmap.org/way/1430847987
+way,1430847507,,,yes,696.9,10.0,25.371719,51.561911,Street 183,25.38,Check local model and source views,https://www.openstreetmap.org/way/1430847507
+way,1430847520,,,yes,295.6,10.0,25.372648,51.561057,Street 183,25.41,Check local model and source views,https://www.openstreetmap.org/way/1430847520
+way,1430847524,,,yes,212.4,10.0,25.374089,51.560473,Street 183,25.44,Check local model and source views,https://www.openstreetmap.org/way/1430847524
+way,1430847985,,,yes,206.1,10.0,25.373173,51.554042,Street 180,25.49,Check local model and source views,https://www.openstreetmap.org/way/1430847985
+way,1430847983,,,yes,206.1,10.0,25.373309,51.553778,Street 180,25.52,Check local model and source views,https://www.openstreetmap.org/way/1430847983
+way,1430847521,,,yes,295.6,10.0,25.372794,51.560965,Street 183,25.59,Check local model and source views,https://www.openstreetmap.org/way/1430847521
+way,771845186,,,yes,121.4,10.0,25.370962,51.550524,Hayr Al Khirregana,25.69,Check local model and source views,https://www.openstreetmap.org/way/771845186
+way,1430847982,,,yes,205.9,10.0,25.373383,51.553638,Street 180,25.87,Check local model and source views,https://www.openstreetmap.org/way/1430847982
+way,1430847989,,,yes,205.8,10.0,25.3729,51.554645,Street 180,25.95,Check local model and source views,https://www.openstreetmap.org/way/1430847989
+way,1430847986,,,yes,205.9,10.0,25.3731,51.554195,Street 180,25.99,Check local model and source views,https://www.openstreetmap.org/way/1430847986
+way,1430847990,,,yes,206.0,10.0,25.372856,51.554808,Street 180,26.26,Check local model and source views,https://www.openstreetmap.org/way/1430847990
+way,1430847522,,,yes,295.7,10.0,25.372927,51.560875,Street 183,26.3,Check local model and source views,https://www.openstreetmap.org/way/1430847522
+way,1430847981,,,yes,206.1,10.0,25.37346,51.553499,Street 180,26.38,Check local model and source views,https://www.openstreetmap.org/way/1430847981
+way,1430847988,,,yes,206.1,10.0,25.372956,51.554493,Street 180,26.71,Check local model and source views,https://www.openstreetmap.org/way/1430847988
+way,1430847980,,,yes,206.1,10.0,25.373529,51.553373,Street 180,26.89,Check local model and source views,https://www.openstreetmap.org/way/1430847980
+way,771941770,,Costa Fanar Mosque,yes,592.2,10.0,25.374543,51.553234,Street 200,27.48,Check local model and source views,https://www.openstreetmap.org/way/771941770
+way,1430848011,,,yes,187.5,10.0,25.372873,51.55521,Street 180,30.26,Check local model and source views,https://www.openstreetmap.org/way/1430848011
+way,1051624773,,,yes,860.2,10.0,25.37372,51.557548,Street 182,33.32,Check local model and source views,https://www.openstreetmap.org/way/1051624773
+way,771941771,,,yes,16.0,10.0,25.374669,51.553386,Street 200,35.63,Check local model and source views,https://www.openstreetmap.org/way/771941771
+way,771833682,,,yes,3437.3,10.0,25.370083,51.55083,Hayr Al Khirregana,40.06,Check local model and source views,https://www.openstreetmap.org/way/771833682
+way,771867667,,Pearl III Substation,yes,1020.3,10.0,25.370809,51.549967,Hayr Al Khirregana,40.08,Check local model and source views,https://www.openstreetmap.org/way/771867667
+way,211654930,,,yes,3457.8,10.0,25.373958,51.542966,Hayr Al Khirregana,42.14,Check local model and source views,https://www.openstreetmap.org/way/211654930
+way,1036826428,,,service,131.6,4.0,25.365359,51.539161,Hayr Al Khirregana,44.13,Check local model and source views,https://www.openstreetmap.org/way/1036826428
+way,1041618363,,,yes,2794.7,10.0,25.372091,51.550508,Street 200,44.88,Check local model and source views,https://www.openstreetmap.org/way/1041618363
+way,1430848010,,,yes,187.5,10.0,25.373035,51.555204,Street 180,48.11,Check local model and source views,https://www.openstreetmap.org/way/1430848010
+way,1430847231,,,yes,717.3,10.0,25.372946,51.558803,Street 182,49.71,Check local model and source views,https://www.openstreetmap.org/way/1430847231
+way,1053930052,,,yes,2534.8,10.0,25.366285,51.539786,Hayr Al Khirregana,50.93,Check later by district,https://www.openstreetmap.org/way/1053930052
+way,1053366483,,,yes,4672.5,10.0,25.369863,51.538722,Hayr Al Khirregana,51.51,Check later by district,https://www.openstreetmap.org/way/1053366483
+relation,13892996,,,yes,1452.9,10.0,25.370194,51.537615,Hayr Al Khirregana,51.69,Check later by district,https://www.openstreetmap.org/relation/13892996
+way,489659923,,CBQ,commercial,508.7,14.0,25.369724,51.550402,Hayr Al Khirregana,52.15,Check later by district,https://www.openstreetmap.org/way/489659923
+way,1073398931,,,yes,74.4,10.0,25.3738,51.557809,Street 182,52.34,Check later by district,https://www.openstreetmap.org/way/1073398931
+way,1073398932,,,yes,125.3,10.0,25.373739,51.557938,Street 182,52.85,Check later by district,https://www.openstreetmap.org/way/1073398932
+way,489671064,,,yes,4050.3,10.0,25.368979,51.549134,Hayr Al Khirregana,53.08,Check later by district,https://www.openstreetmap.org/way/489671064
+way,1033522189,,,yes,161.2,10.0,25.375818,51.55383,Street 200,53.29,Check later by district,https://www.openstreetmap.org/way/1033522189
+way,1430847532,,,yes,214.7,10.0,25.373712,51.559778,Street 183,53.39,Check later by district,https://www.openstreetmap.org/way/1430847532
+way,1430847531,,,yes,247.9,10.0,25.373812,51.559638,Street 183,53.95,Check later by district,https://www.openstreetmap.org/way/1430847531
+way,1430847530,,,yes,223.5,10.0,25.374053,51.559222,Street 183,54.32,Check later by district,https://www.openstreetmap.org/way/1430847530
+way,1053406563,,,yes,4416.9,10.0,25.371638,51.539387,Hayr Al Khirregana,54.99,Check later by district,https://www.openstreetmap.org/way/1053406563
+way,489605874,,Pearl Civil Defence,fire_station,1655.6,10.0,25.372461,51.553575,Street 180,55.15,Check later by district,https://www.openstreetmap.org/way/489605874
+way,1430847961,,,yes,187.6,10.0,25.373869,51.553312,Street 180,55.27,Check later by district,https://www.openstreetmap.org/way/1430847961
+way,1430847233,,,yes,717.5,10.0,25.373245,51.558503,Street 182,57.33,Check later by district,https://www.openstreetmap.org/way/1430847233
+way,1033522183,,Giardino Mall,retail,12719.5,8.0,25.372022,51.554632,Street 180,58.44,Check later by district,https://www.openstreetmap.org/way/1033522183
+way,1430847643,,,yes,305.7,10.0,25.374677,51.558763,Street 183,62.05,Check later by district,https://www.openstreetmap.org/way/1430847643
+way,1430848009,,,yes,187.4,10.0,25.373168,51.555193,Street 180,62.83,Check later by district,https://www.openstreetmap.org/way/1430848009
+way,1053211434,,,yes,4145.4,10.0,25.372083,51.548028,Hayr Al Khirregana,62.99,Check later by district,https://www.openstreetmap.org/way/1053211434
+way,489659922,,Commercial Bank,commercial,288.5,14.0,25.369699,51.550582,Hayr Al Khirregana,63.16,Check later by district,https://www.openstreetmap.org/way/489659922
+way,1041349568,,,service,179.8,4.0,25.375008,51.544098,Hayr Al Khirregana,64.12,Check later by district,https://www.openstreetmap.org/way/1041349568
+way,1073398933,,,yes,272.4,10.0,25.373621,51.558262,Street 182,65.43,Check later by district,https://www.openstreetmap.org/way/1073398933
+way,1430847969,,,yes,205.9,10.0,25.373742,51.553788,Street 180,67.86,Check later by district,https://www.openstreetmap.org/way/1430847969
+way,1053408772,,,yes,4786.4,10.0,25.364665,51.544607,Hayr Al Khirregana,69.87,Check later by district,https://www.openstreetmap.org/way/1053408772
+way,1430847979,,,yes,206.3,10.0,25.373362,51.554596,Street 180,71.02,Check later by district,https://www.openstreetmap.org/way/1430847979
+way,1430847978,,,yes,205.9,10.0,25.373438,51.55445,Street 180,71.18,Check later by district,https://www.openstreetmap.org/way/1430847978
+way,1430847977,,,yes,206.0,10.0,25.373514,51.554318,Street 180,72.03,Check later by district,https://www.openstreetmap.org/way/1430847977
+way,1430847975,,,yes,206.0,10.0,25.373654,51.554046,Street 180,72.04,Check later by district,https://www.openstreetmap.org/way/1430847975
+way,1430847991,,,yes,239.1,10.0,25.373304,51.55476,Street 180,72.06,Check later by district,https://www.openstreetmap.org/way/1430847991
+way,1430847976,,,yes,206.0,10.0,25.373597,51.554179,Street 180,73.16,Check later by district,https://www.openstreetmap.org/way/1430847976
+way,1430847962,,,yes,187.3,10.0,25.373974,51.553463,Street 180,74.3,Check later by district,https://www.openstreetmap.org/way/1430847962
+way,1041981889,,,service,125.3,4.0,25.375221,51.559456,Street 183,75.54,Check later by district,https://www.openstreetmap.org/way/1041981889
+way,1036826427,,,service,78.2,4.0,25.3655,51.538695,Hayr Al Khirregana,77.21,Check later by district,https://www.openstreetmap.org/way/1036826427
+way,1065568037,,,yes,8420.4,10.0,25.357654,51.567393,Ras Bu Al Rubbi,78.13,Check later by district,https://www.openstreetmap.org/way/1065568037
+way,489858906,,,residential,8814.7,10.0,25.36547,51.540569,Hayr Al Khirregana,78.68,Check later by district,https://www.openstreetmap.org/way/489858906
+way,1430848008,,,yes,187.5,10.0,25.373315,51.555177,Street 180,79.16,Check later by district,https://www.openstreetmap.org/way/1430848008
+way,1430847512,,,yes,479.8,10.0,25.372138,51.562757,Street 182,79.73,Check later by district,https://www.openstreetmap.org/way/1430847512
+way,1041981908,,,service,91.3,4.0,25.373749,51.561538,Street 183,80.01,Check later by district,https://www.openstreetmap.org/way/1041981908
+way,771295825,,,retail,11808.2,8.0,25.365945,51.549464,Hayr Al Khirregana,80.09,Check later by district,https://www.openstreetmap.org/way/771295825
+way,1035103221,,,retail,9724.6,8.0,25.357529,51.568771,Ras Bu Al Rubbi,80.21,Check later by district,https://www.openstreetmap.org/way/1035103221
+way,155286893,,,yes,8357.1,10.0,25.36351,51.543521,Hayr Al Khirregana,81.54,Check later by district,https://www.openstreetmap.org/way/155286893
+way,1430847963,,,yes,187.4,10.0,25.374088,51.553583,Street 200,82.51,Check later by district,https://www.openstreetmap.org/way/1430847963
+way,1041703789,,,service,58.0,4.0,25.375146,51.554052,Street 200,83.67,Check later by district,https://www.openstreetmap.org/way/1041703789
+way,1430847970,,,yes,206.1,10.0,25.373851,51.553919,Street 180,84.9,Check later by district,https://www.openstreetmap.org/way/1430847970
+way,1430847964,,,yes,187.6,10.0,25.374179,51.553697,Street 200,87.02,Check later by district,https://www.openstreetmap.org/way/1430847964
+relation,13892996,,,yes,1061.8,10.0,25.370116,51.53723,Hayr Al Khirregana,88.41,Check later by district,https://www.openstreetmap.org/relation/13892996
+way,1041981890,,,service,83.0,4.0,25.375333,51.559535,Street 183,89.04,Check later by district,https://www.openstreetmap.org/way/1041981890
+way,1430847234,,,yes,531.1,10.0,25.373734,51.559106,Street 183,90.76,Check later by district,https://www.openstreetmap.org/way/1430847234
+way,448263824,,Ambulance point,yes,125.4,10.0,25.37497,51.546087,Hayr Al Khirregana,93.6,Check later by district,https://www.openstreetmap.org/way/448263824
+way,1430847965,,,yes,187.5,10.0,25.374267,51.553825,Street 200,94.33,Check later by district,https://www.openstreetmap.org/way/1430847965
+way,1430848007,,,yes,187.4,10.0,25.373455,51.555141,Street 180,94.84,Check later by district,https://www.openstreetmap.org/way/1430848007
+way,1430847235,,,yes,1017.0,10.0,25.37344,51.558829,Street 182,95.27,Check later by district,https://www.openstreetmap.org/way/1430847235
+way,1430847992,,,yes,239.0,10.0,25.373593,51.55468,Street 180,97.48,Check later by district,https://www.openstreetmap.org/way/1430847992
+way,1430847971,,,yes,206.0,10.0,25.373939,51.554048,Street 180,99.75,Check later by district,https://www.openstreetmap.org/way/1430847971
+way,1430847966,,,yes,187.3,10.0,25.374365,51.553949,Street 200,100.84,Check later by district,https://www.openstreetmap.org/way/1430847966
+way,1430847236,,,yes,746.1,10.0,25.373461,51.559362,Street 183,101.61,Check later by district,https://www.openstreetmap.org/way/1430847236
+relation,13892996,,,yes,1086.6,10.0,25.370081,51.53708,Hayr Al Khirregana,103.1,Check later by district,https://www.openstreetmap.org/relation/13892996
+way,446414604,,,service,541.1,4.0,25.375124,51.545914,Hayr Al Khirregana,104.49,Check later by district,https://www.openstreetmap.org/way/446414604
+way,1053967047,,,yes,980.7,10.0,25.371479,51.539909,Hayr Al Khirregana,105.76,Check later by district,https://www.openstreetmap.org/way/1053967047
+way,1430847993,,,yes,239.1,10.0,25.373738,51.554617,Street 180,108.38,Check later by district,https://www.openstreetmap.org/way/1430847993
+way,1430847511,,,yes,424.1,10.0,25.372129,51.563054,Street 182,108.56,Check later by district,https://www.openstreetmap.org/way/1430847511
+way,1430847967,,,yes,187.4,10.0,25.374451,51.554082,Street 200,109.55,Check later by district,https://www.openstreetmap.org/way/1430847967
+way,1430848006,,,yes,187.4,10.0,25.373603,51.555122,Street 180,111.28,Check later by district,https://www.openstreetmap.org/way/1430848006
+way,202776020,,,residential,422.3,10.0,25.364571,51.538973,Hayr Al Khirregana,111.72,Check later by district,https://www.openstreetmap.org/way/202776020
+way,1050528870,,,yes,1891.2,10.0,25.372897,51.538175,Hayr Al Khirregana,112.91,Check later by district,https://www.openstreetmap.org/way/1050528870
+relation,10697761,,Novo Cinema The Pearl,retail,6737.0,8.0,25.366374,51.550142,Hayr Al Khirregana,114.14,Check later by district,https://www.openstreetmap.org/relation/10697761
+way,489655652,,Biella,retail,277.6,8.0,25.369244,51.550942,Hayr Al Khirregana,114.35,Check later by district,https://www.openstreetmap.org/way/489655652
+relation,13930494,,,school,14569.6,10.0,25.374118,51.556324,Street 182,114.44,Check later by district,https://www.openstreetmap.org/relation/13930494
+way,1430847972,,,yes,206.0,10.0,25.37403,51.554178,Street 180,114.98,Check later by district,https://www.openstreetmap.org/way/1430847972
+way,155286891,,,apartments,1645.5,24.0,25.366436,51.540444,Hayr Al Khirregana,116.76,Check later by district,https://www.openstreetmap.org/way/155286891
+way,771295780,,,residential,6043.1,10.0,25.366463,51.547221,Hayr Al Khirregana,117.73,Check later by district,https://www.openstreetmap.org/way/771295780
+way,1054156847,,,yes,4704.6,10.0,25.372322,51.541023,Hayr Al Khirregana,118.24,Check later by district,https://www.openstreetmap.org/way/1054156847
+way,1052359212,,Porto Arabia Townhouse 2,apartments,2180.6,24.0,25.367411,51.539842,Hayr Al Khirregana,119.38,Check later by district,https://www.openstreetmap.org/way/1052359212
+way,1430847968,,,yes,187.3,10.0,25.374542,51.55423,Street 200,119.49,Check later by district,https://www.openstreetmap.org/way/1430847968
+way,1430847994,,,yes,239.1,10.0,25.373881,51.554566,Street 180,119.65,Check later by district,https://www.openstreetmap.org/way/1430847994
+relation,13938788,,,yes,1782.0,10.0,25.372599,51.537424,Hayr Al Khirregana,121.49,Check later by district,https://www.openstreetmap.org/relation/13938788
+way,613834494,,Mercato Palazzo 3,apartments,1526.2,24.0,25.375286,51.541956,Hayr Al Khirregana,126.22,Check later by district,https://www.openstreetmap.org/way/613834494
+way,1430847649,,,yes,222.2,10.0,25.374621,51.557177,Street 182,127.87,Check later by district,https://www.openstreetmap.org/way/1430847649
+way,1430848005,,,yes,187.4,10.0,25.373753,51.555083,Street 180,127.93,Check later by district,https://www.openstreetmap.org/way/1430848005
+way,489605875,,Qatar Cool,industrial,12367.7,30.9,25.372026,51.5525,Street 200,129.51,Check later by district,https://www.openstreetmap.org/way/489605875
+relation,13930495,,,school,17935.9,10.0,25.374284,51.556285,Street 182,129.53,Check later by district,https://www.openstreetmap.org/relation/13930495
+way,1430847995,,,yes,239.0,10.0,25.374012,51.554515,Street 180,129.77,Check later by district,https://www.openstreetmap.org/way/1430847995
+way,1430847510,,,yes,282.0,10.0,25.372197,51.563301,Street 182,131.22,Check later by district,https://www.openstreetmap.org/way/1430847510
+way,1430847973,,,yes,205.9,10.0,25.374138,51.55431,Street 180,131.83,Check later by district,https://www.openstreetmap.org/way/1430847973
+way,771591891,,,roof,35.5,5.0,25.368297,51.551041,Hayr Al Khirregana,131.84,Check later by district,https://www.openstreetmap.org/way/771591891
+way,324802110,,Arabesque,yes,577.7,10.0,25.371232,51.547794,Hayr Al Khirregana,132.57,Check later by district,https://www.openstreetmap.org/way/324802110
+way,489871442,,,retail,1744.0,8.0,25.370858,51.539819,Hayr Al Khirregana,132.6,Check later by district,https://www.openstreetmap.org/way/489871442
+way,1430847226,,,yes,626.8,10.0,25.370411,51.562823,Street 183,134.04,Check later by district,https://www.openstreetmap.org/way/1430847226
+way,1053211435,,,yes,5547.8,10.0,25.37173,51.547368,Hayr Al Khirregana,138.31,Check later by district,https://www.openstreetmap.org/way/1053211435
+way,1430847648,,,yes,222.4,10.0,25.374709,51.55703,Street 182,138.67,Check later by district,https://www.openstreetmap.org/way/1430847648
+relation,10697670,,,residential,17362.5,10.0,25.369307,51.548263,Hayr Al Khirregana,141.91,Check later by district,https://www.openstreetmap.org/relation/10697670
+way,1430848004,,,yes,187.4,10.0,25.373891,51.555022,Street 180,142.06,Check later by district,https://www.openstreetmap.org/way/1430848004
+way,489870255,,,retail,2263.4,8.0,25.370163,51.539707,Hayr Al Khirregana,144.6,Check later by district,https://www.openstreetmap.org/way/489870255
+relation,10707044,,Carnaval Palazzo 1,apartments,2585.9,24.0,25.375644,51.545287,Hayr Al Khirregana,146.04,Check later by district,https://www.openstreetmap.org/relation/10707044
+way,1430847974,,,yes,206.0,10.0,25.374214,51.554449,Street 180,146.11,Check later by district,https://www.openstreetmap.org/way/1430847974
+way,1041616158,,,retail,2469.9,8.0,25.370996,51.540041,Hayr Al Khirregana,146.52,Check later by district,https://www.openstreetmap.org/way/1041616158
+way,1430847998,,,yes,187.6,10.0,25.374701,51.554584,Street 200,147.17,Check later by district,https://www.openstreetmap.org/way/1430847998
+way,876258924,,,yes,6040.2,10.0,25.3649,51.543293,Hayr Al Khirregana,148.06,Check later by district,https://www.openstreetmap.org/way/876258924
+way,771591886,,Sammach,yes,577.6,10.0,25.3678,51.551104,Hayr Al Khirregana,150.3,Check later by district,https://www.openstreetmap.org/way/771591886
+way,1430847225,,,yes,712.3,10.0,25.370113,51.562796,Street 183,150.74,Check later by district,https://www.openstreetmap.org/way/1430847225
+way,771591913,,Le Vendome,yes,597.6,10.0,25.368758,51.551277,Hayr Al Khirregana,150.75,Check later by district,https://www.openstreetmap.org/way/771591913
+relation,13930493,,,school,6247.0,10.0,25.374463,51.556164,Street 182,152.26,Check later by district,https://www.openstreetmap.org/relation/13930493
+way,1430847647,,,yes,222.2,10.0,25.374841,51.556951,Street 182,154.31,Check later by district,https://www.openstreetmap.org/way/1430847647
+way,1430848003,,,yes,187.7,10.0,25.374035,51.55497,Street 180,154.5,Check later by district,https://www.openstreetmap.org/way/1430848003
+way,911504887,,,yes,60.6,10.0,25.369561,51.561112,Street 183,159.13,Check later by district,https://www.openstreetmap.org/way/911504887
+way,1430847999,,,yes,187.5,10.0,25.374561,51.554664,Street 200,159.66,Check later by district,https://www.openstreetmap.org/way/1430847999
+way,771591890,,,roof,35.5,5.0,25.368251,51.551348,Hayr Al Khirregana,163.0,Check later by district,https://www.openstreetmap.org/way/771591890
+way,1430848002,,,yes,187.5,10.0,25.374166,51.554907,Street 180,163.99,Check later by district,https://www.openstreetmap.org/way/1430848002
+way,1041616159,,,retail,1019.5,8.0,25.370055,51.539886,Hayr Al Khirregana,164.53,Check later by district,https://www.openstreetmap.org/way/1041616159
+way,876258917,,,yes,1096.4,10.0,25.36573,51.54486,Hayr Al Khirregana,167.47,Check later by district,https://www.openstreetmap.org/way/876258917
+way,1430847644,,,yes,286.8,10.0,25.374983,51.557256,Street 182,168.05,Check later by district,https://www.openstreetmap.org/way/1430847644
+way,1245834920,,Zabarjad Jewellery Pearl,retail,34.6,8.0,25.370204,51.539973,Hayr Al Khirregana,169.52,Check later by district,https://www.openstreetmap.org/way/1245834920
+way,1430847646,,,yes,222.3,10.0,25.374978,51.556934,Street 182,169.55,Check later by district,https://www.openstreetmap.org/way/1430847646
+way,1044176886,,,service,101.6,4.0,25.359855,51.568222,Ras Bu Al Rubbi,169.87,Check later by district,https://www.openstreetmap.org/way/1044176886
+way,1430848001,,,yes,187.6,10.0,25.374303,51.554823,Street 180,173.09,Check later by district,https://www.openstreetmap.org/way/1430848001
+way,1430848000,,,yes,187.5,10.0,25.374436,51.554756,Street 200,173.16,Check later by district,https://www.openstreetmap.org/way/1430848000
+way,911725986,,Corinthia Yacht Club,commercial,1028.9,14.0,25.3724,51.542136,Hayr Al Khirregana,177.03,Check later by district,https://www.openstreetmap.org/way/911725986
+way,202776018,,,residential,129.5,10.0,25.366642,51.536844,Hayr Al Khirregana,179.76,Check later by district,https://www.openstreetmap.org/way/202776018
+way,1430847508,,,yes,241.5,10.0,25.371959,51.56375,Street 182,181.04,Check later by district,https://www.openstreetmap.org/way/1430847508
+way,489659921,,La Casa 28,yes,209.1,10.0,25.369125,51.551784,Hayr Al Khirregana,182.75,Check later by district,https://www.openstreetmap.org/way/489659921
+way,489870261,,,retail,2740.7,8.0,25.370111,51.540094,Hayr Al Khirregana,183.93,Check later by district,https://www.openstreetmap.org/way/489870261
+way,1430847645,,,yes,222.4,10.0,25.375136,51.556968,Street 182,186.38,Check later by district,https://www.openstreetmap.org/way/1430847645
+way,1430847509,,,yes,216.0,10.0,25.371858,51.563815,Street 182,190.52,Check later by district,https://www.openstreetmap.org/way/1430847509
+way,489870263,,,retail,2198.0,8.0,25.370703,51.540404,Hayr Al Khirregana,193.42,Check later by district,https://www.openstreetmap.org/way/489870263
+way,251387780,,The Pearl,parking,5225.7,12.0,25.369879,51.552599,Hayr Al Khirregana,194.31,Check later by district,https://www.openstreetmap.org/way/251387780
+way,913950861,,,yes,613.3,10.0,25.37171,51.546613,Hayr Al Khirregana,194.38,Check later by district,https://www.openstreetmap.org/way/913950861
+way,1034566539,,,residential,2634.0,10.0,25.356485,51.567906,Ras Bu Al Rubbi,194.47,Check later by district,https://www.openstreetmap.org/way/1034566539
+way,324802404,,Carluccio's,yes,526.2,10.0,25.371467,51.54687,Hayr Al Khirregana,194.85,Check later by district,https://www.openstreetmap.org/way/324802404
+way,202776017,,,residential,471.3,10.0,25.366456,51.536743,Hayr Al Khirregana,197.59,Check later by district,https://www.openstreetmap.org/way/202776017
+way,613834495,,Mercato Palazzo 1,apartments,2499.2,24.0,25.375887,51.541691,Hayr Al Khirregana,197.8,Check later by district,https://www.openstreetmap.org/way/613834495
+way,772099150,,,yes,126.4,10.0,25.376177,51.544851,Hayr Al Khirregana,198.52,Check later by district,https://www.openstreetmap.org/way/772099150
+way,772099151,,,yes,128.1,10.0,25.376176,51.54494,Hayr Al Khirregana,199.27,Check later by district,https://www.openstreetmap.org/way/772099151
+way,1036826426,,,service,95.8,4.0,25.369608,51.536005,Hayr Al Khirregana,205.58,Check later by district,https://www.openstreetmap.org/way/1036826426
+way,489870262,,,retail,713.6,8.0,25.370325,51.540534,Hayr Al Khirregana,218.37,Check later by district,https://www.openstreetmap.org/way/489870262
+way,1035752412,,,service,58.2,4.0,25.378169,51.55262,Street 200,225.12,Check later by district,https://www.openstreetmap.org/way/1035752412
+way,771916806,,,yes,17.0,10.0,25.375901,51.548512,Street 200,231.57,Check later by district,https://www.openstreetmap.org/way/771916806
+way,771941779,,,yes,75.2,10.0,25.375642,51.550889,Street 200,237.88,Check later by district,https://www.openstreetmap.org/way/771941779
+way,1050566981,,,apartments,1349.2,24.0,25.37419,51.537681,Hayr Al Khirregana,248.51,Check later by district,https://www.openstreetmap.org/way/1050566981
+way,917804144,,,house,128.4,7.5,25.365853,51.551415,Hayr Al Khirregana,254.32,Check later by district,https://www.openstreetmap.org/way/917804144
+way,1041703810,,,service,88.1,4.0,25.375811,51.557223,Street 183,256.97,Check later by district,https://www.openstreetmap.org/way/1041703810
+way,1050566980,,,apartments,15297.8,24.0,25.373044,51.535489,Hayr Al Khirregana,257.47,Check later by district,https://www.openstreetmap.org/way/1050566980
+way,771916788,,,yes,106.6,10.0,25.376491,51.546229,Hayr Al Khirregana,258.69,Check later by district,https://www.openstreetmap.org/way/771916788
+way,1041349594,,,yes,581.4,10.0,25.355591,51.567564,Ras Bu Al Rubbi,259.41,Check later by district,https://www.openstreetmap.org/way/1041349594
+way,917804145,,,house,128.4,7.5,25.365938,51.551522,Hayr Al Khirregana,259.66,Check later by district,https://www.openstreetmap.org/way/917804145
+way,1033229107,,District Cooling,industrial,1419.4,9.0,25.372413,51.534891,Hayr Al Khirregana,265.31,Check later by district,https://www.openstreetmap.org/way/1033229107
+way,917804146,,,house,128.4,7.5,25.365959,51.551627,Hayr Al Khirregana,268.03,Check later by district,https://www.openstreetmap.org/way/917804146
+way,489662545,,Eggspectation,yes,401.9,10.0,25.369038,51.552911,Hayr Al Khirregana,272.59,Check later by district,https://www.openstreetmap.org/way/489662545
+way,771941740,,Amwage,yes,220.7,10.0,25.376682,51.550572,Street 200,275.92,Check later by district,https://www.openstreetmap.org/way/771941740
+way,1044518009,,,yes,123.8,10.0,25.368695,51.562739,Street 183,275.97,Check later by district,https://www.openstreetmap.org/way/1044518009
+way,917804147,,,house,128.4,7.5,25.36597,51.551726,Hayr Al Khirregana,276.41,Check later by district,https://www.openstreetmap.org/way/917804147
+way,1083244827,,,yes,488.4,10.0,25.367935,51.552446,Hayr Al Khirregana,276.82,Check later by district,https://www.openstreetmap.org/way/1083244827
+way,917804148,,,house,128.3,7.5,25.365987,51.551827,Hayr Al Khirregana,284.85,Check later by district,https://www.openstreetmap.org/way/917804148
+way,917804149,,,house,128.4,7.5,25.365978,51.551931,Hayr Al Khirregana,294.63,Check later by district,https://www.openstreetmap.org/way/917804149
+way,1044518010,,,yes,75.6,10.0,25.368515,51.562893,Street 183,300.57,Check later by district,https://www.openstreetmap.org/way/1044518010
+way,772106076,,Lagune Palazzo 1,apartments,671.6,24.0,25.37715,51.543368,Hayr Al Khirregana,303.33,Check later by district,https://www.openstreetmap.org/way/772106076
+way,382687389,,The Oyster,yes,2391.4,10.0,25.370615,51.534194,Hayr Al Khirregana,303.51,Check later by district,https://www.openstreetmap.org/way/382687389
+way,917804150,,,house,128.4,7.5,25.365961,51.552034,Hayr Al Khirregana,304.81,Check later by district,https://www.openstreetmap.org/way/917804150
+way,917804151,,,house,128.4,7.5,25.365945,51.552137,Hayr Al Khirregana,314.98,Check later by district,https://www.openstreetmap.org/way/917804151
+way,613834498,,Lagune Palazzo 2,apartments,1075.5,24.0,25.37729,51.543775,Hayr Al Khirregana,317.31,Check later by district,https://www.openstreetmap.org/way/613834498
+way,772106077,,Lagune Palazzo 3,apartments,1264.4,24.0,25.377406,51.544243,Hayr Al Khirregana,330.05,Check later by district,https://www.openstreetmap.org/way/772106077
+way,1044176874,,,service,125.9,4.0,25.361356,51.566341,Ras Bu Al Rubbi,339.81,Check later by district,https://www.openstreetmap.org/way/1044176874
+way,613834502,,Lagune Palazzo 5,apartments,1050.8,24.0,25.377482,51.544912,Hayr Al Khirregana,343.12,Check later by district,https://www.openstreetmap.org/way/613834502
+way,613834500,,,yes,182.3,10.0,25.37755,51.544545,Hayr Al Khirregana,347.59,Check later by district,https://www.openstreetmap.org/way/613834500
+way,614021957,,,yes,434.8,10.0,25.377553,51.543041,Hayr Al Khirregana,350.39,Check later by district,https://www.openstreetmap.org/way/614021957
+way,613834503,,Lagune Palazzo 6,apartments,1011.8,24.0,25.377551,51.5453,Hayr Al Khirregana,355.02,Check later by district,https://www.openstreetmap.org/way/613834503
+way,613834496,,Lagune Palazzo 4,apartments,613.9,24.0,25.3777,51.544403,Hayr Al Khirregana,363.44,Check later by district,https://www.openstreetmap.org/way/613834496
+way,613834497,,Lagune Palazzo 8,apartments,2105.9,24.0,25.377763,51.543918,Hayr Al Khirregana,369.5,Check later by district,https://www.openstreetmap.org/way/613834497
+way,613834501,,Lagune Palazzo 7,apartments,589.4,24.0,25.377716,51.545,Hayr Al Khirregana,369.73,Check later by district,https://www.openstreetmap.org/way/613834501
+way,771886316,,,residential,486.0,10.0,25.377145,51.549329,Street 200,380.48,Check later by district,https://www.openstreetmap.org/way/771886316
+way,1430846206,,,yes,229.2,10.0,25.367678,51.562868,Street 183,385.56,Check later by district,https://www.openstreetmap.org/way/1430846206
+way,1044176871,,,service,93.6,4.0,25.361796,51.565927,Ras Bu Al Rubbi,387.94,Check later by district,https://www.openstreetmap.org/way/1044176871
+way,1430846534,,,yes,13190.2,16.0,25.367488,51.562111,Street 183,388.33,Check later by district,https://www.openstreetmap.org/way/1430846534
+relation,10705012,,,residential,434.3,10.0,25.377289,51.548943,Street 200,388.81,Check later by district,https://www.openstreetmap.org/relation/10705012
+way,1430846205,,,yes,229.4,10.0,25.36753,51.562712,Street 183,396.42,Check later by district,https://www.openstreetmap.org/way/1430846205
+relation,10713978,,,yes,1538.5,10.0,25.378027,51.543393,Hayr Al Khirregana,400.1,Check later by district,https://www.openstreetmap.org/relation/10713978
+relation,10705011,,,residential,496.7,10.0,25.377429,51.549268,Street 200,409.75,Check later by district,https://www.openstreetmap.org/relation/10705011
+way,613834514,,,residential,493.0,10.0,25.37807,51.545291,Hayr Al Khirregana,411.78,Check later by district,https://www.openstreetmap.org/way/613834514
+relation,12386191,,,commercial,1550.7,14.0,25.378312,51.544726,Hayr Al Khirregana,432.97,Check later by district,https://www.openstreetmap.org/relation/12386191
+way,613834510,,,yes,583.8,10.0,25.37826,51.545327,Hayr Al Khirregana,433.09,Check later by district,https://www.openstreetmap.org/way/613834510
+way,613834515,,,residential,609.0,10.0,25.378241,51.545654,Hayr Al Khirregana,436.01,Check later by district,https://www.openstreetmap.org/way/613834515
+relation,10713974,,Chateau Pallazo 1,apartments,2221.2,24.0,25.378377,51.54482,Hayr Al Khirregana,440.97,Check later by district,https://www.openstreetmap.org/relation/10713974
+relation,10713977,,,yes,595.7,10.0,25.378422,51.543663,Hayr Al Khirregana,442.9,Check later by district,https://www.openstreetmap.org/relation/10713977
+relation,10713975,,,yes,343.2,10.0,25.378413,51.543334,Hayr Al Khirregana,443.13,Check later by district,https://www.openstreetmap.org/relation/10713975
+way,614021972,,Gondola Palazzo 3,yes,1611.1,22.4,25.378224,51.54631,Hayr Al Khirregana,446.85,Check later by district,https://www.openstreetmap.org/way/614021972
+way,772666929,,,yes,9.3,10.0,25.378638,51.543431,Hayr Al Khirregana,467.35,Check later by district,https://www.openstreetmap.org/way/772666929
+way,614021986,,,yes,570.0,10.0,25.378653,51.54398,Hayr Al Khirregana,468.02,Check later by district,https://www.openstreetmap.org/way/614021986
+way,613834513,,,yes,351.2,10.0,25.378585,51.545511,Hayr Al Khirregana,471.48,Check later by district,https://www.openstreetmap.org/way/613834513
+way,613834511,,,residential,1008.3,10.0,25.378648,51.54514,Hayr Al Khirregana,473.86,Check later by district,https://www.openstreetmap.org/way/613834511
+way,614021962,,,residential,1379.0,10.0,25.378777,51.544414,Hayr Al Khirregana,482.59,Check later by district,https://www.openstreetmap.org/way/614021962
+way,614021969,,Gondola Palazzo 2,apartments,630.1,24.0,25.378609,51.546175,Hayr Al Khirregana,485.63,Check later by district,https://www.openstreetmap.org/way/614021969
+way,1319896351,,,yes,2430.5,10.0,25.37749,51.538573,Hayr Al Khirregana,490.73,Check later by district,https://www.openstreetmap.org/way/1319896351
+way,1430846201,,,yes,229.5,10.0,25.366764,51.563189,Street 183,491.88,Check later by district,https://www.openstreetmap.org/way/1430846201
+way,1319896350,,,yes,1753.5,10.0,25.37793,51.539382,Hayr Al Khirregana,494.8,Check later by district,https://www.openstreetmap.org/way/1319896350
+way,613834512,,,yes,451.4,10.0,25.378878,51.545282,Hayr Al Khirregana,500.58,Check later by district,https://www.openstreetmap.org/way/613834512
+way,614021971,,Gondola Palazzo 4,apartments,1616.1,24.0,25.378676,51.546553,Hayr Al Khirregana,501.23,Check later by district,https://www.openstreetmap.org/way/614021971
+way,614021984,,,yes,227.9,10.0,25.379036,51.543837,Hayr Al Khirregana,510.64,Check later by district,https://www.openstreetmap.org/way/614021984
+way,1430846204,,,yes,459.2,10.0,25.366576,51.563201,Street 183,511.98,Check later by district,https://www.openstreetmap.org/way/1430846204
+way,1319896352,,,yes,2685.9,10.0,25.376886,51.537204,Hayr Al Khirregana,515.7,Check later by district,https://www.openstreetmap.org/way/1319896352
+way,1430846202,,,yes,229.2,10.0,25.366586,51.563466,Street 183,519.85,Check later by district,https://www.openstreetmap.org/way/1430846202
+way,772666904,,,yes,25.3,10.0,25.378677,51.547257,Hayr Al Khirregana,520.55,Check later by district,https://www.openstreetmap.org/way/772666904
+way,614021963,,,yes,469.6,10.0,25.379125,51.54478,Hayr Al Khirregana,523.18,Check later by district,https://www.openstreetmap.org/way/614021963
+way,614021985,,,yes,454.4,10.0,25.379157,51.544189,Hayr Al Khirregana,523.83,Check later by district,https://www.openstreetmap.org/way/614021985
+way,1319896349,,,yes,1727.5,10.0,25.378475,51.539966,Hayr Al Khirregana,526.16,Check later by district,https://www.openstreetmap.org/way/1319896349
+way,1430846167,,,yes,367.8,10.0,25.36265,51.563938,Ras Bu Al Rubbi,526.52,Check later by district,https://www.openstreetmap.org/way/1430846167
+way,772666905,,,yes,20.3,10.0,25.378722,51.547309,Hayr Al Khirregana,526.82,Check later by district,https://www.openstreetmap.org/way/772666905
+way,382687388,,,construction,428.1,12.0,25.376497,51.536362,Hayr Al Khirregana,533.94,Check later by district,https://www.openstreetmap.org/way/382687388
+way,614021970,,Gondala Palazzo 1,apartments,2557.3,24.0,25.379112,51.545864,Hayr Al Khirregana,534.54,Check later by district,https://www.openstreetmap.org/way/614021970
+way,614021964,,,yes,352.0,10.0,25.379243,51.544966,Hayr Al Khirregana,537.81,Check later by district,https://www.openstreetmap.org/way/614021964
+way,614021973,,,yes,441.7,10.0,25.379003,51.546856,Hayr Al Khirregana,543.86,Check later by district,https://www.openstreetmap.org/way/614021973
+way,1430846176,,,yes,367.9,10.0,25.363011,51.564536,Ras Bu Al Rubbi,544.12,Check later by district,https://www.openstreetmap.org/way/1430846176
+way,1041711846,,,service,87.1,4.0,25.366587,51.5641,Street 183,545.9,Check later by district,https://www.openstreetmap.org/way/1041711846
+way,1430846166,,,yes,367.8,10.0,25.362737,51.56368,Ras Bu Al Rubbi,546.03,Check later by district,https://www.openstreetmap.org/way/1430846166
+way,876260670,,,yes,324.0,10.0,25.361425,51.574046,Ras Bu Al Rubbi,547.2,Check later by district,https://www.openstreetmap.org/way/876260670
+way,1073398947,,,yes,672.2,10.0,25.36621,51.563245,Street 183,551.98,Check later by district,https://www.openstreetmap.org/way/1073398947
+way,771916854,,,yes,220.1,10.0,25.378811,51.548436,Street 200,553.66,Check later by district,https://www.openstreetmap.org/way/771916854
+way,771916853,,,residential,1127.2,10.0,25.37898,51.54867,Street 200,554.31,Check later by district,https://www.openstreetmap.org/way/771916853
+way,1430846203,,,yes,229.3,10.0,25.366293,51.563614,Street 183,555.53,Check later by district,https://www.openstreetmap.org/way/1430846203
+way,614021983,,,yes,452.4,10.0,25.379037,51.547212,Hayr Al Khirregana,557.24,Check later by district,https://www.openstreetmap.org/way/614021983
+way,614022414,,,yes,276.9,10.0,25.379463,51.544572,Hayr Al Khirregana,559.37,Check later by district,https://www.openstreetmap.org/way/614022414
+way,1430846168,,,yes,368.1,10.0,25.363025,51.564042,Ras Bu Al Rubbi,561.14,Check later by district,https://www.openstreetmap.org/way/1430846168
+way,614021974,,,yes,660.8,10.0,25.379274,51.546446,Hayr Al Khirregana,563.39,Check later by district,https://www.openstreetmap.org/way/614021974
+way,614021991,,,yes,1189.0,10.0,25.379367,51.548856,Street 200,564.16,Check later by district,https://www.openstreetmap.org/way/614021991
+way,1319896379,,,yes,2317.6,10.0,25.378471,51.539025,Hayr Al Khirregana,564.4,Check later by district,https://www.openstreetmap.org/way/1319896379
+way,1319896380,,,yes,2157.5,10.0,25.378015,51.538112,Hayr Al Khirregana,564.62,Check later by district,https://www.openstreetmap.org/way/1319896380
+way,1430846165,,,yes,367.9,10.0,25.362835,51.563401,Ras Bu Al Rubbi,568.25,Check later by district,https://www.openstreetmap.org/way/1430846165
+way,614021992,,,yes,465.0,10.0,25.379584,51.548998,Street 200,568.46,Check later by district,https://www.openstreetmap.org/way/614021992
+way,1430846177,,,yes,367.8,10.0,25.363253,51.564434,Ras Bu Al Rubbi,572.71,Check later by district,https://www.openstreetmap.org/way/1430846177
+way,614021976,,,yes,741.3,10.0,25.379521,51.54547,Hayr Al Khirregana,573.49,Check later by district,https://www.openstreetmap.org/way/614021976
+way,1319896377,,,yes,1774.4,10.0,25.378865,51.539636,Hayr Al Khirregana,578.95,Check later by district,https://www.openstreetmap.org/way/1319896377
+way,1430846157,,,yes,367.8,10.0,25.363122,51.56377,Ras Bu Al Rubbi,581.19,Check later by district,https://www.openstreetmap.org/way/1430846157
+way,1319896374,,,yes,8331.3,10.0,25.376469,51.535508,Hayr Al Khirregana,582.33,Check later by district,https://www.openstreetmap.org/way/1319896374
+way,1041711847,,,service,121.9,4.0,25.366168,51.564138,Street 183,589.2,Check later by district,https://www.openstreetmap.org/way/1041711847
+way,1430846164,,,yes,367.9,10.0,25.362936,51.563117,Ras Bu Al Rubbi,591.71,Check later by district,https://www.openstreetmap.org/way/1430846164
+way,614021981,,,yes,1417.1,10.0,25.379495,51.546735,Hayr Al Khirregana,593.68,Check later by district,https://www.openstreetmap.org/way/614021981
+way,1042259568,,,service,166.0,4.0,25.379432,51.547072,Hayr Al Khirregana,595.26,Check later by district,https://www.openstreetmap.org/way/1042259568
+way,382687377,,,yes,308.5,10.0,25.376459,51.535016,Hayr Al Khirregana,599.34,Check later by district,https://www.openstreetmap.org/way/382687377
+way,1430846156,,,yes,368.1,10.0,25.363347,51.563892,Ras Bu Al Rubbi,599.87,Check later by district,https://www.openstreetmap.org/way/1430846156
+way,1430846173,,,yes,367.8,10.0,25.365641,51.562814,Street 183,602.06,Check later by district,https://www.openstreetmap.org/way/1430846173
+way,1430846178,,,yes,367.9,10.0,25.36351,51.56434,Ras Bu Al Rubbi,602.69,Check later by district,https://www.openstreetmap.org/way/1430846178
+way,1430846158,,,yes,367.7,10.0,25.363223,51.563484,Ras Bu Al Rubbi,603.11,Check later by district,https://www.openstreetmap.org/way/1430846158
+way,1430846199,,,yes,367.9,10.0,25.365687,51.563218,Street 183,606.71,Check later by district,https://www.openstreetmap.org/way/1430846199
+way,1430846196,,,yes,229.3,10.0,25.365744,51.563433,Street 183,606.92,Check later by district,https://www.openstreetmap.org/way/1430846196
+way,1319896385,,,yes,1492.7,10.0,25.377375,51.536426,Hayr Al Khirregana,607.81,Check later by district,https://www.openstreetmap.org/way/1319896385
+way,614021982,,,yes,1380.4,10.0,25.379507,51.547316,Hayr Al Khirregana,610.02,Check later by district,https://www.openstreetmap.org/way/614021982
+way,1319896381,,,yes,1916.0,10.0,25.378326,51.537806,Hayr Al Khirregana,610.27,Check later by district,https://www.openstreetmap.org/way/1319896381
+way,1042259569,,,service,90.6,4.0,25.379725,51.546514,Hayr Al Khirregana,613.62,Check later by district,https://www.openstreetmap.org/way/1042259569
+way,1430846197,,,yes,229.3,10.0,25.365752,51.563741,Street 183,616.06,Check later by district,https://www.openstreetmap.org/way/1430846197
+way,1430846163,,,yes,368.0,10.0,25.363045,51.562821,Ras Bu Al Rubbi,617.25,Check later by district,https://www.openstreetmap.org/way/1430846163
+way,1319896378,,,yes,2754.9,10.0,25.378785,51.538521,Hayr Al Khirregana,618.17,Check later by district,https://www.openstreetmap.org/way/1319896378
+way,614021975,,,yes,1253.2,10.0,25.379847,51.54615,Hayr Al Khirregana,619.59,Check later by district,https://www.openstreetmap.org/way/614021975
+way,614021977,,,yes,491.8,10.0,25.37994,51.545506,Hayr Al Khirregana,619.98,Check later by district,https://www.openstreetmap.org/way/614021977
+way,1319896375,,,yes,349.9,10.0,25.377128,51.535855,Hayr Al Khirregana,620.35,Check later by district,https://www.openstreetmap.org/way/1319896375
+way,1430846155,,,yes,367.9,10.0,25.363443,51.563603,Ras Bu Al Rubbi,620.56,Check later by district,https://www.openstreetmap.org/way/1430846155
+way,1430846159,,,yes,368.0,10.0,25.363312,51.563211,Ras Bu Al Rubbi,624.04,Check later by district,https://www.openstreetmap.org/way/1430846159
+way,1430846182,,,yes,229.4,10.0,25.363712,51.564272,Ras Bu Al Rubbi,626.05,Check later by district,https://www.openstreetmap.org/way/1430846182
+way,1430846172,,,yes,367.9,10.0,25.365387,51.562844,Street 183,630.18,Check later by district,https://www.openstreetmap.org/way/1430846172
+way,1319896386,,,yes,290.5,10.0,25.375426,51.532778,Hayr Al Khirregana,636.9,Check later by district,https://www.openstreetmap.org/way/1319896386
+way,1430846198,,,yes,229.4,10.0,25.365559,51.563796,Street 183,638.03,Check later by district,https://www.openstreetmap.org/way/1430846198
+way,1430846162,,,yes,367.9,10.0,25.363149,51.562554,Ras Bu Al Rubbi,641.28,Check later by district,https://www.openstreetmap.org/way/1430846162
+way,1430846154,,,yes,368.1,10.0,25.363539,51.563331,Ras Bu Al Rubbi,641.38,Check later by district,https://www.openstreetmap.org/way/1430846154
+way,614021979,,,yes,819.3,10.0,25.380085,51.545911,Hayr Al Khirregana,641.75,Check later by district,https://www.openstreetmap.org/way/614021979
+way,382687378,,,yes,1852.5,10.0,25.379335,51.539212,Hayr Al Khirregana,643.43,Check later by district,https://www.openstreetmap.org/way/382687378
+way,1430846181,,,yes,229.3,10.0,25.363763,51.56381,Ras Bu Al Rubbi,645.89,Check later by district,https://www.openstreetmap.org/way/1430846181
+way,1430846160,,,yes,367.7,10.0,25.363409,51.562938,Ras Bu Al Rubbi,646.27,Check later by district,https://www.openstreetmap.org/way/1430846160
+way,1430846183,,,yes,229.5,10.0,25.363884,51.564191,Ras Bu Al Rubbi,646.66,Check later by district,https://www.openstreetmap.org/way/1430846183
+way,1430846194,,,yes,229.3,10.0,25.365256,51.5632,Street 183,652.35,Check later by district,https://www.openstreetmap.org/way/1430846194
+way,1430846195,,,yes,229.3,10.0,25.365297,51.563485,Street 183,655.75,Check later by district,https://www.openstreetmap.org/way/1430846195
+way,1430846171,,,yes,367.9,10.0,25.365125,51.562821,Street 183,658.22,Check later by district,https://www.openstreetmap.org/way/1430846171
+way,1430846190,,,yes,229.1,10.0,25.36535,51.563846,Street 183,661.56,Check later by district,https://www.openstreetmap.org/way/1430846190
+way,1430846153,,,yes,368.0,10.0,25.363645,51.563058,Ras Bu Al Rubbi,663.83,Check later by district,https://www.openstreetmap.org/way/1430846153
+way,1430846161,,,yes,367.9,10.0,25.3635,51.562657,Ras Bu Al Rubbi,668.96,Check later by district,https://www.openstreetmap.org/way/1430846161
+way,1430846179,,,yes,368.0,10.0,25.363973,51.563741,Ras Bu Al Rubbi,670.14,Check later by district,https://www.openstreetmap.org/way/1430846179
+way,1430846184,,,yes,229.4,10.0,25.364085,51.564116,Ras Bu Al Rubbi,670.16,Check later by district,https://www.openstreetmap.org/way/1430846184
+way,614021978,,,yes,628.0,10.0,25.380376,51.545706,Hayr Al Khirregana,670.55,Check later by district,https://www.openstreetmap.org/way/614021978
+way,1430846150,,,yes,367.8,10.0,25.363234,51.562132,Ras Bu Al Rubbi,672.93,Check later by district,https://www.openstreetmap.org/way/1430846150
+way,1430846174,,,yes,368.0,10.0,25.365014,51.563243,Street 183,679.45,Check later by district,https://www.openstreetmap.org/way/1430846174
+way,1430846175,,,yes,367.9,10.0,25.365043,51.563507,Street 183,683.31,Check later by district,https://www.openstreetmap.org/way/1430846175
+way,1430846189,,,yes,229.4,10.0,25.36515,51.563887,Street 183,683.75,Check later by district,https://www.openstreetmap.org/way/1430846189
+way,1044176852,,,service,77.6,4.0,25.364329,51.564545,Ras Bu Al Rubbi,685.49,Check later by district,https://www.openstreetmap.org/way/1044176852
+way,1430846152,,,yes,368.1,10.0,25.363738,51.56278,Ras Bu Al Rubbi,685.91,Check later by district,https://www.openstreetmap.org/way/1430846152
+way,1430846170,,,yes,368.0,10.0,25.364857,51.562782,Street 183,686.79,Check later by district,https://www.openstreetmap.org/way/1430846170
+way,1430846149,,,yes,367.9,10.0,25.363517,51.5622,Ras Bu Al Rubbi,694.86,Check later by district,https://www.openstreetmap.org/way/1430846149
+way,1430846539,,,yes,17992.4,10.0,25.364638,51.561596,Street 183,700.12,Check later by district,https://www.openstreetmap.org/way/1430846539
+way,1430846188,,,yes,229.2,10.0,25.364963,51.563928,Street 183,704.72,Check later by district,https://www.openstreetmap.org/way/1430846188
+way,1430846185,,,yes,229.4,10.0,25.364401,51.564056,Ras Bu Al Rubbi,705.45,Check later by district,https://www.openstreetmap.org/way/1430846185
+way,1430846191,,,yes,229.3,10.0,25.364716,51.563142,Street 183,709.19,Check later by district,https://www.openstreetmap.org/way/1430846191
+way,1430846192,,,yes,229.3,10.0,25.364744,51.563371,Street 183,711.58,Check later by district,https://www.openstreetmap.org/way/1430846192
+way,876260671,,,yes,647.2,10.0,25.362428,51.575264,Ras Bu Al Rubbi,712.36,Check later by district,https://www.openstreetmap.org/way/876260671
+way,1430846148,,,yes,367.9,10.0,25.36378,51.562307,Ras Bu Al Rubbi,713.68,Check later by district,https://www.openstreetmap.org/way/1430846148
+way,1430846169,,,yes,368.0,10.0,25.364599,51.562716,Street 183,713.84,Check later by district,https://www.openstreetmap.org/way/1430846169
+way,1430846193,,,yes,229.3,10.0,25.364765,51.563591,Street 183,715.29,Check later by district,https://www.openstreetmap.org/way/1430846193
+way,1430846180,,,yes,229.2,10.0,25.364397,51.563668,Ras Bu Al Rubbi,716.89,Check later by district,https://www.openstreetmap.org/way/1430846180
+way,1319980103,,,yes,1431.6,10.0,25.361783,51.533693,Hayr Al Khirregana,718.29,Check later by district,https://www.openstreetmap.org/way/1319980103
+way,1430846540,,,yes,3282.0,10.0,25.363358,51.561499,Ras Bu Al Rubbi,720.27,Check later by district,https://www.openstreetmap.org/way/1430846540
+way,1430846187,,,yes,229.4,10.0,25.364779,51.563975,Street 183,725.54,Check later by district,https://www.openstreetmap.org/way/1430846187
+way,1430846186,,,yes,229.4,10.0,25.364581,51.564014,Ras Bu Al Rubbi,725.75,Check later by district,https://www.openstreetmap.org/way/1430846186
+way,1430846151,,,yes,367.8,10.0,25.36402,51.562451,Ras Bu Al Rubbi,729.27,Check later by district,https://www.openstreetmap.org/way/1430846151
+way,1430846200,,,yes,229.3,10.0,25.364342,51.562618,Street 183,740.54,Check later by district,https://www.openstreetmap.org/way/1430846200
+relation,2093516,,,yes,2641.7,10.0,25.365816,51.530836,Hayr Al Khirregana,780.25,Check later by district,https://www.openstreetmap.org/relation/2093516
+relation,2093516,,,yes,2695.4,10.0,25.365864,51.530546,Hayr Al Khirregana,806.76,Check later by district,https://www.openstreetmap.org/relation/2093516
+way,876260668,,,yes,294.5,10.0,25.364135,51.576472,Ras Bu Al Rubbi,933.19,Check later by district,https://www.openstreetmap.org/way/876260668
+way,876260669,,,yes,2801.0,10.0,25.364555,51.576983,Ras Bu Al Rubbi,1002.17,Check later by district,https://www.openstreetmap.org/way/876260669
+way,1150946029,,,hotel,280.4,30.0,25.36501,51.52865,Hayr Al Khirregana,1016.72,Check later by district,https://www.openstreetmap.org/way/1150946029
+way,1150946028,,,hotel,280.3,30.0,25.3651,51.52842,Hayr Al Khirregana,1036.04,Check later by district,https://www.openstreetmap.org/way/1150946028
+way,911702124,,Alghais Diving,yes,567.9,10.0,25.381818,51.535901,Hayr Al Khirregana,1040.19,Check later by district,https://www.openstreetmap.org/way/911702124
+way,1150946032,,,hotel,280.4,30.0,25.365204,51.528186,Hayr Al Khirregana,1055.2,Check later by district,https://www.openstreetmap.org/way/1150946032
+way,1150946044,,,hotel,306.6,30.0,25.364851,51.528153,Hayr Al Khirregana,1069.77,Check later by district,https://www.openstreetmap.org/way/1150946044
+way,1150946033,,,hotel,248.4,30.0,25.36528,51.527948,Hayr Al Khirregana,1075.91,Check later by district,https://www.openstreetmap.org/way/1150946033
+way,156190538,,,roof,321.9,5.0,25.379713,51.531671,Hayr Al Khirregana,1077.05,Check later by district,https://www.openstreetmap.org/way/156190538
+way,1150946027,,,hotel,248.5,30.0,25.365387,51.527752,Hayr Al Khirregana,1091.84,Check later by district,https://www.openstreetmap.org/way/1150946027
+way,1150946038,,,hotel,530.1,30.0,25.364832,51.527894,Hayr Al Khirregana,1095.26,Check later by district,https://www.openstreetmap.org/way/1150946038
+way,1150946026,,,hotel,248.5,30.0,25.365506,51.527535,Hayr Al Khirregana,1109.8,Check later by district,https://www.openstreetmap.org/way/1150946026
+way,1150946037,,,hotel,529.7,30.0,25.364812,51.527645,Hayr Al Khirregana,1119.91,Check later by district,https://www.openstreetmap.org/way/1150946037
+way,1150946025,,,hotel,248.4,30.0,25.365571,51.527299,Hayr Al Khirregana,1131.22,Check later by district,https://www.openstreetmap.org/way/1150946025
+way,1150946041,,,hotel,530.1,30.0,25.365188,51.527366,Hayr Al Khirregana,1135.11,Check later by district,https://www.openstreetmap.org/way/1150946041
+way,1150946043,,,hotel,306.7,30.0,25.36483,51.527367,Hayr Al Khirregana,1146.14,Check later by district,https://www.openstreetmap.org/way/1150946043
+way,1150946024,,,hotel,248.3,30.0,25.365644,51.527093,Hayr Al Khirregana,1149.69,Check later by district,https://www.openstreetmap.org/way/1150946024
+way,1150946040,,,hotel,530.2,30.0,25.365236,51.527106,Hayr Al Khirregana,1159.02,Check later by district,https://www.openstreetmap.org/way/1150946040
+way,156242201,,,yes,386.1,10.0,25.377724,51.528102,Hayr Al Khirregana,1162.5,Check later by district,https://www.openstreetmap.org/way/156242201
+way,1150946023,,,hotel,248.5,30.0,25.365702,51.526865,Hayr Al Khirregana,1170.76,Check later by district,https://www.openstreetmap.org/way/1150946023
+way,1150946036,,,hotel,529.8,30.0,25.364822,51.527106,Hayr Al Khirregana,1171.51,Check later by district,https://www.openstreetmap.org/way/1150946036
+way,1150946039,,,hotel,530.1,30.0,25.365316,51.526878,Hayr Al Khirregana,1179.05,Check later by district,https://www.openstreetmap.org/way/1150946039
+way,1150946022,,,hotel,248.5,30.0,25.365765,51.526671,Hayr Al Khirregana,1188.32,Check later by district,https://www.openstreetmap.org/way/1150946022
+way,1150946035,,,hotel,530.0,30.0,25.364832,51.526821,Hayr Al Khirregana,1198.62,Check later by district,https://www.openstreetmap.org/way/1150946035
+way,1150946042,,,hotel,530.2,30.0,25.36537,51.526623,Hayr Al Khirregana,1202.56,Check later by district,https://www.openstreetmap.org/way/1150946042
+way,1150946021,,,hotel,248.4,30.0,25.36583,51.526462,Hayr Al Khirregana,1207.42,Check later by district,https://www.openstreetmap.org/way/1150946021
+way,156242194,,,yes,1669.1,10.0,25.37786,51.527529,Hayr Al Khirregana,1218.05,Check later by district,https://www.openstreetmap.org/way/156242194
+way,1150946034,,,hotel,529.8,30.0,25.364771,51.526577,Hayr Al Khirregana,1224.07,Check later by district,https://www.openstreetmap.org/way/1150946034
+way,1038267489,,,yes,562.8,10.0,25.370851,51.524901,Hayr Al Khirregana,1232.94,Check later by district,https://www.openstreetmap.org/way/1038267489
+way,1041349565,,,service,448.3,4.0,25.368526,51.523991,Hayr Al Khirregana,1356.11,Check later by district,https://www.openstreetmap.org/way/1041349565
+way,154514274,,,mosque,564.6,12.0,25.373008,51.522646,Hayr Al Khirregana,1473.46,Check later by district,https://www.openstreetmap.org/way/154514274
+way,769644408,,Mondrian Doha,yes,7239.3,10.0,25.377204,51.523594,Hayr Al Khirregana,1518.8,Check later by district,https://www.openstreetmap.org/way/769644408
+way,1124260626,,,yes,236.1,10.0,25.372563,51.522046,Hayr Al Khirregana,1527.59,Check later by district,https://www.openstreetmap.org/way/1124260626
+way,1124260619,,,yes,71.9,10.0,25.372677,51.522014,Hayr Al Khirregana,1532.12,Check later by district,https://www.openstreetmap.org/way/1124260619
+way,1124260620,,,yes,167.7,10.0,25.372706,51.521937,Hayr Al Khirregana,1540.13,Check later by district,https://www.openstreetmap.org/way/1124260620
+way,1124260621,,,yes,210.9,10.0,25.372852,51.52191,Hayr Al Khirregana,1544.76,Check later by district,https://www.openstreetmap.org/way/1124260621
+way,1124260625,,,yes,484.0,10.0,25.372446,51.521747,Hayr Al Khirregana,1556.3,Check later by district,https://www.openstreetmap.org/way/1124260625
+way,1124260622,,,yes,599.3,10.0,25.372685,51.52158,Hayr Al Khirregana,1575.63,Check later by district,https://www.openstreetmap.org/way/1124260622
+way,1124260624,,,yes,279.5,10.0,25.372352,51.5215,Hayr Al Khirregana,1580.19,Check later by district,https://www.openstreetmap.org/way/1124260624
+way,1124260623,,,yes,240.3,10.0,25.37261,51.521373,Hayr Al Khirregana,1595.53,Check later by district,https://www.openstreetmap.org/way/1124260623
+relation,14911924,,,yes,687.1,10.0,25.370696,51.52045,Hayr Al Khirregana,1681.28,Check later by district,https://www.openstreetmap.org/relation/14911924
+relation,14911924,,,yes,596.9,10.0,25.370635,51.520296,Hayr Al Khirregana,1697.01,Check later by district,https://www.openstreetmap.org/relation/14911924
+way,876260658,,,yes,7258.4,10.0,25.370965,51.57921,Ras Bu Al Rubbi,1705.97,Check later by district,https://www.openstreetmap.org/way/876260658
+way,1115798305,,,yes,115.8,10.0,25.370635,51.520181,Hayr Al Khirregana,1708.58,Check later by district,https://www.openstreetmap.org/way/1115798305
+way,1115798309,,,yes,375.1,10.0,25.370933,51.520109,Hayr Al Khirregana,1714.92,Check later by district,https://www.openstreetmap.org/way/1115798309
+way,1115798307,,,yes,208.2,10.0,25.37045,51.52005,Hayr Al Khirregana,1722.54,Check later by district,https://www.openstreetmap.org/way/1115798307
+way,1115798308,,,yes,172.4,10.0,25.370634,51.519967,Hayr Al Khirregana,1730.1,Check later by district,https://www.openstreetmap.org/way/1115798308
+way,1115798306,,,yes,191.1,10.0,25.37031,51.519972,Hayr Al Khirregana,1731.2,Check later by district,https://www.openstreetmap.org/way/1115798306
+way,1115798304,,,yes,73.3,10.0,25.370326,51.519795,Hayr Al Khirregana,1748.88,Check later by district,https://www.openstreetmap.org/way/1115798304
+way,1115798303,,,yes,733.5,10.0,25.370625,51.519695,Hayr Al Khirregana,1757.45,Check later by district,https://www.openstreetmap.org/way/1115798303
+way,1115798301,,,yes,53.7,10.0,25.370396,51.519553,Hayr Al Khirregana,1772.8,Check later by district,https://www.openstreetmap.org/way/1115798301
+way,1115798302,,,yes,238.5,10.0,25.37089,51.519488,Hayr Al Khirregana,1777.54,Check later by district,https://www.openstreetmap.org/way/1115798302
+way,1115798300,,,yes,451.6,10.0,25.370541,51.519377,Hayr Al Khirregana,1789.84,Check later by district,https://www.openstreetmap.org/way/1115798300
+way,1124261314,,,yes,84.0,10.0,25.374493,51.519645,Hayr Al Khirregana,1799.41,Check later by district,https://www.openstreetmap.org/way/1124261314
+way,1115798299,,,yes,121.8,10.0,25.370438,51.51924,Hayr Al Khirregana,1804.08,Check later by district,https://www.openstreetmap.org/way/1115798299
+way,1124261315,,,yes,290.3,10.0,25.37454,51.519513,Hayr Al Khirregana,1813.54,Check later by district,https://www.openstreetmap.org/way/1124261315
+way,1124261316,,,yes,290.3,10.0,25.374579,51.519326,Hayr Al Khirregana,1832.82,Check later by district,https://www.openstreetmap.org/way/1124261316
+way,1035313296,,,yes,630.6,10.0,25.363384,51.520625,Hayr Al Khirregana,1842.27,Check later by district,https://www.openstreetmap.org/way/1035313296
+way,1124261317,,,yes,290.2,10.0,25.374597,51.519128,Hayr Al Khirregana,1852.68,Check later by district,https://www.openstreetmap.org/way/1124261317
+way,1124261318,,,yes,290.2,10.0,25.374616,51.51893,Hayr Al Khirregana,1872.66,Check later by district,https://www.openstreetmap.org/way/1124261318
+way,1124261319,,,yes,290.1,10.0,25.374627,51.518739,Hayr Al Khirregana,1891.68,Check later by district,https://www.openstreetmap.org/way/1124261319
+way,1112699113,,,yes,259.0,10.0,25.379891,51.520827,Hayr Al Khirregana,1905.36,Check later by district,https://www.openstreetmap.org/way/1112699113
+way,1124261320,,,yes,290.3,10.0,25.374624,51.51854,Hayr Al Khirregana,1911.32,Check later by district,https://www.openstreetmap.org/way/1124261320
+way,1112699112,,,yes,427.4,10.0,25.380135,51.520769,Hayr Al Khirregana,1924.26,Check later by district,https://www.openstreetmap.org/way/1112699112
+way,1124261321,,,yes,290.2,10.0,25.374609,51.518343,Hayr Al Khirregana,1930.35,Check later by district,https://www.openstreetmap.org/way/1124261321
+way,1112699111,,,yes,438.7,10.0,25.380405,51.520582,Hayr Al Khirregana,1955.8,Check later by district,https://www.openstreetmap.org/way/1112699111
+way,1112699117,,,yes,271.4,10.0,25.378608,51.519314,Hayr Al Khirregana,1974.65,Check later by district,https://www.openstreetmap.org/way/1112699117
+way,1112699116,,,yes,194.6,10.0,25.378185,51.51908,Hayr Al Khirregana,1977.31,Check later by district,https://www.openstreetmap.org/way/1112699116
+way,1112699115,,,yes,182.2,10.0,25.378372,51.519002,Hayr Al Khirregana,1992.65,Check later by district,https://www.openstreetmap.org/way/1112699115
+way,1112699114,,,yes,204.9,10.0,25.378549,51.518952,Hayr Al Khirregana,2005.18,Check later by district,https://www.openstreetmap.org/way/1112699114
+way,1052186672,,,apartments,703.2,24.0,25.377846,51.518068,Hayr Al Khirregana,2057.53,Check later by district,https://www.openstreetmap.org/way/1052186672
+way,1052186670,,,residential,585.7,10.0,25.377605,51.517526,Hayr Al Khirregana,2099.3,Check later by district,https://www.openstreetmap.org/way/1052186670
+way,1052186671,,,apartments,1843.4,24.0,25.378031,51.517642,Hayr Al Khirregana,2104.91,Check later by district,https://www.openstreetmap.org/way/1052186671
+way,1112699119,,,yes,74.0,10.0,25.378723,51.517768,Hayr Al Khirregana,2122.14,Check later by district,https://www.openstreetmap.org/way/1112699119
+way,1112699118,,,yes,257.3,10.0,25.378595,51.5176,Hayr Al Khirregana,2132.18,Check later by district,https://www.openstreetmap.org/way/1112699118
+way,1052186674,,,residential,573.3,10.0,25.377615,51.517106,Hayr Al Khirregana,2139.52,Check later by district,https://www.openstreetmap.org/way/1052186674
+way,1112699126,,,yes,176.8,10.0,25.379675,51.517667,Hayr Al Khirregana,2174.96,Check later by district,https://www.openstreetmap.org/way/1112699126
+way,1112699123,,,yes,241.7,10.0,25.379219,51.517414,Hayr Al Khirregana,2176.83,Check later by district,https://www.openstreetmap.org/way/1112699123
+way,1112699125,,,yes,234.7,10.0,25.379557,51.517561,Hayr Al Khirregana,2179.02,Check later by district,https://www.openstreetmap.org/way/1112699125
+way,1112699124,,,yes,221.2,10.0,25.379386,51.517459,Hayr Al Khirregana,2180.34,Check later by district,https://www.openstreetmap.org/way/1112699124
+way,1112692584,,,yes,42.1,10.0,25.381434,51.518617,Hayr Al Khirregana,2183.99,Check later by district,https://www.openstreetmap.org/way/1112692584
+way,1112699120,,,yes,504.3,10.0,25.37873,51.51688,Hayr Al Khirregana,2204.86,Check later by district,https://www.openstreetmap.org/way/1112699120
+way,1112699122,,,yes,44.7,10.0,25.379251,51.517078,Hayr Al Khirregana,2209.17,Check later by district,https://www.openstreetmap.org/way/1112699122
+way,1112699121,,,yes,123.9,10.0,25.379462,51.517164,Hayr Al Khirregana,2210.87,Check later by district,https://www.openstreetmap.org/way/1112699121
+way,1112699131,,,yes,259.1,10.0,25.378807,51.516049,Hayr Al Khirregana,2285.55,Check later by district,https://www.openstreetmap.org/way/1112699131
+way,1117248936,,,yes,72.7,10.0,25.366097,51.514985,Hayr Al Khirregana,2300.24,Check later by district,https://www.openstreetmap.org/way/1117248936
+way,1117248937,,,yes,266.1,10.0,25.365608,51.515125,Hayr Al Khirregana,2300.5,Check later by district,https://www.openstreetmap.org/way/1117248937
+way,1112699132,,,yes,539.1,10.0,25.37747,51.515326,Hayr Al Khirregana,2304.24,Check later by district,https://www.openstreetmap.org/way/1112699132
+way,1112699130,,,yes,646.9,10.0,25.378635,51.515728,Hayr Al Khirregana,2308.75,Check later by district,https://www.openstreetmap.org/way/1112699130
+way,1117248938,,,yes,483.1,10.0,25.365844,51.514924,Hayr Al Khirregana,2313.19,Check later by district,https://www.openstreetmap.org/way/1117248938
+way,1117248935,,,yes,95.4,10.0,25.366154,51.514766,Hayr Al Khirregana,2320.16,Check later by district,https://www.openstreetmap.org/way/1117248935
+way,1318496635,,,yes,13.7,10.0,25.380332,51.515808,Hayr Al Khirregana,2375.25,Check later by district,https://www.openstreetmap.org/way/1318496635
+way,1112699137,,,yes,510.6,10.0,25.377804,51.51394,Hayr Al Khirregana,2448.41,Check later by district,https://www.openstreetmap.org/way/1112699137
+way,1112699135,,,yes,703.2,10.0,25.377456,51.513699,Hayr Al Khirregana,2460.35,Check later by district,https://www.openstreetmap.org/way/1112699135
+way,1112699136,,,yes,595.7,10.0,25.377664,51.513639,Hayr Al Khirregana,2472.77,Check later by district,https://www.openstreetmap.org/way/1112699136
+way,1112699138,,,yes,50.5,10.0,25.377037,51.513298,Hayr Al Khirregana,2486.63,Check later by district,https://www.openstreetmap.org/way/1112699138
+way,684105319,,,yes,1845.3,10.0,25.395212,51.524321,Hayr Al Khirregana,2919.49,Check later by district,https://www.openstreetmap.org/way/684105319

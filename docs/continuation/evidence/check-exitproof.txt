@@ -1,0 +1,75 @@
+== Negative control: tightExitConflict call disabled, ConnectorPair off
+Incident court 19 points, return joint -628.3872 -596.5676 omitted
+Cell: tightExitConflict off, ConnectorPair off
+Staged 53 cars and the Cruiser at 27.500 s (Cruiser 394.9 m); car 14 14.57 m/s on 3215, car 69 6.00 m/s on 3216 for tight 12033
+Pair: car 14 first waits on 69 at 27.758 s; closest bodies 0.1355 m at 29.342 s; mutual standing lock 90.77 s; 69 off its connector at -1.00 s, 14 onto its exit at -1.00 s
+Cruiser: 571.3 m at 75 s, 571.3 m at 120 s, longest stop 77.20 s, closest traffic 1.407 m, hits 0; fleet closest 0.1355 m (14, 69), overlaps 0, largest step 0.192 m
+NEGATIVE CONTROL (tightExitConflict call and ConnectorPair disabled): original lock witnessed
+== ConnectorPair alone: tightExitConflict call disabled, ConnectorPair on
+Incident court 19 points, return joint -628.3872 -596.5676 omitted
+Cell: tightExitConflict off, ConnectorPair on
+Staged 53 cars and the Cruiser at 27.500 s (Cruiser 394.9 m); car 14 14.57 m/s on 3215, car 69 6.00 m/s on 3216 for tight 12033
+Pair: car 14 first waits on 69 at 27.758 s; closest bodies 0.1355 m at 29.342 s; mutual standing lock 7.04 s; 69 off its connector at 39.45 s, 14 onto its exit at 41.79 s
+Cruiser: 817.5 m at 75 s, 1117.6 m at 120 s, longest stop 2.90 s, closest traffic 1.402 m, hits 0; fleet closest 0.1355 m (14, 69), overlaps 0, largest step 0.191 m
+CONNECTORPAIR ALONE (tightExitConflict call disabled): lock formed and cleared
+== Guarded: sources, ConnectorPair off
+Incident court 19 points, return joint -628.3872 -596.5676 omitted
+Cell: tightExitConflict on, ConnectorPair off
+Staged 53 cars and the Cruiser at 27.500 s (Cruiser 394.9 m); car 14 14.57 m/s on 3215, car 69 6.00 m/s on 3216 for tight 12033
+Pair: car 14 first waits on 69 at 27.675 s; closest bodies 0.5164 m at 44.317 s; mutual standing lock 0.00 s; 69 off its connector at 52.30 s, 14 onto its exit at 45.92 s
+Cruiser: 799.6 m at 75 s, 1130.6 m at 120 s, longest stop 2.12 s, closest traffic 0.535 m, hits 0; fleet closest 0.4815 m (44, 142), overlaps 0, largest step 0.193 m
+GUARDED (sources, ConnectorPair off): pair passes with clearance
+== Guarded: sources, ConnectorPair on
+Incident court 19 points, return joint -628.3872 -596.5676 omitted
+Cell: tightExitConflict on, ConnectorPair on
+Staged 53 cars and the Cruiser at 27.500 s (Cruiser 394.9 m); car 14 14.57 m/s on 3215, car 69 6.00 m/s on 3216 for tight 12033
+Pair: car 14 first waits on 69 at 27.675 s; closest bodies 0.5164 m at 44.317 s; mutual standing lock 0.00 s; 69 off its connector at 52.30 s, 14 onto its exit at 45.92 s
+Cruiser: 799.6 m at 75 s, 1130.6 m at 120 s, longest stop 2.12 s, closest traffic 0.535 m, hits 0; fleet closest 0.4815 m (44, 142), overlaps 0, largest step 0.193 m
+GUARDED (sources, ConnectorPair on): pair passes with clearance
+== World drive without the tightExitConflict call (reported only)
+Incident court 19 points, return joint -628.3872 -596.5676 omitted
+Barrier faces 11376
+Barrier faces 11376
+Key 9 at 75 s, 864.6 m (need 750.0)
+Key 9 seed 3201 120 s, 1153.5 m, stop 0.33 s, 0 hits, player gap 1.286 m, fleet gap 0.300 m, 0 overlapping pair samples
+Mean moving cars 50.5, largest step 0.194 m, peak braking 9.50 m/s²
+Fixtures 17451, contacts 0
+WORLD NEGATIVE: no queue on the unmodified world; the direct control above stands in
+== World drives, sources
+Incident court 19 points, return joint -628.3872 -596.5676 omitted
+Barrier faces 11376
+Barrier faces 11376
+Key 9 at 75 s, 864.6 m (need 750.0)
+Key 9 seed 3201 120 s, 1153.5 m, stop 0.33 s, 0 hits, player gap 1.286 m, fleet gap 0.300 m, 0 overlapping pair samples
+Mean moving cars 50.5, largest step 0.194 m, peak braking 9.50 m/s²
+Fixtures 17451, contacts 0
+Incident court 19 points, return joint -628.3872 -596.5676 omitted
+Barrier faces 11376
+Barrier faces 11376
+Key 7 at 120 s, 834.1 m (need 900.0)
+Key 7 seed 3201 170 s, 1463.6 m, stop 1.71 s, 0 hits, player gap 0.603 m, fleet gap 0.445 m, 0 overlapping pair samples
+Mean moving cars 45.0, largest step 0.194 m, peak braking 9.50 m/s²
+Fixtures 17451, contacts 0
+car[3] id 274 v=6.4 at (-1305.3,-235.4) path 6517 conn s=1.9/5.9 next=-1 yield=0 gap=15.0 leader=34 idle=0.0 pass=0 yaw=-70 why=0 room=-1
+wait 274 on 71 cycle=0 behind=0.00
+car[6] id 276 v=2.7 at (-997.8,-214.8) path 13205 conn s=8.4/10.7 next=-1 yield=0 gap=7.0 leader=40 idle=0.0 pass=0 yaw=-127 why=0 room=-1
+wait 276 on 213 cycle=0 behind=0.00
+car[7] id 226 v=1.6 at (-1346.4,-263.1) path 9521 conn s=1.8/8.7 next=-1 yield=0 gap=1000000000.0 leader=-99 idle=0.0 pass=0 yaw=-112 why=0 room=-1
+car[13] id 126 v=4.0 at (-1065.5,-281.0) path 6833 conn s=1.6/6.3 next=-1 yield=0 gap=25.0 leader=10 idle=0.0 pass=0 yaw=-83 why=0 room=-1
+wait 126 on 138 cycle=0 behind=0.00
+car[15] id 228 v=3.6 at (-1241.8,-330.7) path 9775 conn s=9.7/11.4 next=-1 yield=0 gap=1000000000.0 leader=-99 idle=0.0 pass=0 yaw=-173 why=0 room=-1
+car[27] id 288 v=5.4 at (-977.0,-207.4) path 13125 conn s=0.9/7.1 next=-1 yield=0 gap=19.0 leader=6 idle=0.0 pass=0 yaw=-40 why=0 room=-1
+wait 288 on 276 cycle=0 behind=0.00
+car[31] id 245 v=2.9 at (-1067.8,-252.9) path 6837 conn s=4.3/4.8 next=-1 yield=0 gap=13.0 leader=32 idle=0.0 pass=0 yaw=62 why=0 room=-1
+wait 245 on 266 cycle=0 behind=0.00
+car[34] id 71 v=7.9 at (-1325.6,-238.1) path 6520 conn s=1.2/6.4 next=-1 yield=0 gap=1000000000.0 leader=-99 idle=0.0 pass=0 yaw=-89 why=0 room=-1
+car[39] id 253 v=6.0 at (-1303.4,-410.7) path 9647 conn s=3.6/4.6 next=-1 yield=0 gap=1000000000.0 leader=-99 idle=0.0 pass=0 yaw=-110 why=0 room=-1
+car[40] id 213 v=3.6 at (-1004.9,-206.7) path 13202 conn s=0.9/8.6 next=-1 yield=0 gap=11.0 leader=6 idle=0.0 pass=0 yaw=132 why=0 room=-1
+wait 213 on 276 cycle=0 behind=0.00
+car[42] id 279 v=5.7 at (-1073.1,-79.4) path 8304 conn s=4.9/5.4 next=-1 yield=0 gap=1000000000.0 leader=-99 idle=0.0 pass=0 yaw=-162 why=0 room=-1
+car[45] id 239 v=0.2 at (-972.4,-217.7) path 4644 lane s=185.8/196.2 next=13124 yield=1 gap=7.0 leader=27 idle=0.0 pass=0 yaw=-135 why=113125 room=-1
+wait 239 on 288 cycle=0 behind=0.00
+player path 1187 s=35.2 next=6514 yield=1 gap=41.0 leader=3 pass=0 why=106517 room=-1
+wait player on 274 cycle=0 held=0.00
+route lane from=-1 to=-1 len=83.6 fits lanes=131 conns=1724 island=88 off=0.08
+EXITPROOF: direct control passed both ways; world drives FAILED

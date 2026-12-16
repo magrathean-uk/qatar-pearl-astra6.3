@@ -1,0 +1,6 @@
+telemetry hits=0 metres=342.589 speed_kph=23.020
+telemetry hits=0 metres=714.041 speed_kph=22.907
+telemetry hits=0 metres=2062.592 speed_kph=0.000
+telemetry hits=0 metres=2062.592 speed_kph=0.000
+telemetry hits=0 metres=597.697 speed_kph=0.000
+telemetry hits=0 metres=597.697 speed_kph=0.000

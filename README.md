@@ -2,9 +2,15 @@
 
 Drive a Land Cruiser 300 through a real-scale interpretation of The Pearl. You start on Street 201 in Qanat Quartier, facing the canal crossing. The engine draws the view from the car’s current position. You can stop, change direction, leave the guided route and drive back through the same streets.
 
+[Download for Apple silicon](https://github.com/magrathean-uk/qatar-pearl-astra6.3/releases/download/bahriya/The-Pearl-Bahriya.zip) · [Download the 4K film](https://github.com/magrathean-uk/qatar-pearl-astra6.3/releases/download/bahriya/The-Pearl-Bahriya-4K.mp4) · [Driving map](assets/guide/Map.pdf)
+
+[Resume development on a fresh Mac](docs/continuation/README.md) · [Realism plan](docs/continuation/The-Pearl-realism-plan.pdf) · [Progress towards 95% road coverage](docs/continuation/Coverage.md)
+
+![Qanat Quartier canal in the simulator](docs/views/Canal.jpg)
+
 ## First minute
 
-Open **The Pearl Qatar.app** on the Mac. It includes the map, sun and sky lighting, vehicle and environmental sound, scenery and controls. There is no account, network connection or third-party engine to start.
+Unzip the download and open **The-Pearl-Bahriya.app** on the Mac. It includes the map, sun and sky lighting, vehicle and environmental sound, scenery and controls. There is no account, network connection or third-party engine to start.
 
 The Land Cruiser waits with the parking brake on. Accelerate to move away, or press **T** for a continuous drive that stops at the canal. Any steering, throttle or braking input puts you in control. To try the other approach, press **0** for Al Safliya Street and head for the twin towers.
 
@@ -44,6 +50,10 @@ Press **J** for the [598 m hotel approach](docs/ArrivalDrive.md). The Cruiser pa
 
 To drive there yourself, choose **8** for Fasht Al Heraif. Head east over the Ras Saihan bridge. The causeway continues for about 1.93 kilometres beyond the far abutment. Follow the main road by hand past the private islets to the turning circle. See the [extended chart](assets/guide/Map.pdf).
 
+![Land Cruiser in the simulator](docs/views/Cruiser.jpg)
+
+![The island from above the water](docs/views/Over-water.jpg)
+
 ## What is reconstructed
 
 The map supplies the road and building layout. The engine constructs bridge decks, canal crossings and the underpass in 3D. The 159.85 km total counts mapped centrelines, including mainland approaches, individual carriageways, private lanes and service roads. The 3D streets, architecture, vehicles, furniture, people and boats are built in C++ from the map and hand-authored models. The graphics code uses Metal. The supplied reference film, real drives and aerial photos informed modelling and comparison. YouTube footage is external reference material and is unnecessary to play.
@@ -54,9 +64,10 @@ See the [credits](assets/guide/Credits.txt), [map notes](docs/map.md), [material
 
 ## Build on a Mac
 
-The ready-to-play bundle needs no developer tools. To rebuild from source use Xcode with the C++20 and Metal compilers available through `xcrun`. From the extracted source directory run
+The ready-to-play bundle needs no developer tools. To rebuild from source use Xcode with the C++20 and Metal compilers available through `xcrun`. From the source directory, unpack the lighting files once, then build the app.
 
 ```sh
+gzip -dk assets/ambient/groundlight.pgl.gz assets/sky/probes.prb.gz
 bash tools/build.sh
 ```
 
@@ -93,6 +104,9 @@ Open `canal/drive-sound.mp4`, `island/island.mp4`, `venezia/venezia.mp4` or `bah
 Viva Bahriya follows the E drive east past Sevilla Street and the roundabout gardens. The camera moves between the driver’s seat, the roadside and the pools. Four shots use the driving sound recorded during that very take. The other five feature a separate stereo mix of the fountain, marina and surrounding streets.
 
 ## Portable checks
+
+The Bahriya build passed 368 of 370 Linux checks. Two traffic tests (`check-exitproof` and `check-exitrelease`) missed the 900 m distance target on a modified junction layout. The car covered 834 m in 120 seconds.
+
 
 With a C++20 compiler on Linux, run the portable checks from the source folder. The optional second command drives all ten starts for 20 minutes with and without traffic, recording position, impacts, road departures and the longest standstill. The last argument limits concurrent workers.
 
