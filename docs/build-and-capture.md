@@ -1,0 +1,57 @@
+# Building, capturing and checking
+
+## Build on a Mac
+
+The ready-to-play bundle needs no developer tools. To rebuild from source use Xcode with the C++20 and Metal compilers available through `xcrun`. From the source directory, unpack the lighting files once, then build the app.
+
+```sh
+gzip -dk assets/ambient/groundlight.pgl.gz assets/sky/probes.prb.gz
+bash tools/build.sh
+```
+
+The last line gives the signed app location. By default the script uses the configured development build directory or a local `build/the-pearl-qatar` folder. Set `PEARL_OUT` to choose a different folder. The source archive includes the portable daylight and reflection data, so a local rebuild can run offline.
+
+## Capture a drive
+
+The executable lives inside the app. These examples use an app in the current folder. A capture simulates time in fixed steps, independent of the time the computer takes to generate each frame.
+
+```sh
+pearl="./The Pearl Qatar.app/Contents/MacOS/Pearl"
+"$pearl" --tour --time 20.5 --shot canal.png --size 3840 2160
+"$pearl" --tour --haze --video route.mp4 --audio route.wav --seconds 60 --fps 30 --size 3840 2160
+"$pearl" --tour --benchmark 1800 --fps 60 --size 2560 1440
+```
+
+Video and audio are written separately for editing. Read [capture options](Capture.md) and [camera tracks](CameraTrack.md) for custom lenses, stills, light direction, free camera paths and filming from outside the vehicle.
+
+## Recreate the four films
+
+Each script takes the app and a new output directory. The recordings use FFmpeg and ffprobe. The island, Corso Venezia and Viva Bahriya films also use C++20 to create the [waterfront](Waterfront.md) and [street sound](VeneziaSound.md) around the driving clips.
+
+```sh
+bash tools/film/drive.sh "./The Pearl Qatar.app" canal
+bash tools/film/render.sh "./The Pearl Qatar.app" island
+bash tools/film/venezia.sh "./The Pearl Qatar.app" venezia
+bash tools/film/bahriya.sh "./The Pearl Qatar.app" bahriya
+```
+
+All four last a minute at 3840 by 2160. The canal drive, Corso Venezia and Viva Bahriya play at 30 frames per second. The island survey plays at 24. Append `hd` to the island, Venezia or Bahriya command for a 1920 by 1080 preview. Each folder retains the camera settings or log, original clips, stereo sound and loudness report.
+
+Open `canal/drive-sound.mp4`, `island/island.mp4`, `venezia/venezia.mp4` or `bahriya/bahriya.mp4`. The nine shots in Venezia include the G approach from Porto Arabia and the V crossing in Qanat Quartier. The final four shots follow the Cruiser past the golden disc, pass through the marina and cross the fountains at Souq Al Medina. Both street films use the app's own renderer throughout.
+
+Viva Bahriya follows the E drive east past Sevilla Street and the roundabout gardens. The camera moves between the driver’s seat, the roadside and the pools. Four shots use the driving sound recorded during that very take. The other five feature a separate stereo mix of the fountain, marina and surrounding streets.
+
+## Portable checks
+
+The Bahriya build passed 368 of 370 Linux checks. Two traffic tests (`check-exitproof` and `check-exitrelease`) missed the 900 m distance target on a modified junction layout. The car covered 834 m in 120 seconds.
+
+With a C++20 compiler on Linux, run the portable checks from the source folder. The optional second command drives all ten starts for 20 minutes with and without traffic, recording position, impacts, road departures and the longest standstill. The last argument limits concurrent workers.
+
+```sh
+bash tests/run.sh
+bash tools/measure/endurance.sh 1200 12345 "0 1" 20
+```
+
+The normal test suite uses shorter journeys. The endurance script prints its output folder. Read `summary.txt` there and the individual trace for any location that needs attention. Successful execution means the measurements were collected, so check the actual impact counts and stop times.
+
+Daylight and reflections can be recomputed from the scene using the [ground light](GroundLight.md) and [reflection probe](Probes.md) tools. The Mac reads the finished files at startup and handles moving shadows, mirrors, steering, sound and rendering locally.
