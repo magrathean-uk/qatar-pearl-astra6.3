@@ -35,8 +35,10 @@ From a fresh isolated snapshot of the final repository, including `src/`, `tools
 mkdir -p "$CLEAN_DEV_BUILDS/pearl-probes"
 tools/probes/build.sh cuda "$CLEAN_DEV_BUILDS/pearl-probes/bake"
 OMP_NUM_THREADS=8 "$CLEAN_DEV_BUILDS/pearl-probes/bake" assets/pearl.map \
-  /path/to/output/probes.prb --sun -0.812 0.399 0.428
+  /path/to/output/probes.prb
 ```
+
+The baked sun must match the engine's default `Frame.sun` in `src/Pearl.hpp`, which is also the baker's default, or the reflections fade out. The western sun named in the first section is an earlier choice, since replaced.
 
 For example, from the final source snapshot on the Mac, submit and retrieve one scoped job (replace the task-specific scratch name and output filename if reusing this example):
 

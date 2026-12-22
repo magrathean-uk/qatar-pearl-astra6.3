@@ -2,11 +2,11 @@
 
 **Bahriya · 14 December 2026** · [Visual plan](The-Pearl-realism-plan.pdf) · [Road coverage](Coverage.md) · [Reference footage](Footage.md) · [Mac game and 4K film](https://github.com/magrathean-uk/qatar-pearl-astra6.3/releases/tag/bahriya)
 
-Start with the first block of Street 201 in Qanat Quartier. The [design reference](Qanat-driver-mock.png) shows the intended view from the Land Cruiser. Keep the clear windscreen, narrow strip of dashboard and no HUD. The [actual opening view](baseline/k1.png) is the comparison baseline.
+Start with the first block of Street 201 in Qanat Quartier. The [design reference](../ref/Qanat-driver-mock.png) shows the intended view from the Land Cruiser. Keep the clear windscreen, narrow strip of dashboard and no HUD. The [actual opening view](baseline/k1.png) is the comparison baseline.
 
 ## Recover from GitHub
 
-Use an Apple silicon Mac with Xcode and its Metal toolchain. The map, surface art, sky, sound synthesis, C++20 engine, tests and precomputed lighting are in Git. The build works offline once cloned. These commands start in a directory without an existing checkout.
+Use an Apple silicon Mac with Xcode and its Metal toolchain. Since Xcode 26 the Metal compiler is a separate download: `xcodebuild -downloadComponent MetalToolchain`. The map, surface art, sky, sound synthesis, C++20 engine, tests and precomputed lighting are in Git. The build works offline once cloned. These commands start in a directory without an existing checkout.
 
 ```sh
 git clone https://github.com/magrathean-uk/qatar-pearl-astra6.3.git

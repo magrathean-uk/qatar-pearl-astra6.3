@@ -2,7 +2,7 @@
 
 ## Build on a Mac
 
-The ready-to-play bundle needs no developer tools. To rebuild from source use Xcode with the C++20 and Metal compilers available through `xcrun`. From the source directory, unpack the lighting files once, then build the app.
+The ready-to-play bundle needs no developer tools. To rebuild from source use Xcode with the C++20 and Metal compilers available through `xcrun`. Since Xcode 26 the Metal compiler is a separate download: `xcodebuild -downloadComponent MetalToolchain`. From the source directory, unpack the lighting files once, then build the app.
 
 ```sh
 gzip -dk assets/ambient/groundlight.pgl.gz assets/sky/probes.prb.gz
@@ -13,10 +13,11 @@ The last line gives the signed app location. By default the script uses the conf
 
 ## Capture a drive
 
-The executable lives inside the app. These examples use an app in the current folder. A capture simulates time in fixed steps, independent of the time the computer takes to generate each frame.
+The executable lives inside the app. A local build is named `The Pearl Qatar.app` and the download unpacks to `The-Pearl-Bahriya.app`. Set `app` to the copy you want to use. These examples and the film commands below expect it in the current folder. A capture simulates time in fixed steps, independent of the time the computer takes to generate each frame.
 
 ```sh
-pearl="./The Pearl Qatar.app/Contents/MacOS/Pearl"
+app="./The Pearl Qatar.app"  # or "./The-Pearl-Bahriya.app" for the download
+pearl="$app/Contents/MacOS/Pearl"
 "$pearl" --tour --time 20.5 --shot canal.png --size 3840 2160
 "$pearl" --tour --haze --video route.mp4 --audio route.wav --seconds 60 --fps 30 --size 3840 2160
 "$pearl" --tour --benchmark 1800 --fps 60 --size 2560 1440
@@ -26,13 +27,13 @@ Video and audio are written separately for editing. Read [capture options](Captu
 
 ## Recreate the four films
 
-Each script takes the app and a new output directory. The recordings use FFmpeg and ffprobe. The island, Corso Venezia and Viva Bahriya films also use C++20 to create the [waterfront](Waterfront.md) and [street sound](VeneziaSound.md) around the driving clips.
+Each script takes the app, using the `app` variable set above, and a new output directory. The recordings use FFmpeg and ffprobe. The island, Corso Venezia and Viva Bahriya films also use C++20 to create the [waterfront](Waterfront.md) and [street sound](VeneziaSound.md) around the driving clips.
 
 ```sh
-bash tools/film/drive.sh "./The Pearl Qatar.app" canal
-bash tools/film/render.sh "./The Pearl Qatar.app" island
-bash tools/film/venezia.sh "./The Pearl Qatar.app" venezia
-bash tools/film/bahriya.sh "./The Pearl Qatar.app" bahriya
+bash tools/film/drive.sh "$app" canal
+bash tools/film/render.sh "$app" island
+bash tools/film/venezia.sh "$app" venezia
+bash tools/film/bahriya.sh "$app" bahriya
 ```
 
 All four last a minute at 3840 by 2160. The canal drive, Corso Venezia and Viva Bahriya play at 30 frames per second. The island survey plays at 24. Append `hd` to the island, Venezia or Bahriya command for a 1920 by 1080 preview. Each folder retains the camera settings or log, original clips, stereo sound and loudness report.
