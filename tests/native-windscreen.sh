@@ -4,9 +4,6 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
-if [[ -z ${PLAN_XCODE_HELD:-} ]]; then
-    exec hostload run --pool xcode --size small --strict --wait 180 --label pearl-windscreen -- bash "$0"
-fi
 out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-windscreen.XXXXXX")
 printf 'Windscreen fixture output: %s\n' "$out"
 mkdir "$out/base"

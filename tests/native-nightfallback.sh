@@ -3,9 +3,6 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
-if [[ -z ${PLAN_XCODE_HELD:-} ]]; then
-    exec hostload run --pool xcode --size small --strict --wait 180 --label pearl-nightfallback -- bash "$0"
-fi
 out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-nightfallback.XXXXXX")
 printf 'Night fallback fixture output: %s\n' "$out"
 xcrun -sdk macosx metal -I"$root/src" -c "$root/src/Pearl.metal" -o "$out/Pearl.air"

@@ -5,9 +5,6 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
-if [[ -z ${PLAN_XCODE_HELD:-} && -z ${PANEHISTORY_NO_GATE:-} ]]; then
-    exec hostload run --pool xcode --size small --strict --wait 180 --label pearl-panehistory -- env PLAN_XCODE_HELD=1 bash "$0" "$@"
-fi
 out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-panehistory.XXXXXX")
 printf 'Pane history fixture output: %s\n' "$out"
 mkdir -p "$out/current" "$out/base"

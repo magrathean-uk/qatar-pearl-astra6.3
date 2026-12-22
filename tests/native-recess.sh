@@ -4,9 +4,6 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
-if [[ -z ${PLAN_XCODE_HELD:-} ]]; then
-    exec hostload run --pool xcode --size small --strict --wait 390 --label pearl-recess -- bash "$0"
-fi
 out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-recess.XXXXXX")
 printf 'Recess output: %s\n' "$out"
 

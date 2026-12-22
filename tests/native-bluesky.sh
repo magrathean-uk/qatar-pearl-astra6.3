@@ -1,6 +1,5 @@
 #!/bin/bash
 # Optional cloudless Gulf daylight (docs/BlueSky.md). Lane: native-test (Mac).
-# Run under the shared GPU pool: hostload run --pool xcode -- bash tests/native-bluesky.sh
 # 1. GPU probe: the live sceneSky with the blue-sky bit against the measured
 #    "breeze" sceneSky (verbatim below, its patch switchable), on the real sky
 #    and golden textures, every bearing and roughness; isolation in haze, at

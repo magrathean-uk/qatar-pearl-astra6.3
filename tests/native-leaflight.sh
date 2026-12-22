@@ -2,9 +2,6 @@
 # Standalone Mac fixture. No app, map, city or generated geometry cache.
 set -euo pipefail
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
-if [[ -z ${PLAN_XCODE_HELD:-} ]]; then
-    exec hostload run --pool xcode --size small --strict --wait 240 --label pearl-leaflight -- bash "$0"
-fi
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-leaflight.XXXXXX")
 echo "LeafLight output: $out"

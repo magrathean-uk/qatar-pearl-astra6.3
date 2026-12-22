@@ -3,9 +3,9 @@
 #   bash tools/native-fixtures.sh [name ...]   run tests/native-<name>.sh, or all of them
 #   bash tools/native-fixtures.sh --verify-build DIR   check a tools/build.sh output matches this checkout
 #   bash tools/native-fixtures.sh --fingerprint [--except PATH ...]   source fingerprint (src, assets, tools/build.sh)
-# One xcode hostload slot for the whole run; fixtures see PLAN_XCODE_HELD and do not nest.
+# Do not run two gates at once: they share the GPU and some output folders.
 # One app build per run (PEARL_OUT): built fresh here, or a supplied build that must match the checkout.
-# Every fixture runs; each failure is named and the run exits non-zero.
+# Every fixture runs, each for at most PEARL_FIXTURE_LIMIT seconds (600); each failure is named and the run exits non-zero.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -20,11 +20,23 @@ fingerprint() {
         LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1
 }
 
+# The assets that tools/build.sh puts into the app, one path per line. A checkout
+# without Git has no tracked list, so there every file in assets/ counts.
+bundled_assets() {
+    if [[ -z $(git rev-parse --show-prefix 2>/dev/null || echo none) ]]; then
+        git ls-files -z -- assets ':(exclude)*.gz' | tr '\0' '\n' || return 1
+    else
+        find assets -type f ! -name '*.gz' ! -name .DS_Store || return 1
+    fi
+    printf '%s\n' assets/ambient/groundlight.pgl assets/sky/probes.prb
+}
+
 # A build is usable only if it is complete and provably from these sources:
 # its stamp matches the current fingerprint, or (an unstamped staged build)
-# every artefact is newer than every source file. Resources must equal assets/.
+# every artefact is newer than every source file. Resources must equal the
+# bundled assets, with nothing else beside them but Pearl.metallib.
 verify_build() {
-    local out=$1 app res obj src name stale diffs
+    local out=$1 app res obj src name stale diffs wanted
     [[ -n $out ]] || die "empty build directory"
     [[ -d $out ]] || die "build directory missing: $out"
     out=$(cd "$out" && pwd)
@@ -49,10 +61,23 @@ verify_build() {
             [[ -z $stale ]] || die "unstamped build $out is older than $stale ($obj); rebuild or unset PEARL_OUT"
         done
     fi
-    # Only build products may be extra; every asset must be present and identical.
-    diffs=$(diff -rq -x .DS_Store "$root/assets" "$res" | grep -v "^Only in $res" || true)
+    for name in ambient/groundlight.pgl sky/probes.prb; do
+        [[ -s $res/$name ]] || die "missing or empty $name in $res"
+        gzip -dc "assets/$name.gz" | cmp -s - "$res/$name" || die "$name in $res differs from assets/$name.gz"
+    done
+    wanted=$(bundled_assets | LC_ALL=C sort -u) || die "cannot list the assets of this checkout"
+    diffs=$(
+        while IFS= read -r src; do
+            name=${src#assets/}
+            case $name in ambient/groundlight.pgl|sky/probes.prb) continue ;; esac
+            cmp -s "$src" "$res/$name" || printf '  missing or different: %s\n' "$name"
+        done <<< "$wanted"
+        LC_ALL=C comm -13 <(printf '%s\n' "$wanted" | sed 's,^assets/,,' | LC_ALL=C sort) \
+            <(cd "$res" && find . ! -type d ! -path ./Pearl.metallib | sed 's,^\./,,' | LC_ALL=C sort) |
+            sed 's/^/  extra: /'
+    )
     if [[ -n $diffs ]]; then
-        printf '  %s\n' "$diffs" >&2
+        printf '%s\n' "$diffs" >&2
         die "bundle resources differ from assets/ in $out"
     fi
     say "build verified $out"
@@ -76,10 +101,8 @@ esac
 
 [[ $(uname -s) == Darwin ]] || die "Mac only (Metal and Cocoa)"
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
-if [[ -z ${PLAN_XCODE_HELD:-} ]]; then
-    exec hostload run --pool xcode --strict --wait "${PEARL_NATIVE_WAIT:-1800}" \
-        --label pearl-native-fixtures -- bash "$0" "$@"
-fi
+limit=${PEARL_FIXTURE_LIMIT:-600}
+[[ $limit =~ ^[1-9][0-9]*$ ]] || die "PEARL_FIXTURE_LIMIT must be a whole number of seconds: $limit"
 
 fixtures=()
 if [[ $# -gt 0 ]]; then
@@ -124,16 +147,30 @@ if [[ -n ${RECESS_VALIDATION:-} ]]; then
     unset RECESS_VALIDATION
 fi
 
-passed=() failed=()
+passed=() failed=() skipped=0 fixture=
+# Each fixture has its own process group, so a timeout or an interrupt also ends what it started.
+trap '[[ -z $fixture ]] || kill -TERM -- "-$fixture" 2>/dev/null || true; exit 130' INT TERM
 for f in "${fixtures[@]}"; do
     name=$(basename "$f" .sh)
     log="$run/logs/$name.log"
     started=$SECONDS
     status=0
-    bash "$f" > "$log" 2>&1 < /dev/null || status=$?
+    perl -e 'setpgrp(0, 0); alarm shift; exec @ARGV or die "exec failed\n"' "$limit" bash "$f" > "$log" 2>&1 < /dev/null &
+    fixture=$!
+    wait "$fixture" || status=$?
+    [[ $status -ne 142 ]] || kill -TERM -- "-$fixture" 2>/dev/null || true
+    fixture=
+    while IFS= read -r line; do
+        skipped=$((skipped + 1))
+        say "$name: $line"
+    done < <(grep '^SKIPPED' "$log" || true)
     if [[ $status -eq 0 ]]; then
         passed+=("$name")
         say "PASS $name ($((SECONDS - started)) s)"
+    elif [[ $status -eq 142 ]]; then
+        failed+=("$name (timeout)")
+        say "FAIL $name timed out after $limit s, log $log" >&2
+        tail -n 20 "$log" | sed 's/^/    /' >&2
     else
         failed+=("$name")
         say "FAIL $name exit $status ($((SECONDS - started)) s) log $log" >&2
@@ -144,7 +181,7 @@ if [[ $(fingerprint) != "$before" ]]; then
     failed+=("sources-changed-during-run")
     say "FAIL sources changed during the run; results do not describe one tree" >&2
 fi
-say "${#passed[@]} passed, ${#failed[@]} failed of ${#fixtures[@]}; logs in $run/logs"
+say "${#passed[@]} passed, ${#failed[@]} failed of ${#fixtures[@]}, $skipped check(s) skipped; logs in $run/logs"
 if [[ ${#failed[@]} -gt 0 ]]; then
     say "failed: ${failed[*]}" >&2
     exit 1
