@@ -27,6 +27,15 @@ inline bool viva(float x,float y,float z) {
     return u*u+v*v<=.75f*.75f;
 }
 
+// The Floresta fountain (FashtBasin.hpp) shares it too: a band 0.6 m either
+// side of the 15.3 m jet ring, then the 1.3 m disc of the centre cluster.
+inline bool floresta(float x,float y,float z) {
+    if (!(y>=.43f && y<=2.38f)) return false;
+    float dx=x-1205.45f, dz=z-45.30f, d=dx*dx+dz*dz;
+    if (d>=14.7f*14.7f && d<=15.9f*15.9f) return y<=1.756f;
+    return d<=1.3f*1.3f && y>=1.18f;
+}
+
 // Drive 23 pool slides (PoolSplash.hpp) run on their own clock. Undo the
 // PoolSite venue frame (+41.8 degrees about the dark tank centre) and admit
 // only the two deck spill curtains, the two blue twin films, the last metres
@@ -101,7 +110,7 @@ inline bool court(float3 p) {
 // Undo the slab yaw, fold east and west together and find the nearest
 // outlet in the front or rear group (docs/ref/ClockBasin.csv).
 inline bool boulevard(float3 p) {
-    if (p.x>700.f) return viva(p.x,p.y,p.z);
+    if (p.x>700.f) return viva(p.x,p.y,p.z) || floresta(p.x,p.y,p.z);
     // The Porto Arabia welcome sign shares the clock's encoding. Project
     // onto the pavilion chord, then select one of four independent nozzles.
     if (p.x>-1250.f) {
