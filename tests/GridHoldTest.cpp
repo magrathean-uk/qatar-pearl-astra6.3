@@ -1,9 +1,8 @@
-// Grid hold (docs/MergeGrid.md): eligibility geometry and the committed hold, real map.
+// Grid hold (docs/MergeGrid.md): eligibility geometry, real map.
 // "geometry": every pair of approaches into one junction node that the convergence test admits, with the figures it
 // uses (end heading difference, end distance, closest centreline approach of the two routes), and a census of how many
 // same-node approach pairs it admits against how many it refuses.
-// "probe": the committed-hold state rules on the recorded key 2 arrangement (owner, liveness, reused ids, stale pairs).
-// Built with -fno-access-control: scenes are placed through Motion's private state.
+// Built with -fno-access-control: the test reads Motion's private state.
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wsubobject-linkage"
 #endif
