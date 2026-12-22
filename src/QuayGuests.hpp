@@ -358,7 +358,7 @@ inline std::pair<size_t, size_t> seat(Scene& sc, const std::vector<Item>& items,
       for (int k = 0; k < n; k++) { float sy = it.yaw + ch[k].yaw; float dd = dot(forward(sy), toWater); if (dd > bd) { bd = dd; best = k; } }
       pick.push_back(hf(h + 3) < 0.7f ? best : int(hf(h + 4) * n) % n);
     } else {
-      int k0 = int(hf(h + 3) * n) % n, step = (n == 4 && hf(h + 4) < 0.5f) ? 2 : 1; if (n == 2) step = 1;
+      int k0 = int(hf(h + 3) * n) % n, step = (n == 4 && party == 2 && hf(h + 4) < 0.5f) ? 2 : 1; if (n == 2) step = 1;
       for (int k = 0; k < party; k++) pick.push_back((k0 + k * step) % n);
     }
     // who

@@ -47,6 +47,9 @@ int main(int argc, char** argv) {
   std::set<int> per, pos, legs; std::map<int, std::vector<int>> byTable; size_t sameTable = 0, repeats = 0;
   for (size_t i = 0; i < G.size(); i++) { per.insert(G[i].persona); pos.insert(G[i].posture); legs.insert(G[i].legs); byTable[G[i].table].push_back(int(i)); }
   for (auto& [t, v] : byTable) for (size_t a = 0; a < v.size(); a++) for (size_t b = a + 1; b < v.size(); b++) if (G[v[a]].persona == G[v[b]].persona) sameTable++;
+  size_t sharedChair = 0;
+  for (auto& [t, v] : byTable) for (size_t a = 0; a < v.size(); a++) for (size_t b = a + 1; b < v.size(); b++) if (length(G[v[a]].p - G[v[b]].p) < 0.3f) sharedChair++;
+  CHECK(sharedChair == 0, "%zu pairs of guests share a chair", sharedChair);
   { std::vector<std::pair<int, std::vector<int>>> sig; for (auto& [t, v] : byTable) { std::vector<int> s; for (int i : v) s.push_back(G[i].persona * 10 + G[i].posture); std::sort(s.begin(), s.end()); sig.push_back({items[t].venue, s}); }
     for (size_t k = 1; k < sig.size(); k++) if (sig[k] == sig[k - 1]) repeats++; }
   std::printf("variety: %zu personas, %zu postures, %zu leg poses; %zu twins at a table, %zu repeated neighbour tables\n", per.size(), pos.size(), legs.size(), sameTable, repeats);
