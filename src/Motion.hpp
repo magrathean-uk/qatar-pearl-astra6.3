@@ -46,10 +46,10 @@ class Motion {
 
   void init(const MapData&);                       // builds road graph, lanes, colliders, parked cars. Call once.
   void reset(Vec3 position, float yaw);            // places the player, clears and repopulates traffic
-  void step(float dt, const Controls&);            // dt clamped to 0.1 s, substepped internally
+  void step(float dt, const Controls&);            // dt clamped to 0.1 s; only the player's vehicle is substepped, traffic takes the whole step (the app steps at 1/120 s)
   float medinaSignalTime() const;                  // phase seconds [0,50), zero on reset
   Pose player() const;
-  const std::vector<TrafficCar>& traffic() const;  // moving cars near the player, order is stable while they live
+  const std::vector<TrafficCar>& traffic() const;  // moving cars near the player; the last car takes a removed car's place, so pair cars by trafficIds()
   Pose spawnNear(Vec3 approximate, float bearing) const; // lane centre, heading with the road, on the right lane
   bool onRoad(Vec3) const;
   Controls autopilot() const;                      // call once per frame; keeps small route memory

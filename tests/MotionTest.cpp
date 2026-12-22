@@ -274,6 +274,7 @@ int main() {
     hits = s.mo.telemetry().hits;
     std::printf("head-on run: hits %d, penetration samples %zu, x=%.0f\n", hits, pen, s.mo.player().p.x);
     CHECK(pen < 8, "player overlapped traffic for %zu samples", pen);
+    CHECK(hits >= 1, "no contact: the oncoming lane was empty");
   }
   // 7b. free flow with the player out of the way
   {
@@ -364,6 +365,19 @@ int main() {
     bool same = a.mo.player().p.x == b.mo.player().p.x && a.mo.player().yaw == b.mo.player().yaw && a.mo.traffic().size() == b.mo.traffic().size();
     for (size_t i = 0; same && i < a.mo.traffic().size(); i++) same = a.mo.traffic()[i].pose.p.x == b.mo.traffic()[i].pose.p.x && a.mo.traffic()[i].pose.p.z == b.mo.traffic()[i].pose.p.z;
     CHECK(same, "deterministic");
+    // A reset after a drive gives the same run as a fresh instance: nothing of the earlier drive survives it.
+    Motion fresh; fresh.init(a.map); fresh.setTrafficDensity(1.0f); fresh.reset(sp.p, sp.yaw); a.mo.reset(sp.p, sp.yaw);
+    int diff = -1;
+    for (int i = 0; i < 900 && diff < 0; i++) {
+      Controls c; c.throttle = (i / 120) % 2 ? 0.5f : 0.0f; c.turn = std::sin(i * 0.01f); a.mo.step(1.0f / 60, c); fresh.step(1.0f / 60, c);
+      auto equal = [](const Pose& p, const Pose& q) { return p.p.x == q.p.x && p.p.y == q.p.y && p.p.z == q.p.z && p.yaw == q.yaw && p.speed == q.speed; };
+      const auto &ta = a.mo.traffic(), &tf = fresh.traffic();
+      bool ok = equal(a.mo.player(), fresh.player()) && a.mo.trafficIds() == fresh.trafficIds() && ta.size() == tf.size();
+      for (size_t k = 0; ok && k < ta.size(); k++) ok = equal(ta[k].pose, tf[k].pose);
+      if (!ok) diff = i;
+    }
+    CHECK(diff < 0, "a reset after a drive differs from a fresh instance at step %d", diff);
+    CHECK(!fresh.traffic().empty(), "the comparison has traffic");
   }
   // 9b. scale: 40x40 street grid, 6400 buildings
   {

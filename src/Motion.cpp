@@ -2830,9 +2830,9 @@ struct Motion::Impl {
       if (c.backLeft > 0) { c.passId = 0; return; }
     }
     // Finish braking before the reverse manoeuvre starts.
-    if (c.backLeft > 0 || c.passId || c.speed > 0.05f || c.idle < 4.0f || ap.path < 0) return;
-    if (k == -1) {
-      if (ap.leaderDbg != self || std::fabs(P.u) > 0.3f || sweepClear(self, P.p, P.yaw, HL, HW, 0.35f)) return;
+    if (c.backLeft > 0 || c.passId || c.speed > 0.05f || c.idle < 4.0f) return;
+    if (k == -1) {  // this retreat follows the planned route, which only autopilot() records
+      if (ap.path < 0 || ap.leaderDbg != self || std::fabs(P.u) > 0.3f || sweepClear(self, P.p, P.yaw, HL, HW, 0.35f)) return;
     } else {
       if (k < 0 || k >= int(cars.size()) || k == self) return;
       const Car& q = cars[k];
@@ -3081,7 +3081,7 @@ struct Motion::Impl {
       if (!terminal && o.yielding && whyDbg == 2) terminal = closedSpurStalled(c, roomDbg);
       if (!terminal && cycleLength(c.id) < 3 && !inPilotWaitCycle(c.id)) return;
     }
-    int reason = whyDbg, room = roomDbg;
+    int reason = whyDbg, room = roomDbg, meter = meterDbg;
     for (int n : lane.nexts) {
       const Path& turn = paths[n];
       float approach = lane.len - turn.inTrim - c.s;
@@ -3098,6 +3098,7 @@ struct Motion::Impl {
     }
     whyDbg = reason;
     roomDbg = room;
+    meterDbg = meter;
   }
 
   void advance(Car& c, float ds) {
@@ -3413,12 +3414,15 @@ struct Motion::Impl {
         // A ring exit with no room ahead: go round again rather than stop on the ring (Marsa Malaz, exit 13889 to 4062
         // at -380,-626: ring car 11 stood on 5380 for its queued exit and the ring, whose 4058/4059 loop feeds that same
         // exit queue, locked behind it). The ring continuation is fixed, so no random draw.
+        // noRoom overwrites the wait link of the decision: put it back whenever the exit is kept.
+        const int why = whyDbg, room = roomDbg;
         if (o.yielding && paths[c.path].ring && !paths[c.path].conn && c.nextConn >= 0 && !paths[c.nextConn].ring &&
             noRoom(d, c.nextConn, B)) {
           int r = -1;
           for (int n : paths[c.path].nexts) if (paths[n].ring && (r < 0 || std::fabs(paths[n].turn) < std::fabs(paths[r].turn))) r = n;
           if (r >= 0) { c.nextConn = d.nextConn = r; o = evalDrv(d, B, false, 0, 0); }
-        }
+          else { whyDbg = why; roomDbg = room; }
+        } else { whyDbg = why; roomDbg = room; }
         leaveQueue(c, d, o, B);
         yieldMeeting(int(i), o);
         brakeForPair(int(i), o);
@@ -3753,6 +3757,7 @@ Motion& Motion::operator=(Motion&&) noexcept = default;
 void Motion::init(const MapData& map) { m->init(map); }
 void Motion::reset(Vec3 position, float yaw) {
   m->medinaTicks = 0;
+  m->simTime = 0;  // every memory that stores a time of this clock is cleared below
   m->thirdWaitReset();  // ThirdWait.inl: no episode survives a reset
   m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->passHolds.clear(); m->backMarks.clear(); m->spawnT = 0;
   m->mergeGridCommits.clear();  // a new trip reuses car ids: no hold commits carry over (MergeGrid.inl)

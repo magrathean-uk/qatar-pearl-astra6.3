@@ -72,7 +72,8 @@ touched) only while all hold:
   heading, under 15 m, heading kept); it stands, has no giveWay, pass or backing of its own;
 - another car holds its pass over it (`q.passId == c.id`), is not backing, and it waits on that car;
 - a 1 m creep along its own lane closes on the passer's sweep (the passer's body along its own route from where it
-  stands to 8 m ahead, continuing onto its next connector) by more than 0.02 m and leaves less than 0.6 m.
+  stands to 8 m ahead, continuing onto its next connector where the car leaves the lane, `inTrim` before the lane
+  end) by more than 0.02 m and leaves less than 0.6 m.
 The guard disarms for good when the car moves (> 0.3 m/s or 0.1 m forward) or when a pass is held over it and the
 sweep no longer closes (passer through). The same stale bounds and timers as the giveWay hold apply (shared
 `passHolds` entry: 4 s passer standing, 12 s total). Motion clears withdrawal history when each car leaves the scene, on map reload,
