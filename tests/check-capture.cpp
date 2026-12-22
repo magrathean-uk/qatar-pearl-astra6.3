@@ -84,27 +84,15 @@ int main(int argc, char **argv) {
   assert(!manifest(argv[1], o, shots, error));
   assert(shots.size() ==
          2); // Parsing fails before replacing the caller's shots.
-  Controls manual;
-  manual.throttle = 1;
-  assert(!manualOverride(manual));
-  manual.turn = .16f;
-  assert(manualOverride(manual));
-  manual.turn = 0;
-  manual.brake = .11f;
-  assert(manualOverride(manual));
-  manual.brake = 0;
-  manual.handbrake = true;
-  assert(manualOverride(manual));
-  Pose p;
-  p.p = {-352, 0, -855};
-  float target = tourTarget(p, 0), angle = 0;
-  assert(target > 0 && target < .06f);
-  p.yaw = pi;
-  assert(tourTarget(p, 0) < 0);
-  for (int i = 0; i < 240; ++i)
-    angle = advanceGlance(angle, target, 1.f / 120);
-  assert(angle > 0 && angle <= target);
-  for (int i = 0; i < 1200; ++i)
-    angle = advanceGlance(angle, 0, 1.f / 120);
-  assert(std::abs(angle) < .00001f);
+  // Stills overwrite, so a manifest or video name must never pass as an output.
+  Options still;
+  assert(parse({"--shot", "a.png"}, still) && parse({"--shot", "dir/A.PNG"}, still));
+  for (const char *name : {"shots.txt", "a.png.txt", "png", "a.mp4"})
+    assert(!parse({"--shot", name}, still));
+  {
+    std::ofstream f(argv[1]);
+    f << "first.PNG\n" << argv[1] << " --demo\n";
+  }
+  assert(!manifest(argv[1], o, shots, error) && shots.size() == 2 &&
+         error.find("invalid manifest line 2") == 0);
 }

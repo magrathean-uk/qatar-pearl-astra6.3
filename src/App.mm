@@ -25,10 +25,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
+#include <sys/stat.h>
+#include <unistd.h>
 using namespace pearl;
 namespace {
 constexpr float pearlPi = 3.14159265358979323846f, dt = 1.f / 120.f;
@@ -36,24 +39,33 @@ struct Spawn {
   Vec3 p;
   float yaw;
   std::string label;
+  bool empty = false; // unreadable row: keeps its number key, never used
 };
 using capture::Options;
 std::vector<Spawn> spawns(const std::string &path) {
   std::ifstream f(path);
   std::vector<Spawn> out;
   std::string line;
-  while (std::getline(f, line)) {
+  if (!f)
+    fprintf(stderr, "Cannot open the list of starts: %s\n", path.c_str());
+  for (int lineNo = 1; std::getline(f, line); ++lineNo) {
     auto hash = line.find('#');
     if (hash != std::string::npos)
       line.resize(hash);
+    if (line.find_first_not_of(" \t\r") == std::string::npos)
+      continue;
     std::istringstream s(line);
     Spawn p{};
     float degrees;
     if (s >> p.p.x >> p.p.z >> degrees) {
       p.yaw = degrees * pearlPi / 180;
       std::getline(s, p.label);
-      out.push_back(p);
+    } else {
+      fprintf(stderr, "%s:%d: expected x z yaw-degrees name; this start is left empty\n",
+              path.c_str(), lineNo);
+      p.empty = true;
     }
+    out.push_back(p);
   }
   return out;
 }
@@ -64,6 +76,7 @@ struct Engine {
   Motion motion;
   Renderer renderer;
   std::vector<Spawn> locations;
+  std::string failure; // why init returned false, in words for the player
   Options opt;
   float time = 0, lookYaw = 0, lookPitch = 0;
   // Film camera (--track): sampled at absolute film time, not the physics tick.
@@ -127,7 +140,13 @@ struct Engine {
     haze = o.haze;
     blueSky = o.blueSky;
     night = o.night;
-    map = loadMap(res + "/pearl.map");
+    failure = "The game could not start because its map file is missing or damaged. Download it again.";
+    try {
+      map = loadMap(res + "/pearl.map");
+    } catch (const std::exception &error) {
+      fprintf(stderr, "%s\n", error.what());
+      return false;
+    }
     if (map.ways.empty()) {
       fprintf(stderr, "Cannot load map: %s/pearl.map\n", res.c_str());
       return false;
@@ -166,6 +185,7 @@ struct Engine {
     reset();
     if (!renderer.init(device, MTLPixelFormatBGRA8Unorm_sRGB, res)) {
       fprintf(stderr, "Renderer initialisation failed\n");
+      failure = "The game could not start because its graphics files are missing or damaged, or this Mac cannot run them. Download it again.";
       return false;
     }
     meshCount = scene.meshes.size();
@@ -174,7 +194,12 @@ struct Engine {
       vertexCount += mesh.v.size();
       indexCount += mesh.i.size();
     }
-    renderer.upload(scene);
+    if (!renderer.upload(scene)) {
+      fprintf(stderr, "Geometry upload failed\n");
+      failure = "The game could not start because the island did not fit into graphics memory. Close other apps and try again.";
+      return false;
+    }
+    failure.clear();
     return true;
   }
   void centreView() {
@@ -200,7 +225,7 @@ struct Engine {
   void startTour() {
     opt.causeway = opt.arrival = false;
     driveStart = 0;
-    if (!locations.empty())
+    if (!locations.empty() && !locations[0].empty)
       motion.reset(locations[0].p, locations[0].yaw);
     else
       motion.reset({tour::startX, 0, tour::startZ}, tour::startYawDeg * pearlPi / 180);
@@ -245,14 +270,16 @@ struct Engine {
   void reset() {
     reverser = {};
     regisLook = {opt.arrival};
+    const auto first = std::find_if(locations.begin(), locations.end(),
+                                    [](const Spawn &s) { return !s.empty; });
     if (opt.arrival)
       regisDrive.start(motion);
     else if (opt.causeway)
       isola.start(motion);
     else if (opt.pose)
       motion.reset(opt.start.p, opt.start.yaw);
-    else if (!locations.empty())
-      motion.reset(locations[0].p, locations[0].yaw);
+    else if (first != locations.end())
+      motion.reset(first->p, first->yaw);
     else {
       auto p = motion.spawnNear({0, 0, 0}, 0);
       motion.reset(p.p, p.yaw);
@@ -279,7 +306,7 @@ struct Engine {
     reset();
   }
   void jump(int n) {
-    if (n >= 0 && n < (int)locations.size()) {
+    if (n >= 0 && n < (int)locations.size() && !locations[n].empty) {
       endTour();
       motion.reset(locations[n].p, locations[n].yaw);
       reverser = {};
@@ -569,6 +596,10 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
   double accumulated;
   CFTimeInterval last;
   BOOL active;
+  NSMutableArray<id<MTLCommandBuffer>> *recent; // submitted frames, oldest first
+  int failedFrames;                             // in a row
+  NSString *frameError;
+  BOOL stopped; // too many failed frames; the game only waits to quit
 }
 - (void)setGameActive:(BOOL)value;
 - (void)updateCadence:(NSProcessInfoThermalState)state;
@@ -601,6 +632,7 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
       state >= NSProcessInfoThermalStateSerious ? 30 : engine->opt.liveFps;
 }
 - (void)setGameActive:(BOOL)value {
+  value = value && !stopped;
   active = value;
   self.paused = !value;
   if (!value) {
@@ -680,8 +712,42 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
   (void)view;
   (void)size;
 }
+- (void)frameFailed:(NSString *)reason {
+  frameError = reason;
+  if (++failedFrames < 30 || stopped)
+    return;
+  fprintf(stderr, "Drawing stopped after %d failed frames: %s\n", failedFrames,
+          reason.UTF8String);
+  [self setGameActive:NO];
+  stopped = YES;
+  // Leave the draw callback before the alert starts its own event loop.
+  [self performSelector:@selector(reportStopped) withObject:nil afterDelay:0];
+}
+- (void)reportStopped {
+  NSAlert *alert = [NSAlert new];
+  alert.alertStyle = NSAlertStyleCritical;
+  alert.messageText = @"The game has to close because it can no longer draw.";
+  alert.informativeText = [NSString stringWithFormat:@"The last error was: %@", frameError];
+  [alert addButtonWithTitle:@"Quit"];
+  [alert runModal];
+  [NSApp terminate:nil];
+}
+// Reads only frames that have already finished, so it never waits for the GPU.
+- (void)checkFrames {
+  while (recent.count && recent[0].status >= MTLCommandBufferStatusCompleted) {
+    id<MTLCommandBuffer> frame = recent[0];
+    [recent removeObjectAtIndex:0];
+    if (frame.status == MTLCommandBufferStatusError)
+      [self frameFailed:frame.error.localizedDescription ?: @"unknown graphics error"];
+    else
+      failedFrames = 0;
+  }
+}
 - (void)drawInMTKView:(MTKView *)view {
   if (!active)
+    return;
+  [self checkFrames];
+  if (stopped)
     return;
   CFTimeInterval now = CACurrentMediaTime();
   if (last == 0)
@@ -694,8 +760,15 @@ bool savePNG(id<MTLTexture> tex, const std::string &path) {
     accumulated -= dt;
   }
   id<CAMetalDrawable> d = view.currentDrawable;
-  if (d)
-    engine->renderer.draw(d.texture, engine->frame(), d);
+  if (d) {
+    id<MTLCommandBuffer> frame = engine->renderer.draw(d.texture, engine->frame(), d);
+    if (!recent)
+      recent = [NSMutableArray new];
+    if (frame)
+      [recent addObject:frame];
+    else
+      [self frameFailed:@"the frame could not be prepared"];
+  }
 }
 @end
 @interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
@@ -814,6 +887,11 @@ renderStill(Renderer &renderer, id<MTLTexture> target, const Frame &frame) {
   }
   return last;
 }
+// Removes the unfinished movie on every early return; no effect once it is complete.
+struct UnfinishedVideo {
+  AVAssetWriter *writer = nil;
+  ~UnfinishedVideo() { [writer cancelWriting]; }
+};
 static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
   MTLTextureDescriptor *td = [MTLTextureDescriptor
       texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
@@ -830,6 +908,8 @@ static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
   AVAssetWriter *writer = nil;
   AVAssetWriterInput *input = nil;
   AVAssetWriterInputPixelBufferAdaptor *adaptor = nil;
+  UnfinishedVideo unfinished;
+  WavFile wav;
   NSError *error = nil;
   if (!o.video.empty()) {
     NSURL *url =
@@ -880,30 +960,38 @@ static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
       return 1;
     }
     [writer addInput:input];
-    if (![writer startWriting]) {
-      fprintf(stderr, "Cannot start video encoder\n");
+    if (!o.audio.empty() && !wav.open(o.audio)) {
+      fprintf(stderr, "Cannot create audio file: %s\n", o.audio.c_str());
       return 1;
     }
+    if (![writer startWriting]) {
+      fprintf(stderr, "Cannot start video encoder: %s\n",
+              writer.error ? writer.error.localizedDescription.UTF8String
+                           : "unknown error");
+      return 1;
+    }
+    unfinished.writer = writer;
     [writer startSessionAtSourceTime:kCMTimeZero];
   }
-  WavFile wav;
   uint64_t samples = 0;
   int ticks = 0;
-  if (!o.audio.empty() && !wav.open(o.audio)) {
-    fprintf(stderr, "Cannot create audio file\n");
-    return 1;
-  }
   int total = writer ? o.seconds * o.fps : (o.frames ? o.frames : 1);
-  std::vector<double> cpuMs, gpuMs;
+  std::vector<double> cpuMs, gpuMs, stepMs;
   auto begin = std::chrono::steady_clock::now();
   for (int i = 0; i < total; i++) {
     @autoreleasepool {
       if (o.audio.empty()) {
         int target = (i * 120 + o.fps - 1) / o.fps;
+        const bool steps = ticks < target;
+        auto t = std::chrono::steady_clock::now();
         while (ticks < target) {
           e.step();
           ++ticks;
         }
+        if (o.frames && steps)
+          stepMs.push_back(std::chrono::duration<double, std::milli>(
+                               std::chrono::steady_clock::now() - t)
+                               .count());
       }
       auto t = std::chrono::steady_clock::now();
       e.filmTime = film::frameTime(o.timeOffset, i, o.fps);
@@ -990,20 +1078,26 @@ static int offline(Engine &e, id<MTLDevice> device, const Options &o) {
     }
   }
   if (o.frames) {
-    auto report = [](const char *name, std::vector<double> &v) {
+    auto percentile = [](const std::vector<double> &v, double p) {
+      return v[std::max(size_t(1), size_t(std::ceil(p * v.size()))) - 1];
+    };
+    auto report = [&](const char *name, std::vector<double> &v) {
       if (v.empty()) {
         fprintf(stderr, "%s timing unavailable\n", name);
         return;
       }
       std::sort(v.begin(), v.end());
-      auto percentile = [&](double p) {
-        return v[std::max(size_t(1), size_t(std::ceil(p * v.size()))) - 1];
-      };
       fprintf(stderr, "%s p50=%.3f ms p95=%.3f ms samples=%zu\n", name,
-              percentile(.50), percentile(.95), v.size());
+              percentile(v, .50), percentile(v, .95), v.size());
     };
     report("cpu_submit", cpuMs);
     report("gpu", gpuMs);
+    std::sort(stepMs.begin(), stepMs.end());
+    if (stepMs.empty())
+      fprintf(stderr, "simulation timing unavailable\n");
+    else
+      fprintf(stderr, "simulation p50=%.3f p95=%.3f max=%.3f ms\n",
+              percentile(stepMs, .50), percentile(stepMs, .95), stepMs.back());
     fprintf(
         stderr, "total %.3f seconds\n",
         std::chrono::duration<double>(std::chrono::steady_clock::now() - begin)
@@ -1100,6 +1194,40 @@ static NSWindow *gameWindow(Engine &e, id<MTLDevice> device,
   return window;
 }
 
+// A launch from Finder has no terminal, so say why there. Captures never open a dialogue.
+static int startFailed(const Options &o, const std::string &reason) {
+  if (o.shot.empty() && o.shots.empty() && o.video.empty() && !o.frames) {
+    [NSApplication sharedApplication];
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+    [NSApp activateIgnoringOtherApps:YES];
+    NSAlert *alert = [NSAlert new];
+    alert.alertStyle = NSAlertStyleCritical;
+    alert.messageText = @"The Pearl Qatar";
+    alert.informativeText = [NSString stringWithUTF8String:reason.c_str()];
+    [alert addButtonWithTitle:@"Quit"];
+    [alert runModal];
+  }
+  return 1;
+}
+// Video and audio never replace a file. Find that out before the city is built.
+static bool outputReady(const char *kind, const std::string &path) {
+  if (path.empty())
+    return true;
+  const auto slash = path.rfind('/');
+  const std::string folder = slash == std::string::npos ? "." : path.substr(0, slash + 1);
+  struct stat info;
+  if (stat(folder.c_str(), &info) || !S_ISDIR(info.st_mode) ||
+      access(folder.c_str(), W_OK | X_OK)) {
+    fprintf(stderr, "Cannot write %s, its folder is missing or not writable: %s\n",
+            kind, path.c_str());
+    return false;
+  }
+  if (!lstat(path.c_str(), &info)) {
+    fprintf(stderr, "Cannot write %s, the file already exists: %s\n", kind, path.c_str());
+    return false;
+  }
+  return true;
+}
 int main(int argc, const char **argv) {
   @autoreleasepool {
     Options o;
@@ -1130,16 +1258,18 @@ int main(int argc, const char **argv) {
         return 2;
       }
     }
+    if (!outputReady("video", o.video) || !outputReady("audio", o.audio))
+      return 1;
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     if (!device) {
       fprintf(stderr, "Metal unavailable\n");
-      return 1;
+      return startFailed(o, "The game could not start because this Mac has no graphics processor that it can use.");
     }
     std::string resources = NSBundle.mainBundle.resourcePath.UTF8String;
     Engine e;
     e.track = std::move(track);
     if (!e.init(device, resources, o))
-      return 1;
+      return startFailed(o, e.failure);
     if (!shots.empty())
       return captureShots(e, device, shots);
     for (int i = 0; i < int(o.timeOffset * 120); ++i)
@@ -1164,11 +1294,18 @@ int main(int argc, const char **argv) {
                                  usingBlock:^(NSNotification *) {
       [delegate.view updateCadence:NSProcessInfo.processInfo.thermalState];
     }];
+    // An output change stops the audio engine. Start it again unless paused or muted.
+    id rewired = [center addObserverForName:AVAudioEngineConfigurationChangeNotification
+                                     object:output->audio queue:NSOperationQueue.mainQueue
+                                 usingBlock:^(NSNotification *) {
+      [output setActive:delegate.view->active];
+    }];
     [window center];
     [window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
     [NSApp run];
     [center removeObserver:thermal];
+    [center removeObserver:rewired];
     [delegate.view setGameActive:NO];
     return 0;
   }

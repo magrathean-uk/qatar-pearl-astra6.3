@@ -514,6 +514,7 @@ struct Renderer::Impl {
     Visibility visible;
     Slot slots[inFlight]{};
     size_t cursor = 0;
+    bool frameFailed=false; // the last finished frame failed; logged once per run
     bool temporalRequested=true, historyValid=false, lastHaze=false, lastNight=false, lastBlueSky=false;
     unsigned historyIndex=0, jitterIndex=0, historyAge=0;
     ViewData previous{};
@@ -644,16 +645,23 @@ struct Renderer::Impl {
         const std::string resourceDir = dir.UTF8String;
         resources = resourceDir;
         hasSky = loadSky(device,resourceDir,sky);
+        if (!hasSky) NSLog(@"Pearl image sky sky/spec0-10.rgba16f or sky/diffuse.rgba16f missing or invalid, using the procedural sky");
         hasStreets = loadStreetLighting(device,resourceDir,streets);
+        if (!hasStreets) NSLog(@"Pearl street lighting sky/streets.rgba8 missing or invalid, drawing without it");
         // PEARL_SHORE=0 keeps the previous uniform sea for before/after comparison.
         const char* shoreSetting = std::getenv("PEARL_SHORE");
         if (!(shoreSetting && std::string(shoreSetting)=="0") && !pearl::shore::load(device,resourceDir,shore))
             NSLog(@"Pearl coastal water guide missing or invalid, using the uniform sea");
         hasGround = loadGroundLight(device,resourceDir,ground);
+        if (!hasGround) NSLog(@"Pearl ground light ambient/groundlight.pgl missing or invalid, drawing without it; unpack groundlight.pgl.gz with gzip -dk");
         hasProbes = loadProbeTextures(device,resourceDir+"/sky/probes.prb",probes);
+        if (!hasProbes) NSLog(@"Pearl light probes sky/probes.prb missing or invalid, drawing without them; unpack probes.prb.gz with gzip -dk");
         // The golden-hour layer only refines the image sky; PEARL_GOLDEN=0 keeps day sky for A/B.
         const char* goldenSetting = std::getenv("PEARL_GOLDEN");
-        if (hasSky && !(goldenSetting && std::string(goldenSetting)=="0")) golden = pearl::golden::load(device,resourceDir);
+        if (hasSky && !(goldenSetting && std::string(goldenSetting)=="0")) {
+            golden = pearl::golden::load(device,resourceDir);
+            if (!golden) NSLog(@"Pearl golden-hour sky sky/twilight.rgb9e5 missing or invalid, using the day sky");
+        }
         hasGolden = golden!=nil;
         // A real texture is always bound, including on missing-asset paths.
         auto fallback = [device newTextureWithDescriptor:[MTLTextureDescriptor
@@ -749,7 +757,7 @@ struct Renderer::Impl {
         });
     }
 
-    void upload(const Scene& scene) {
+    bool upload(const Scene& scene) {
         resetTemporal();
         const char* spraySwitch=std::getenv("PEARL_LAGOONSPRAY");
         lagoonSprayReady=!(spraySwitch && std::strcmp(spraySwitch,"0")==0) && lagoonSpray::registered(scene);
@@ -769,7 +777,7 @@ struct Renderer::Impl {
             if (!layout.append(mesh,r)) {
                 NSLog(@"Pearl geometry exceeds the vertex ID range");
                 models.clear();
-                return;
+                return false;
             }
             const bool valid=r.count!=0;
             r.shops=valid && (albedoMask&(1u<<merchants)) ? shopLayout(mesh) : ShopLayout::None;
@@ -780,7 +788,7 @@ struct Renderer::Impl {
             const auto& faces=mirrorModels.back();
             if(faces[0].present || faces[1].present || faces[2].present)mirrorOccluders.back().build(mesh);
         }
-        if (!layout.vertices) return;
+        if (!layout.vertices) return true;
         const char* log=std::getenv("PEARL_GEOMETRY_LOG");
         const bool report=log && std::strcmp(log,"1")==0;
         const auto start=report ? CFAbsoluteTimeGetCurrent() : 0;
@@ -788,7 +796,7 @@ struct Renderer::Impl {
             NSLog(@"Pearl geometry allocation failed (%zu vertices, %zu index bytes)",layout.vertices,layout.indexBytes);
             vertices = attributes = indices = nil;
             models.clear();
-            return;
+            return false;
         }
         if (report) NSLog(@"Pearl geometry: %lu vertex + %lu attribute + %lu index = %lu bytes, pack %.2f ms",
                           vertices.length,attributes.length,indices.length,vertices.length+attributes.length+indices.length,
@@ -808,6 +816,7 @@ struct Renderer::Impl {
             }
         }
         Visibility::sortByMesh(fixed);
+        return true;
     }
 
     // One visibility byte per uploaded vertex, at the same base as the vertex
@@ -1179,6 +1188,15 @@ struct Renderer::Impl {
         for (auto& list:rearLists) resolveShopTints(list);
         Slot& slot = slots[cursor%inFlight];
         [slot.pending waitUntilCompleted];
+        if (slot.pending.status==MTLCommandBufferStatusError) {
+            if (!frameFailed) NSLog(@"Pearl frame failed: %@",slot.pending.error);
+            frameFailed=true;
+            // The history flags above were set before this wait. Clear them too,
+            // so that this frame does not blend with the failed one.
+            resetTemporal();
+            view.data.jitter.z=0;
+            view.data.pad1=0;
+        } else if (slot.pending) frameFailed=false;
         if (!slot.write(device,visible,rearLists)) return nil;
         id<MTLCommandBuffer> cmd = [queue commandBuffer];
         if (!cmd) return nil;
@@ -1230,8 +1248,8 @@ bool Renderer::init(id<MTLDevice> device, MTLPixelFormat format, const std::stri
     }
 }
 
-void Renderer::upload(const Scene& scene) {
-    if (impl) impl->upload(scene);
+bool Renderer::upload(const Scene& scene) {
+    return impl && impl->upload(scene);
 }
 
 void Renderer::resetTemporalHistory() { if (impl) impl->resetTemporal(); }

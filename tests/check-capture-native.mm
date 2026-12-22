@@ -58,7 +58,7 @@ bool Renderer::init(id<MTLDevice> d, MTLPixelFormat, const std::string &) {
   impl->queue = [d newCommandQueue];
   return impl->queue != nil;
 }
-void Renderer::upload(const Scene &) {}
+bool Renderer::upload(const Scene &) { return true; }
 void Renderer::resetTemporalHistory() { impl->draws = 0; }
 unsigned Renderer::temporalWarmupFrames() const { return 3; }
 id<MTLCommandBuffer> Renderer::draw(id<MTLTexture> target, const Frame &f,
