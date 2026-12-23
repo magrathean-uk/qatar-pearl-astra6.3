@@ -39,7 +39,7 @@ Run commands from the repository root and choose the smallest check that covers 
 - Traffic or driving rules: also the check named after the rule, and a drive on the real map, such as `bash tests/check-drive.sh 75` or `bash tests/check-meet.sh`.
 - A layer or feature: `bash tests/check-<name>.sh`. Its note in `docs/` usually names the check.
 - Everything portable: `bash tests/run.sh`, on Linux. It is long, because most scripts compile their own copies. It carries on after a failure, names what failed at the end and exits 1, which it always does because of the two known failures below. Any other name in that list is new.
-- Shell scripts: `bash -n <script>`, one file at a time, because `bash -n` reads only its first argument. There is no other linter or formatter.
+- Shell scripts: `bash -n <script>`, one file at a time, because `bash -n` reads only its first argument. There is no other linter or formatter. The Mac runs `tools/` and `tests/native-*.sh` with its own bash 3.2, which rejects some things that pass on Linux, such as a `case` inside `$( )`, `mapfile` and associative arrays.
 - Mac: `bash tools/native-test.sh` is the quick lane, and `--all` is the release gate with every native fixture. Both need `CLEAN_DEV_BUILDS` set to a folder outside the repository. Do not run two at once: they share the GPU and some output folders. `docs/NativeChecks.md` has the details.
 
 `check-exitproof` and `check-exitrelease` are known to fail: the car covers 834 m of the required 900 m on a modified junction layout. Keep the limit. It records a real shortfall, and a looser one would hide the next.
