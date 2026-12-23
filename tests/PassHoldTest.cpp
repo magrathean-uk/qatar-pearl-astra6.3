@@ -395,6 +395,26 @@ int main() {
     s.withdrawPasser(c, &now2, &ahead2);
     std::printf("passer through (877 s4): sweep now %.3f m, after creep %.3f m\n", now2, ahead2);
     check("negative: passer through, sweep no longer closes: no passer", s.withdrawPasser(c) < 0);
+    // A passer standing at its line, where advance() takes the turn: the whole sweep ahead of it is on the turn.
+    // 7590 is too short to show it (2.4 m), so take the first turn longer than the sweep with a clear inTrim.
+    place9(m, kMedinaAfter, 44.65f);
+    Sim::Car& w2 = s.cars[q];
+    int turnId = -1;
+    for (size_t i = 0; i < s.paths.size() && turnId < 0; ++i)
+      if (s.paths[i].conn && s.paths[i].from >= 0 && s.paths[i].inTrim > 3 && s.paths[i].len > Sim::kSweepAhead + 1) turnId = int(i);
+    check("passer at its line: the map has a long turn with a clear inTrim", turnId >= 0);
+    if (turnId >= 0) {
+      const auto& turn = s.paths[turnId];
+      const auto& lane = s.paths[turn.from];
+      w2.path = turn.from; w2.nextConn = turnId; w2.s = lane.len - turn.inTrim;
+      Smp line = sampleAt(lane, w2.s), end = sampleAt(turn, Sim::kSweepAhead);
+      w2.p = line.p; w2.yaw = yawOf(line.t); w2.h = line.h;
+      const V2 nose = end.p + end.t * (w2.hl - 0.1f);  // just inside the nose of the body at the end of the sweep
+      const float probe = s.passSweepGap(w2, nose, yawOf(end.t), 0.05f, 0.05f);
+      std::printf("passer at its line on %d for %d: inTrim %.2f m, turn %.2f m, sweep to a probe 8 m into the turn %.3f m\n",
+                  turn.from, turnId, turn.inTrim, turn.len, probe);
+      check("passer at its line: the sweep includes the turn", probe < 0);
+    }
   }
   std::printf("Medina A, %s, 40 s:\n", kMedinaAfter.name);
   Out9 ma0 = run9(m, kMedinaAfter, false, 40, 44.65f);
