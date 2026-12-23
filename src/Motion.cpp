@@ -282,6 +282,9 @@ struct Motion::Impl {
     uint32_t id = 0, style = 0; int path = -1, nextConn = -1; float s = 0, lat = 0, latTarget = 0, speed = 0, acc = 0;
     V2 p; float yaw = 0, h = 0, pitch = 0, roll = 0, steer = 0, spin = 0, hl = 2.4f, hw = 0.95f, kapF = 0;
     float vScale = 1, T = 1.4f, stun = 0, stuck = 0, idle = 0, decT = 0; bool bypass = false, braking = false, dead = false;
+    // idle and stuck are seconds of physics time. A decision only says whether they run on or start again, so they do
+    // not depend on how often this car decides.
+    bool standing = false, blocked = false;
     bool yielding = false; int why = 0; float gapDbg = 0; int leaderDbg = -99; uint32_t passId = 0;
     int roomDbg = -1;  // car standing in the exit when why == 2 (debugState)
     uint32_t waitingFor = 0;
@@ -1092,7 +1095,6 @@ struct Motion::Impl {
   std::vector<float> edgeBand;                        // kerb + pavement width beside each edge
   std::vector<std::vector<V2>> greenPolys, lotPolys; Grid greenGrid{32}, lotGrid{32};
   std::vector<std::pair<V2, V2>> footSegs; Grid footGrid{16};
-  struct BayStats { int tried = 0, band = 0, green = 0, path = 0, mixed = 0, outline = 0, gap = 0; } bayStats;
   static float paveFor(const Way& w) {  // Roads::paveFor and its sidewalk tags
     std::string h = w.get("highway"), sw = w.get("sidewalk");
     if (sw == "no" || sw == "none" || sw == "separate") return 0.f;
@@ -1113,7 +1115,7 @@ struct Motion::Impl {
   void buildBayLayers(const MapData& map) {
     edgeBand.assign(edges.size(), 0.f);
     for (size_t i = 0; i < edges.size(); i++) edgeBand[i] = edges[i].way >= 0 ? kKerbW + paveFor(map.ways[edges[i].way]) : kKerbW;
-    greenPolys.clear(); lotPolys.clear(); greenGrid.clear(); lotGrid.clear(); footSegs.clear(); footGrid.clear(); bayStats = {};
+    greenPolys.clear(); lotPolys.clear(); greenGrid.clear(); lotGrid.clear(); footSegs.clear(); footGrid.clear();
     for (const Way& w : map.ways) {
       std::string hw = w.get("highway");
       if (!w.closed && (hw == "footway" || hw == "path" || hw == "pedestrian" || hw == "cycleway" || hw == "steps"))
@@ -1152,24 +1154,23 @@ struct Motion::Impl {
   // A bay car's footing: every body sample off the kerb and pavement band, lawns and paths; all four tyres on one surface
   // (bay ground, or an aisle's asphalt). Sets y, pitch and roll from the tyre heights. False when the bay does not work.
   bool bayFooting(Obb o, const std::vector<V2>* bay, Pose& p) {
-    bayStats.tried++;
     for (float a : {-1.f, 0.f, 1.f}) for (float l : {-1.f, 0.f, 1.f}) {
       V2 q = o.c + o.f * (a * o.hl) + o.r * (l * o.hw); float h = 0; bool ai = false;
-      if (surfaceAt(q, &h, &ai) == 1) { bayStats.band++; return false; }
+      if (surfaceAt(q, &h, &ai) == 1) return false;
       bool inBay = (bay && pointInPoly(q, *bay)) || inAny(lotPolys, lotGrid, q);
-      if (!inBay && inAny(greenPolys, greenGrid, q)) { bayStats.green++; return false; }
-      if (nearFootpath(q, 0.9f)) { bayStats.path++; return false; }
+      if (!inBay && inAny(greenPolys, greenGrid, q)) return false;
+      if (nearFootpath(q, 0.9f)) return false;
     }
     float wa = std::max(0.5f, o.hl - 0.8f), wl = std::max(0.3f, o.hw - 0.2f), y[4]; int c0 = -1, k = 0;
     for (float a : {1.f, -1.f}) for (float l : {-1.f, 1.f}) {
       float h = 0; bool ai = false; int c = surfaceAt(o.c + o.f * (a * wa) + o.r * (l * wl), &h, &ai);
-      if ((c == 0 && !ai) || c == 1 || c == 3) { bayStats.band++; return false; }
-      if (c0 >= 0 && c != c0) { bayStats.mixed++; return false; }
+      if ((c == 0 && !ai) || c == 1 || c == 3) return false;
+      if (c0 >= 0 && c != c0) return false;
       c0 = c; y[k++] = h;
     }
     // y[0] front-left, y[1] front-right, y[2] rear-left, y[3] rear-right
     // one level under all four tyres (a deck may slope; a lot edge's 7 cm step to bare land may not be straddled)
-    if (std::max({y[0], y[1], y[2], y[3]}) - std::min({y[0], y[1], y[2], y[3]}) > (c0 == 0 ? 0.25f : 0.03f)) { bayStats.mixed++; return false; }
+    if (std::max({y[0], y[1], y[2], y[3]}) - std::min({y[0], y[1], y[2], y[3]}) > (c0 == 0 ? 0.25f : 0.03f)) return false;
     p.p.y = 0.25f * (y[0] + y[1] + y[2] + y[3]);
     p.pitch = std::atan2(0.5f * (y[0] + y[1] - y[2] - y[3]), 2 * wa);
     p.roll = std::atan2(0.5f * (y[0] + y[2] - y[1] - y[3]), 2 * wl);
@@ -1344,7 +1345,7 @@ struct Motion::Impl {
     for (int i : qb) { V2 n; float dp; if (satSeg(o, solids[i], n, dp)) return false; }
     Obb og = mkObb(c, yaw, o.hl + kBodyGap, o.hw + kBodyGap);  // kBodyGap of air to every neighbour
     std::vector<int> qp; parkGrid.query(c, 7, qp);
-    for (int i : qp) { V2 n; float dp; if (satObb(isBay ? og : o, parkedObb[i], n, dp)) { if (isBay) bayStats.gap++; return false; } }
+    for (int i : qp) { V2 n; float dp; if (satObb(isBay ? og : o, parkedObb[i], n, dp)) return false; }
     TrafficCar t; t.pose.p = {c.x, 0, c.z}; t.pose.yaw = yaw; t.style = style;
     if (isBay && !bayFooting(o, bay, t.pose)) return false;
     if (check && !supported(*check, o, t)) return false;
@@ -1526,7 +1527,7 @@ struct Motion::Impl {
               if (ok && clr > bestClr + 1e-3f) { bestClr = clr; bestC = cc; }
             }
             if (surveyed) continue;
-            if (bestClr > -1e8f) placed = addParked(bestC, cyaw, style, true, &poly); else bayStats.outline++;
+            if (bestClr > -1e8f) placed = addParked(bestC, cyaw, style, true, &poly);
           }
           // Video 01 Q_0866 shows the ivory and navy saloons backed up to
           // the grass before the vans. Keep fallbacks on ordinary paint.
@@ -1842,7 +1843,24 @@ struct Motion::Impl {
   struct FS { V2 p, t; float d, k; int path; float h; };
   struct Loc { int path = -1; float s = 0, dist = 1e9f; };
   struct Drv { int self; V2 p; float yaw, speed; int path; float s; int nextConn; float lat, hl, hw, vScale, T; uint32_t id; };
-  struct DrvOut { float acc = 0; bool yielding = false; float gap = 1e9f, leaderV = 0, dStop = -1, vt = 0; int leader = -99; };
+  // Why a driver gives way, and to whom. The checks return it, empty when nothing holds the driver, so a decision keeps
+  // its own cause however often a check is asked again.
+  enum class Hold {
+    None = 0, NoRoom = 2, RingFull = 3, DeadEnd = 4, ExitSwept = 5, Meeting = 6, LoopFull = 7, Medina = 8,
+    Oncoming = 9,  // CrossWait.inl
+    Occupied = 100000, EqualGap = 200000, MajorGap = 300000
+  };
+  struct Reason {
+    static constexpr int kNobody = -2;
+    Hold kind = Hold::None;
+    int conn = -1;        // connector asked about, or the occupied one
+    int car = kNobody;    // index of the car waited for, -1 the Cruiser
+    operator bool() const { return kind != Hold::None; }
+    int code() const {    // the number debugState prints as why
+      return int(kind) + (kind == Hold::Occupied ? conn : kind == Hold::EqualGap || kind == Hold::MajorGap ? car : 0);
+    }
+  };
+  struct DrvOut { float acc = 0; bool yielding = false; float gap = 1e9f, leaderV = 0, dStop = -1, vt = 0; int leader = -99; Reason reason; };
 
 #include "CircleFlow.inl"
 #include "PilotTravel.inl"
@@ -2056,7 +2074,7 @@ struct Motion::Impl {
         headOn(c.p, c.yaw, c.hl, P.p, P.yaw, false) &&
         pilotContact(mkObb(c.p, c.yaw, c.hl, c.hw), c.h, 0.35f, true) < 6) {
       o.acc = stopFor(c.speed, 0); o.yielding = true;
-      o.leader = -1; o.gap = 0; o.leaderV = 0; whyDbg = 6;
+      o.leader = -1; o.gap = 0; o.leaderV = 0; o.reason = {Hold::Meeting};
       return;
     }
     // Do not close up behind a driver who needs to make room at a bend.
@@ -2068,7 +2086,7 @@ struct Motion::Impl {
                         pilotContact(mkObb(q.p, q.yaw, q.hl, q.hw), q.h, 0.35f, true) < 18;
         if (q.backLeft > 0 || stopping) {
           float a = stopFor(c.speed, q.s - c.s - q.hl - c.hl - kMaxBack);
-          if (a < o.acc) { o.acc = a; o.yielding = true; whyDbg = 6; }
+          if (a < o.acc) { o.acc = a; o.yielding = true; o.reason = {Hold::Meeting}; }
         }
       }
     }
@@ -2089,7 +2107,7 @@ struct Motion::Impl {
       if (f.d == 0 && c.why != 6 && conflict > 1.5f + sq(P.u) / 8) return;
       float a = stopFor(c.speed, f.d);
       if (a < o.acc) {
-        o.acc = a; o.yielding = true; o.leader = -1; o.gap = f.d; o.leaderV = 0; whyDbg = 6;
+        o.acc = a; o.yielding = true; o.leader = -1; o.gap = f.d; o.leaderV = 0; o.reason = {Hold::Meeting};
       }
       return;
     }
@@ -2140,7 +2158,7 @@ struct Motion::Impl {
       float a = stopFor(u, gap);
       if (a < o.acc) {
         o.acc = a; o.leader = int(i); o.gap = gap; o.leaderV = 0;
-        o.yielding = true; whyDbg = 6;
+        o.yielding = true; o.reason = {Hold::Meeting};
       }
     }
   }
@@ -2157,11 +2175,9 @@ struct Motion::Impl {
     return false;
   }
   // a connector is occupied by cars that are on it (state based) and by the player when physically on it
-  bool occupiedConn(int ci, const std::vector<Body>& B, int selfOwner) const {
+  Reason occupiedConn(int ci, const std::vector<Body>& B, int selfOwner) const {
     for (size_t i = 0; i < cars.size(); i++) if (int(i) != selfOwner && cars[i].path == ci && !waitsOn(int(i), selfOwner) &&
-        !turnStandYields(int(i), selfOwner)) {
-      roomDbg = int(i); return true;
-    }
+        !turnStandYields(int(i), selfOwner)) return {Hold::Occupied, ci, int(i)};
     const Path& C = paths[ci];
     for (const Body& b : B) {
       if (b.ghost || b.owner >= 0 || b.owner == selfOwner) continue;
@@ -2173,20 +2189,19 @@ struct Motion::Impl {
       if (selfOwner >= 0 && selfOwner < int(cars.size()) &&
           (cars[selfOwner].idle > 1.5f || ap.held > 3) &&
           std::fabs(P.u) < 0.1f && ap.path != ci && sweepClear(selfOwner, P.p, P.yaw, HL, HW, 0.45f)) continue;
-      roomDbg = -1; return true;
+      return {Hold::Occupied, ci, -1};
     }
-    return false;
+    return {};
   }
 
   // exit lane must have room (no blocking the box)
-  bool noRoom(const Drv& d, int conn, const std::vector<Body>& B) const {
+  Reason noRoom(const Drv& d, int conn, const std::vector<Body>& B) const {
     const Path& C = paths[conn];
     const Path& T_ = paths[C.to]; Smp es = sampleAt(T_, C.outTrim + 4.0f); V2 e = es.p;
     // Round the ring itself a queue is car-following: a ring link waiting for room on the next ring link closes a
     // circle of waits once the ring is full (Al Safliya 1603-1605-1607-6967-6969-6971-6973-6975 at -1170,-100).
     const bool circulating = C.ring && C.from >= 0 && paths[C.from].ring;
-    for (size_t i = 0; i < cars.size(); i++) { const Car& o = cars[i]; if (!circulating && int(i) != d.self && o.path == C.to && o.s < C.outTrim + 11.0f && o.speed < 2.0f) { roomDbg = int(i); return true; } }
-    roomDbg = -1;
+    for (size_t i = 0; i < cars.size(); i++) { const Car& o = cars[i]; if (!circulating && int(i) != d.self && o.path == C.to && o.s < C.outTrim + 11.0f && o.speed < 2.0f) return {Hold::NoRoom, conn, int(i)}; }
     // A slow car standing in the exit lane's place counts whatever path it is on: one finishing a sibling connector
     // into the same short ring segment, or one on the coincident twin ring lane (Marsa Malaz 1294/5380 at -379,-625:
     // ring car 47 entered from 1292 behind car 11, still on entry connector 13882, and then sat across 13882 for
@@ -2195,15 +2210,14 @@ struct Motion::Impl {
       if (b.ghost || b.owner == d.self) continue;
       V2 r = b.p - e;
       if (b.owner < 0) {
-        if (len(r) < 4.5f && !thirdWaitRoom(d, conn, es, b)) return true;  // ThirdWait.inl
+        if (len(r) < 4.5f && !thirdWaitRoom(d, conn, es, b)) return {Hold::NoRoom, conn, -1};  // ThirdWait.inl
         continue;
       }
       if (C.ring && b.owner < int(cars.size()) && paths[cars[b.owner].path].ring) continue;  // circulating: car-following
-      if (len(b.v) < 2.0f && len(r) < 4.5f && std::fabs(dot(r, perp(es.t))) < 2.0f && dot(fwd2(b.yaw), es.t) > 0.7f) {
-        roomDbg = b.owner; return true;
-      }
+      if (len(b.v) < 2.0f && len(r) < 4.5f && std::fabs(dot(r, perp(es.t))) < 2.0f && dot(fwd2(b.yaw), es.t) > 0.7f)
+        return {Hold::NoRoom, conn, b.owner};
     }
-    return false;
+    return {};
   }
   // A dead end (a lane outside mainNet with no way on: a gated compound, a driveway) keeps every car that enters it
   // until it is out of view: there is no U-turn. Entering one without standing room for the whole car leaves its tail
@@ -2226,15 +2240,15 @@ struct Motion::Impl {
   // off) or one heading against it that would reach the sweep within 2 s. Same 0.15 m margin as sweepClear, same
   // 2.5 m grade separation as the leader test. Car-following and crossing moving traffic stay with the existing
   // rules; the player is counted only head-on.
-  bool exitBlocked(const Drv& d, int conn, float dStopLane, const std::vector<Body>& B) const {
-    if (d.self < 0 || d.self >= int(cars.size())) return false;
+  Reason exitBlocked(const Drv& d, int conn, float dStopLane, const std::vector<Body>& B) const {
+    if (d.self < 0 || d.self >= int(cars.size())) return {};
     const Path& C = paths[conn];
     float from = dStopLane - 0.5f, to = dStopLane + C.len + 2 * d.hl + 3.0f;
     std::vector<FS> fs; float dS; int sC;
     walk(d.path, d.s, conn, d.lat, std::min(to, 60.0f), 0.5f, false, 0, 0, fs, dS, sC);
     V2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
     for (const FS& f : fs) if (f.d >= from) { lo = {std::min(lo.x, f.p.x), std::min(lo.z, f.p.z)}; hi = {std::max(hi.x, f.p.x), std::max(hi.z, f.p.z)}; }
-    if (lo.x > hi.x) return false;
+    if (lo.x > hi.x) return {};
     for (const Body& b : B) {
       if (b.ghost || b.owner == d.self) continue;
       // A car held at its own line for us (right of way, or this same check with the higher id) or queued in a chain
@@ -2263,14 +2277,11 @@ struct Motion::Impl {
           V2 n; float depth;
           if (satObb(me, mkObb(q, b.yaw, b.hl, b.hw), n, depth) && std::fabs(b.h - f.h) <= 2.5f) hit = true;
         }
-        if (hit) { roomDbg = b.owner; return true; }
+        if (hit) return {Hold::ExitSwept, conn, b.owner};
       }
     }
-    return false;
+    return {};
   }
-  mutable int roomDbg = -1;
-  mutable int meterDbg = -2;  // car a full two-way turning loop waits on when why == 7, -1 the Cruiser, -2 none
-  mutable int whyDbg = 0;  // 2 no room, 3 ring full, 4 dead end full, 5 exit swept, 6 meeting, 7 loop full, 8 Medina signal, 9 oncoming waiter (CrossWait), 100000+conn occupied, 200000/300000+car gap
   // Don't block the box. A car queued at the give-way line of a short link whose tail still stands in the junction
   // behind it, across the path of a stopped car bound elsewhere, closes a loop: the five links of the gyratory at
   // -440,-566 (6974, 5964, 6976, 6975, 5965, 1 to 5 m of standing room each) locked when car 113 waited on 5965 for
@@ -2298,8 +2309,8 @@ struct Motion::Impl {
   // On a two-way turning loop the entrance is also the only way out.
   // Reserve the approach until its previous turn has finished and keep
   // headway for the opposite stream to negotiate the inside of the bend.
-  bool loopFull(const Drv& d, const Path& turn) const {
-    meterDbg = -2;
+  Reason loopFull(const Drv& d, int conn) const {
+    const Path& turn = paths[conn];
     // On a split loop, a merging driver's tail can still occupy the
     // shared space at the next stop line. Reserve space around the
     // whole loop, including entrants already turning and the Cruiser.
@@ -2315,22 +2326,22 @@ struct Motion::Impl {
       };
       int count = !pilotSweep.empty() && ap.path >= 0 && onLoop(ap.path);
       for (const Car& q : cars) if (q.id != d.id && onLoop(q.path)) ++count;
-      return count >= exit.loopSlots;
+      return count >= exit.loopSlots ? Reason{Hold::LoopFull, conn} : Reason{};
     }
-    if (turn.from == turn.to || !returnLane(turn.to)) return false;
+    if (turn.from == turn.to || !returnLane(turn.to)) return {};
     // Record whom the meter waits on: the entrant still turning, else the
     // occupant nearest the end of the loop lane, whose departure frees a
     // place. Without this edge a queue held here and the loop's own exit
     // queue can wait on each other unseen by the cycle checks (key 7 on
     // 3201 at -2026,441: the outbound lane beside the metered queue could
     // not turn, so the loop could not empty).
-    int load = 0, first = -2;
+    int load = 0, first = Reason::kNobody;
     float ahead = -1e9f;
     for (int i = 0; i < int(cars.size()); ++i) {
       const Car& q = cars[i];
       if (q.id == d.id) continue;
       const Path& p = paths[q.path];
-      if (p.conn && p.from == turn.from) { meterDbg = i; return true; }
+      if (p.conn && p.from == turn.from) return {Hold::LoopFull, conn, i};
       if (q.path == turn.to || (p.conn && p.to == turn.to)) {
         ++load;
         float s = p.conn ? q.s - p.len : q.s;
@@ -2343,9 +2354,8 @@ struct Motion::Impl {
       float s = paths[ap.path].conn ? ap.s - paths[ap.path].len : ap.s;
       if (s > ahead) { ahead = s; first = -1; }
     }
-    if (load < std::max(1, int(paths[turn.to].len / 17.0f))) return false;
-    meterDbg = first;
-    return true;
+    if (load < std::max(1, int(paths[turn.to].len / 17.0f))) return {};
+    return {Hold::LoopFull, conn, first};
   }
   // The player isn't in the fleet's list of planned turns. A left turn
   // must still give a through driver on a priority road the normal gap.
@@ -2372,20 +2382,20 @@ struct Motion::Impl {
     return false;
   }
 
-  bool mustYield(const Drv& d, int conn, float dStopLane, const std::vector<Body>& B) const {
+  Reason mustYield(const Drv& d, int conn, float dStopLane, const std::vector<Body>& B) const {
     const Path& C = paths[conn];
     float myEta = std::max(0.1f, dStopLane / std::max(d.speed, 1.5f));
-    for (int c2 : C.conflicts) if (occupiedConn(c2, B, d.self)) { whyDbg = 100000 + c2; return true; }
-    if (turnForkBlocked(d, conn, B)) return true;
-    if (circleEntryBlocked(d, conn)) return true;
-    if (loopFull(d, C)) { whyDbg = 7; return true; }
-    if (d.self < int(cars.size()) && deadEndFull(d.self, conn)) { whyDbg = 4; return true; }
+    for (int c2 : C.conflicts) if (Reason r = occupiedConn(c2, B, d.self)) return r;
+    if (Reason r = turnForkBlocked(d, conn, B)) return r;
+    if (Reason r = circleEntryBlocked(d, conn)) return r;
+    if (Reason r = loopFull(d, conn)) return r;
+    if (d.self < int(cars.size()) && deadEndFull(d.self, conn)) return {Hold::DeadEnd, conn};
     int follow = d.self == int(cars.size()) ? ap.follow : cars[d.self].follow;
-    if (d.self != boxSelf && follow != conn && noRoom(d, conn, B)) { whyDbg = 2; return true; }
-    if (exitBlocked(d, conn, dStopLane, B)) { whyDbg = 5; return true; }
-    if (d.self < int(cars.size()) && crossesPlayer(C)) { roomDbg = -1; whyDbg = 5; return true; }
-    if (ringFull(d.self, conn)) { whyDbg = 3; return true; }
-    if (crossWaitHold(d, conn)) { whyDbg = 9; return true; }  // oncoming driver reached the narrow part first (CrossWait.inl)
+    if (d.self != boxSelf && follow != conn) if (Reason r = noRoom(d, conn, B)) return r;
+    if (Reason r = exitBlocked(d, conn, dStopLane, B)) return r;
+    if (d.self < int(cars.size()) && crossesPlayer(C)) return {Hold::ExitSwept, conn, -1};
+    if (ringFull(d.self, conn)) return {Hold::RingFull, conn};
+    if (crossWaitHold(d, conn)) return {Hold::Oncoming, conn};  // oncoming driver reached the narrow part first (CrossWait.inl)
     // Opposite left turns at the two ends of a short link may swing
     // across one another even though they have different junction nodes.
     // Reserve the link for a turn already in progress.
@@ -2394,9 +2404,7 @@ struct Motion::Impl {
         const Path& other = paths[cars[i].path];
         if (!other.conn || other.node == C.node || other.turn > -0.7f ||
             len(other.pts.back() - C.pts.back()) > 10 || waitsOn(i, d.self)) continue;
-        if (dot(sampleAt(C, C.len).t, sampleAt(other, other.len).t) < -0.7f) {
-          roomDbg = i; whyDbg = 100000 + cars[i].path; return true;
-        }
+        if (dot(sampleAt(C, C.len).t, sampleAt(other, other.len).t) < -0.7f) return {Hold::Occupied, cars[i].path, i};
       }
     }
     // A circulating car chooses its exit only when it reaches the next
@@ -2416,10 +2424,7 @@ struct Motion::Impl {
           const Path& exit = paths[n];
           if (!exit.tight || paths[exit.to].edge != opposite) continue;
           const float space = link.len - approach.outTrim - exit.inTrim;
-          if (space < 2 * q.hl && approach.len - q.s + space < q.hl + 2 * q.speed) {
-            whyDbg = 300000 + i;
-            return true;
-          }
+          if (space < 2 * q.hl && approach.len - q.s + space < q.hl + 2 * q.speed) return {Hold::MajorGap, conn, i};
         }
       }
     }
@@ -2433,10 +2438,7 @@ struct Motion::Impl {
         if (turn < 0 || i == d.self) continue;
         const Path& exit = paths[turn];
         if (exit.node != C.node || !paths[exit.from].ring || paths[exit.to].ring) continue;
-        if (q.path == turn || paths[q.path].len - q.s - exit.inTrim < q.hl + 2 * q.speed) {
-          whyDbg = 300000 + i;
-          return true;
-        }
+        if (q.path == turn || paths[q.path].len - q.s - exit.inTrim < q.hl + 2 * q.speed) return {Hold::MajorGap, conn, i};
       }
     }
     for (size_t i = 0; i < cars.size(); i++) {
@@ -2475,10 +2477,10 @@ struct Motion::Impl {
         if (queued && sweepClear(d.self, P.p, P.yaw, HL, HW, 0.45f, 0.125f) && clearPass(d.self, o)) continue;
       }
       float eta = std::max(0.1f, dB / std::max(o.speed, 1.5f)); float pB = paths[o.nextConn].prio, pM = C.prio;
-      if (pB < pM - 0.2f) { if (eta < 6.5f) { whyDbg = 300000 + int(i); return true; } }
-      else if (pB < pM + 0.2f) { if (eta < myEta - 0.3f || (std::fabs(eta - myEta) <= 0.3f && o.id < d.id)) { whyDbg = 200000 + int(i); return true; } }
+      if (pB < pM - 0.2f) { if (eta < 6.5f) return {Hold::MajorGap, conn, int(i)}; }
+      else if (pB < pM + 0.2f) { if (eta < myEta - 0.3f || (std::fabs(eta - myEta) <= 0.3f && o.id < d.id)) return {Hold::EqualGap, conn, int(i)}; }
     }
-    return false;
+    return {};
   }
 
   // Two queued cars side by side where their lanes converge each find the other inside their own corridor and wait
@@ -2497,10 +2499,15 @@ struct Motion::Impl {
   uint32_t dependency(const DrvOut& o) const {
     int k = o.leader;
     if (o.yielding && o.gap > 2.1f) {
-      if (whyDbg == 2 || whyDbg == 5 || (whyDbg >= 100000 && whyDbg < 200000)) k = roomDbg;
-      else if (whyDbg >= 200000) k = whyDbg % 100000;
-      else if (whyDbg == 7 && meterDbg != -2) k = meterDbg;
-      else if (whyDbg != 6) return 0;
+      switch (o.reason.kind) {
+        case Hold::NoRoom: case Hold::ExitSwept: case Hold::Occupied: case Hold::EqualGap: case Hold::MajorGap:
+          k = o.reason.car; break;
+        case Hold::LoopFull:
+          if (o.reason.car == Reason::kNobody) return 0;
+          k = o.reason.car; break;
+        case Hold::Meeting: break;
+        default: return 0;
+      }
     }
     if (k == -1) return kPlayerPass;
     return k >= 0 && k < int(cars.size()) ? cars[k].id : 0;
@@ -2545,9 +2552,9 @@ struct Motion::Impl {
   // actual leader. Keep all the crossing and swept-path checks in force.
   void followQueue(const Drv& d, const DrvOut& o, float held, int& follow) const {
     if (follow != d.nextConn) follow = -1;
-    if (held < 3 || !o.yielding || whyDbg != 2 || d.nextConn < 0 || o.gap < 3) return;
+    if (held < 3 || !o.yielding || o.reason.kind != Hold::NoRoom || d.nextConn < 0 || o.gap < 3) return;
     const Path& C = paths[d.nextConn];
-    if (C.ring && !pilotSweep.empty() && ap.path >= 0 && paths[ap.path].ring && roomDbg == -1) {
+    if (C.ring && !pilotSweep.empty() && ap.path >= 0 && paths[ap.path].ring && o.reason.car == -1) {
       follow = d.nextConn; return;
     }
     if (C.ring || paths[C.to].ring || C.tight || std::fabs(C.turn) > 1.05f) return;
@@ -2945,10 +2952,12 @@ struct Motion::Impl {
       const float brake = u * u / (2 * 5.5f);
       bool committed = (dStop - d.hl) < brake && u > 2.0f;
       if (committed && circleEntryMustStop(d, stopConn, dStop)) committed = false;
-      bool yield = !committed && mustYield(d, stopConn, std::max(0.0f, dStop), B);
-      if (yield) circleEntryHold(d, stopConn, brake, dStop);
-      if (!committed && (circleMeter(d, stopConn, brake, dStop) || yield)) {
-        o.yielding = true; o.dStop = dStop;
+      Reason hold = committed ? Reason{} : mustYield(d, stopConn, std::max(0.0f, dStop), B);
+      if (hold) circleEntryHold(d, stopConn, brake, dStop);
+      // A metered ring counts as full, so the existing checks can drain it through a free exit.
+      if (!committed && circleMeter(d, stopConn, brake, dStop)) hold = {Hold::RingFull, stopConn};
+      if (hold) {
+        o.yielding = true; o.dStop = dStop; o.reason = hold;
         acc = std::min(acc, idm((std::max(0.0f, dStop) - d.hl) + 1.2f, 0));
       }
     }
@@ -3056,11 +3065,11 @@ struct Motion::Impl {
     while (int(cars.size()) < target && guard++ < 200) { if (!trySpawn(initial ? 25.0f : 100.0f, 230.0f)) { if (!initial) break; } }
   }
 
-  void bypassCheck(Car& c, const DrvOut& o, const std::vector<Body>& B, float dt) {
+  void bypassCheck(Car& c, const DrvOut& o, const std::vector<Body>& B) {
     const Path& P_ = paths[c.path];
     bool lid = o.leader == -1 || (o.leader >= 0 && o.leader < int(cars.size()) && cars[o.leader].idle > 20.0f);
-    bool blocked = o.gap < 9.0f && o.leaderV < 0.4f && c.speed < 0.6f && !o.yielding && lid;
-    c.stuck = blocked ? c.stuck + dt : 0.0f;
+    c.blocked = o.gap < 9.0f && o.leaderV < 0.4f && c.speed < 0.6f && !o.yielding && lid;
+    if (!c.blocked) c.stuck = 0;
     if (!c.bypass && c.stuck > 4.0f && !P_.conn && c.s < P_.len - 60.0f) {
       Drv d{int(&c - cars.data()), c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, -(c.hw * 2 + 0.9f), c.hl, c.hw, c.vScale, c.T, c.id};
       DrvOut t = evalDrv(d, B, false, 0, 0);
@@ -3111,14 +3120,13 @@ struct Motion::Impl {
       // A terminal lane may have nominal storage for two cars while
       // the first car's final stop still occupies the exit clearance.
       // That queue has no cycle because the last car has no way on.
-      bool terminal = o.yielding && whyDbg == 2 && roomDbg >= 0 && c.nextConn >= 0 &&
-                      cars[roomDbg].path == paths[c.nextConn].to &&
-                      paths[cars[roomDbg].path].nexts.empty() && cars[roomDbg].idle >= 3;
+      const int room = o.yielding && o.reason.kind == Hold::NoRoom ? o.reason.car : -1;
+      bool terminal = room >= 0 && c.nextConn >= 0 && cars[room].path == paths[c.nextConn].to &&
+                      paths[cars[room].path].nexts.empty() && cars[room].idle >= 3;
       // One lane deeper: a spur whose every way on is a full dead end, all of it standing (ClosedSpur.inl).
-      if (!terminal && o.yielding && whyDbg == 2) terminal = closedSpurStalled(c, roomDbg);
+      if (!terminal) terminal = closedSpurStalled(c, room);
       if (!terminal && cycleLength(c.id) < 3 && !inPilotWaitCycle(c.id)) return;
     }
-    int reason = whyDbg, room = roomDbg, meter = meterDbg;
     for (int n : lane.nexts) {
       const Path& turn = paths[n];
       float approach = lane.len - turn.inTrim - c.s;
@@ -3133,9 +3141,6 @@ struct Motion::Impl {
       o = test;
       return;
     }
-    whyDbg = reason;
-    roomDbg = room;
-    meterDbg = meter;
   }
 
   void advance(Car& c, float ds) {
@@ -3434,8 +3439,9 @@ struct Motion::Impl {
     std::vector<Body> B; buildBodies(B);
     for (size_t i = 0; i < cars.size(); i++) {
       Car& c = cars[i];
-      // The older idle count advances per decision. Measure this wait
-      // in physics time, independent of each driver's decision interval.
+      if (c.standing) c.idle += dt;
+      if (c.blocked) c.stuck += dt;
+      // The time spent waiting for one named vehicle. idle also runs in a queue, at a dead end and while backing.
       c.stoppedFor = c.waitingFor && c.speed < 0.1f && c.backLeft <= 0 ? c.stoppedFor + dt : 0;
       c.decT -= dt;
       if (c.decT <= 0) {
@@ -3451,16 +3457,12 @@ struct Motion::Impl {
         // A ring exit with no room ahead: go round again rather than stop on the ring (Marsa Malaz, exit 13889 to 4062
         // at -380,-626: ring car 11 stood on 5380 for its queued exit and the ring, whose 4058/4059 loop feeds that same
         // exit queue, locked behind it). The ring continuation is fixed, so no random draw.
-        // noRoom overwrites the wait link of the decision, even when it finds room (-1, the Cruiser): put it back whenever
-        // the exit is kept, or a car held by another car on a conflicting turn is recorded as waiting on the Cruiser.
-        const int why = whyDbg, room = roomDbg;
         if (o.yielding && paths[c.path].ring && !paths[c.path].conn && c.nextConn >= 0 && !paths[c.nextConn].ring &&
             noRoom(d, c.nextConn, B)) {
           int r = -1;
           for (int n : paths[c.path].nexts) if (paths[n].ring && (r < 0 || std::fabs(paths[n].turn) < std::fabs(paths[r].turn))) r = n;
           if (r >= 0) { c.nextConn = d.nextConn = r; o = evalDrv(d, B, false, 0, 0); }
-          else { whyDbg = why; roomDbg = room; }
-        } else { whyDbg = why; roomDbg = room; }
+        }
         leaveQueue(c, d, o, B);
         yieldMeeting(int(i), o);
         brakeForPair(int(i), o);
@@ -3470,15 +3472,16 @@ struct Motion::Impl {
         exitWeaveHold(int(i), o, B);  // ExitWeave.inl: slow for, then stand before, an exit drawn too late to give way
         c.waitingFor = dependency(o);
         followQueue(d, o, c.idle, c.follow);
-        c.roomDbg = roomDbg; c.why = o.yielding ? whyDbg : 0; c.yielding = o.yielding; c.gapDbg = o.gap; c.leaderDbg = o.leader; c.acc = o.acc; c.braking = o.acc < -0.7f || (o.yielding && c.speed < 1.0f);
-        bypassCheck(c, o, B, 0.05f);
+        c.roomDbg = o.reason.car; c.why = o.yielding ? o.reason.code() : 0; c.yielding = o.yielding; c.gapDbg = o.gap; c.leaderDbg = o.leader; c.acc = o.acc; c.braking = o.acc < -0.7f || (o.yielding && c.speed < 1.0f);
+        bypassCheck(c, o, B);
         sideLockCheck(c, o);
         bendMeetPass(c, o);
         turnPromiseKeep(c);  // TurnPromise.inl: a reversing car takes no pass over its retreat partner
         if (c.giveWay <= 0) unlockBack(c, o);
         easeBack(int(i));
         bendReliefPlan(int(i));
-        if (c.speed < 0.2f && (o.yielding || o.gap < 4.0f || (c.nextConn < 0))) c.idle += 0.05f; else c.idle = 0;
+        c.standing = c.speed < 0.2f && (o.yielding || o.gap < 4.0f || c.nextConn < 0);
+        if (!c.standing) c.idle = 0;
       }
       if (c.stun > 0) { c.stun -= dt; c.acc = -8.0f; c.braking = true; }
       if (bendReliefStep(int(i), dt, B, grid)) continue;
@@ -3546,7 +3549,9 @@ struct Motion::Impl {
     // despawn
     for (size_t i = 0; i < cars.size();) {
       Car& c = cars[i]; float dp = len(c.p - P.p);
-      bool kill = dp > 300.0f || (c.idle > 6.0f && c.nextConn < 0 && dp > 40.0f) || (c.idle > 60.0f && dp > 120.0f);
+      // Six seconds at a dead end. A car on a connector has no next turn either, but it can still drive on.
+      bool deadEnd = c.nextConn < 0 && !paths[c.path].conn;
+      bool kill = dp > 300.0f || (c.idle > 6.0f && deadEnd && dp > 40.0f) || (c.idle > 60.0f && dp > 120.0f);
       if (kill) {
         std::erase_if(passHolds, [&](const PassHoldMem& h) { return h.id == c.id || h.partner == c.id; });
         std::erase_if(backMarks, [&](const BackMark& h) { return h.id == c.id; });
@@ -3659,12 +3664,12 @@ struct Motion::Impl {
         const Car& q = cars[i];
         if (q.passId != kPlayerPass || (q.speed < 0.05f && q.acc <= 0) || q.stun > 0 ||
             !(sideBy(q.p, q.yaw, q.hl, P.p, true) || headOn(q.p, q.yaw, q.hl, P.p, P.yaw, true))) continue;
-        if (o.acc > -1.0f) { o.acc = -1.0f; o.yielding = true; o.leader = int(i); o.gap = 0; o.leaderV = 0; whyDbg = 6; }
+        if (o.acc > -1.0f) { o.acc = -1.0f; o.yielding = true; o.leader = int(i); o.gap = 0; o.leaderV = 0; o.reason = {Hold::Meeting}; }
         break;
       }
     ap.waitingFor = dependency(o);
     followQueue(d, o, ap.held, ap.follow);
-    ap.path = loc.path; ap.s = loc.s; ap.leaderDbg = o.leader; ap.gapDbg = o.gap; ap.yielding = o.yielding; ap.why = o.yielding ? whyDbg : 0; ap.roomDbg = roomDbg;
+    ap.path = loc.path; ap.s = loc.s; ap.leaderDbg = o.leader; ap.gapDbg = o.gap; ap.yielding = o.yielding; ap.why = o.yielding ? o.reason.code() : 0; ap.roomDbg = o.reason.car;
     // stationary-lane speed floor: never plan faster than the lane allows
     float a = o.acc, vt = std::min(o.vt, vSteer);
     if (vSteer < o.vt) a = std::min(a, 1.5f * (vSteer - sp));

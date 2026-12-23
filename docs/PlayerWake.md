@@ -51,8 +51,7 @@ the sweep missed that sample by a hair. That single spared pair retimed the flee
 262.7 s, 186 m from the Cruiser. Later in that retimed drive it also spared a car heading away ahead (dyaw 8 degrees, 417 s)
 and a car on another branch approaching from the side (dyaw 87-137 degrees, hits 3-38 m down its corridor, 520-523 s).
 None of these is the incident geometry, so `playerWakeBend` now gates the exception. Pairs the sweep test alone would
-spare but the bend class rejects are counted in `playerWakeExcluded` and keep the ghost. `-DPEARL_PLAYERWAKE_TRACE`
-prints one line per spared or excluded pair with its geometry (stage builds only).
+spare but the bend class rejects are counted in `playerWakeExcluded` and keep the ghost.
 
 After the fix the key 7 / 12345 drive spares nothing in 1,200 s (134 excluded pair checks, 0 spared), reproduces the
 stock rule exactly (8,489.2 m, peak braking 9.50 m/s^2) and the incident spares the same 3 pairs as before.

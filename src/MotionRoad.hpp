@@ -103,8 +103,10 @@ inline float laneOffset(const Way& w, int lane) {
   return isOneway(w) ? (float(lane) - 0.5f * float(n - 1)) * lw : (float(lane) + 0.5f) * lw;
 }
 
+constexpr int64_t kGewanDeck = 1034237765, kGewanEntry = 1034237764, kGewanExit = 1050980426;
 // m/s
 inline float speedLimit(const Way& w) {
+  if (w.id == kGewanEntry) return 30 / 3.6f;  // the surveyed 30 board at the fork; the map has no limit here
   float ms = motionTagNum(w, "maxspeed", 0);
   if (ms > 5) return std::min(ms, 130.0f) / 3.6f;
   switch (roadRank(w)) {
@@ -128,7 +130,6 @@ inline bool isQanatCrest(const Way& w) { return w.id == 256499053 || w.id == 256
 // Gewan uses the surveyed deck stations. kGewanEntryL is the original grade
 // station of the abutment. Referencing from the deck keeps its entire
 // profile (including the pylons and exit) fixed as the approach length changes.
-constexpr int64_t kGewanDeck = 1034237765, kGewanEntry = 1034237764, kGewanExit = 1050980426;
 constexpr float kGewanPylonS[2] = {88.f, 174.f}, kGewanDeckY = 8.80f, kGewanEntryL = 114.5f, kGewanDeckL = 208.6f, kGewanExitL = 201.9f;
 inline bool isGewanRamp(const Way& w) { return w.id == kGewanEntry || w.id == kGewanExit; }
 inline float gewanGrade(float c) {

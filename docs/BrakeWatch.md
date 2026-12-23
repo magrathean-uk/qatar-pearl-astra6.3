@@ -72,7 +72,9 @@ and was dropped.
 With the fix from 501 s, 641 sees 578 at 2.25 m and 4.96 m/s, brakes at -9.5 and
 stops at s 0.57 instead of 1.47; after its 0.25 m back-off it keeps 578 as
 leader and stays put, so 578 can pass. At 511.3 s, standing 6 s on a connector
-more than 40 m from the Cruiser, 641 is retired by the existing despawn rule.
+more than 40 m from the Cruiser, 641 was retired by the despawn rule of the time.
+That rule is now for dead ends only: a car standing on a connector stays for 60 s
+and is removed only beyond 120 m.
 
 ## Tightwatch gates (Linux, hostman project pearl-tightwatch)
 

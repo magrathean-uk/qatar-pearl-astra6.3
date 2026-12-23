@@ -27,11 +27,11 @@ bool turnStandPilot(const DrvOut& o) {
     for (const Car& q : cars) if (q.id == ap.turnStandCar && turnStandHeld(q)) live = true;
     if (!live) ap.turnStandCar = 0;
   }
-  if (ap.turnStandCar || !o.yielding || whyDbg < 100000 || whyDbg >= 200000) return false;
-  const int k = roomDbg;
+  if (ap.turnStandCar || !o.yielding || o.reason.kind != Hold::Occupied) return false;
+  const int k = o.reason.car;
   if (k < 0 || k >= int(cars.size())) return false;
   Car& q = cars[k];
-  if (q.path != whyDbg - 100000) return false;
+  if (q.path != o.reason.conn) return false;
   turnstand::Facts f;
   f.sweep = !pilotSweep.empty();
   f.speed = std::fabs(P.u);

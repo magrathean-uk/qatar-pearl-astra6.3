@@ -66,20 +66,9 @@ bool turnForkMeet(int a, float sa, float ahl, float ahw, int b, float sb, float 
   }
 }
 
-bool turnForkHold(const Drv& d, int conn, int i, int turn, float from, int order) const {
-#ifdef PEARL_TURNFORK_TRACE
-  std::fprintf(stderr, "turnfork t=%.2f car %u conn %d holds for car %u turn %d from %.2f order %d\n",
-               simTime, d.id, conn, cars[i].id, turn, from, order);
-#else
-  (void)d; (void)conn; (void)from; (void)order;
-#endif
-  roomDbg = i; whyDbg = 100000 + turn;
-  return true;
-}
-
-bool turnForkBlocked(const Drv& d, int conn, const std::vector<Body>&) const {
-  if (d.self < 0 || d.self >= int(cars.size())) return false;  // traffic only
-  if (!turnForkEntry(conn)) return false;
+Reason turnForkBlocked(const Drv& d, int conn, const std::vector<Body>&) const {
+  if (d.self < 0 || d.self >= int(cars.size())) return {};  // traffic only
+  if (!turnForkEntry(conn)) return {};
   const Path& C = paths[conn];
   const float hl = d.hl + kTurnForkClear, hw = d.hw + kTurnForkClear;
   for (int i = 0; i < int(cars.size()); ++i) {
@@ -92,15 +81,15 @@ bool turnForkBlocked(const Drv& d, int conn, const std::vector<Body>&) const {
       if (!turnForkPair(conn, next, turn, d.hl)) continue;
       const float from = turnForkFrom(q, turn);
       if (from < 0 || waitsOn(i, d.self) || !turnForkMeet(conn, 0, hl, hw, turn, from, q.hl, q.hw)) continue;
-      return turnForkHold(d, conn, i, turn, from, 1);
+      return {Hold::Occupied, turn, i};
     }
     // 2. q enters first; its ring turn gives way to our entry.
     for (int next : paths[paths[turn].to].nexts) {
       if (!turnForkPair(turn, next, conn, q.hl)) continue;
       const float from = turnForkFrom(q, turn);
       if (from < 0 || waitsOn(i, d.self) || !turnForkMeet(conn, 0, hl, hw, turn, from, q.hl, q.hw)) continue;
-      return turnForkHold(d, conn, i, turn, from, 2);
+      return {Hold::Occupied, turn, i};
     }
   }
-  return false;
+  return {};
 }

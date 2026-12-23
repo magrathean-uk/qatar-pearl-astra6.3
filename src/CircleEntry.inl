@@ -23,12 +23,12 @@ bool circleEntryWaits(int i, uint32_t id) const {
 // A standing car whose body lies in the swept path of our entry turn
 // cannot be passed, only waited for. Starting the turn anyway leaves us
 // stopped across its way while it gives way to the turn we occupy.
-bool circleEntryBlocked(const Drv& d, int conn) const {
-  if (d.self < 0 || d.self >= int(cars.size())) return false;  // traffic only
+Reason circleEntryBlocked(const Drv& d, int conn) const {
+  if (d.self < 0 || d.self >= int(cars.size())) return {};  // traffic only
   const Path& C = paths[conn];
-  if (paths[d.path].ring || paths[d.path].conn || !paths[C.to].ring) return false;
+  if (paths[d.path].ring || paths[d.path].conn || !paths[C.to].ring) return {};
   const Car& c = cars[d.self];
-  if (c.nextConn != conn) return false;
+  if (c.nextConn != conn) return {};
   for (int i = 0; i < int(cars.size()); ++i) {
     const Car& q = cars[i];
     if (i == d.self || q.speed >= 0.3f || q.backLeft > 0) continue;
@@ -42,14 +42,11 @@ bool circleEntryBlocked(const Drv& d, int conn) const {
     const Obb other = mkObb(q.p, q.yaw, q.hl, q.hw);
     for (const FS& f : fs) {
       V2 n; float depth;
-      if (satObb(mkObb(f.p, yawOf(f.t), d.hl + kEntryClear, d.hw + kEntryClear), other, n, depth)) {
-        roomDbg = i;
-        whyDbg = 100000 + q.path;
-        return true;
-      }
+      if (satObb(mkObb(f.p, yawOf(f.t), d.hl + kEntryClear, d.hw + kEntryClear), other, n, depth))
+        return {Hold::Occupied, q.path, i};
     }
   }
-  return false;
+  return {};
 }
 
 // A driver inside comfortable braking distance of its line counts as
@@ -78,11 +75,7 @@ bool circleEntryMustStop(const Drv& d, int conn, float stop) const {
         const Obb body = mkObb(a.p, yawOf(a.t), d.hl, d.hw);
         for (const FS& f : fs) {
           V2 n; float depth;
-          if (len(f.p - a.p) < d.hl + q.hl + 1 && satObb(body, mkObb(f.p, yawOf(f.t), q.hl, q.hw), n, depth)) {
-            roomDbg = i;
-            whyDbg = 100000 + c2;
-            return true;
-          }
+          if (len(f.p - a.p) < d.hl + q.hl + 1 && satObb(body, mkObb(f.p, yawOf(f.t), q.hl, q.hw), n, depth)) return true;
         }
       }
     }

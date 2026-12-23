@@ -11,8 +11,8 @@ movement before a driver takes the gap.
 After ten seconds of stopped pilot time, follow the current wait edges
 by stable vehicle ID. Every traffic car on the chain must have been
 waiting at less than 0.1 m/s for at least 1.5 seconds of physics time.
-The older idle counter runs at different rates for different decision
-intervals. A missing, moving or reversing vehicle breaks the chain.
+`Car::stoppedFor` measures that wait. `Car::idle` counts the same physics
+time, but it also runs in a queue, at a dead end and while backing. A missing, moving or reversing vehicle breaks the chain.
 If the chain repeats upstream, only the repeated part may use the new
 cycle decisions. If it returns to the pilot, the pilot is in the cycle.
 

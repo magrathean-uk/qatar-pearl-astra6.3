@@ -52,9 +52,6 @@ bool playerWakeSpare(const Drv& d, const Body& b, const FS& f) const {
 #else
   if (!playerWakeBase(d, b, f)) return false;
   if (playerWakeBend(d, f)) return true;
-#ifdef PEARL_PLAYERWAKE_TRACE
-  playerWakeTrace("excluded", d, b, f);
-#endif
   ++playerWakeExcluded;
   return false;
 #endif
@@ -89,29 +86,9 @@ bool playerWakeBend(const Drv& d, const FS& f) const {
   return dot(h, rel * (-1.0f / dist)) >= kWakeFacing && dot(h, f0) <= kWakeOpposed;
 }
 
-#ifdef PEARL_PLAYERWAKE_TRACE
-// Diagnostics only (stage builds): one line per spared pair with its geometry.
-void playerWakeTrace(const char* src, const Drv& d, const Body& b, const FS& f) const {
-  const float gd = len(b.p - P.p);
-  size_t at = 0; while (at + 1 < pilotSweep.size() && pilotSweep[at].d < gd) ++at;
-  const auto& a = pilotSweep[at];
-  const V2 f0 = pilotSweep.front().box.f;
-  const float turnAt = std::atan2(cross(f0, a.box.f), dot(f0, a.box.f)) * 57.2958f;
-  const float turnEnd = std::atan2(cross(f0, pilotSweep.back().box.f), dot(f0, pilotSweep.back().box.f)) * 57.2958f;
-  const V2 rel = d.p - P.p, toP = (P.p - d.p) * (1.0f / std::max(len(P.p - d.p), 1e-3f));
-  std::printf("WAKE %s T %.3f car %u v %.2f path %d next %d | ap path %d next %d | dyaw %.1f turnAt %.1f turnEnd %.1f ghostLat %.2f gd %.1f fd %.1f | car ahead %.1f lat %.1f facing %.2f sweepEnd %.1f\n",
-              src, simTime, d.id, d.speed, d.path, d.nextConn, ap.path, ap.next, wrap(d.yaw - P.yaw) * 57.2958f, turnAt, turnEnd,
-              dot(b.p - a.box.c, perp(a.box.f)), gd, f.d, dot(rel, fwd2(P.yaw)), dot(rel, rgt2(P.yaw)), dot(fwd2(d.yaw), toP),
-              pilotSweep.back().d);
-}
-#endif
-
 // evalDrv's coarse corridor scan (hook in src/Motion.cpp).
 bool playerWakeClear(const Drv& d, const Body& b, const FS& f) const {
   if (!playerWakeSpare(d, b, f)) return false;
-#ifdef PEARL_PLAYERWAKE_TRACE
-  playerWakeTrace("coarse", d, b, f);
-#endif
   ++playerWakeSpared;
   return true;
 }
@@ -136,9 +113,6 @@ void playerWakeBrakeWatch(const Drv& d, const std::vector<FS>& fs, const std::ve
           if (!brakeWatchHit(f.p, f.t, b.p, b.yaw, b.hl, b.hw, d.hl, d.hw) || std::fabs(b.h - f.h) > 2.5f) continue;
           met = true;
           if (!playerWakeSpare(d, b, f)) { spare = false; break; }
-#ifdef PEARL_PLAYERWAKE_TRACE
-          playerWakeTrace("fine", d, b, f);
-#endif
         }
         if (met && spare) { ++left; continue; }
       }

@@ -59,7 +59,7 @@ MedinaStop medinaStop(const Driver& d) const {
 }
 
 static constexpr float medinaBrake = 2.5f, medinaMargin = .9f;
-static constexpr int medinaWait = 8;
+static constexpr int medinaWait = int(Hold::Medina);
 void fitMedinaSpawn(Car& c) const {
   // A car first published late in amber has no braking history, just
   // like a red spawn. Both need a feasible initial approach speed.
@@ -88,5 +88,5 @@ void brakeForMedina(const Drv& d, DrvOut& o, float& acc) const {
   if (a >= acc) return; // never release an existing queue or crossing hold
   acc = a;
   o.yielding = true;
-  whyDbg = medinaWait;
+  o.reason = {Hold::Medina};
 }

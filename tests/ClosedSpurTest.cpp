@@ -110,8 +110,8 @@ Decision decide(Motion& m, const Site& j, Stage st) {
   Sim::Drv d{0, c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, c.lat, c.hl, c.hw, c.vScale, c.T, c.id};
   Sim::DrvOut o = s.evalDrv(d, B, false, 0, 0);
   Decision r;
-  r.why2 = o.yielding && s.whyDbg == 2 && s.roomDbg == 1;
-  r.stalled = r.why2 && s.closedSpurStalled(c, s.roomDbg);
+  r.why2 = o.yielding && o.reason.kind == Sim::Hold::NoRoom && o.reason.car == 1;
+  r.stalled = r.why2 && s.closedSpurStalled(c, o.reason.car);
   s.leaveQueue(c, d, o, B);
   r.next = c.nextConn;
   r.kept = c.nextConn == before.nextConn;

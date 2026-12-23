@@ -258,6 +258,18 @@ int main(int argc, char** argv) {
   CHECK(withKey(plan, "signal_r").empty() && withKey(plan, "signal_g").empty(), "a generic signal head shows a fixed colour");
   for (const Vertex& v : makeTemplate("signal_off").v) if (v.mat == Lamp) { CHECK(false, "the unlit signal head has a lamp"); break; }
   CHECK(withKey(plan, "speed_").size() >= 8 && withKey(plan, "yield").size() >= 20 && withKey(plan, "blade_").size() >= 8, "speed %zu yield %zu blades %zu", withKey(plan, "speed_").size(), withKey(plan, "yield").size(), withKey(plan, "blade_").size());
+  // a speed board states the limit traffic drives by on its road, to the nearest panel
+  for (const Placement& p : plan) {
+    const int posted = p.key == "gewan_30" ? 30 : p.key.rfind("speed_", 0) == 0 ? std::atoi(p.key.c_str() + 6) : 0;
+    if (!posted) continue;
+    bool agrees = false;
+    for (const Way& w : map.ways) if (w.id == p.way && w.get("pearl") == "road") agrees |= std::fabs(speedLimit(w) * 3.6f - float(posted)) < 5.f;
+    CHECK(agrees, "%s at %.1f,%.1f on way %lld differs from the limit traffic uses", p.key.c_str(), p.p.x, p.p.z, (long long)p.way);
+  }
+  {   // Corso Venezia, 145 m, two-way: one 25 board for each direction
+    std::vector<const Placement*> v; for (const Placement* p : withKey(plan, "speed_25")) if (p->way == 256498978) v.push_back(p);
+    CHECK(v.size() == 2 && dot(forward(v[0]->yaw), forward(v[1]->yaw)) < -0.5f, "Corso Venezia has %zu speed boards, want one each way", v.size());
+  }
   CHECK(uniqueKeys.size() >= 20, "only %zu sign kinds placed", uniqueKeys.size());
   {   // no run of identical signs: no key within 6 m of itself, blades 45 m apart
     size_t close = 0;

@@ -42,9 +42,7 @@ its line. A car that waits on us directly or through its leader chain
 (`waitsOn`) is ignored. Other decks and cars over 60 m away are ignored too.
 A driver waiting at its own line never blocks another waiting driver, so this
 rule cannot form a wait cycle by itself. The wait is recorded as
-`why=100000+turn` with `roomDbg` set, like an occupied conflicting turn.
-Build with `-DPEARL_TURNFORK_TRACE` to print every hold to stderr (time, car,
-turn, the other car and its turn, place on it, arrival order).
+`why=100000+turn` and names the other car, like an occupied conflicting turn.
 
 Traffic only. The Cruiser keeps its own rules. Moving traffic, priorities, pair
 forecasts, corridors, passes, withdrawals and contact checks are unchanged.
