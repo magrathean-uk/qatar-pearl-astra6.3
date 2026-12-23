@@ -174,9 +174,9 @@ void contact(const MapData& map) {
     for (const auto& f:absent)
       if (f.kind==FixtureKind::Gate) check(length(p-f.p)>.001f,"no ghost wall with the survey disabled");
   });
-  auto drive=[&](Vec3 wall,Vec3 dir) {
+  auto drive=[&](Vec3 wall,Vec3 dir,float run=8.f) {
     float yaw=std::atan2(dir.x,-dir.z);
-    m.reset(wall-dir*8.f,yaw);
+    m.reset(wall-dir*run,yaw);
     float closest=10;
     for (int i=0;i<360;++i) {
       Controls c;
@@ -205,7 +205,8 @@ void contact(const MapData& map) {
   worst=-10;
   for (int i=0;i<=100;++i) worst=std::max(worst,wallGap(tall+(low-tall)*(i*.01f)));
   check(worst<.08f,"no open section along the near leaf");
-  drive(h::seat(0,.30f,2.09f),h::inward());
+  // Straight between the pier and the lantern, from this side of the street lamp 8 m out.
+  drive(h::seat(0,.30f,2.09f),h::inward(),4.5f);
 }
 
 // Rasterise the near geometry with the renderer's basis, opaque on both
