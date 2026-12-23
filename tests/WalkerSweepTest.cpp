@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <vector>
 using namespace pearl;
+namespace pearl { void buildSigns(Scene&, const MapData&) {} }  // owned by the Signs layer; no-op here only
 
 int main(int argc, char** argv) {
   if (argc < 3) { std::fprintf(stderr, "usage: %s <map> <out.txt>\n", argv[0]); return 2; }

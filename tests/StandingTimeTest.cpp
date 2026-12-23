@@ -1,7 +1,7 @@
 // How long a car has stood, and what removes it, on the real map. Cars are placed through Motion's private state.
 // 1. Standing time is physics time: the same for every place in the fleet and every step length.
 // 2. A car standing on a turn is not removed in front of the player within 120 m, however long it stands. Behind the
-//    player or farther off it goes after ten seconds. One at a dead end goes after six.
+//    player or farther off it goes after six seconds, like one at a dead end.
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wsubobject-linkage"
 #endif
@@ -75,9 +75,9 @@ int main() {
   };
   check("a car stands on a turn 50 m ahead for 59 s: it stays", stays(turn, 59, 50));
   check("70 s on a turn 110 m ahead: it stays", stays(turn, 70, 110));
-  check("9 s on a turn 130 m ahead: it stays", stays(turn, 9, 130));
-  check("11 s on a turn 130 m ahead: it goes", !stays(turn, 11, 130));
-  check("11 s on a turn 50 m behind: it goes", !stays(turn, 11, 50, false));
+  check("5 s on a turn 130 m ahead: it stays", stays(turn, 5, 130));
+  check("7 s on a turn 130 m ahead: it goes", !stays(turn, 7, 130));
+  check("7 s on a turn 50 m behind: it goes", !stays(turn, 7, 50, false));
   check("70 s on a turn 30 m behind: it stays", stays(turn, 70, 30, false));
   check("5 s at a dead end 50 m away: it stays", stays(ends[0], 5, 50));
   check("7 s at a dead end 50 m away: it goes", !stays(ends[0], 7, 50));

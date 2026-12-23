@@ -3565,12 +3565,12 @@ struct Motion::Impl {
     // despawn
     for (size_t i = 0; i < cars.size();) {
       Car& c = cars[i]; float dp = len(c.p - P.p);
-      // Six seconds at a dead end. A car on a connector has no next turn either, but it can still drive on, so it is
-      // never taken away in front of the player. Out of sight it goes after ten seconds: two cars that locked in the
-      // middle of a junction would otherwise wait there for the player to join the queue.
-      const bool turning = paths[c.path].conn, unseen = dp > 120.0f || (dp > 40.0f && dot(fwd2(P.yaw), c.p - P.p) < 0);
-      bool kill = dp > 300.0f || (c.idle > 6.0f && c.nextConn < 0 && !turning && dp > 40.0f) ||
-                  (c.stood > 10.0f && turning && unseen) || (c.idle > 60.0f && dp > 120.0f);
+      // A car that has nowhere to go leaves after six seconds: one at a dead end, and one that stands in the middle of a
+      // turn, because two that lock there would wait for the player to join their queue. The second kind could still
+      // drive on, so it is never taken away in front of the player within 120 m.
+      const bool turning = paths[c.path].conn, unseen = dp > 120.0f || dot(fwd2(P.yaw), c.p - P.p) < 0;
+      bool kill = dp > 300.0f || (c.idle > 6.0f && c.nextConn < 0 && dp > 40.0f && (!turning || unseen)) ||
+                  (c.idle > 60.0f && dp > 120.0f);
       if (kill) {
         std::erase_if(passHolds, [&](const PassHoldMem& h) { return h.id == c.id || h.partner == c.id; });
         std::erase_if(backMarks, [&](const BackMark& h) { return h.id == c.id; });
