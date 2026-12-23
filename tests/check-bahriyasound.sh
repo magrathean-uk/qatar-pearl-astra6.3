@@ -10,8 +10,8 @@ else out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-bahriya.XXXXXX"); keep=0; fi
 cleanup() { [ "$keep" = 1 ] || rm -rf "$out"; }
 trap cleanup EXIT
 fail() { echo "FAIL: $*"; exit 1; }
-"${CXX:-c++}" -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Werror tools/film/VeneziaSound.cpp -o "$out/venezia-sound"
-"${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra -Werror tests/VeneziaSoundTest.cpp -o "$out/venezia-test"
+"${CXX:-c++}" -std=c++23 -O2 -ffp-contract=off -Wall -Wextra -Werror tools/film/VeneziaSound.cpp -o "$out/venezia-sound"
+"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Werror tests/VeneziaSoundTest.cpp -o "$out/venezia-test"
 rm -rf "$out/f30" "$out/junk" "$out/stems"; mkdir -p "$out/f30" "$out/junk" "$out/stems"
 "$out/venezia-test" fixtures "$out/f30" 30
 "$out/venezia-test" fixtures "$out/junk" 30 --junk

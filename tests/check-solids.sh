@@ -9,6 +9,6 @@ mkdir -p "$out"
 echo "Build folder $out"
 export out CXX="${CXX:-c++}"
 printf '%s\n' tests/SolidsTest.cpp src/{Map,Motion,Roads,Districts,Landmarks,Signs,SignsModels,StreetLife,StreetLifeModels}.cpp src/Landscape*.cpp |
-    xargs -P 4 -n 1 bash -ec '"$CXX" -std=c++20 -O2 -Wall -Wextra -Werror -Isrc -c "$1" -o "$out/${1##*/}.o"' _
+    xargs -P 4 -n 1 bash -ec '"$CXX" -std=c++23 -O2 -Wall -Wextra -Werror -Isrc -c "$1" -o "$out/${1##*/}.o"' _
 "$CXX" "$out"/*.o -o "$out/check"
 "$out/check"

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-driverinput.XXXXXXXX")
 trap 'rm -f "$out/check"; rmdir "$out"' EXIT
-"${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -Isrc -x c++ -o "$out/check" - <<'CPP'
+"${CXX:-c++}" -std=c++23 -Wall -Wextra -Werror -Isrc -x c++ -o "$out/check" - <<'CPP'
 #include "CaptureOptions.hpp"
 #include <cassert>
 using namespace pearl::capture;

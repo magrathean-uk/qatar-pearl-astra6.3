@@ -6,6 +6,6 @@ cd "$(dirname "$0")/.."
 CXX="${CXX:-c++}"
 out="$(mktemp -d "${TMPDIR:-/tmp}/cabin-check.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
-"$CXX" -std=c++20 -O2 -Wall -Wextra -Isrc src/Vehicles.cpp src/Motion.cpp tests/CabinTest.cpp -o "$out/cabin-test"
+"$CXX" -std=c++23 -O2 -Wall -Wextra -Isrc src/Vehicles.cpp src/Motion.cpp tests/CabinTest.cpp -o "$out/cabin-test"
 if [ -n "${CABIN_VIEW_DIR:-}" ]; then mkdir -p "$CABIN_VIEW_DIR"; "$out/cabin-test" "$CABIN_VIEW_DIR"; else "$out/cabin-test"; fi
 echo "check-cabin: ok"

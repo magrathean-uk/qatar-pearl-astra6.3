@@ -16,6 +16,6 @@ else
 fi
 objects=()
 for layer in Map Terrain Roads Districts Landmarks; do objects+=("$build/obj/$layer.o"); done
-xcrun clang++ -std=c++20 -O2 -I"$root/src" -I"$root/tools/recess" "$root/tests/native-recessfile.cpp" "${objects[@]}" \
+xcrun clang++ -std=c++23 -O2 -I"$root/src" -I"$root/tools/recess" "$root/tests/native-recessfile.cpp" "${objects[@]}" \
   -o "$out/native-recessfile"
 "$out/native-recessfile" "$root/assets/pearl.map" "$root/assets/ambient/recess.pao"

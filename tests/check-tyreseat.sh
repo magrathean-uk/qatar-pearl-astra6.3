@@ -6,6 +6,6 @@ cd "$(dirname "$0")/.."
 CXX="${CXX:-c++}"
 out="$(mktemp -d "${TMPDIR:-/tmp}/tyreseat-check.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
-"$CXX" -std=c++20 -O1 -Wall -Wextra -Isrc src/Vehicles.cpp src/Motion.cpp tests/TyreSeatTest.cpp -o "$out/tyreseat-test"
+"$CXX" -std=c++23 -O1 -Wall -Wextra -Isrc src/Vehicles.cpp src/Motion.cpp tests/TyreSeatTest.cpp -o "$out/tyreseat-test"
 "$out/tyreseat-test"
 echo "check-tyreseat: ok"

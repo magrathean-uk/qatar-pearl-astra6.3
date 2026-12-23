@@ -10,7 +10,7 @@ dir=$(cd "$1" && pwd)
 if [[ $# -eq 2 ]]; then
   bed=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 else
-  c++ -std=c++20 -O2 -ffp-contract=off "$here/Waterfront.cpp" -o "$dir/Waterfront"
+  c++ -std=c++23 -O2 -ffp-contract=off "$here/Waterfront.cpp" -o "$dir/Waterfront"
   bed=$dir/waterfront.wav
   "$dir/Waterfront" "$bed" >"$dir/waterfront.log"
 fi

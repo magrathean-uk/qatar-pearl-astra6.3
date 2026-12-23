@@ -16,7 +16,7 @@ mkdir -p "$out/lib" "$out/on" "$out/off"
 { printf 'lib %s\n' src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Landmarks.cpp
   echo "on tests/PlayerWakeTest.cpp"; echo "off tests/PlayerWakeTest.cpp"; } |
   xargs -n 2 -P "$jobs" bash -ec '
-    flags="-std=c++20 -O3 -Isrc -Itests -DPEARL_WORLD_MEASURE"
+    flags="-std=c++23 -O3 -Isrc -Itests -DPEARL_WORLD_MEASURE"
     case $1 in on) flags+=" -fno-access-control ${PLAYERWAKE_FLAGS:-}" ;; off) flags+=" -fno-access-control -DPEARL_PLAYERWAKE_OFF" ;; esac
     "$CXX" $flags -c "$2" -o "$out/$1/$(basename "$2").o"' _ || { echo "Build failed"; exit 2; }
 "$CXX" "$out"/lib/*.o "$out"/on/*.o -o "$out/on/check" && "$CXX" "$out"/lib/*.o "$out"/off/*.o -o "$out/off/check" || exit 2

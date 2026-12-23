@@ -7,6 +7,6 @@ trap 'rm -f "$out"/*.o "$out/attendant"; rmdir "$out"' EXIT
 export out CXX=${CXX:-c++}
 printf '%s\n' src/Map.cpp src/Roads.cpp src/Terrain.cpp src/Districts.cpp src/Signs{,Models}.cpp \
   src/Landscape*.cpp src/StreetLife{,Models}.cpp tests/TeatroAttendantTest.cpp |
-  xargs -P 4 -n 1 bash -ec '"$CXX" -std=c++20 -O1 -Wall -Wextra -Werror -Isrc -c "$1" -o "$out/${1##*/}.o"' _
+  xargs -P 4 -n 1 bash -ec '"$CXX" -std=c++23 -O1 -Wall -Wextra -Werror -Isrc -c "$1" -o "$out/${1##*/}.o"' _
 "$CXX" "$out"/*.o -o "$out/attendant"
 "$out/attendant"

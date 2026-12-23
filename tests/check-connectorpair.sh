@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-connectorpair.XXXXXX")
 trap 'rm -rf "$out"' EXIT
-flags=(-std=c++20 -O2 -Wall -Wextra -Isrc -DPEARL_WORLD_MEASURE)
+flags=(-std=c++23 -O2 -Wall -Wextra -Isrc -DPEARL_WORLD_MEASURE)
 srcs=(src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Landmarks.cpp)
 for f in "${srcs[@]}"; do "${CXX:-c++}" "${flags[@]}" -c "$f" -o "$out/$(basename "$f").o"; done
 "${CXX:-c++}" "${flags[@]}" -fno-access-control -c tests/ConnectorPairTest.cpp -o "$out/probe.o"

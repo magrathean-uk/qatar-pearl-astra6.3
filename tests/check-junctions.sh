@@ -7,5 +7,5 @@ set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-junctions.XXXXXX")
 trap 'rm -rf "$out"' EXIT
-"${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra -Isrc tests/JunctionFlowTest.cpp src/Motion.cpp src/Map.cpp -o "$out/check-junctions"
+"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Isrc tests/JunctionFlowTest.cpp src/Motion.cpp src/Map.cpp -o "$out/check-junctions"
 "$out/check-junctions" "$@"

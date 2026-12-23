@@ -34,7 +34,7 @@ kernel void waterChart(texture2d<float> mirror [[texture(0)]], device float4* ou
 METAL
 xcrun -sdk macosx metal -I"$root/src" -c "$out/chart.metal" -o "$out/chart.air"
 xcrun -sdk macosx metallib "$out/chart.air" -o "$out/Pearl.metallib"
-xcrun clang++ -std=c++20 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-wateroptics.mm" \
+xcrun clang++ -std=c++23 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-wateroptics.mm" \
     "$root/src/Renderer.mm" -framework Foundation -framework Metal -framework QuartzCore \
     -framework ImageIO -framework CoreGraphics -o "$out/native-wateroptics"
 mkdir "$out/sky"

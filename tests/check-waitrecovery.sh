@@ -12,7 +12,7 @@ export out CXX=${CXX:-c++} mode=${1:-}
 sources=(tests/WaitRecoveryTest.cpp src/Motion.cpp src/Map.cpp src/Landscape*.cpp
          src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Landmarks.cpp)
 printf '%s\n' "${sources[@]}" | xargs -n 1 -P "$jobs" bash -ec '
-  "$CXX" -std=c++20 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$out/${1##*/}.o"
+  "$CXX" -std=c++23 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$out/${1##*/}.o"
 ' _
 "$CXX" "$out"/*.o -o "$out/check"
 status=0

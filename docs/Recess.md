@@ -74,7 +74,7 @@ bash tools/recess/build.sh export "$d/export" "$obj"
 "$d/export" assets/pearl.map "$d/recess.mesh"
 bash tools/recess/build.sh bake "$d/bake"
 "$d/bake" "$d/recess.mesh" "$d/smoke.pao" 8 8
-c++ -std=c++20 -O2 -Isrc -Itools/recess tests/RecessTest.cpp -o "$d/test"
+c++ -std=c++23 -O2 -Isrc -Itools/recess tests/RecessTest.cpp -o "$d/test"
 "$d/test" map "$d"
 ```
 

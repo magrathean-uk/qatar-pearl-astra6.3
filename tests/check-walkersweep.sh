@@ -12,9 +12,9 @@ sed -e 's/for (int e = r\.first\[k\]; e < r\.first\[k + 1\]; e++) {/for (int e =
     -e 's/const size_t i = size_t(r\.edge\[size_t(e)\]), j/const size_t i = size_t(e), j/' src/StreetLife.cpp > "$out/whole/StreetLife.cpp"
 [ "$(diff src/StreetLife.cpp "$out/whole/StreetLife.cpp" | grep -c '^>')" = 2 ] || { echo "ring walk not found in src/StreetLife.cpp"; exit 1; }
 for s in tests/WalkerSweepTest.cpp src/StreetLifeModels.cpp src/Roads.cpp src/Map.cpp src/StreetLife.cpp; do
-  "$CXX" -std=c++20 -O2 -Wall -Wextra -Isrc -c "$s" -o "$out/$(basename "$s" .cpp).o"
+  "$CXX" -std=c++23 -O2 -Wall -Wextra -Isrc -c "$s" -o "$out/$(basename "$s" .cpp).o"
 done
-"$CXX" -std=c++20 -O2 -Isrc -c "$out/whole/StreetLife.cpp" -o "$out/whole/StreetLife.o"
+"$CXX" -std=c++23 -O2 -Isrc -c "$out/whole/StreetLife.cpp" -o "$out/whole/StreetLife.o"
 common=("$out"/{WalkerSweepTest,StreetLifeModels,Roads,Map}.o)
 "$CXX" "${common[@]}" "$out/StreetLife.o" -o "$out/banded"
 "$CXX" "${common[@]}" "$out/whole/StreetLife.o" -o "$out/reference"

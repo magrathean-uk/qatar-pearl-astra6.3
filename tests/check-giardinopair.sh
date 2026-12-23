@@ -30,6 +30,6 @@ if [[ ${1:-} == --survey ]]; then
     exit 0
 fi
 
-"${CXX:-c++}" -std=c++20 -O1 -Wall -Wextra -Werror -Isrc \
+"${CXX:-c++}" -std=c++23 -O1 -Wall -Wextra -Werror -Isrc \
     tests/GiardinoPairTest.cpp src/Districts.cpp src/Map.cpp -o "$out/check"
 "$out/check" "$@"

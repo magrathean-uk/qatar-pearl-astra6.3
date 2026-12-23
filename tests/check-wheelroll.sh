@@ -6,6 +6,6 @@ cd "$(dirname "$0")/.."
 CXX="${CXX:-c++}"
 out="$(mktemp -d "${TMPDIR:-/tmp}/wheelroll-check.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
-"$CXX" -std=c++20 -O2 -Wall -Wextra -Isrc src/Motion.cpp tests/WheelRollTest.cpp -o "$out/wheelroll-test"
+"$CXX" -std=c++23 -O2 -Wall -Wextra -Isrc src/Motion.cpp tests/WheelRollTest.cpp -o "$out/wheelroll-test"
 "$out/wheelroll-test"
 echo "check-wheelroll: ok"

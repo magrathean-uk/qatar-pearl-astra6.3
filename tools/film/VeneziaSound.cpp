@@ -3,7 +3,7 @@
 // The four driving shots (slip, pass, nobili, disc) use the simulator's own synchronised <key>-<fps>.wav clips at their exact
 // shot offsets. The five static shots ignore their capture audio and get synthesised ambience. Every random draw is its own
 // statement so GCC and Clang render the same events.
-// Build: c++ -std=c++20 -O2 -ffp-contract=off tools/film/VeneziaSound.cpp -o venezia-sound
+// Build: c++ -std=c++23 -O2 -ffp-contract=off tools/film/VeneziaSound.cpp -o venezia-sound
 // Use:   venezia-sound SHOTS_DIR OUT.wav [--fps 30] [--stems DIR] [--seed N] [--target LUFS] [--bahriya]
 // --bahriya swaps in the eastern Bahriya scene mix (own seed, scenes, levels and clip perspectives) on the same keys and timing.
 #include <algorithm>

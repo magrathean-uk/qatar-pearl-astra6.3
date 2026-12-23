@@ -7,5 +7,5 @@ out="${TMPDIR:-/tmp}/pearl-bluebooth-test.$$"
 trap 'rm -f "$out"' EXIT
 hooked=""
 grep -q '#include "BlueBooth.hpp"' src/SignsModels.cpp && hooked="-DBLUEBOOTH_HOOKED"
-${CXX:-c++} -std=c++20 -O2 -Wall -Wextra -Isrc $hooked tests/BlueBoothTest.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Map.cpp -o "$out"
+${CXX:-c++} -std=c++23 -O2 -Wall -Wextra -Isrc $hooked tests/BlueBoothTest.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Map.cpp -o "$out"
 "$out" assets/pearl.map

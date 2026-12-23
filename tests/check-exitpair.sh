@@ -25,7 +25,7 @@ build() {  # source dir, object dir
   mkdir -p "$2"
   local s=$1
   printf '%s\n' tests/ExitPairTest.cpp "$s"/Map.cpp "$s"/Landscape*.cpp "$s"/Signs.cpp "$s"/SignsModels.cpp "$s"/Roads.cpp "$s"/Landmarks.cpp |
-    xargs -n 1 -P "$jobs" bash -ec '"$CXX" -std=c++20 -O3 -fno-access-control -I"$1" -Itests -DPEARL_WORLD_MEASURE -c "$3" -o "$2/$(basename "$3").o"' _ "$s" "$2"
+    xargs -n 1 -P "$jobs" bash -ec '"$CXX" -std=c++23 -O3 -fno-access-control -I"$1" -Itests -DPEARL_WORLD_MEASURE -c "$3" -o "$2/$(basename "$3").o"' _ "$s" "$2"
   "$CXX" "$2"/*.o -o "$2/check"
 }
 build src "$work/stock" & a=$!

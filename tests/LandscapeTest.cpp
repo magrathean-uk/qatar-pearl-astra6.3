@@ -1,5 +1,5 @@
 // Landscape layer checks: template validity and atlas UV rule, budgets, placement against the real map, Street 201 key 1.
-// Build: c++ -std=c++20 -O2 -Isrc tests/LandscapeTest.cpp src/Landscape*.cpp src/{Map,Motion}.cpp ; run from the repo root (tests/check-landscape.sh).
+// Build: c++ -std=c++23 -O2 -Isrc tests/LandscapeTest.cpp src/Landscape*.cpp src/{Map,Motion}.cpp ; run from the repo root (tests/check-landscape.sh).
 #include "FashtPalms.hpp"
 #include "Geo.hpp"
 #include "Landscape.hpp"

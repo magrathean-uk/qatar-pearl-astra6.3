@@ -5,6 +5,6 @@ cd "$(dirname "$0")/.."
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/pearl-capture-route.XXXXXX")"
 trap 'rm -rf "$OUT"' EXIT
 CXX="${CXX:-c++}"
-$CXX -std=c++20 -O2 -Wall -Wextra -Isrc src/Motion.cpp src/Map.cpp tests/check-capture-route.cpp -o "$OUT/capture-route"
+$CXX -std=c++23 -O2 -Wall -Wextra -Isrc src/Motion.cpp src/Map.cpp tests/check-capture-route.cpp -o "$OUT/capture-route"
 "$OUT/capture-route"
 echo "check-capture-route: ok"

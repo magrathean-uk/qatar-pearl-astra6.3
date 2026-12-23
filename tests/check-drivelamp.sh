@@ -10,7 +10,7 @@ if (( jobs > 6 )); then jobs=6; fi
 export out CXX=${CXX:-c++}
 sources=(tests/DriveLampTest.cpp src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Landmarks.cpp)
 printf '%s\n' "${sources[@]}" | xargs -n 1 -P "$jobs" bash -ec '
-  "$CXX" -std=c++20 -O2 -Wall -Wextra -Isrc -c "$1" -o "$out/${1##*/}.o"
+  "$CXX" -std=c++23 -O2 -Wall -Wextra -Isrc -c "$1" -o "$out/${1##*/}.o"
 ' _
 "$CXX" "$out"/*.o -o "$out/check"
 "$out/check" assets/pearl.map

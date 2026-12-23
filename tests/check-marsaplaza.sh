@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-marsaplaza.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
 for f in src/Roads.cpp src/Map.cpp tests/MarsaPlazaTest.cpp src/Landscape*.cpp; do
-  "${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra -Isrc -c "$f" -o "$out/$(basename "$f" .cpp).o" &
+  "${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Isrc -c "$f" -o "$out/$(basename "$f" .cpp).o" &
 done
 wait
 "${CXX:-c++}" "$out"/*.o -o "$out/marsaplaza-test"

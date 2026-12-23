@@ -4,7 +4,7 @@ Original offline environmental foley bed for the second film: ten uninterrupted 
 
 ## Reproduce
 ```
-c++ -std=c++20 -O2 -ffp-contract=off tools/film/Waterfront.cpp -o pearl-waterfront
+c++ -std=c++23 -O2 -ffp-contract=off tools/film/Waterfront.cpp -o pearl-waterfront
 ./pearl-waterfront soundtrack.wav --stems stems      # about 3 s on one core
 ```
 - Output: 48 kHz stereo 24-bit PCM WAV, exactly 2,880,000 samples per channel (`--bits 16` for 16-bit).

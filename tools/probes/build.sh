@@ -5,7 +5,7 @@ mode=${1:?cpu or cuda}; out=${2:?output path}
 case "$mode" in cpu|cuda) ;; *) echo 'mode must be cpu or cuda' >&2; exit 2;; esac
 obj=${3:-${CLEAN_DEV_BUILDS:?set CLEAN_DEV_BUILDS or pass an object directory}/probes-obj}
 mkdir -p "$obj"
-flags='-O3 -std=c++20 -fopenmp'
+flags='-O3 -std=c++23 -fopenmp'
 defs=''; files='src/Map.cpp'
 if [ -f src/Terrain.cpp ]; then defs="$defs -DHAVE_TERRAIN"; files="$files $(find src -maxdepth 1 -name 'Terrain*.cpp' -print)"; fi
 if [ -f src/Roads.cpp ]; then defs="$defs -DHAVE_ROADS"; files="$files $(find src -maxdepth 1 -name 'Roads*.cpp' -print)"; fi

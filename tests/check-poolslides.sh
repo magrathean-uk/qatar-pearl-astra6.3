@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-poolslides.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
-"${CXX:-c++}" -std=c++20 -O1 -Wall -Wextra -Werror -D_GLIBCXX_ASSERTIONS -Isrc tests/PoolSlidesTest.cpp src/Map.cpp -o "$out/check"
+"${CXX:-c++}" -std=c++23 -O1 -Wall -Wextra -Werror -D_GLIBCXX_ASSERTIONS -Isrc tests/PoolSlidesTest.cpp src/Map.cpp -o "$out/check"
 limit=""
 command -v timeout >/dev/null 2>&1 && limit="timeout 40"
 # About 1 GB of address space; the check needs well under 100 MB.

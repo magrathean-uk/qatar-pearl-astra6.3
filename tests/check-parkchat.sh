@@ -8,7 +8,7 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-parkchat.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
 export out CXX=${CXX:-c++}
 printf '%s\n' src/StreetLife.cpp src/StreetLifeModels.cpp src/Roads.cpp src/Terrain*.cpp src/Landscape*.cpp src/Map.cpp tests/ParkChatTest.cpp |
-  xargs -P "${PARKCHAT_JOBS:-4}" -n 1 bash -ec '"$CXX" -std=c++20 -O1 -Wall -Wextra -Isrc -c "$1" -o "$out/${1##*/}.o"' _
+  xargs -P "${PARKCHAT_JOBS:-4}" -n 1 bash -ec '"$CXX" -std=c++23 -O1 -Wall -Wextra -Isrc -c "$1" -o "$out/${1##*/}.o"' _
 "$CXX" "$out"/*.o -o "$out/check"
 (ulimit -v 2600000; timeout 150 "$out/check" assets/pearl.map)
 [[ ${1:-} == --adjacent ]] || exit 0

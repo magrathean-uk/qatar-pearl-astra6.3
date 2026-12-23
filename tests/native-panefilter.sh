@@ -25,6 +25,6 @@ fragment float4 paneChart(float4 position [[position]], device const Probe* prob
 METAL
 xcrun -sdk macosx metal -I"$root/src" -c "$out/chart.metal" -o "$out/chart.air"
 xcrun -sdk macosx metallib "$out/chart.air" -o "$out/chart.metallib"
-xcrun clang++ -std=c++20 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-panefilter.mm" \
+xcrun clang++ -std=c++23 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-panefilter.mm" \
     -framework Foundation -framework Metal -o "$out/native-panefilter"
 MTL_DEBUG_LAYER=1 "$out/native-panefilter" "$out/chart.metallib"

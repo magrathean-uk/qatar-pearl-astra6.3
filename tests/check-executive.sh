@@ -9,10 +9,10 @@ CXX="${CXX:-c++}"
 out="$(mktemp -d "${TMPDIR:-/tmp}/executive-check.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
 if [ -n "${EXEC_VIEW_DIR:-}" ]; then mkdir -p "$EXEC_VIEW_DIR"; fi
-"$CXX" -std=c++20 -O2 -Wall -Wextra -Isrc -c src/Vehicles.cpp -o "$out/vehicles.o"
-"$CXX" -std=c++20 -O1 -Wall -Wextra -Isrc -c src/Motion.cpp -o "$out/motion.o"
+"$CXX" -std=c++23 -O2 -Wall -Wextra -Isrc -c src/Vehicles.cpp -o "$out/vehicles.o"
+"$CXX" -std=c++23 -O1 -Wall -Wextra -Isrc -c src/Motion.cpp -o "$out/motion.o"
 for t in ExecutiveTest TrafficBodyTest TrafficGlassTest PickupTest VehiclesTest; do
-  "$CXX" -std=c++20 -O2 -Wall -Wextra -Isrc "tests/$t.cpp" "$out/vehicles.o" "$out/motion.o" -o "$out/$t"
+  "$CXX" -std=c++23 -O2 -Wall -Wextra -Isrc "tests/$t.cpp" "$out/vehicles.o" "$out/motion.o" -o "$out/$t"
 done
 "$out/ExecutiveTest"
 "$out/TrafficBodyTest"

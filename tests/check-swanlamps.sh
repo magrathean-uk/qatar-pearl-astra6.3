@@ -5,5 +5,5 @@ set -eu
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-swanlamps.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
-"${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra -Isrc tests/SwanLampsTest.cpp src/Landscape*.cpp src/Roads.cpp src/Map.cpp -o "$out/swanlamps-test"
+"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Isrc tests/SwanLampsTest.cpp src/Landscape*.cpp src/Roads.cpp src/Map.cpp -o "$out/swanlamps-test"
 "$out/swanlamps-test"

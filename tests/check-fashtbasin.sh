@@ -8,7 +8,7 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-fashtbasin.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
 limit=""
 command -v timeout >/dev/null 2>&1 && limit="timeout 170"
-flags=(-std=c++20 -O1 -Wall -Wextra -Werror -D_GLIBCXX_ASSERTIONS -Isrc)
+flags=(-std=c++23 -O1 -Wall -Wextra -Werror -D_GLIBCXX_ASSERTIONS -Isrc)
 grep -q 'fashtbasin::build(' src/Terrain.cpp || { echo "FAIL Terrain.cpp lacks the FashtBasin hook (the fashtbasin::build call)"; exit 1; }
 "${CXX:-c++}" "${flags[@]}" -DFASHT_TERRAIN tests/FashtBasinTest.cpp src/Terrain*.cpp src/Roads.cpp src/Map.cpp -o "$out/check"
 ( ulimit -v 2300000 2>/dev/null || true; exec $limit "$out/check" assets/pearl.map )

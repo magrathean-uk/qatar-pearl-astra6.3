@@ -6,7 +6,7 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-marsapaving.XXXXXXXX")
 trap 'rm -f "$out"/*.o "$out/paving"; rmdir "$out"' EXIT
 pids=()
 for source in src/Roads.cpp src/Map.cpp src/Motion.cpp tests/MarsaPavingTest.cpp; do
-  "${CXX:-c++}" -std=c++20 -O1 -Wall -Wextra -Isrc -c "$source" -o "$out/${source##*/}.o" &
+  "${CXX:-c++}" -std=c++23 -O1 -Wall -Wextra -Isrc -c "$source" -o "$out/${source##*/}.o" &
   pids+=($!)
 done
 failed=0

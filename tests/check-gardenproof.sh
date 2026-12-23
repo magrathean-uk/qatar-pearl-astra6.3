@@ -8,9 +8,9 @@ trap 'rm -rf "$out"' EXIT
 export out CXX=${CXX:-c++}
 mkdir "$out/lib"
 printf '%s\n' src/{Map,Terrain,Roads}.cpp src/Landscape*.cpp |
-  xargs -P 4 -n 1 bash -ec '"$CXX" -std=c++20 -O1 -Wall -Wextra -Isrc -c "$1" -o "$out/lib/${1##*/}.o"' _
+  xargs -P 4 -n 1 bash -ec '"$CXX" -std=c++23 -O1 -Wall -Wextra -Isrc -c "$1" -o "$out/lib/${1##*/}.o"' _
 run() {   # run <perturbation or 0>
-  "$CXX" -std=c++20 -O1 -Wall -Wextra -Isrc ${1:+-DGARDENPROOF_PERTURB=$1} -c tests/BoulevardGardenTest.cpp -o "$out/t.o"
+  "$CXX" -std=c++23 -O1 -Wall -Wextra -Isrc ${1:+-DGARDENPROOF_PERTURB=$1} -c tests/BoulevardGardenTest.cpp -o "$out/t.o"
   "$CXX" "$out"/lib/*.o "$out/t.o" -o "$out/test"
   "$out/test" assets/pearl.map > "$out/log" 2>&1 && return 0 || return 1
 }

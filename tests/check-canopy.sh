@@ -5,5 +5,5 @@ set -eu
 cd "$(dirname "$0")/.."
 out="${TMPDIR:-/tmp}/pearl-canopy-test.$$"
 trap 'rm -f "$out"' EXIT
-${CXX:-c++} -std=c++20 -O2 -Wall -Wextra -Isrc tests/CanopyTest.cpp src/LandscapePlants.cpp -o "$out"
+${CXX:-c++} -std=c++23 -O2 -Wall -Wextra -Isrc tests/CanopyTest.cpp src/LandscapePlants.cpp -o "$out"
 "$out"

@@ -109,5 +109,5 @@ int main() {
   return fails ? 1 : 0;
 }
 CPP
-${CXX:-c++} -std=c++20 -O2 -Wall -Wextra -Isrc "$work/ClippedHedgeTest.cpp" src/Landscape*.cpp src/Map.cpp -o "$work/clippedhedge"
+${CXX:-c++} -std=c++23 -O2 -Wall -Wextra -Isrc "$work/ClippedHedgeTest.cpp" src/Landscape*.cpp src/Map.cpp -o "$work/clippedhedge"
 "$work/clippedhedge"

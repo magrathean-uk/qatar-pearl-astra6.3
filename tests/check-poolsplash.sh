@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-poolsplash.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
-"${CXX:-c++}" -std=c++20 -O1 -Wall -Wextra -Werror -D_GLIBCXX_ASSERTIONS -Isrc tests/PoolSplashTest.cpp src/Map.cpp -o "$out/check"
+"${CXX:-c++}" -std=c++23 -O1 -Wall -Wextra -Werror -D_GLIBCXX_ASSERTIONS -Isrc tests/PoolSplashTest.cpp src/Map.cpp -o "$out/check"
 limit=""
 command -v timeout >/dev/null 2>&1 && limit="timeout 100"
 ( ulimit -v 1600000 2>/dev/null || true; exec $limit "$out/check" assets/pearl.map )

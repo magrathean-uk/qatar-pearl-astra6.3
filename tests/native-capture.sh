@@ -4,7 +4,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
 out="$CLEAN_DEV_BUILDS/pearl-capture-native"
 mkdir -p "$out"
-xcrun clang++ -std=c++20 -O2 -fobjc-arc -I"$root/src" "$root/src/App.mm" "$root/src/Motion.cpp" "$root/tests/check-capture-native.mm" -framework Cocoa -framework Metal -framework MetalKit -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework AVFoundation -framework CoreVideo -framework CoreMedia -framework GameController -o "$out/Pearl-capture-check"
+xcrun clang++ -std=c++23 -O2 -fobjc-arc -I"$root/src" "$root/src/App.mm" "$root/src/Motion.cpp" "$root/tests/check-capture-native.mm" -framework Cocoa -framework Metal -framework MetalKit -framework QuartzCore -framework ImageIO -framework CoreGraphics -framework AVFoundation -framework CoreVideo -framework CoreMedia -framework GameController -o "$out/Pearl-capture-check"
 cat > "$out/shots.txt" <<MANIFEST
 $out/a.png --pose 0 0 0 --demo --time 2 --vfov 40
 $out/b.png --pose 0 0 0 --demo --time 2 --vfov 40

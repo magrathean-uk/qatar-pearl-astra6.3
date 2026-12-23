@@ -7,6 +7,6 @@ cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pickup-check.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
 if [ -n "${PICKUP_VIEW_DIR:-}" ]; then mkdir -p "$PICKUP_VIEW_DIR"; fi
-"${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra -Isrc src/Vehicles.cpp src/Motion.cpp tests/PickupTest.cpp -o "$out/pickup-test"
+"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Isrc src/Vehicles.cpp src/Motion.cpp tests/PickupTest.cpp -o "$out/pickup-test"
 "$out/pickup-test"
 echo "check-pickup: ok"

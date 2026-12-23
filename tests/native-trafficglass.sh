@@ -15,7 +15,7 @@ grep -v 'traffic::\|"TrafficGlass.metal.h"' "$root/src/Pearl.metal" > "$out/base
 test "$(grep -c 'traffic::\|"TrafficGlass.metal.h"' "$root/src/Pearl.metal")" -eq 4
 xcrun -sdk macosx metal -I"$root/src" -c "$out/base/Pearl.metal" -o "$out/base/Pearl.air"
 xcrun -sdk macosx metallib "$out/base/Pearl.air" -o "$out/base/Pearl.metallib"
-xcrun clang++ -std=c++20 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-trafficglass.mm" \
+xcrun clang++ -std=c++23 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-trafficglass.mm" \
     "$root/src/Renderer.mm" "$root/src/Vehicles.cpp" "$root/src/Motion.cpp" \
     -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics \
     -o "$out/native-trafficglass"

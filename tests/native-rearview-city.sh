@@ -22,12 +22,12 @@ else
   xcrun -sdk macosx metallib "$out/Pearl.air" -o "$out/resources/Pearl.metallib"
   for source in "$root"/src/*.cpp; do
     name=$(basename "$source" .cpp)
-    xcrun clang++ -std=c++20 -O1 -I"$root/src" -c "$source" -o "$out/objects/$name.o"
+    xcrun clang++ -std=c++23 -O1 -I"$root/src" -c "$source" -o "$out/objects/$name.o"
     objects+=("$out/objects/$name.o")
   done
-  xcrun clang++ -std=c++20 -O1 -fobjc-arc -I"$root/src" -c "$root/src/Renderer.mm" -o "$out/objects/Renderer.o"
+  xcrun clang++ -std=c++23 -O1 -fobjc-arc -I"$root/src" -c "$root/src/Renderer.mm" -o "$out/objects/Renderer.o"
   objects+=("$out/objects/Renderer.o")
 fi
-xcrun clang++ -std=c++20 -O1 -fobjc-arc -I"$root/src" -c "$root/tests/native-rearview-city.mm" -o "$out/objects/Test.o"
+xcrun clang++ -std=c++23 -O1 -fobjc-arc -I"$root/src" -c "$root/tests/native-rearview-city.mm" -o "$out/objects/Test.o"
 xcrun clang++ "$out/objects/Test.o" "${objects[@]}" -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics -o "$out/native-rearview-city"
 "$out/native-rearview-city" "$out/resources" "$root/assets/pearl.map" "$out"

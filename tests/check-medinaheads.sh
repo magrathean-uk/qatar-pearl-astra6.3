@@ -5,5 +5,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${CLEAN_DEV_BUILDS:-${TMPDIR:-/tmp}}/pearl-medinaheads.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
-"${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra -Werror -Isrc tests/MedinaHeadsTest.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Map.cpp -o "$out/check"
+"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Werror -Isrc tests/MedinaHeadsTest.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Map.cpp -o "$out/check"
 "$out/check" assets/pearl.map

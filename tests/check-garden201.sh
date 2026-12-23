@@ -12,11 +12,11 @@ if [[ "${1:-}" == --related ]]; then
   checks+=(tests/{VeneziaGarden,VeneziaGatehouses,Landscape,VergeClear,Washingtonia,Verge,ParkGrade}Test.cpp tests/MalazLanterns.cpp)
 fi
 printf '%s\n' "${sources[@]}" |
-  xargs -P 3 -n 1 bash -ec '"$CXX" -std=c++20 -O1 -Wall -Wextra -Isrc -c "$1" -o "$out/${1##*/}.o"' _
+  xargs -P 3 -n 1 bash -ec '"$CXX" -std=c++23 -O1 -Wall -Wextra -Isrc -c "$1" -o "$out/${1##*/}.o"' _
 status=0
 for test in "${checks[@]}"; do
   echo "$test"
-  "$CXX" -std=c++20 -Wall -Wextra -O1 -Isrc "$test" "$out"/*.o -o "$out/check"
+  "$CXX" -std=c++23 -Wall -Wextra -O1 -Isrc "$test" "$out"/*.o -o "$out/check"
   "$out/check" || status=1
 done
 exit "$status"

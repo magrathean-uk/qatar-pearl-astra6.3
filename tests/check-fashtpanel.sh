@@ -12,7 +12,7 @@ jobs=${HOSTMAN_JOBS:-3}
 if (( jobs > 4 )); then jobs=4; fi
 printf '%s\n' tests/FashtPanelTest.cpp src/{Map,Roads,Terrain,Signs,SignsModels,Motion}.cpp src/Landscape*.cpp |
   xargs -P "$jobs" -n 1 bash -ec '
-    "$CXX" -std=c++20 -O1 -Wall -Wextra -Isrc -c "$1" -o "$out/${1##*/}.o"
+    "$CXX" -std=c++23 -O1 -Wall -Wextra -Isrc -c "$1" -o "$out/${1##*/}.o"
   ' _
 "$CXX" "$out"/*.o -o "$out/check"
 if command -v ffmpeg >/dev/null; then

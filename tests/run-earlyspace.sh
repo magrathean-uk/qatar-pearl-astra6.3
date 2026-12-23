@@ -12,7 +12,7 @@ jobs=${HOSTMAN_JOBS:-3}
 export obj CXX=${CXX:-c++}
 for f in src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Landmarks.cpp; do
   [[ -f "$obj/lib/$(basename "$f").o" && "$obj/lib/$(basename "$f").o" -nt "$f" ]] || echo "$f"
-done | xargs -r -n 1 -P "$jobs" bash -ec '"$CXX" -std=c++20 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$obj/lib/$(basename "$1").o"' _
-"$CXX" -std=c++20 -O3 -Isrc -Itests -DPEARL_WORLD_MEASURE -fno-access-control ${EARLYSPACE_FLAGS:-} -c tests/EarlySpaceTest.cpp -o "$obj/probe.o"
+done | xargs -r -n 1 -P "$jobs" bash -ec '"$CXX" -std=c++23 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$obj/lib/$(basename "$1").o"' _
+"$CXX" -std=c++23 -O3 -Isrc -Itests -DPEARL_WORLD_MEASURE -fno-access-control ${EARLYSPACE_FLAGS:-} -c tests/EarlySpaceTest.cpp -o "$obj/probe.o"
 "$CXX" "$obj"/lib/*.o "$obj/probe.o" -o "$obj/probe"
 "$obj/probe" "$@"

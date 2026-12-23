@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-shore.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
-cxx="${CXX:-c++} -std=c++20 -O2 -Wall -Wextra -Isrc"
+cxx="${CXX:-c++} -std=c++23 -O2 -Wall -Wextra -Isrc"
 for s in src/Terrain*.cpp src/Roads.cpp src/Map.cpp tools/coast/bake.cpp tests/check-shore.cpp; do
   $cxx -c "$s" -o "$out/$(basename "$s" .cpp).o" &
 done

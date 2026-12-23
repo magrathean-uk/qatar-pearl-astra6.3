@@ -105,5 +105,5 @@ int main(int argc, char** argv) {
   return 0;
 }
 EOF
-"${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra -Isrc "$out/quays-test.cpp" src/Terrain*.cpp src/Roads.cpp src/Landscape*.cpp src/Map.cpp -o "$out/quays-test"
+"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Isrc "$out/quays-test.cpp" src/Terrain*.cpp src/Roads.cpp src/Landscape*.cpp src/Map.cpp -o "$out/quays-test"
 "$out/quays-test" assets/pearl.map

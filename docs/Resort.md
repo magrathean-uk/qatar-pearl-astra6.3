@@ -36,7 +36,7 @@ Both Hostman checks passed on 12 December 2026. The grounds alone use 18 meshes,
 For a quick placement view on Linux, the optional diagnostic sends a PPM image to standard output. It accepts `drone`, `plan`, `pool`, `club` and `beach`.
 
 ```sh
-c++ -std=c++20 -O1 -Isrc tests/ResortView.cpp src/Map.cpp -o "$out/view"
+c++ -std=c++23 -O1 -Isrc tests/ResortView.cpp src/Map.cpp -o "$out/view"
 "$out/view" drone > "$out/drone.ppm"
 ```
 

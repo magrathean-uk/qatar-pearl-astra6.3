@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 : "${CLEAN_DEV_BUILDS:=${TMPDIR:?TMPDIR or CLEAN_DEV_BUILDS must be set}}"
 out="$CLEAN_DEV_BUILDS/pearl-bluesky-portable"
 mkdir -p "$out"
-"${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -O2 -Isrc tests/CameraTrackTest.cpp -o "$out/check-track"
+"${CXX:-c++}" -std=c++23 -Wall -Wextra -Werror -O2 -Isrc tests/CameraTrackTest.cpp -o "$out/check-track"
 "$out/check-track" "$out"
 cat > "$out/frame.cpp" <<'EOF'
 #include "Pearl.hpp"
@@ -17,7 +17,7 @@ int main() {
   return (!f.blueSky && !f.haze && !f.night) ? 0 : 1;
 }
 EOF
-"${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -Isrc "$out/frame.cpp" -o "$out/frame"
+"${CXX:-c++}" -std=c++23 -Wall -Wextra -Werror -Isrc "$out/frame.cpp" -o "$out/frame"
 "$out/frame" || { echo 'Frame.blueSky must default to off' >&2; exit 1; }
 fail() { echo "blue-sky wiring: $*" >&2; exit 1; }
 grep -q 'constant uint pearlBlueSkyFlag = 1u<<12;' src/BlueSky.metal.h || fail 'shader flag'

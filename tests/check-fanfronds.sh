@@ -4,5 +4,5 @@ set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp "${TMPDIR:-/tmp}/pearl-fanfronds.XXXXXXXX")
 trap 'rm -f "$out"' EXIT
-"${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra -Isrc tests/FanFrondsTest.cpp src/LandscapePlants.cpp -o "$out"
+"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Isrc tests/FanFrondsTest.cpp src/LandscapePlants.cpp -o "$out"
 "$out"

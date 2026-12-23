@@ -23,7 +23,7 @@ Open Gulf water takes its colour from a baked 2D coastal guide instead of one un
 The committed asset was baked with GCC on Linux from the 6,712 ways in the supplied map. Rebake whenever the coastline changes.
 
 ```sh
-c++ -std=c++20 -O2 -Isrc tools/coast/bake.cpp src/Terrain*.cpp src/Roads.cpp src/Map.cpp -o shore-bake
+c++ -std=c++23 -O2 -Isrc tools/coast/bake.cpp src/Terrain*.cpp src/Roads.cpp src/Map.cpp -o shore-bake
 ./shore-bake assets/pearl.map assets/sky/shore.rg8
 ```
 

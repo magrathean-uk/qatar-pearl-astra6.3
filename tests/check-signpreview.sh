@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 t="$(mktemp -d "${TMPDIR:-/tmp}/pearl-signpreview.XXXXXX")"; trap 'rm -rf "$t"' EXIT
-${CXX:-c++} -std=c++20 -O2 -Wall -Wextra -Isrc tests/SignPreviewTest.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Map.cpp -o "$t/test"
+${CXX:-c++} -std=c++23 -O2 -Wall -Wextra -Isrc tests/SignPreviewTest.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Map.cpp -o "$t/test"
 # One probe per quadrant plus the tow plaque (truck red and legend ink): warn_ped, sunbul fascia, mawj disc, simsim fascia, tow_plaque.
 xys="227 231 3072 168 336 3728 3072 3864 1894 137 1950 183"
 if command -v ffmpeg >/dev/null; then
