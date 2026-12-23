@@ -206,6 +206,10 @@ void controls(Rig& rig) {
 void run(Rig& rig) {
     rig.renderer.upload(court());
     auto drive=look({-627.8f,14.085f,57.9f},{-604.2f,16.9f,70.5f});
+    // The first frame of a new renderer may differ from all later ones by a level or two in a few dozen
+    // pixels, where the GPU removes hidden surfaces. Compare two settled frames, so that only what the
+    // other views leave behind can tell them apart.
+    rig.draw(drive);
     auto arrival=rig.draw(drive,"arrival");
     auto bird=look({-620.9f,14.085f,62.95f},{-604.2f,17.85f,68.1f},.685f);
     auto bronze=rig.draw(bird,"falcon");

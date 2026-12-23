@@ -1,7 +1,8 @@
 #!/bin/bash
 # Renderer smoke check and its focused probes (tests/check-metal-native.mm, docs/Illumination.md). Mac only, no app
 # launch. Each mode has its own resource folder: the app's assets, all but the street field, or no assets at all. The
-# probe and sign modes write their own files, among them missing, partial and invalid reflection probes.
+# smoke check is one of the last: it expects the bright procedural sky, and the surveyed sky of the assets is darker at
+# the horizon. The probe and sign modes write their own files, among them missing, partial and invalid reflection probes.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
@@ -16,7 +17,7 @@ xcrun clang++ -std=c++20 -O1 -fobjc-arc -UNDEBUG -I"$root/src" "$root/tests/chec
 for kind in smoke illumination mirror sky field nostreets fallback; do
     mkdir "$out/$kind"
     ln -s ../Pearl.metallib "$out/$kind/Pearl.metallib"
-    [[ $kind != fallback ]] || continue
+    [[ $kind != fallback && $kind != smoke ]] || continue
     ln -s "$root/assets/textures" "$out/$kind/textures"
     mkdir "$out/$kind/sky"
     for file in "$root"/assets/sky/*; do

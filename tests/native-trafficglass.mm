@@ -132,7 +132,8 @@ int main(int argc,char** argv) {
             const float L=vehicles::spec(style).L;
             const Shot shots[]={
                 {"side",{-6.5f,1.55f,zF-.1f},{0,belt+.15f,zF-.1f},.42f},
-                {"quarter",{-4.6f,1.6f,-5.4f},{0,belt+.1f,0},.40f},
+                // Far enough forward that no A pillar or wing mirror stands before the driver in any style.
+                {"quarter",{-3.0f,1.6f,-6.4f},{0,belt+.1f,0},.40f},
                 {"rear",{-1.2f,1.7f,.5f*L+6.5f},{0,belt+.1f,0},.36f},
                 {"front",{.6f,1.55f,-.5f*L-6.0f},{0,belt+.1f,0},.36f},
                 {"street",{-9.f,1.62f,-14.f},{0,belt,0},.26f},
