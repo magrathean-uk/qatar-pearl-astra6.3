@@ -44,6 +44,8 @@ Run commands from the repository root and choose the smallest check that covers 
 
 `check-exitproof` and `check-exitrelease` are known to fail: the car covers 834 m of the required 900 m on a modified junction layout. Keep the limit. It records a real shortfall, and a looser one would hide the next.
 
+`bash tests/check-drive.sh 75` fails too. It stops at start 7, with 430 m of the required 450 m, and never reaches starts 8 to 0. Compare its figures with those of main, not its exit code. The suite runs it for 6 seconds, where the distance limits do not apply.
+
 ## What must stay true
 
 - The engine stays native: C++20 and Metal, no third-party engine, no network, no account.
