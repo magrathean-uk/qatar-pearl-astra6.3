@@ -180,8 +180,9 @@ void drive(Motion& motion,const MapData& map) {
         furthest=std::max(furthest,gap);
         const float yaw=a.degrees*std::numbers::pi_v<float>/180;
         const Vec3 start{a.x,0,a.z},ahead=forward(yaw);
-        // The mapped end is 10.5 m on. Take the bumper 1 m through the wall.
-        const float goal=10.5f+gap+1-2.475f;
+        // The mapped end is 10.5 m on. Take the bumper 0.75 m through the wall. Two approaches enter beside a corner,
+        // where the wall round it stops the car a little farther in.
+        const float goal=10.5f+gap+.75f-2.475f;
         motion.reset(start,yaw);
         float gone=0;
         for (int i=0;i<10*120 && gone<goal && !motion.telemetry().hits;++i) {

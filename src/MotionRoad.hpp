@@ -122,7 +122,6 @@ inline Pavement pavementOf(const Way& w) {
 constexpr int64_t kGewanDeck = 1034237765, kGewanEntry = 1034237764, kGewanExit = 1050980426;
 // m/s
 inline float speedLimit(const Way& w) {
-  if (w.id == kGewanEntry) return 30 / 3.6f;  // the surveyed 30 board at the fork; the map has no limit here
   float ms = motionTagNum(w, "maxspeed", 0);
   if (ms > 5) return std::min(ms, 130.0f) / 3.6f;
   switch (roadRank(w)) {

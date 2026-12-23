@@ -258,9 +258,10 @@ int main(int argc, char** argv) {
   CHECK(withKey(plan, "signal_r").empty() && withKey(plan, "signal_g").empty(), "a generic signal head shows a fixed colour");
   for (const Vertex& v : makeTemplate("signal_off").v) if (v.mat == Lamp) { CHECK(false, "the unlit signal head has a lamp"); break; }
   CHECK(withKey(plan, "speed_").size() >= 8 && withKey(plan, "yield").size() >= 20 && withKey(plan, "blade_").size() >= 8, "speed %zu yield %zu blades %zu", withKey(plan, "speed_").size(), withKey(plan, "yield").size(), withKey(plan, "blade_").size());
-  // a speed board states the limit traffic drives by on its road, to the nearest panel
+  // a speed board states the limit traffic drives by on its road, to the nearest panel. The surveyed 30 board at the
+  // Gewan entrance is the exception (docs/Signs.md)
   for (const Placement& p : plan) {
-    const int posted = p.key == "gewan_30" ? 30 : p.key.rfind("speed_", 0) == 0 ? std::atoi(p.key.c_str() + 6) : 0;
+    const int posted = p.key.rfind("speed_", 0) == 0 ? std::atoi(p.key.c_str() + 6) : 0;
     if (!posted) continue;
     bool agrees = false;
     for (const Way& w : map.ways) if (w.id == p.way && w.get("pearl") == "road") agrees |= std::fabs(speedLimit(w) * 3.6f - float(posted)) < 5.f;
