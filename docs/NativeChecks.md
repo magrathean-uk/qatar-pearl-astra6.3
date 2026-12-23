@@ -10,7 +10,8 @@ The Mac lane has two entry points. Both need `CLEAN_DEV_BUILDS`; every build out
 
 ## Release gate (`--all`)
 
-- One xcode hostload slot for the whole run (`--wait` 1800 s, `PEARL_NATIVE_WAIT` overrides). Fixtures that wrap themselves in hostload see `PLAN_XCODE_HELD` and run in place, so nothing nests. Started inside an existing xcode slot it does not take another.
+- Runs directly, one fixture at a time, with no launcher. The runner sets `PLAN_XCODE_HELD=1`, so fixtures that wrap themselves in `hostload` (a private queue, not in this repository) run in place. It does not queue behind other Xcode jobs; on a shared Mac, wrap the whole command in your own queue.
+- Some `tests/native-*.sh` scripts still call `hostload` when started on their own. Without it, run them by name through `tools/native-fixtures.sh`.
 - The fixture set is `tests/native-*.sh` at run time: new fixtures join automatically; an empty set fails.
 - Every fixture runs even after a failure. Each prints `PASS name (s)` or `FAIL name exit N (s) log PATH` with the log tail; the summary names every failure and the run exits 1.
 - `RECESS_VALIDATION` is cleared so Metal validation stays on.

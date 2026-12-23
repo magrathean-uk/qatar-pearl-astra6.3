@@ -2,7 +2,7 @@
 # Mac native-test lane.
 #   bash tools/native-test.sh         quick: App.mm syntax, script syntax, audio, native capture
 #   bash tools/native-test.sh --all   release gate: quick checks, then every tests/native-*.sh
-#                                     through tools/native-fixtures.sh under one xcode slot
+#                                     through tools/native-fixtures.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
@@ -12,10 +12,6 @@ case $# in
 1) [[ $1 == --all ]] || { echo "usage: $0 [--all]" >&2; exit 2; }; mode=all ;;
 *) echo "usage: $0 [--all]" >&2; exit 2 ;;
 esac
-if [[ $mode == all && -z ${PLAN_XCODE_HELD:-} ]]; then
-  exec hostload run --pool xcode --strict --wait "${PEARL_NATIVE_WAIT:-1800}" \
-    --label pearl-native-all -- bash "$0" --all
-fi
 stubs="$CLEAN_DEV_BUILDS/the-pearl-qatar-native-stubs"
 mkdir -p "$stubs"
 cat > "$stubs/Motion.hpp" <<'HEADER'
@@ -56,6 +52,6 @@ xcrun clang++ -std=c++20 -O2 -I"$root/src" "$stubs/audio-test.cpp" -o "$stubs/au
 if [[ $mode == quick ]]; then
   bash "$root/tests/native-capture.sh"
 else
-  # Includes native-capture.sh; PLAN_XCODE_HELD is set, so no fixture takes a second slot.
+  # Includes native-capture.sh.
   exec bash "$root/tools/native-fixtures.sh"
 fi

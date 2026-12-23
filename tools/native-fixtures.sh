@@ -3,7 +3,7 @@
 #   bash tools/native-fixtures.sh [name ...]   run tests/native-<name>.sh, or all of them
 #   bash tools/native-fixtures.sh --verify-build DIR   check a tools/build.sh output matches this checkout
 #   bash tools/native-fixtures.sh --fingerprint [--except PATH ...]   source fingerprint (src, assets, tools/build.sh)
-# One xcode hostload slot for the whole run; fixtures see PLAN_XCODE_HELD and do not nest.
+# Runs directly, one fixture at a time; PLAN_XCODE_HELD keeps fixtures from calling a launcher.
 # One app build per run (PEARL_OUT): built fresh here, or a supplied build that must match the checkout.
 # Every fixture runs; each failure is named and the run exits non-zero.
 set -euo pipefail
@@ -76,10 +76,8 @@ esac
 
 [[ $(uname -s) == Darwin ]] || die "Mac only (Metal and Cocoa)"
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
-if [[ -z ${PLAN_XCODE_HELD:-} ]]; then
-    exec hostload run --pool xcode --strict --wait "${PEARL_NATIVE_WAIT:-1800}" \
-        --label pearl-native-fixtures -- bash "$0" "$@"
-fi
+# Fixtures that would otherwise hand over to hostload, which is not in this repository, run in place.
+export PLAN_XCODE_HELD=1
 
 fixtures=()
 if [[ $# -gt 0 ]]; then
