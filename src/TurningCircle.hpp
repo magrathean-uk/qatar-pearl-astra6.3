@@ -3,7 +3,7 @@
 // One landmark, not a generator: OSM way 151514601 (stored reversed, so it starts at the end) and its
 // highway=turning_circle node 1643270449 at (3266.99, -416.84). Ring sizes from the Qatar Centre for GIS
 // still roundend.jpg (docs/TurningCircle.md). Portable C++20, header only, depends on Pearl.hpp.
-// Private to the road layer; Motion may include it for an onRoadXZ widening (contains), the road layer
+// Private to the road layer; Motion includes it for an onRoadXZ widening (contains), the road layer
 // gates everything on matches(map) so unrelated maps are untouched.
 #include "Pearl.hpp"
 #include <algorithm>

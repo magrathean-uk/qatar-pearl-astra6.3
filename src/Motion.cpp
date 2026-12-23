@@ -1097,20 +1097,13 @@ struct Motion::Impl {
     return best;
   }
   // Bays (docs/Bays.md). The surfaces the Roads and Terrain layers draw, mirrored here without linking them: Roads lays a
-  // 0.24 m kerb and a pavement band (paveFor) beside each carriageway, aisles and driveways excepted; Terrain lays mapped
+  // 0.24 m kerb and a pavement band (pavementOf) beside each carriageway, aisles and driveways excepted; Terrain lays mapped
   // car parks as pavers at -0.035 m and bare land at -0.105 m. A bay car stands wholly on one of them, clear of the kerb
   // and pavement, lawns, beds and mapped footpaths, inside its bay outline, 0.2 m from its neighbours.
   static constexpr float kKerbW = 0.24f, kBayY = -0.035f, kLandY = -0.105f, kBodyGap = 0.2f, kBayOverhang = 0.3f;
-  std::vector<float> edgeBand;                        // kerb + pavement width beside each edge
+  std::vector<std::array<float, 2>> edgeBand;         // kerb + pavement width left and right of each edge
   std::vector<std::vector<V2>> greenPolys, lotPolys; Grid greenGrid{32}, lotGrid{32};
   std::vector<std::pair<V2, V2>> footSegs; Grid footGrid{16};
-  static float paveFor(const Way& w) {  // Roads::paveFor and its sidewalk tags
-    std::string h = w.get("highway"), sw = w.get("sidewalk");
-    if (sw == "no" || sw == "none" || sw == "separate") return 0.f;
-    if (h == "motorway" || h == "motorway_link" || h == "trunk" || h == "trunk_link") return 0.f;
-    if (h == "service") { std::string sv = w.get("service"); return (sv == "parking_aisle" || sv == "drive-through" || sv == "driveway") ? 0.f : 1.5f; }
-    return roadRank(w) <= 3 ? 1.6f : 2.4f;
-  }
   static void addBox(Grid& g, int id, const std::vector<V2>& p) {
     float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
     for (V2 q : p) { x0 = std::min(x0, q.x); x1 = std::max(x1, q.x); z0 = std::min(z0, q.z); z1 = std::max(z1, q.z); }
@@ -1122,8 +1115,13 @@ struct Motion::Impl {
     return false;
   }
   void buildBayLayers(const MapData& map) {
-    edgeBand.assign(edges.size(), 0.f);
-    for (size_t i = 0; i < edges.size(); i++) edgeBand[i] = edges[i].way >= 0 ? kKerbW + paveFor(map.ways[edges[i].way]) : kKerbW;
+    edgeBand.assign(edges.size(), {kKerbW, kKerbW});
+    for (size_t i = 0; i < edges.size(); i++) if (edges[i].way >= 0) {
+      const Pavement walk = pavementOf(map.ways[edges[i].way]);
+      if (walk.left) edgeBand[i][0] += walk.width;
+      if (walk.right) edgeBand[i][1] += walk.width;
+      if (edges[i].rev >= 0 && int(i) > edges[i].rev) std::swap(edgeBand[i][0], edgeBand[i][1]);  // runs against its way
+    }
     greenPolys.clear(); lotPolys.clear(); greenGrid.clear(); lotGrid.clear(); footSegs.clear(); footGrid.clear();
     for (const Way& w : map.ways) {
       std::string hw = w.get("highway");
@@ -1150,7 +1148,10 @@ struct Motion::Impl {
       float t; float d = segDist(q, rsegs[i].a, rsegs[i].b, &t) - rsegs[i].half;
       const Edge& e = edges[rsegs[i].edge];
       if (d < 0) { cls = 0; if (!(e.aisle || e.minor == 2)) *aisle = false; if (d < deep) { deep = d; *h = rsegs[i].ha + (rsegs[i].hb - rsegs[i].ha) * t; } }
-      else if (cls != 0 && d < edgeBand[rsegs[i].edge]) cls = (cls == 1 || edgeBand[rsegs[i].edge] > kKerbW + 1e-3f) ? 1 : 3;
+      else if (cls != 0) {
+        const float band = edgeBand[rsegs[i].edge][dot(q - rsegs[i].a, perp(rsegs[i].b - rsegs[i].a)) > 0];
+        if (d < band) cls = (cls == 1 || band > kKerbW + 1e-3f) ? 1 : 3;
+      }
     }
     if (cls == 2) *h = inAny(lotPolys, lotGrid, q) ? kBayY : kLandY;
     return cls;
@@ -1259,7 +1260,8 @@ struct Motion::Impl {
         const Edge& e = roads[i];
         if (e.way < 0 || (e.rev >= 0 && i > e.rev)) continue;
         const Way& w = map.ways[e.way];
-        float band = kKerbW + paveFor(w);
+        const Pavement walk = pavementOf(w);
+        const float band = kKerbW + (walk.left || walk.right ? walk.width : 0);
         if (isQanatCrest(w)) for (size_t j = 1; j < e.pts.size(); ++j) {
           // The west parapet projects beyond the kerb and footway.
           if (std::max(e.h[j-1], e.h[j]) <= .12f) continue;
@@ -1575,13 +1577,16 @@ struct Motion::Impl {
 
   // ===========================================================================================
   // surface queries
-  bool onRoadXZ(V2 q) {
+  std::function<bool(Vec3)> surface;  // the drawn carriageway, when the app supplies it (Motion::setRoadSurface)
+  bool onRoadXZ(V2 q, float y) {
     if (hasRegisDrive && regis::contains({q.x, 0, q.z})) return true;
     if (court && court->paved(q)) return !court->inBay(q);
     roadGrid.query(q, 0, qbuf);
     for (int i : qbuf) if (segDist(q, rsegs[i].a, rsegs[i].b) <= rsegs[i].half + 0.25f) return true;
     // The end of the mapped line lies inside the flared turning head.
-    return hasRasSaihanHead && turning::contains(q.x, q.z);
+    if (hasRasSaihanHead && turning::contains(q.x, q.z)) return true;
+    // So do the rounded corners of a junction and a lane that opens or closes: only the road layer knows them.
+    return surface && surface({q.x, y, q.z});
   }
   // The hint (usually last tick's height) picks the deck at stacked roads. A segment the point has run past only
   // offers its clamped end height, which on a climb sits below the road ahead by grade x overrun. Without a cost
@@ -1621,7 +1626,7 @@ struct Motion::Impl {
   static float steerMax(float u) { float a = std::fabs(u) / 7.0f; return 0.50f / (1 + a * a); }
 
   void resetPlayer(V2 pos, float yaw, float hintY = 0) {
-    P = Player(); P.p = pos; P.yaw = yaw; P.y = groundH(pos, hintY); P.wasOn = onRoadXZ(pos);
+    P = Player(); P.p = pos; P.yaw = yaw; P.y = groundH(pos, hintY); P.wasOn = onRoadXZ(pos, P.y);
     tel = Telemetry(); updatePose();
   }
 
@@ -1642,7 +1647,7 @@ struct Motion::Impl {
     float thrIn = clampf(c.throttle, 0, 1), brkIn = clampf(c.brake, 0, 1), turn = clampf(c.turn, -1, 1);
     p.thr = approach(p.thr, thrIn, (thrIn > p.thr ? 3.2f : 6.0f) * h);
     p.brk = approach(p.brk, brkIn, (brkIn > p.brk ? 5.5f : 9.0f) * h);
-    bool onRd = onRoadXZ(p.p);
+    bool onRd = onRoadXZ(p.p, p.y);
     if (p.wasOn && !onRd && std::fabs(p.u) > 1.0f) {  // kerb: pitch/roll kick
       V2 f = fwd2(p.yaw), rg = rgt2(p.yaw); float k = clampf(std::fabs(p.u) * 0.012f, 0.03f, 0.35f);
       p.pitchV += k * 0.6f; p.rollV += (dot(f * p.u + rg * p.v, rg) >= 0 ? 1 : -1) * k;
@@ -3558,9 +3563,12 @@ struct Motion::Impl {
     // despawn
     for (size_t i = 0; i < cars.size();) {
       Car& c = cars[i]; float dp = len(c.p - P.p);
-      // Six seconds at a dead end. A car on a connector has no next turn either, but it can still drive on.
-      bool deadEnd = c.nextConn < 0 && !paths[c.path].conn;
-      bool kill = dp > 300.0f || (c.idle > 6.0f && deadEnd && dp > 40.0f) || (c.idle > 60.0f && dp > 120.0f);
+      // Six seconds at a dead end. A car on a connector has no next turn either, but it can still drive on, so it is
+      // never taken away in front of the player. Out of sight it goes after ten seconds: two cars that locked in the
+      // middle of a junction would otherwise wait there for the player to join the queue.
+      const bool turning = paths[c.path].conn, unseen = dp > 120.0f || (dp > 40.0f && dot(fwd2(P.yaw), c.p - P.p) < 0);
+      bool kill = dp > 300.0f || (c.idle > 6.0f && c.nextConn < 0 && !turning && dp > 40.0f) ||
+                  (c.idle > 10.0f && turning && unseen) || (c.idle > 60.0f && dp > 120.0f);
       if (kill) {
         std::erase_if(passHolds, [&](const PassHoldMem& h) { return h.id == c.id || h.partner == c.id; });
         std::erase_if(backMarks, [&](const BackMark& h) { return h.id == c.id; });
@@ -3826,7 +3834,8 @@ float Motion::medinaSignalTime() const { return m->medinaTime(); }
 Pose Motion::player() const { return m->pose; }
 const std::vector<TrafficCar>& Motion::traffic() const { return m->pub; }
 Pose Motion::spawnNear(Vec3 a, float b) const { return m->spawnNear(a, b); }
-bool Motion::onRoad(Vec3 p) const { return m->onRoadXZ({p.x, p.z}); }
+bool Motion::onRoad(Vec3 p) const { return m->onRoadXZ({p.x, p.z}, p.y); }
+void Motion::setRoadSurface(std::function<bool(Vec3)> surface) { m->surface = std::move(surface); }
 Controls Motion::autopilot() const { return m->autopilot(); }
 const std::vector<TrafficCar>& Motion::parked() const { return m->parkedPub; }
 float Motion::groundHeight(Vec3 p, float hint) const { return m->groundH({p.x, p.z}, hint); }

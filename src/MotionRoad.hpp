@@ -103,6 +103,22 @@ inline float laneOffset(const Way& w, int lane) {
   return isOneway(w) ? (float(lane) - 0.5f * float(n - 1)) * lw : (float(lane) + 0.5f) * lw;
 }
 
+// The pavement that Roads lays beside a way without a mapped one: its width behind the kerb, and the sides that have it,
+// seen along the way. Motion keeps parked cars off the same strip.
+struct Pavement { float width = 0; bool left = true, right = true; };
+inline Pavement pavementOf(const Way& w) {
+  Pavement p;
+  const std::string h = w.get("highway"), sw = w.get("sidewalk");
+  if (h == "motorway" || h == "motorway_link" || h == "trunk" || h == "trunk_link") p.width = 0;
+  else if (h == "service") { const std::string sv = w.get("service"); p.width = (sv == "parking_aisle" || sv == "drive-through" || sv == "driveway") ? 0.f : 1.5f; }
+  else p.width = roadRank(w) <= 3 ? 1.6f : 2.4f;  // boulevard verges: a narrow paved strip, then Terrain's planted median
+  if (isRoundabout(w)) p.width = std::min(p.width, 2.0f);
+  if (sw == "no" || sw == "none" || sw == "separate") p.left = p.right = false;
+  else if (sw == "left") p.right = false;
+  else if (sw == "right") p.left = false;
+  return p;
+}
+
 constexpr int64_t kGewanDeck = 1034237765, kGewanEntry = 1034237764, kGewanExit = 1050980426;
 // m/s
 inline float speedLimit(const Way& w) {

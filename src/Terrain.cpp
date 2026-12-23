@@ -330,7 +330,7 @@ struct World {
   Cutter trench;              // tunnel corridors only (also cuts the sea)
   EdgeGrid beachEdges, roadBridges, paths;   // paths: tag = ribbon half width with edging, cm
   std::vector<int> landMainland;
-  explicit World(const MapData& m) : map(m), roads(m) {
+  explicit World(const MapData& m, const RoadFootprint* made = nullptr) : map(m), roads(made ? *made : RoadFootprint(m)) {
     std::vector<const Way*> bareWays;
     for (const Way& w : m.ways) {
       std::string k = w.get("pearl");
@@ -1271,8 +1271,8 @@ struct Builder {
 };
 }  // namespace terrain_detail
 
-TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
-  World w(map);
+TerrainStats buildTerrainStats(Scene& scene, const MapData& map, const RoadFootprint* roads) {
+  World w(map, roads);
   Builder b(w, scene);
   size_t m0 = scene.meshes.size(), o0 = scene.objects.size();
   b.buildLand();
@@ -1319,9 +1319,10 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   b.st.instances = scene.objects.size() - o0;
   return b.st;
 }
-void buildTerrain(Scene& scene, const MapData& map) {
+void buildTerrain(Scene& scene, const MapData& map) { buildTerrainOn(scene, map, RoadFootprint(map)); }
+void buildTerrainOn(Scene& scene, const MapData& map, const RoadFootprint& roads) {
   // A refreshed map can drop a surveyed feature. Say so, since the scene only shows its generic version or nothing.
-  for (const std::string& why : buildTerrainStats(scene, map).rejected) std::fprintf(stderr, "terrain: %s\n", why.c_str());
+  for (const std::string& why : buildTerrainStats(scene, map, &roads).rejected) std::fprintf(stderr, "terrain: %s\n", why.c_str());
 }
 
 // ---------------------------------------------------------------- probe

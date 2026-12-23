@@ -20,7 +20,8 @@ struct TerrainStats {
   std::vector<std::string> rejected;  // surveyed features that do not match this map, with the reason; also in notes
 };
 // Same as buildTerrain, returns counts. Appends meshes and instances, never touches existing entries.
-TerrainStats buildTerrainStats(Scene&, const MapData&);
+TerrainStats buildTerrainStats(Scene&, const MapData&, const RoadFootprint* roads = nullptr);  // without roads it makes its own
+void buildTerrainOn(Scene&, const MapData&, const RoadFootprint&);  // buildTerrain on a road footprint that already exists
 
 // The topmost ground that the terrain draws at a point: water and trenches first, then the surveyed gardens, footpaths
 // and land use from the highest layer down. No roads, buildings, copings, railings, bridges or planting. Off the land it

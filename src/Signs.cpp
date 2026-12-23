@@ -88,7 +88,7 @@ bool walkAway(const RoadRef& r, int vi, int dir, float dist, Vec3& p, Vec3& tAwa
 struct Planner {
   const MapData& map; Net net; RoadFootprint fp; std::vector<Placement> out; std::unordered_map<int64_t, Vec3> nodePos;
   std::vector<Vec3> bladeAt, roundAt;
-  explicit Planner(const MapData& m) : map(m), net(buildNet(m)), fp(m) {
+  Planner(const MapData& m, const RoadFootprint* roads) : map(m), net(buildNet(m)), fp(roads ? *roads : RoadFootprint(m)) {
     for (const Way& w : m.ways) if (w.pts.size() == 1) nodePos[w.id] = w.pts[0];
   }
   bool clear(Vec3 p, float margin = 0.5f) const {   // off every carriageway and open trench
@@ -456,8 +456,8 @@ struct Planner {
 };
 }  // namespace
 
-std::vector<Placement> planSigns(const MapData& map) {
-  Planner p(map);
+std::vector<Placement> planSigns(const MapData& map, const RoadFootprint* roads) {
+  Planner p(map, roads);
   p.qanatCrossings();
   p.parkMarker();
   p.gantryOnRoute();
@@ -515,8 +515,9 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
   return o;
 }
 
-Stats buildSignsStats(Scene& scene, const MapData& map) {
-  Stats st; std::vector<Placement> plan = planSigns(map); st.placements = plan.size();
+Stats buildSignsStats(Scene& scene, const MapData& map) { return buildSignsStats(scene, planSigns(map)); }
+Stats buildSignsStats(Scene& scene, const std::vector<Placement>& plan) {
+  Stats st; st.placements = plan.size();
   std::unordered_map<std::string, uint32_t> ids; std::unordered_map<std::string, size_t> counts;
   auto far = [](const std::string& k) { return fashtpanel::owns(k) || safliyaarch::owns(k) ? 700.f : k.rfind("gantry_", 0) == 0 ? 900.f : k == "shelter" ? 420.f : k.rfind("booth_", 0) == 0 ? 700.f : k == "flagpole" ? 600.f : k == "pennant" ? 420.f : medinaheads::owns(std::string_view(k)) ? 520.f : 330.f; };
   for (const Placement& p : plan) {

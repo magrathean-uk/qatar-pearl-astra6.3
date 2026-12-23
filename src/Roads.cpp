@@ -370,13 +370,6 @@ struct Builder {
 
   explicit Builder(const MapData& m) : map(m) {}
 
-  static float paveFor(const Way& w, int rank) {
-    std::string h = w.get("highway");
-    if (h == "motorway" || h == "motorway_link" || h == "trunk" || h == "trunk_link") return 0.f;
-    if (h == "service") { std::string sv = w.get("service"); return (sv == "parking_aisle" || sv == "drive-through" || sv == "driveway") ? 0.f : 1.5f; }
-    if (rank <= 3) return 1.6f;  // boulevard verges: kerb, narrow paved strip, then Terrain's planted median
-    return 2.4f;
-  }
   void collectRoads() {
     for (const Way& w : map.ways) {
       if (w.get("pearl") != "road" || w.pts.size() < 2 || w.get("area") == "yes") continue;
@@ -384,14 +377,11 @@ struct Builder {
       r.rank = roadRank(w); r.one = isOneway(w); r.bridge = isBridge(w); r.tunnel = isTunnel(w); r.round = isRoundabout(w);
       r.service = w.get("highway") == "service";
       r.fans = fanStone(w);
-      r.pave = paveFor(w, r.rank);
-      std::string sw = w.get("sidewalk");
-      if (sw == "no" || sw == "none" || sw == "separate") r.paveL = r.paveR = false;
-      else if (sw == "left") r.paveR = false; else if (sw == "right") r.paveL = false;
+      const Pavement walk = pavementOf(w);
+      r.pave = walk.width; r.paveL = walk.left; r.paveR = walk.right;
       if (street110On && street110::approach(w.id)) r.paveL=false;
       // Only the outside has room for a walk beside the northbound slip.
       if (w.id == lusail::northLocal) r.paveL = false;
-      if (r.round) r.pave = std::min(r.pave, 2.0f);
       r.cum.assign(w.pts.size(), 0.f);
       for (size_t i = 1; i < w.pts.size(); i++) r.cum[i] = r.cum[i - 1] + dist2d(w.pts[i], w.pts[i - 1]);
       roads.push_back(std::move(r));
@@ -3975,17 +3965,19 @@ struct RoadFootprint::Impl {
   float malazLength=0;
   explicit Impl(const MapData& m) : b(m) {}
 };
-RoadFootprint::RoadFootprint(const MapData& map) : m(std::make_unique<Impl>(map)) {
-  auto& b = m->b; b.collectRoads(); b.buildChains(); b.groupRoundabouts(); b.buildCover(); b.buildJunctions(); b.prepareSplitter(); b.headPrepare();
+RoadFootprint::RoadFootprint(const MapData& map) {
+  auto made = std::make_shared<Impl>(map);
+  auto& b = made->b; b.collectRoads(); b.buildChains(); b.groupRoundabouts(); b.buildCover(); b.buildJunctions(); b.prepareSplitter(); b.headPrepare();
   b.entranceAprons(false);
   if (auto r=b.byId(roads_detail::kMarsaCauseway); r && roads_detail::malazProfile(*r)) {
-    m->malazOrigin=r->w->pts.front();
-    m->malazAxis=roads_detail::unit2(r->w->pts.back()-m->malazOrigin);
-    m->malazLength=r->L;
+    made->malazOrigin=r->w->pts.front();
+    made->malazAxis=roads_detail::unit2(r->w->pts.back()-made->malazOrigin);
+    made->malazLength=r->L;
   }
-  for (const auto& c : b.chains) for (const auto& v : c.v) if (b.roads[v.r].tunnel && v.p.y < -0.2f) m->trench.push_back(v.p);
-  for (size_t i = 0; i < m->trench.size(); i++)
-    m->trenchGrid[roads_detail::Cover::ck(Impl::trenchCell(m->trench[i].x), Impl::trenchCell(m->trench[i].z))].push_back(int(i));
+  for (const auto& c : b.chains) for (const auto& v : c.v) if (b.roads[v.r].tunnel && v.p.y < -0.2f) made->trench.push_back(v.p);
+  for (size_t i = 0; i < made->trench.size(); i++)
+    made->trenchGrid[roads_detail::Cover::ck(Impl::trenchCell(made->trench[i].x), Impl::trenchCell(made->trench[i].z))].push_back(int(i));
+  m = std::move(made);
 }
 RoadFootprint::~RoadFootprint() = default;
 bool RoadFootprint::onCarriageway(float x, float z, float y) const {

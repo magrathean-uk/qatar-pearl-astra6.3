@@ -430,7 +430,7 @@ std::vector<Vec3> resample(const std::vector<Vec3>& in, float step) {
 }
 }  // namespace
 
-Stats buildStats(Scene& sc, const MapData& map) {
+Stats buildLayer(Scene& sc, const MapData& map, const RoadFootprint& fp) {
   World& w = W();
   w = World{};
   Stats st;
@@ -442,7 +442,6 @@ Stats buildStats(Scene& sc, const MapData& map) {
     else if (k == "water") w.inland.add(way.pts);
     else if (k == "building" || k == "buildingpart") { w.buildings.cell = 48; w.buildings.add(way.pts); }
   }
-  RoadFootprint fp(map);
   for (int o = 0; o < kOutfits; o++) for (int p = 0; p < PartCount; p++) w.part[o][p] = sc.add(personPart(o, Part(p)));
   for (int t = 0; t < fleet::kDesigns; t++) {
     for (int lod = 0; lod < fleet::DetailCount; ++lod) w.boatMesh[t][lod] = sc.add(fleet::yacht(t, lod));
@@ -1181,6 +1180,10 @@ Stats buildStats(Scene& sc, const MapData& map) {
   }
   st.meshes = sc.meshes.size() - m0;
   st.instances = sc.objects.size() - o0;
+  return st;
+}
+Stats buildStats(Scene& sc, const MapData& map) {
+  Stats st = buildLayer(sc, map, RoadFootprint(map));
   buildSigns(sc, map);
   return st;
 }

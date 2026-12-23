@@ -20,7 +20,9 @@ camera, onRoad or test-threshold change. Evidence on Linux Hostman, 12 December 
 4. onRoad versus real pavement. Motion::onRoad is the way capsule (half width + 0.25 m); it does not include the
    junction corner fillets the Roads layer paves (radius 1.8-9 m). Every remaining "shoulder" instant on quiet roads
    is on that fillet asphalt (RoadFootprint::onCarriageway), none on kerb, pavement or bare ground, and no body corner
-   leaves the paved surface. onRoad is unchanged; check-clearance reports both.
+   leaves the paved surface. onRoad was unchanged then; check-clearance reports both.
+   Since 23 December 2026 the app hands the drawn carriageway to Motion (setRoadSurface), so that asphalt counts as
+   road for grip, kerb and sound (`bash tests/check-roadsurface.sh`). Without it, as here, the capsule rule stands.
 5. bayFooting: h/ai were only read on the branches surfaceAt sets them; now initialised (and *h = 0 in surfaceAt).
 
 ## Repairs (src/Motion.cpp)

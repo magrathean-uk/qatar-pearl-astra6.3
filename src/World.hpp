@@ -1,6 +1,7 @@
 #pragma once
 #include "Pearl.hpp"
 namespace pearl {
+class RoadFootprint;
 void buildTerrain(Scene&,const MapData&);
 void buildRoads(Scene&,const MapData&);
 void buildDistricts(Scene&,const MapData&);

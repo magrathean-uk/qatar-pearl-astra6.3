@@ -6,6 +6,7 @@
 // Pose.speed = signed forward speed in m/s (negative when reversing).
 #include "Pearl.hpp"
 #include "MotionRoad.hpp"
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -69,6 +70,9 @@ class Motion {
   // Replace the player's bridge and retaining wall contacts after init.
   // Faces follow the mesh at their own elevation. Returns the number accepted.
   size_t setRoadBarriers(const std::vector<RoadBarrier>&);
+  // Optional, after init: tells whether a point lies on the drawn carriageway (RoadFootprint::onCarriageway). Rounded
+  // junction corners and opening lanes then count as road, for grip, kerb and sound. Mapped lanes count either way.
+  void setRoadSurface(std::function<bool(Vec3)>);
   const std::vector<Fixture>& fixtures() const;    // the kept set
   const FixtureStats& fixtureStats() const;
 

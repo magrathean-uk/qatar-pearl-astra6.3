@@ -37,10 +37,10 @@ inline Fixture fixtureOf(const LandscapeSolid& s) {
 }
 
 // Every fixture the world layers placed (landscapeSolids() is empty before the first buildLandscape).
-inline std::vector<Fixture> worldFixtures(const MapData& map) {
+inline std::vector<Fixture> worldFixtures(const MapData& map, const std::vector<signs::Placement>& plan) {
   std::vector<Fixture> out;
   for (const LandscapeSolid& s : landscapeSolids()) out.push_back(fixtureOf(s));
-  for (const signs::Obstacle& o : signs::obstacles(signs::planSigns(map))) out.push_back({o.p, o.radius, o.height, fixtureKindOf(o.key)});
+  for (const signs::Obstacle& o : signs::obstacles(plan)) out.push_back({o.p, o.radius, o.height, fixtureKindOf(o.key)});
   if (venezia::present(map)) {
     for (Vec3 p : venezia::posts) out.push_back({p, venezia::postRadius, 5.44f, FixtureKind::Gate});
     for (Vec3 p : venezia::lowPiers) out.push_back({p, venezia::lowPierRadius, 2.46f, FixtureKind::Gate});
@@ -54,15 +54,21 @@ inline std::vector<Fixture> worldFixtures(const MapData& map) {
   return out;
 }
 
-inline std::vector<Fixture> worldFixtures(const MapData& map, const Scene& scene) {
-  std::vector<Fixture> out = worldFixtures(map);
+inline std::vector<Fixture> worldFixtures(const MapData& map) { return worldFixtures(map, signs::planSigns(map)); }
+
+inline std::vector<Fixture> worldFixtures(const MapData& map, const Scene& scene, const std::vector<signs::Placement>& plan) {
+  std::vector<Fixture> out = worldFixtures(map, plan);
   out.reserve(out.size() + scene.rounds.size());
   for (const RoundSolid& r : scene.rounds) out.push_back({r.p, r.radius, r.height, FixtureKind::Post});
   return out;
 }
 
 inline size_t applyWorldFixtures(Motion& motion, const MapData& map) { return motion.setFixtures(worldFixtures(map)); }
+inline std::vector<Fixture> worldFixtures(const MapData& map, const Scene& scene) { return worldFixtures(map, scene, signs::planSigns(map)); }
 inline size_t applyWorldFixtures(Motion& motion, const MapData& map, const Scene& scene) {
   return motion.setFixtures(worldFixtures(map, scene));
+}
+inline size_t applyWorldFixtures(Motion& motion, const MapData& map, const Scene& scene, const std::vector<signs::Placement>& plan) {
+  return motion.setFixtures(worldFixtures(map, scene, plan));
 }
 }  // namespace pearl

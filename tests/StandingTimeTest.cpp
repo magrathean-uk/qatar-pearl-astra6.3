@@ -1,7 +1,8 @@
 // How long a car has stood, and what removes it, on the real map. Cars are placed through Motion's private state.
 // 1. Standing time is physics time: the same for every place in the fleet and every step length.
 // 2. So is the time behind a standing Cruiser before a driver looks for a way round.
-// 3. A car standing on a turn stays, however long, until the rule for distant cars applies. One at a dead end goes.
+// 3. A car standing on a turn is not removed in front of the player within 120 m, however long it stands. Behind the
+//    player or farther off it goes after ten seconds. One at a dead end goes after six.
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wsubobject-linkage"
 #endif
@@ -21,10 +22,11 @@ static Sim::Car standing(const Sim& s, uint32_t id, int path, float at) {
   return c;
 }
 
-// The Cruiser stands the given distance east of the first car. No car spawns and only traffic steps.
-static void scene(Motion& m, std::vector<Sim::Car> cars, float away) {
+// The Cruiser stands the given distance east of the first car and looks at it, or away from it. No car spawns and only
+// traffic steps.
+static void scene(Motion& m, std::vector<Sim::Car> cars, float away, bool looking = true) {
   Sim& s = *m.m;
-  m.reset({cars[0].p.x + away, cars[0].h, cars[0].p.z}, 0);
+  m.reset({cars[0].p.x + away, cars[0].h, cars[0].p.z}, looking ? -PI / 2 : PI / 2);
   s.spawnT = 1e9f;
   s.cars = std::move(cars);
 }
@@ -87,17 +89,19 @@ int main() {
   for (int i = 0; i < int(s.paths.size()) && turn < 0; ++i) if (s.paths[i].conn && !s.paths[i].ring && s.paths[i].len > 6) turn = i;
   check("the map has a turn", turn >= 0);
   if (turn < 0 || ends.empty()) return 1;
-  auto stays = [&](int path, float idle, float away) {
+  auto stays = [&](int path, float idle, float away, bool looking = true) {
     Sim::Car c = standing(s, 1, path, s.paths[path].len / 2);
     c.idle = idle; c.decT = 1;
-    scene(motion, {c}, away);
+    scene(motion, {c}, away, looking);
     s.stepTraffic(1.f / 120);
     return s.cars.size() == 1;
   };
-  check("a car stands on a turn 50 m away for 59 s: it stays", stays(turn, 59, 50));
-  check("70 s on a turn 100 m away: it stays", stays(turn, 70, 100));
-  check("59 s on a turn 130 m away: it stays", stays(turn, 59, 130));
-  check("61 s on a turn 130 m away: it goes", !stays(turn, 61, 130));
+  check("a car stands on a turn 50 m ahead for 59 s: it stays", stays(turn, 59, 50));
+  check("70 s on a turn 110 m ahead: it stays", stays(turn, 70, 110));
+  check("9 s on a turn 130 m ahead: it stays", stays(turn, 9, 130));
+  check("11 s on a turn 130 m ahead: it goes", !stays(turn, 11, 130));
+  check("11 s on a turn 50 m behind: it goes", !stays(turn, 11, 50, false));
+  check("70 s on a turn 30 m behind: it stays", stays(turn, 70, 30, false));
   check("5 s at a dead end 50 m away: it stays", stays(ends[0], 5, 50));
   check("7 s at a dead end 50 m away: it goes", !stays(ends[0], 7, 50));
   check("7 s at a dead end 30 m away: it stays", stays(ends[0], 7, 30));

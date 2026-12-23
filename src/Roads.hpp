@@ -20,6 +20,7 @@ struct RoadsStats {
 RoadsStats buildRoadsStats(Scene&, const MapData&);
 
 // Where the road layer puts hard surface. Built once from the map (about 20 ms), immutable, thread-safe to query.
+// A copy shares the finished footprint, so one can serve every layer (WorldBuild.hpp).
 class RoadFootprint {
  public:
   explicit RoadFootprint(const MapData&);
@@ -32,6 +33,6 @@ class RoadFootprint {
   bool inTrench(float x, float z) const;
  private:
   struct Impl;
-  std::unique_ptr<Impl> m;
+  std::shared_ptr<const Impl> m;
 };
 }

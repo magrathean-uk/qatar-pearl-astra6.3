@@ -19,7 +19,7 @@ inline constexpr Head kHeads[5] = {
     {'a', 256499053, 178.57f, true}, {'b', 256498981, 6.97f, true}, {'c', 256498981, 33.98f, true},
     {'d', 256499042, 16.14f, true},  {'e', 256499042, 38.37f, false}};
 inline constexpr int64_t kChain[3] = {256499053, 256498981, 256499042};
-inline constexpr float kKerbW = 0.24f, kPave = 2.4f;       // Roads: kerb width, residential pavement (paveFor)
+inline constexpr float kKerbW = 0.24f, kPave = 2.4f;       // Roads: kerb width, residential pavement (pavementOf)
 inline constexpr float kKerbTop = 0.124f, kFall = 0.015f;  // Roads: pavement top over the edge, crossfall per metre
 inline constexpr float kGlass = 7.48f;                     // lantern glass centre above the pavement (film 01)
 inline constexpr float kMalazGlass = 7.625f;               // glass centre of the causeway standard template

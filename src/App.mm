@@ -18,6 +18,7 @@
 #include "Tour.hpp"
 #include "Vehicles.hpp"
 #include "World.hpp"
+#include "WorldBuild.hpp"
 #import <AVFoundation/AVFoundation.h>
 #import <Cocoa/Cocoa.h>
 #import <GameController/GameController.h>
@@ -182,12 +183,11 @@ struct Engine {
       fprintf(stderr, "Missing or disconnected St Regis route\n");
       return false;
     }
-    buildTerrain(scene, map);
-    buildRoads(scene, map);
-    buildDistricts(scene, map);
-    buildLandmarks(scene, map);
-    buildLandscape(scene, map);
-    buildStreetLife(scene, map);
+    const WorldBuild world = buildWorld(scene, map);
+    fprintf(stderr, "City built, ms:");
+    for (const WorldStep &step : world.steps)
+      fprintf(stderr, " %s %.0f", step.name, step.ms);
+    fprintf(stderr, "\n");
     medinaHeads = medinaheads::build(scene, map);
     medinaCycle = medinacycle::present(map);
     buildVehicles(scene, fleet);
@@ -199,9 +199,10 @@ struct Engine {
     if (o.tour)
       director.start();
     motion.init(map);
+    motion.setRoadSurface([roads = world.roads](Vec3 p) { return roads.onCarriageway(p.x, p.z, p.y); });
     const size_t walls = motion.setRoadBarriers(scene.barriers);
     fprintf(stderr, "Road wall faces %zu\n", walls);
-    const size_t fixtures = applyWorldFixtures(motion, map, scene);
+    const size_t fixtures = applyWorldFixtures(motion, map, scene, world.signs);
     fprintf(stderr, "Roadside fixtures %zu\n", fixtures);
     buildParked(scene, fleet, motion.parked());
     locations = spawns(res + "/spawns.txt");
