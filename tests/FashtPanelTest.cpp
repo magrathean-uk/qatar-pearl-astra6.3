@@ -283,13 +283,18 @@ int main(int argc,char** argv) {
   }
   for (float s:{-1.f,1.f}) {
     float lo=1e9f,hi=-1e9f;
+    int edging=0;
     for (int i=0;i<=6;++i) for (int k=0;k<=6;++k) {
       Vec3 q=o.p+fx*(s*fp::postX+(i/3.f-1)*fp::plinthHX)+fz*((k/3.f-1)*fp::plinthHZ);
       Ground g=field.kind(q.x,q.z);
-      check(g==Ground::Grass || g==Ground::Land,"post not on verge ground");
+      check(g==Ground::Grass || g==Ground::Land || g==Ground::Paved,"post not on verge ground");
       check(!rf.onCarriageway(q.x,q.z) && !rf.inTrench(q.x,q.z),"post in the carriageway");
-      float y=field.height(q.x,q.z); lo=std::min(lo,y); hi=std::max(hi,y);
+      float y=field.height(q.x,q.z);
+      // One corner of the right plinth stands on the edging of the footpath beside it. The grade is that of the verge.
+      if (g==Ground::Paved) { ++edging; check(y<=-.0119f,"post on paving above the path edging"); continue; }
+      lo=std::min(lo,y); hi=std::max(hi,y);
     }
+    check(edging<=(s<0?0:5),"post stands on the footpath");
     std::printf("  %s post: grade %.3f..%.3f, plinth %.3f..%.3f\n",s<0?"left":"right",lo,hi,o.p.y+fp::footY,o.p.y+fp::capTop);
     check(o.p.y+fp::footY<lo-.02f && hi<o.p.y+fp::capTop-fp::capH-.2f,"post floats or is buried");
     check(std::abs(hi-o.p.y)<.003f,"post does not touch the grade");

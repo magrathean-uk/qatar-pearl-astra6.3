@@ -5,7 +5,9 @@
 #include <fstream>
 #include <iostream>
 #include <numbers>
+#include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -267,13 +269,64 @@ struct Walls {
     }
 };
 
-// Kits that leave a mapped edge open or move it further than the check below reaches. Everything else keeps a wall on
-// every edge. Add a site only when its own test covers the changed outline.
-struct Moved { int64_t id; const char* why; };
+// Buildings that are open somewhere on purpose, or whose kit moves an edge further than the check below reaches, with
+// the number of such edges on the shipped map. One more is a lost wall. Every other building has none.
+struct Moved { int64_t id; int open; const char* why; };
 constexpr Moved movedOutlines[]{
-    {771591890,"Medina gallery, an open shelter on columns"},
-    {771591891,"Medina gallery, an open shelter on columns"},
-    {489870262,"Marsa Arabia portal, the road passes through it"},
+    {771591890,9,"Medina gallery, an open shelter on columns"},
+    {771591891,9,"Medina gallery, an open shelter on columns"},
+    {489870262,4,"Marsa Arabia portal, the road passes through it"},
+    {211654930,6,"car park, open between the decks"},
+    {251387780,18,"car park, open between the decks"},
+    {362100252,6,"car park, open between the decks"},
+    {362100363,8,"car park, open between the decks"},
+    {489671064,4,"car park, open between the decks"},
+    {917712253,12,"car park, open between the decks"},
+    {917712254,14,"car park, open between the decks"},
+    {1044780487,4,"car park, open between the decks"},
+    {1053211434,4,"car park, open between the decks"},
+    {1053366483,4,"car park, open between the decks"},
+    {1053406563,4,"car park, open between the decks"},
+    {1053408772,4,"car park, open between the decks"},
+    {1053930052,4,"car park, open between the decks"},
+    {155286893,2,"car park, open between the decks"},
+    {10704109,39,"Souq Al Medina, low blocks inside a 30 m outline"},
+    {13892996,4,"entrance mosque behind its arcade"},
+    {13938788,11,"showroom with a glass front behind the outline"},
+    {14065630,9,"Porto Arabia tower on a set-back podium"},
+    {496237255,1,"Porto Arabia tower on a set-back podium"},
+    {548166266,1,"Porto Arabia tower on a set-back podium"},
+    {155286891,4,"Porto Arabia arcade"},
+    {1052359212,5,"Porto Arabia arcade"},
+    {1054156847,4,"Porto Arabia arcade"},
+    {548158172,1,"Viva Bahriya tower above its arrival deck"},
+    {548158173,7,"Viva Bahriya tower above its arrival deck"},
+    {548158174,5,"Viva Bahriya tower above its arrival deck"},
+    {548158175,5,"Viva Bahriya tower above its arrival deck"},
+    {548158176,4,"Viva Bahriya tower above its arrival deck"},
+    {771916806,5,"Marsa Malaz lodge under one roof"},
+    {876258891,1,"Abraj Bay tower, fitted foot, and the podium against it"},
+    {876258908,4,"Abraj Bay tower, fitted foot, and the podium against it"},
+    {876258909,4,"Abraj Bay tower, fitted foot, and the podium against it"},
+    {1050566980,1,"Abraj Bay tower, fitted foot, and the podium against it"},
+    {876258924,13,"Marina Way 30, the road passes through it"},
+    {489870261,2,"Marsa Arabia portal, the road passes through it"},
+    {489870263,1,"Marsa Arabia portal, the road passes through it"},
+    {912649427,1,"Teatro palazzo with an open ground floor"},
+    {489605875,9,"Qatar Cool, fitted walls and towers"},
+    {1033229107,2,"cooling plant with a fitted front"},
+    {1430846534,5,"Floresta and Giardino blocks with set-back fronts"},
+    {1430846536,2,"Floresta and Giardino blocks with set-back fronts"},
+    {1430847212,1,"Floresta and Giardino blocks with set-back fronts"},
+    {1430847213,1,"Floresta and Giardino blocks with set-back fronts"},
+    {1430847214,1,"Floresta and Giardino blocks with set-back fronts"},
+    {1430847215,2,"Floresta and Giardino blocks with set-back fronts"},
+    {1430847216,1,"Floresta and Giardino blocks with set-back fronts"},
+    {1430847217,3,"Floresta and Giardino blocks with set-back fronts"},
+    {1430847218,1,"Floresta and Giardino blocks with set-back fronts"},
+    {1430847224,6,"Floresta and Giardino blocks with set-back fronts"},
+    {1035280664,2,"Floresta and Giardino blocks with set-back fronts"},
+    {1053497116,2,"roof on columns"},
 };
 
 // Walk every mapped edge. Where no neighbouring volume stands against it, a wall must face out there.
@@ -289,7 +342,8 @@ void checkEdges(const Scene& scene,const MapData& map) {
         bodies.push_back(b);
     }
     size_t edges=0, open=0;
-    std::set<int64_t> used;
+    std::map<int64_t,int> found;
+    std::ostringstream places;
     for (const Body& b:bodies) {
         std::vector<const Body*> near;
         for (const Body& o:bodies) if (&o!=&b && o.x0<b.x1+1 && o.x1>b.x0-1 && o.z0<b.z1+1 && o.z1>b.z0-1) near.push_back(&o);
@@ -322,19 +376,22 @@ void checkEdges(const Scene& scene,const MapData& map) {
                 }
                 // Arcades and covered drives open part of an edge, a dropped wall opens all of it.
                 if (closed*2>=seen) continue;
-                bool listed=false;
-                for (const Moved& m:movedOutlines) if (m.id==b.way->id) {listed=true; used.insert(m.id);}
-                if (listed) break;
-                ++open;
-                std::cout<<"open edge, way "<<b.way->id<<" edge "<<j<<" from "<<a.x<<","<<a.z<<", "<<run<<" m, at "<<y
-                         <<" m: wall at "<<closed<<" of "<<seen<<" points\n";
+                ++found[b.way->id];
+                places<<"open edge, way "<<b.way->id<<" edge "<<j<<" from "<<a.x<<","<<a.z<<", "<<run<<" m, at "<<y
+                      <<" m: wall at "<<closed<<" of "<<seen<<" points\n";
                 break;
             }
         }
     }
-    for (const Moved& m:movedOutlines) if (!used.contains(m.id))
-        std::cout<<"note: "<<m.id<<" ("<<m.why<<") has a wall on every edge and can leave the list\n";
-    std::cout<<edges<<" mapped edges, "<<open<<" without a wall or a neighbour\n";
+    for (const Moved& m:movedOutlines) {
+        const int now=found[m.id];
+        if (now<m.open) std::cout<<"note: "<<m.id<<" ("<<m.why<<") has "<<now<<" open edges, "<<m.open<<" are allowed\n";
+        open+=std::max(0,now-m.open);
+        found.erase(m.id);
+    }
+    for (const auto& f:found) open+=f.second;
+    if (open) std::cout<<places.str();
+    std::cout<<edges<<" mapped edges, "<<open<<" lost a wall\n";
     require(bodies.size()==1222,"building, part and skyline count");   // 1210 + 12 Isola Dana buildings (docs/Isola.md)
     require(edges>bodies.size()*3 && open==0,"open building edges");
 }

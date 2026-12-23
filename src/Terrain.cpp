@@ -317,6 +317,29 @@ static bool clockPond(const Way& w) {
 // first one here. No points: the graded garden carries the path.
 struct Ribbon { const Way* w = nullptr; std::vector<Vec3> pts; float half = 1; bool closed = false, edging = false, skipRoads = true; };
 constexpr float kEdging = 0.12f;
+constexpr float kFarWater = 1200.f;  // m2, all canals and ponds: smaller water stays under the distant ground
+// A water edge for that ground, within 1.5 m of the mapped one (Douglas and Peucker). It starts at two far points.
+static std::vector<Vec3> coarse(const std::vector<Vec3>& ring) {
+  const size_t n = ring.size();
+  size_t half = 0;
+  for (size_t i = 1; i < n; i++) if (d2(ring[i], ring[0]) > d2(ring[half], ring[0])) half = i;
+  std::vector<char> keep(n, 0); keep[0] = keep[half] = 1;
+  std::vector<std::pair<size_t, size_t>> open{{0, half}, {half, n}};
+  while (!open.empty()) {
+    const auto [a, b] = open.back(); open.pop_back();
+    const Vec3 p = ring[a], q = ring[b % n], d = flat(q - p); const float l = std::max(length(d), 1e-6f);
+    size_t far = a; float worst = 1.5f;
+    for (size_t i = a + 1; i < b; i++) {
+      const float t = std::clamp(dot(flat(ring[i] - p), d) / (l * l), 0.f, 1.f), off = d2(ring[i], p + d * t);
+      if (off > worst) worst = off, far = i;
+    }
+    if (far == a) continue;
+    keep[far] = 1; open.push_back({a, far}); open.push_back({far, b});
+  }
+  std::vector<Vec3> out;
+  for (size_t i = 0; i < n; i++) if (keep[i]) out.push_back(ring[i]);
+  return out.size() < 3 ? ring : out;
+}
 
 struct World {
   const MapData& map;
@@ -328,6 +351,7 @@ struct World {
   std::vector<const Way*> landWays;
   Cutter cut;                 // tunnel corridors and sea-level / lagoon water cut out of the ground
   Cutter trench;              // tunnel corridors only (also cuts the sea)
+  Cutter farCut;              // the larger water alone, for the ground beyond 1.2 km
   EdgeGrid beachEdges, roadBridges, paths;   // paths: tag = ribbon half width with edging, cm
   std::vector<int> landMainland;
   explicit World(const MapData& m, const RoadFootprint* made = nullptr) : map(m), roads(made ? *made : RoadFootprint(m)) {
@@ -370,8 +394,10 @@ struct World {
     for (size_t i = 0; i < waterA.rings.size(); i++) if (mostlyLand(waterA.rings[i])) keepA.add(waterA.rings[i],waterA.tag[i]);
     for (size_t i = 0; i < waterB.rings.size(); i++) if (mostlyLand(waterB.rings[i])) keepB.add(waterB.rings[i], waterB.tag[i]);
     waterA = std::move(keepA); waterB = std::move(keepB); waterA.build(); waterB.build();
-    for (const auto& r : waterA.rings) addRingCut(r);
-    for (const auto& r : waterB.rings) addRingCut(r);
+    for (const PolySet* water : {&waterA, &waterB}) for (const auto& r : water->rings) {
+      addRingCut(cut, r);
+      if (std::fabs(area2(r)) * 0.5f > kFarWater) addRingCut(farCut, coarse(r));
+    }
     // tunnel corridors where the road is below ground (open trench and covered box). Deep segments (-0.2 m) are
     // trench proper; shallower ramp ends are cut only where the deck sinks within 2 cm of the ground layer under it
     // (pavers -0.035, lawn -0.055, land -0.105), so no strip of ground lies across the carriageway at a portal.
@@ -518,9 +544,9 @@ struct World {
     }
     return n > 0 && on * 3 >= n;
   }
-  void addRingCut(const std::vector<Vec3>& r) {
+  static void addRingCut(Cutter& into, const std::vector<Vec3>& r) {
     std::vector<uint32_t> t = Geo::triangulate(r);
-    for (size_t i = 0; i + 2 < t.size(); i += 3) cut.add({r[t[i]], r[t[i + 1]], r[t[i + 2]]});
+    for (size_t i = 0; i + 2 < t.size(); i += 3) into.add({r[t[i]], r[t[i + 1]], r[t[i + 2]]});
   }
   bool inTrench(float x, float z) const { return trench.covers(x, z) || roads.inTrench(x, z); }
   // carriageway at any deck height (bridges included)
@@ -614,11 +640,16 @@ struct Builder {
   std::vector<std::pair<Vec3, float>> bridgeEnds;   // footbridge landings (centre, radius) keep railings clear
   Builder(World& w, Scene& s) : W(w), scene(s) {}
 
-  // The far sheet has the same holes as the near one: it lies above lagoon and canal water, so it would fill them in.
+  // The far sheet lies above lagoon and canal water, so it would fill them in. It leaves out what can be seen from
+  // beyond its range: canals and ponds. Small basins and tunnel ramps would cost triangles for a few pixels.
+  void farGround(const Poly& P, float y, const Paint& pt) {
+    std::vector<Poly> pieces; W.farCut.apply(P, pieces);
+    for (const Poly& q : pieces) emitChunked(farG, q, y - kFarDrop, pt);
+  }
   void ground(const Poly& P, float y, const Paint& pt, bool far = true) {
     std::vector<Poly> pieces; W.cut.apply(P, pieces);
     for (const Poly& q : pieces) emitChunked(near, q, y, pt);
-    if (far) for (const Poly& q : pieces) emitChunked(farG, q, y - kFarDrop, pt);
+    if (far) farGround(P, y, pt);
   }
   void groundRing(const std::vector<Vec3>& ring, float y, const Paint& pt, bool far = true, float subCell = 0,
                   const Cutter* inset = nullptr) {
@@ -642,10 +673,7 @@ struct Builder {
             }
           }
         }
-        if (far) {
-          std::vector<Poly> pieces; W.cut.apply(tri, pieces);
-          for (const Poly& q : pieces) emitChunked(farG, q, y - kFarDrop, pt);
-        }
+        if (far) farGround(tri, y, pt);
       } else ground(tri, y, pt, far);
     }
   }
