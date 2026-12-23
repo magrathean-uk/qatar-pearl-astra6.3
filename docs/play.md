@@ -14,7 +14,7 @@ macOS blocks the first launch because the app is signed only for local use and i
 
 The current download was built on macOS 27.2 for Apple silicon and has not been tested on an older version.
 
-The Land Cruiser waits with the parking brake on. Accelerate to move away, or press **T** for a continuous drive that stops at the canal. Any steering, throttle or braking input puts you in control. To try the other approach, press **0** for Al Safliya Street and head for the twin towers.
+The car waits with the parking brake on. Accelerate to move away, or press **T** for a continuous drive that stops at the canal. Any steering, throttle or braking input puts you in control. To try the other approach, press **0** for Al Safliya Street and head for the twin towers.
 
 | Action | Control |
 | --- | --- |
@@ -46,13 +46,13 @@ The [driving map](../assets/guide/Map.pdf) shows the ten starts. Select **1** fo
 
 Press **I** for the [guided 2.06 km drive](Causeway.md). It crosses the bridge, follows Ras Saihan and stops just before the tip. Press **I** again to start over.
 
-Press **E** to drive east from Street 181 towards Viva Bahriya. **F** starts just past the water garden and follows the park to the Floresta fountain. **V** takes you over the canal on Corso Venezia and **G** starts at the Porto gateway. The Land Cruiser sets off in traffic. Steer or brake to take over. **K** starts before the blue kiosks on Al Safliya Street, facing the Abraj towers. **B** gives all five [drives](DriveStarts.md) a clear blue sky in daylight.
+Press **E** to drive east from Street 181 towards Viva Bahriya. **F** starts just past the water garden and follows the park to the Floresta fountain. **V** takes you over the canal on Corso Venezia and **G** starts at the Porto gateway. The car sets off in traffic. Steer or brake to take over. **K** starts before the blue kiosks on Al Safliya Street, facing the Abraj towers. **B** gives all five [drives](DriveStarts.md) a clear blue sky in daylight.
 
-Press **J** for the [598 m hotel approach](ArrivalDrive.md). The Cruiser passes through the arch at Street 110, crosses the bridge and climbs to the St Regis entrance. Allow about two minutes. Press **N** during any drive for [night lighting](Night.md). Press it again to restore daylight, or choose a different sun position with **L**.
+Press **J** for the [598 m hotel approach](ArrivalDrive.md). The car passes through the arch at Street 110, crosses the bridge and climbs to the St Regis entrance. Allow about two minutes. Press **N** during any drive for [night lighting](Night.md). Press it again to restore daylight, or choose a different sun position with **L**.
 
 To drive there yourself, choose **8** for Fasht Al Heraif. Head east over the Ras Saihan bridge. The causeway continues for about 1.93 kilometres beyond the far abutment. Follow the main road by hand past the private islets to the turning circle. See the [extended chart](../assets/guide/Map.pdf).
 
-![Land Cruiser in the simulator](views/Cruiser.jpg)
+![Driving in Qanat Quartier](views/Cruiser.jpg)
 
 ![The island from above the water](views/Over-water.jpg)
 

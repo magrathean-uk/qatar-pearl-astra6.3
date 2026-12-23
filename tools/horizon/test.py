@@ -40,12 +40,20 @@ def main():
         assert 0 < near[0] < 250 and near[1] > 0 and near[2] > 0 and near[3] < 100
         assert abs(inside[0] - near[0]) < 60 and inside[3] == 0
         assert sample(a, 0, 0)[0] > 0
-        north = sample(a, 20, -24)
-        assert abs(north[0] - near[0]) < 30, (near, north)
         mid = sample(a, -20, 0)
         del a
         taller = bake(sys.argv[1], root, 'taller', [way.replace('pearl:height\t40', 'pearl:height\t80')])
         high = sample(taller, -20, 0)
         assert high[0] < mid[0] and high[1] > mid[1], (mid, high)
+        del taller
+        # A square block on whole texels must shade all four sides alike.
+        i, j, n = int((0 - X0) / CELL), int((0 - Z0) / CELL), 18
+        x0, x1, z0, z1 = X0 + i * CELL, X0 + (i + n) * CELL, Z0 + j * CELL, Z0 + (j + n) * CELL
+        square = 'P 0 -20 40 -20 40 20 0 20', 'P %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f' % (x0, z0, x1, z0, x1, z1, x0, z1)
+        a = bake(sys.argv[1], root, 'square', [way.replace(*square)])
+        for gap in (0, 1, 3, 8):
+            sides = [tuple(a[4 * (y * W + x):4 * (y * W + x) + 4]) for x, y in
+                     ((i - 1 - gap, j + n // 2), (i + n + gap, j + n // 2), (i + n // 2, j - 1 - gap), (i + n // 2, j + n + gap))]
+            assert max(max(c) - min(c) for c in zip(*sides)) <= 1, (gap, sides)
         print('synthetic open sky, azimuth symmetry, height ordering, occlusion, bounce, contact and wall extension passed')
 if __name__ == '__main__': main()

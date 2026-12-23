@@ -6,8 +6,10 @@ Real geography of The Pearl, Gewan Island, the Abraj Quartier entrance and about
 Map data (c) OpenStreetMap contributors, licensed under the Open Database License 1.0 (https://www.openstreetmap.org/copyright). Extract: Geofabrik GCC states, 11 December 2026 (`gcc-states-261211.osm.pbf`, sha256 ca57b8af...515f). assets/pearl.map is a derivative database under the same ODbL terms; any credits screen must show "(c) OpenStreetMap contributors".
 
 ## Rebuild (asset pipeline only, never shipped)
-Python 3.12 venv with pyosmium 4.4 and shapely 2.2 (uv, in the build cache). About 2 min at nice 15, under 1 GB RAM.
+Python 3.12 in a virtual environment, with the exact packages of `tools/survey-requirements.txt`. About 2 min at nice 15, under 1 GB RAM. `pearl-wide.osm.pbf` is not in Git: the [continuation guide](continuation/README.md#what-lives-outside-git) names its checksum. `tools/horizon/coast.py` accepts only that file, while a newer extract gives a different map.
 ```
+python3.12 -m venv /path/outside/this/repository/survey && . /path/outside/this/repository/survey/bin/activate
+pip install --require-hashes -r tools/survey-requirements.txt
 python -I tools/survey_extract.py gcc-states-261211.osm.pbf pearl-wide.osm.pbf   # 4 streaming passes, 6.5 MB result
 python -I tools/survey.py pearl-wide.osm.pbf assets/pearl.map report.json        # ~8 s, deterministic
 bash tests/check-map.sh

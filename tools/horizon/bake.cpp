@@ -44,7 +44,7 @@ std::vector<Pixel> bake(const std::vector<float>& heights) {
  for(int y=0;y<H;y++)for(int x=0;x<W;x++){
   size_t at=size_t(y)*W+x;if(heights[at]>EYE)continue;
   int radius=int(std::ceil(RANGE/(TILE*CELL)))+1, tx=x/TILE,ty=y/TILE;int x0=std::max(0,tx-radius),x1=std::min(tw,tx+radius+1),y0=std::max(0,ty-radius),y1=std::min(th,ty+radius+1);int count=integral[size_t(y1)*(tw+1)+x1]-integral[size_t(y0)*(tw+1)+x1]-integral[size_t(y1)*(tw+1)+x0]+integral[size_t(y0)*(tw+1)+x0];if(!count)continue;
-  float occ=0, weightedH=0, nearest=32.f;for(int k=0;k<DIRS;k++){float best=0,bestH=0;for(int j=0;j<STEPS;j++){float d=ds[j],fx=x+cs[k]*d/CELL,fy=y+sn[k]*d/CELL;if(fx<0||fy<0||fx>=W||fy>=H)break;int l=ls[j],ix=int(fx)/(1<<l),iy=int(fy)/(1<<l);const auto&g=levels[l];float hh=g.hgt[size_t(iy)*g.w+ix];if(hh>EYE){nearest=std::min(nearest,d);float slope=(hh-EYE)/d;if(slope>best){best=slope;bestH=hh;}}}float blocked=best*best/(1+best*best);occ+=blocked;weightedH+=blocked*bestH;}
+  float occ=0, weightedH=0, nearest=32.f;for(int k=0;k<DIRS;k++){float best=0,bestH=0;for(int j=0;j<STEPS;j++){float d=ds[j],fx=x+.5f+cs[k]*d/CELL,fy=y+.5f+sn[k]*d/CELL;if(fx<0||fy<0||fx>=W||fy>=H)break;int l=ls[j],ix=int(fx)/(1<<l),iy=int(fy)/(1<<l);const auto&g=levels[l];float hh=g.hgt[size_t(iy)*g.w+ix];if(hh>EYE){nearest=std::min(nearest,d);float slope=(hh-EYE)/d;if(slope>best){best=slope;bestH=hh;}}}float blocked=best*best/(1+best*best);occ+=blocked;weightedH+=blocked*bestH;}
   occ/=DIRS;float nearbyHeight=weightedH>0?weightedH/(occ*DIRS):0;out[at]={enc(1-occ),enc(.35f*occ),enc(nearbyHeight/510.f),enc(nearest/32.f)};
  }
  // Extend exterior values through occupied texels by a multi-source 8-neighbour wave.
