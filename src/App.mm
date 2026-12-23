@@ -930,11 +930,13 @@ NSURL *newPicture(NSURL *folder, const appplaces::Place &place) {
   noticeEnd = CACurrentMediaTime() + 4;
 }
 // MTKView would take every pixel of the display. The layer scales a smaller picture up.
+// The view's own conversion to pixels follows the drawable size set here, so the
+// size of the display comes from the window. Otherwise a lower limit could never be lifted.
 - (void)fitDrawable {
   if (!engine)
     return;
-  const CGSize full = [self convertSizeToBacking:self.bounds.size];
-  const auto size = appsettings::drawn(full.width, full.height, renderHeight);
+  const CGFloat scale = self.window ? self.window.backingScaleFactor : NSScreen.mainScreen.backingScaleFactor;
+  const auto size = appsettings::drawn(self.bounds.size.width * scale, self.bounds.size.height * scale, renderHeight);
   self.autoResizeDrawable = NO;
   self.drawableSize = CGSizeMake(size.width, size.height);
 }

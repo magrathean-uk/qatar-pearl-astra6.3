@@ -225,6 +225,12 @@ static NSMenuItem *itemFor(NSMenu *menu, SEL action, NSInteger tag = 0, NSString
   });
   return found;
 }
+// Every pixel the view covers on its display. The view's own conversion follows its
+// drawable size, so it cannot tell whether that size is the full one.
+static NSSize displayPixels(NSView *v) {
+  const CGFloat scale = v.window.backingScaleFactor;
+  return NSMakeSize(v.bounds.size.width * scale, v.bounds.size.height * scale);
+}
 // The menu bar, the remembered settings, the size of the picture, the title and Save Picture.
 static void menuChecks(NSWindow *w, AppDelegate *delegate, const std::string &out) {
   using appinput::Command;
@@ -248,7 +254,9 @@ static void menuChecks(NSWindow *w, AppDelegate *delegate, const std::string &ou
   eachItem(menu, ^(NSMenuItem *item) {
     check(!item.keyEquivalent.length || (item.keyEquivalentModifierMask & NSEventModifierFlagCommand),
           "every key equivalent has Command");
-    check(!item.target || [item.target respondsToSelector:item.action], "every target answers its action");
+    // AppKit gives an item that opens a submenu its own action and target, and sends it itself.
+    check(item.hasSubmenu || !item.target || [item.target respondsToSelector:item.action],
+          "every target answers its action");
   });
   for (int c = int(Command::Camera); c <= int(Command::Start10); ++c)
     if (Command(c) != Command::StartBefore && Command(c) != Command::StartAfter)
@@ -285,7 +293,7 @@ static void menuChecks(NSWindow *w, AppDelegate *delegate, const std::string &ou
   check(std::fabs(e.frame().camera.fov - pearlPi / 3) < 1e-4f, "the wider lens reaches the camera");
   choose(setting(@"frameRate", 30));
   check(v.preferredFramesPerSecond == 30, "30 Hz from the menu");
-  const NSSize full = [v convertSizeToBacking:v.bounds.size];
+  const NSSize full = displayPixels(v);
   choose(setting(@"renderHeight", 1080));
   check(v.drawableSize.width <= 1920 && v.drawableSize.height <= 1080, "the lower resolution reaches the layer");
   choose(setting(@"renderHeight", 0));
@@ -1166,7 +1174,7 @@ static void liveDraw(PearlView *v, const Options &options) {
           v.bounds.size.width, v.bounds.size.height, v.drawableSize.width, v.drawableSize.height,
           (long)v.preferredFramesPerSecond);
   check(NSEqualSizes(v.bounds.size, NSMakeSize(1280, 720)) &&
-            NSEqualSizes(v.drawableSize, [v convertSizeToBacking:v.bounds.size]), "native backing size");
+            NSEqualSizes(v.drawableSize, displayPixels(v)), "native backing size");
   [v setGameActive:YES];
   press(v.window, wKey);
   [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2]];
