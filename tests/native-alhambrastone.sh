@@ -1,11 +1,8 @@
 #!/bin/bash
-# Isolated Metal proof. Reuse an enclosing native-test xcode slot if present.
+# Isolated Metal proof.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
-if [[ -z ${PLAN_XCODE_HELD:-} ]]; then
-    exec hostload run --pool xcode --size small --strict --wait 240 --label pearl-alhambrastone -- bash "$0"
-fi
 out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-alhambrastone.XXXXXX")
 echo "Alhambra proof $out"
 mkdir "$out"/{control,stone,bare,textures}

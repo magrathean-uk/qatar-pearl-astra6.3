@@ -1,6 +1,5 @@
 #!/bin/bash
 # Golden-hour sky layer through the production Metal renderer. Mac only.
-# Run under the shared GPU pool: hostload run --pool xcode -- bash tests/native-twilight.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
