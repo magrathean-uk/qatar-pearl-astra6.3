@@ -6,6 +6,14 @@ The simulator drops you on Street 201 in Qanat Quartier, facing the canal crossi
 
 Unzip the download and open **The-Pearl-Bahriya.app** on the Mac. It includes the map, sun and sky lighting, vehicle and environmental sound, scenery and controls. There is no account, network connection or third-party engine to start.
 
+macOS blocks the first launch because the app is signed only for local use and is not notarised by Apple. To allow it:
+
+1. Open the app once and close the warning without moving the app to the Bin.
+2. Open System Settings, then Privacy & Security.
+3. Choose **Open Anyway** beside the message about the app, then confirm.
+
+The current download was built on macOS 27.2 for Apple silicon and has not been tested on an older version.
+
 The Land Cruiser waits with the parking brake on. Accelerate to move away, or press **T** for a continuous drive that stops at the canal. Any steering, throttle or braking input puts you in control. To try the other approach, press **0** for Al Safliya Street and head for the twin towers.
 
 | Action | Control |
@@ -27,7 +35,7 @@ The Land Cruiser waits with the parking brake on. Accelerate to move away, or pr
 | Pearl Boulevard towards Floresta Gardens | F |
 | Al Safliya Street through the entrance arch | K |
 | Toggle hands-free driving | P |
-| Recover the car | Delete |
+| Return to the launch start | Delete |
 | Sound | M |
 | Open the driving map and controls | ⌘ / or Help → Driving Map and Controls |
 | Quit | ⌘ Q |

@@ -12,7 +12,7 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 
 12 Dec 15:52 GMT · Use the public Street 213 turn when the Marina Drive barrier is closed. Move the two entry points into lane centre on Street 201 and farther back on Pearl Boulevard so the towers and cable stays can be seen growing in the windscreen. Align the frontage regression with the surveyed wall.
 
-12 Dec 15:55 GMT · Compared seven sun positions at twelve street-level views. Keep the lower western sun (-.812, .399, .428). Use softened diffuse skylight, a fine high cloud layer, warm grazing sunlight, restrained airlight and the corrected Isambard field. Maintain unobstructed foreground visibility in both directions.
+12 Dec 15:55 GMT · Compared seven sun positions at twelve street-level views. Keep the lower western sun (-.812, .399, .428). Use softened diffuse skylight, a fine high cloud layer, warm grazing sunlight, restrained airlight and the corrected Isambard field. Maintain unobstructed foreground visibility in both directions. Replaced by the 17:01 entry.
 
 12 Dec 16:04 GMT · Video 02 from 16:57 onwards independently confirms the crossing, second bridge and public turn onto Street 213. Use the later 17:21 to 18:25 stretch for the side street. The temporary construction barriers in 01 are not permanent. StreetLife builds the signs exactly once in game and during offline lighting.
 

@@ -25,9 +25,19 @@ app, stills and video capture, the four films and the portable checks. To resume
 development on a fresh Mac, start with the [continuation guide](docs/continuation/README.md).
 
 To play, download `The-Pearl-Bahriya.zip` from the
-[latest release](https://github.com/magrathean-uk/qatar-pearl-astra6.3/releases/latest),
-unzip it and open the app. To rebuild from source you need Xcode with the C++20 and Metal
-compilers:
+[Bahriya release](https://github.com/magrathean-uk/qatar-pearl-astra6.3/releases/tag/bahriya),
+unzip it and open the app. macOS blocks the first launch because the app is signed only for
+local use and is not notarised by Apple. To allow it:
+
+1. Open the app once and close the warning without moving the app to the Bin.
+2. Open System Settings, then Privacy & Security.
+3. Choose **Open Anyway** beside the message about the app, then confirm.
+
+The current download was built on macOS 27.2 for Apple silicon and has not been tested on an
+older version.
+
+To rebuild from source you need Xcode with the C++20 and Metal compilers. Since Xcode 26 the
+Metal compiler is a separate download: `xcodebuild -downloadComponent MetalToolchain`.
 
 ```sh
 gzip -dk assets/ambient/groundlight.pgl.gz assets/sky/probes.prb.gz
@@ -61,7 +71,8 @@ Report vulnerabilities privately through GitHub's private vulnerability reportin
 
 The repository has no licence file. Map data is © OpenStreetMap contributors and its derived
 database is under the [Open Database Licence 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
-Surface data and sky panoramas are CC0. This is an independent simulator; see the
+`assets/pearl.map` and `src/CoastData.hpp` are derived from OpenStreetMap and carry the Open
+Database Licence. Surface data and sky panoramas are CC0. This is an independent simulator; see the
 [credits](assets/guide/Credits.txt).
 
 ## Credits

@@ -28,7 +28,8 @@ Kiosks so the measurement tools read K. S remains the brake and reverse control.
 - Press again to restart at the same point. Held keys (autorepeat) and
   Command shortcuts never restart it.
 - Any driving key (W, A, S, D, arrows, Space, R) takes over in place.
-- **P** pauses the drive in place. Press **P** again to resume hands-free driving.
+- **P** switches hands-free driving off and the car rolls on without input. Hold **Space** to
+  hold the car. Press **P** again to resume hands-free driving.
 - **T**, **I**, **J**, **1** to **0** and the other start keys replace it.
 - **Delete** ends it and parks at the launch start, as after J or I.
 
