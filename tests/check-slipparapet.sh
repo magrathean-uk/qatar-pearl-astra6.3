@@ -1,5 +1,5 @@
 #!/bin/bash
-# Drive 23. Left parapet alongside the eastbound slip. Portable C++20, Linux lane.
+# Drive 23. Left parapet alongside the eastbound slip. Portable C++23, Linux lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-slipparapet.XXXXXXXX")

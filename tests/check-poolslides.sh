@@ -1,6 +1,6 @@
 #!/bin/bash
 # Drive 23 pool slide structure: guard, budgets, supports, clearances, bounded
-# helpers. Portable bash and C++20, no native app. The check binary runs under
+# helpers. Portable bash and C++23, no native app. The check binary runs under
 # its own memory and time ceiling so a runaway fails fast instead of eating RAM.
 set -euo pipefail
 cd "$(dirname "$0")/.."

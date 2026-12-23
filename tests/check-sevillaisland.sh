@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sevilla Street slip gore and splitter on the real map (portable C++20). Lane: test (Linux).
+# Sevilla Street slip gore and splitter on the real map (portable C++23). Lane: test (Linux).
 # SEVILLAISLAND_PPM=<file> also writes a top-down view of the junction.
 set -euo pipefail
 cd "$(dirname "$0")/.."

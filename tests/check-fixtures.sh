@@ -1,5 +1,5 @@
 #!/bin/bash
-# Roadside fixtures -> player contact on the real map (Landscape + Signs through src/WorldObstacles.hpp). Portable C++20; lane: test (Linux).
+# Roadside fixtures -> player contact on the real map (Landscape + Signs through src/WorldObstacles.hpp). Portable C++23; lane: test (Linux).
 # Extra args go to the binary: bash tests/check-fixtures.sh 300 [compare]
 set -eu
 cd "$(dirname "$0")/.."

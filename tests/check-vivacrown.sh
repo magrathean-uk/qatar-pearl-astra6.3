@@ -1,5 +1,5 @@
 #!/bin/bash
-# VB6..VB11 crowns (docs/VivaCrown.md). Portable C++20, lane test (Linux).
+# VB6..VB11 crowns (docs/VivaCrown.md). Portable C++23, lane test (Linux).
 # Set VIVACROWN_LEGACY=1 to measure the same views without the new crowns.
 set -eu
 cd "$(dirname "$0")/.."

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Corso Venezia garage apron at Teatro Palazzo 4 (docs/TeatroApron.md). Portable C++20, lane test (Linux).
+# Corso Venezia garage apron at Teatro Palazzo 4 (docs/TeatroApron.md). Portable C++23, lane test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-teatroapron.XXXXXXXX")

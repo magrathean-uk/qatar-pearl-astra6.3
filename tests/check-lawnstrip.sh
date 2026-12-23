@@ -1,5 +1,5 @@
 #!/bin/bash
-# Street 201 park verge (docs/Street201Verge.md) over Terrain and Roads on the real map. Portable C++20; lane: test (Linux).
+# Street 201 park verge (docs/Street201Verge.md) over Terrain and Roads on the real map. Portable C++23; lane: test (Linux).
 # tests/run.sh picks it up.
 set -eu
 cd "$(dirname "$0")/.."

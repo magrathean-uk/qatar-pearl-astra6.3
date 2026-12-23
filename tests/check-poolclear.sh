@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pool site in park 1033522181: generic kit cleared off the deck and the fence line (docs/PoolClear.md). Portable C++20, Linux test lane.
+# Pool site in park 1033522181: generic kit cleared off the deck and the fence line (docs/PoolClear.md). Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-poolclear.XXXXXXXX")

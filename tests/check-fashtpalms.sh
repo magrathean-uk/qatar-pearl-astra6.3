@@ -1,5 +1,5 @@
 #!/bin/bash
-# Floresta fountain: drum dates, hedge collars and topiary (docs/FashtPalms.md). Portable C++20, Linux test lane.
+# Floresta fountain: drum dates, hedge collars and topiary (docs/FashtPalms.md). Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-fashtpalms.XXXXXXXX")

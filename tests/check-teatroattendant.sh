@@ -1,5 +1,5 @@
 #!/bin/bash
-# Teatro Palazzo 4 parking attendant on the real map with roads, districts and landscape (portable C++20, Linux).
+# Teatro Palazzo 4 parking attendant on the real map with roads, districts and landscape (portable C++23, Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-teatroattendant.XXXXXXXX")

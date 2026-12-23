@@ -1,5 +1,5 @@
 #!/bin/bash
-# Oncoming waiter at a single-file junction (docs/CrossWait.md). Portable C++20; lane: test (Linux).
+# Oncoming waiter at a single-file junction (docs/CrossWait.md). Portable C++23; lane: test (Linux).
 # Pure facing checks, then key 2 and the first 240 s of key 4 on autopilot. Pass --pure for the geometry only.
 set -euo pipefail
 cd "$(dirname "$0")/.."

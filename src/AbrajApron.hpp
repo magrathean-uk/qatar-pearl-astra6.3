@@ -1,7 +1,7 @@
 #pragma once
 // Al Safliya Street (way 618291767) at the Abraj towers (porchPoints35, Q_12736..Q_12746): generic kit lamps and green kit (every
 // LOD) and their solids off the open walk round the measured booths, arch legs, board and kiosks on the two paved forecourt
-// ribbons; all else stays. Data half portable C++20; placement only in src/Landscape.cpp (PEARL_ABRAJAPRON_PLACE), after SignVerge.
+// ribbons; all else stays. Data half portable C++23; placement only in src/Landscape.cpp (PEARL_ABRAJAPRON_PLACE), after SignVerge.
 #include "Pearl.hpp"
 #include <algorithm>
 #include <array>

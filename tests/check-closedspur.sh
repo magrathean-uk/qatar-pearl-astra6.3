@@ -1,6 +1,6 @@
 #!/bin/bash
 # Closed side-branch spur at the Street 110 junction (docs/ClosedSpur.md).
-# Portable C++20; lane: test (Linux). Real map, real decision code, 120 Hz.
+# Portable C++23; lane: test (Linux). Real map, real decision code, 120 Hz.
 #   bash tests/check-closedspur.sh              decisions and staged drives
 #   bash tests/check-closedspur.sh --decisions  decisions only
 set -euo pipefail

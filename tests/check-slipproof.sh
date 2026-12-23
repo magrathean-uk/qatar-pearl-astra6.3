@@ -1,6 +1,6 @@
 #!/bin/bash
 # Slip hedge test proof (docs/SlipHedges.md): the real build passes tests/SlipHedgesTest.cpp, and each negative control
-# (SLIPPROOF_PERTURB) fails on its own assertion. Portable C++20; lane: test (Linux).
+# (SLIPPROOF_PERTURB) fails on its own assertion. Portable C++23; lane: test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-slipproof.XXXXXXXX")

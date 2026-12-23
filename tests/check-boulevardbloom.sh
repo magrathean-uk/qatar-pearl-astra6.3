@@ -1,6 +1,6 @@
 #!/bin/bash
 # Pearl Boulevard divider bloom: colour, mass, cover and continuity of the bed planting (docs/BoulevardGarden.md).
-# Portable C++20; lane: test (Linux).
+# Portable C++23; lane: test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-boulevardbloom.XXXXXXXX")

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Exact landscape packing on the supplied map, portable C++20.
+# Exact landscape packing on the supplied map, portable C++23.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-landscapepack.XXXXXXXX")

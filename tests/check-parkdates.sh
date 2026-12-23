@@ -1,5 +1,5 @@
 #!/bin/bash
-# Street 100 park edge after the Viva Bahriya water garden (docs/ParkDates.md). Portable C++20, Linux test lane.
+# Street 100 park edge after the Viva Bahriya water garden (docs/ParkDates.md). Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-parkdates.XXXXXXXX")

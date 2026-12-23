@@ -1,5 +1,5 @@
 #!/bin/bash
-# The asphalt that Roads draws counts as road for the car, at every end of a mapped road. Portable C++20; lane: test (Linux).
+# The asphalt that Roads draws counts as road for the car, at every end of a mapped road. Portable C++23; lane: test (Linux).
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-roadsurface.XXXXXX")

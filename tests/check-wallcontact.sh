@@ -1,5 +1,5 @@
 #!/bin/bash
-# Road wall faces -> Land Cruiser contact (Motion::setRoadBarriers) on synthetic walls. Portable C++20; lane: test (Linux).
+# Road wall faces -> Land Cruiser contact (Motion::setRoadBarriers) on synthetic walls. Portable C++23; lane: test (Linux).
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-wallcontact.XXXXXX")

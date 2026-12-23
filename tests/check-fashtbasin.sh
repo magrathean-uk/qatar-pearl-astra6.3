@@ -1,7 +1,7 @@
 #!/bin/bash
 # Floresta fountain (FashtBasin.hpp): registration, budget, geometry, spray clock,
 # LOD. It also builds the terrain on the real map, so src/Terrain.cpp must carry
-# the call that builds the fountain. Portable C++20, own memory and time ceiling. Lane: test (Linux).
+# the call that builds the fountain. Portable C++23, own memory and time ceiling. Lane: test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-fashtbasin.XXXXXXXX")

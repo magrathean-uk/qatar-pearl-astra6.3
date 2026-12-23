@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tyre gap measurement (docs/TyreGap.md). Portable C++20; run on Linux:
+# Tyre gap measurement (docs/TyreGap.md). Portable C++23; run on Linux:
 #   hostman-run the-pearl-qatar --src <stage> -- bash tools/measure/tyre_gap.sh
 set -eu
 cd "$(dirname "$0")/../.."

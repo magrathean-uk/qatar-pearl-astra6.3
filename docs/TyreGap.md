@@ -1,7 +1,7 @@
 # Tyre gap measurement
 
 Question: do the white Cruiser's tyres (and traffic tyres) visibly hover over or sink into the road, especially on steep streets?
-Tool: `tools/measure/tyre_gap.sh` (portable C++20, Linux, about 3.5 min). It measures the seated wheels that the app draws ("shipped") and, as a comparison, wheels held rigid with the body ("rigid") from the same frames.
+Tool: `tools/measure/tyre_gap.sh` (portable C++23, Linux, about 3.5 min). It measures the seated wheels that the app draws ("shipped") and, as a comparison, wheels held rigid with the body ("rigid") from the same frames.
 
 ## Method
 - Real `Motion` (init on assets/pearl.map, road barriers from `buildRoads`), fixed 120 Hz step, autopilot steering.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # WatchBend (docs/WatchBend.md): BrakeWatch on two neighbouring short
-# doglegs. Portable C++20; lane: test (Linux). Needs assets/pearl.map.
+# doglegs. Portable C++23; lane: test (Linux). Needs assets/pearl.map.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-watchbend.XXXXXXXX")

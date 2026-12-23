@@ -1,5 +1,5 @@
 #pragma once
-// Coastal water guide (docs/Shore.md). Portable C++20, shared by tools/coast and the Metal loader.
+// Coastal water guide (docs/Shore.md). Portable C++23, shared by tools/coast and the Metal loader.
 // File: 32-byte little-endian header, then width*height RG8 texels, row 0 at z0 (north), column 0 at x0 (west).
 // R = shelf: 0 open water .. 1 bare sand showing through (art direction, not surveyed depth).
 // G = enclosure: 0 open Gulf .. 1 canal, marina basin or inland water (keep the existing calm colour there).

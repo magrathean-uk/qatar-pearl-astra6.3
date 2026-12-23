@@ -1,5 +1,5 @@
 // The Pearl, Qatar: offline environmental location sound bed for film two ("Waterfront").
-// Portable C++20, no dependencies, no samples. 60 s, 48 kHz stereo PCM, deterministic.
+// Portable C++23, no dependencies, no samples. 60 s, 48 kHz stereo PCM, deterministic.
 // Build: c++ -std=c++23 -O2 -ffp-contract=off tools/film/Waterfront.cpp -o pearl-waterfront
 // Every random draw is its own statement, so GCC and Clang (which order call arguments differently) render the same events.
 // Use:   pearl-waterfront soundtrack.wav [--stems DIR] [--bits 16|24] [--seed N] [--target LUFS]

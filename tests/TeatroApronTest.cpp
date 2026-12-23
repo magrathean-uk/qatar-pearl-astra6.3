@@ -1,5 +1,5 @@
 // Corso Venezia garage apron at Teatro Palazzo 4 (docs/TeatroApron.md): built surfaces, returns, paint, clearance,
-// footprint, budgets and the fallback on absent, shifted or incomplete sites. Portable C++20, Linux lane test.
+// footprint, budgets and the fallback on absent, shifted or incomplete sites. Portable C++23, Linux lane test.
 #include "Roads.hpp"
 #include "Geo.hpp"
 #include <algorithm>

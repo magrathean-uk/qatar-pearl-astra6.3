@@ -1,6 +1,6 @@
 #!/bin/bash
 # Boulevard Garden test proof (docs/BoulevardGarden.md): the real build passes, and each negative control in
-# tests/BoulevardGardenTest.cpp (GARDENPROOF_PERTURB) fails on its own assertion. Portable C++20; lane: test (Linux).
+# tests/BoulevardGardenTest.cpp (GARDENPROOF_PERTURB) fails on its own assertion. Portable C++23; lane: test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-gardenproof.XXXXXXXX")

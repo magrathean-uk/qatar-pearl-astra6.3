@@ -1,5 +1,5 @@
 #!/bin/bash
-# Street 201 upper elevations on the shipped map. Portable C++20.
+# Street 201 upper elevations on the shipped map. Portable C++23.
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-canalcolours.XXXXXX")

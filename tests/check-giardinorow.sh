@@ -5,7 +5,7 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-giardinorow.XXXXXX")
 trap 'rm -f "$out/check" "$out/rebuilt.map" && rmdir "$out"' EXIT
 
 # Optional asset-only check on the survey host. The ordinary Linux test
-# runs with just C++20 and the shipped map.
+# runs with just C++23 and the shipped map.
 if [[ ${1:-} == --survey ]]; then
     [[ $# == 3 ]] || { echo "usage: $0 --survey pearl-wide.osm.pbf previous.map" >&2; exit 2; }
     OSMIUM_POOL_THREADS=2 OPENBLAS_NUM_THREADS=1 nice -n 15 "${SURVEY_PYTHON:-python3}" -IB tools/survey.py "$2" "$out/rebuilt.map"

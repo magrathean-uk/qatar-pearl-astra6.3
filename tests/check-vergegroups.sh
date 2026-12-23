@@ -1,5 +1,5 @@
 #!/bin/bash
-# Drive 23, right-hand gateway lawn. Portable C++20, Linux test lane.
+# Drive 23, right-hand gateway lawn. Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-vergegroups.XXXXXXXX")

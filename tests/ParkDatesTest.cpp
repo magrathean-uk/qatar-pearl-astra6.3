@@ -2,7 +2,7 @@
 // shipped map and on a control map whose registration fails, then checks that the new paving clearance holds no
 // generic kit planting, standard or solid, that moved standards stand on open ground with their solids, that the
 // surveyed dates stand on the lawn clear of paths, standards and trunks, and that nothing else changed (EastDates
-// and VivaPalms included). Portable C++20, Linux test lane.
+// and VivaPalms included). Portable C++23, Linux test lane.
 #include "ParkDates.hpp"
 #include "VivaPalms.hpp"
 #include "EastDates.hpp"

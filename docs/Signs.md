@@ -1,6 +1,6 @@
 # Signs layer (src/Signs*.cpp, src/Signs.hpp, assets/textures/Sign.png)
 
-Owner: Signs worker. Physical road signs and roadside fittings for the whole map, drawn as real geometry (no overlays). Portable C++20; depends on Pearl.hpp, World.hpp, MotionRoad.hpp, Geo.hpp and Roads.hpp (`RoadFootprint`, to keep every post off carriageways and open trenches). Nothing runs at load except template building (about 25 ms for the real map).
+Owner: Signs worker. Physical road signs and roadside fittings for the whole map, drawn as real geometry (no overlays). Portable C++23; depends on Pearl.hpp, World.hpp, MotionRoad.hpp, Geo.hpp and Roads.hpp (`RoadFootprint`, to keep every post off carriageways and open trenches). Nothing runs at load except template building (about 25 ms for the real map).
 
 ## API
 - `buildSigns(Scene&, const MapData&)` (World.hpp): appends one shared template mesh per distinct sign type and one `Instance` per placement. Call after Roads (StreetLife is the caller per CONTRACT.md).

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Measured gateway poles by the causeway and the Gewan fork (src/GatewayPoles.hpp): templates, seating on the built
-# Roads surfaces, clearance from kerbs, rail, ramp wall, carriageways and the 30 sign, collision solids. Portable C++20;
+# Roads surfaces, clearance from kerbs, rail, ramp wall, carriageways and the 30 sign, collision solids. Portable C++23;
 # lane: test (Linux). `bash tests/check-gatewaypoles.sh probe` prints the Roads cross-section through each site.
 set -eu
 cd "$(dirname "$0")/.."

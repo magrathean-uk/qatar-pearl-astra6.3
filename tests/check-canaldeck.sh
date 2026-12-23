@@ -1,5 +1,5 @@
 #!/bin/bash
-# Real road surfaces and player contact on both canal crossings. Linux, C++20.
+# Real road surfaces and player contact on both canal crossings. Linux, C++23.
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-canaldeck.XXXXXX")

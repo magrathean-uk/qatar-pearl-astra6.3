@@ -1,6 +1,6 @@
 #!/bin/bash
 # Medina fountain garden groundskeeper on the real map with roads, districts and landscape, plus the Teatro attendant
-# regression and, with --streetlife, the StreetLife suite (portable C++20, Linux).
+# regression and, with --streetlife, the StreetLife suite (portable C++23, Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-alhambrakeeper.XXXXXXXX")

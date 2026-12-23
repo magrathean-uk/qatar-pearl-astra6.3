@@ -1,6 +1,6 @@
 #!/bin/bash
 # Landscape lane clearance on the real map: footprints and actual LOD0 meshes against every carriageway,
-# open tunnel approaches and the raised St Regis deck. Portable C++20; lane: test (Linux).
+# open tunnel approaches and the raised St Regis deck. Portable C++23; lane: test (Linux).
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-vergeclear.XXXXXXXX")

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Isola Dana instance range after the EastDates and VivaPalms compactions (eastdates::KeptRange). Portable C++20; lane: test (Linux).
+# Isola Dana instance range after the EastDates and VivaPalms compactions (eastdates::KeptRange). Portable C++23; lane: test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-gardenrange.XXXXXXXX")

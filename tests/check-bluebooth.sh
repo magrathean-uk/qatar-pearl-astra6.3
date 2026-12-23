@@ -1,6 +1,6 @@
 #!/bin/bash
 # Twin Abraj booth checks (template shape, materials, normals, footprint, budgets, determinism, world handedness).
-# Portable C++20; lane: test (Linux). Run from anywhere; builds into TMPDIR.
+# Portable C++23; lane: test (Linux). Run from anywhere; builds into TMPDIR.
 set -eu
 cd "$(dirname "$0")/.."
 out="${TMPDIR:-/tmp}/pearl-bluebooth-test.$$"

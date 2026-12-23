@@ -21,7 +21,7 @@ The mapped service loop 770048376 runs between the south gallery and the main po
 
 ## Implementation
 
-`regis()` passes its existing footprint and roof height to `arabia::build` after building the hotel. The 33-point footprint guard still selects the existing fallback. Returns 10 and 12 share one pergola and roof light to avoid overlapping the two pairs. No changes to the building envelope, map, navigation, collision, renderer or shared interfaces are needed. All geometry is generated in C++20. No image files or texture samples from the survey or footage enter the build.
+`regis()` passes its existing footprint and roof height to `arabia::build` after building the hotel. The 33-point footprint guard still selects the existing fallback. Returns 10 and 12 share one pergola and roof light to avoid overlapping the two pairs. No changes to the building envelope, map, navigation, collision, renderer or shared interfaces are needed. All geometry is generated in C++23. No image files or texture samples from the survey or footage enter the build.
 
 The stone terraces rise 0.215 m above street level. Tile and coping contain the pool surface at 0.294 m. A single triangulated surface grades from blue to turquoise with small normal variations. The existing glossy `Paint` material receives light and reflections. The renderer reserves `Water` for the sea at −1.50 m. The jetty has piles, ramps and low floating steps.
 

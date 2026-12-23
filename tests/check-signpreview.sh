@@ -1,6 +1,6 @@
 #!/bin/bash
 # tools/signs/preview.cpp against the real Sign.png: 4096 stride, clamp, UVs, refusal of old-size or truncated dumps.
-# Portable C++20. The PNG is decoded, and each probe texel read, by ffmpeg when present, else by the stdlib python3
+# Portable C++23. The PNG is decoded, and each probe texel read, by ffmpeg when present, else by the stdlib python3
 # decoder tests/signpreview_decode.py (Linux lane), never by the code under test. Lane: test (Linux).
 set -eu
 cd "$(dirname "$0")/.."

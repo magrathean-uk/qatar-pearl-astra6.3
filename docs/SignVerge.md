@@ -6,7 +6,7 @@ trees on the right are small (4..6 m) and stand at d 18..21; the views show no p
 in front of the cobalt sign. The generic Landscape kit had planted palms on the new pavers (d 7.5..7.8 at s 2639,
 2684, 2697, 2721, 2731) and one in the fringe (s 2665, d 14.3), plus kit beds and shrubs on the flower and cycle band.
 
-Source: `src/SignVerge.hpp` (data half portable C++20; placement half in `src/Landscape.cpp` under
+Source: `src/SignVerge.hpp` (data half portable C++23; placement half in `src/Landscape.cpp` under
 `PEARL_SIGNVERGE_PLACE`, run after `fashtpalms_place::place`). No new mesh or instance.
 
 ## Station frame and registration

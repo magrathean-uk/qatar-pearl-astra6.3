@@ -1,4 +1,4 @@
-// Palm, clipped hedge and flower template checks against the survey footage (docs/PalmStudy.md). Templates only, portable C++20.
+// Palm, clipped hedge and flower template checks against the survey footage (docs/PalmStudy.md). Templates only, portable C++23.
 #include "Landscape.hpp"
 #include "AbrajLandscape.hpp"
 #include "Geo.hpp"

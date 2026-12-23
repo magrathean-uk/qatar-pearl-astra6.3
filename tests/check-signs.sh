@@ -1,5 +1,5 @@
 #!/bin/bash
-# Signs layer checks (atlas file and rects, templates, UV rule, placements on the real map). Portable C++20; lane: test (Linux).
+# Signs layer checks (atlas file and rects, templates, UV rule, placements on the real map). Portable C++23; lane: test (Linux).
 set -eu
 cd "$(dirname "$0")/.."
 out="${TMPDIR:-/tmp}/pearl-signs-test.$$"

@@ -1,6 +1,6 @@
 #!/bin/bash
 # WatchScope (docs/WatchBend.md, Scope): BrakeWatch's turned-box confirmation
-# only on paired short doglegs. Portable C++20; lane: test (Linux). Needs
+# only on paired short doglegs. Portable C++23; lane: test (Linux). Needs
 # assets/pearl.map.
 set -euo pipefail
 cd "$(dirname "$0")/.."

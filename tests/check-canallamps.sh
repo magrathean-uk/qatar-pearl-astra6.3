@@ -1,6 +1,6 @@
 #!/bin/bash
 # Street 201 over the Qanat: measured west lanterns, garden path lantern, no inferred east-verge lamps up the rise
-# (docs/CanalLamps.md). Portable C++20; lane: test (Linux). --related adds the verge, verge clearance, landscape and Garden201 checks
+# (docs/CanalLamps.md). Portable C++23; lane: test (Linux). --related adds the verge, verge clearance, landscape and Garden201 checks
 # (export VERGE_MIN_GREEN=9900 as tests/check-vergeclear.sh does).
 set -euo pipefail
 cd "$(dirname "$0")/.."

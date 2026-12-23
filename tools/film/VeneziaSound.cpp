@@ -1,5 +1,5 @@
 // The Pearl, Qatar: original location sound for the silent 60 s Venezia film.
-// Portable C++20, no dependencies, no samples. 48 kHz stereo 16-bit PCM, exactly 2,880,000 frames, deterministic per platform.
+// Portable C++23, no dependencies, no samples. 48 kHz stereo 16-bit PCM, exactly 2,880,000 frames, deterministic per platform.
 // The four driving shots (slip, pass, nobili, disc) use the simulator's own synchronised <key>-<fps>.wav clips at their exact
 // shot offsets. The five static shots ignore their capture audio and get synthesised ambience. Every random draw is its own
 // statement so GCC and Clang render the same events.

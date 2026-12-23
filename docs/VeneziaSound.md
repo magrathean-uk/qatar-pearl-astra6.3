@@ -1,6 +1,6 @@
 # Venezia sound
 
-Original location sound for the silent 60 s Venezia film. No samples, music, narration or voices: everything outside the four driving clips is synthesised in `tools/film/VeneziaSound.cpp` (portable C++20, no dependencies).
+Original location sound for the silent 60 s Venezia film. No samples, music, narration or voices: everything outside the four driving clips is synthesised in `tools/film/VeneziaSound.cpp` (portable C++23, no dependencies).
 
 ## Use
 

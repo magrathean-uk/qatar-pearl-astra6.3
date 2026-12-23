@@ -1,6 +1,6 @@
 # Cabin audio: Land Cruiser 300
 
-Original real-time synthesis of what the driver hears inside a closed Land Cruiser 300 (3.5 L twin turbo V6, 10 speed automatic) on The Pearl. No samples or downloaded assets. Source: `src/AppAudio.hpp` (portable C++20, header only). Check: `tests/check-sound.sh` (`tests/SoundTest.cpp`, builds with `src/Motion.cpp` and `src/Map.cpp`).
+Original real-time synthesis of what the driver hears inside a closed Land Cruiser 300 (3.5 L twin turbo V6, 10 speed automatic) on The Pearl. No samples or downloaded assets. Source: `src/AppAudio.hpp` (portable C++23, header only). Check: `tests/check-sound.sh` (`tests/SoundTest.cpp`, builds with `src/Motion.cpp` and `src/Map.cpp`).
 
 ## Data flow
 - `SoundScene` (simulation thread) is built once from the map: every `highway` way split into segments on a 40 m grid with its mapped surface, width and bridge flag. `update(motion)` runs once per 120 Hz simulation step and returns an `audio::State`: rpm, accelerator after the pedal filter, speed, gear, surface, deck, span overhead and ceiling height, deck joint count, collision count and closing speed, and up to three traffic voices.

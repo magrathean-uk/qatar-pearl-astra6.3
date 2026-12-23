@@ -1,5 +1,5 @@
 #!/bin/bash
-# Washingtonia crown geometry and silhouette. Portable C++20, Linux lane.
+# Washingtonia crown geometry and silhouette. Portable C++23, Linux lane.
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp "${TMPDIR:-/tmp}/pearl-washingtonia.XXXXXXXX")

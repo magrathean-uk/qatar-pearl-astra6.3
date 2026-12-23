@@ -1,6 +1,6 @@
 #pragma once
 // Ras Bu Al Rubbi villas (docs/Rubbi.md): meshes for the thirteen Street 151 compounds defined in RubbiPlots.hpp.
-// Private to the Landmarks layer; portable C++20 on Geo.hpp. Every plot mesh is authored in its house frame
+// Private to the Landmarks layer; portable C++23 on Geo.hpp. Every plot mesh is authored in its house frame
 // (local x = u, local z = -v) and placed at rubbi::origin(i) with the plot yaw, so the rigid instance transform puts the
 // wall outer faces on rubbi::compound(i) and the house walls on rubbi::house(i). Windows and the entrance portico
 // are shared meshes instanced on the facades. Three plot bands share one bounds box (walls and ridge in all three).

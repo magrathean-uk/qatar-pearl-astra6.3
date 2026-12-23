@@ -1,5 +1,5 @@
 #!/bin/bash
-# Portable C++20. Check the actual ground, arcade, planters and street furniture on Linux.
+# Portable C++23. Check the actual ground, arcade, planters and street furniture on Linux.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-debsterrace.XXXXXX")

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Real-map road and landscape geometry. Portable C++20 on Linux.
+# Real-map road and landscape geometry. Portable C++23 on Linux.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-street110.XXXXXXXX")

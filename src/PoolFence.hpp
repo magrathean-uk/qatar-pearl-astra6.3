@@ -2,7 +2,7 @@
 // Drive 23 pool fence: the green privacy screen round the Beach Centrale pool in
 // OSM park 1033522181, right of eastbound Pearl Boulevard, with the closed front
 // entrance gate by the small hut and the matching player wall faces.
-// Header only, portable C++20. Called once from Landmarks.cpp. docs/PoolFence.md.
+// Header only, portable C++23. Called once from Landmarks.cpp. docs/PoolFence.md.
 //
 // Frame: pearl::poolsite. u runs down the Boulevard, v into the park, (0,0) the
 // tank. The fence centreline is PoolSite::rim, CCW, so the pool side is on the

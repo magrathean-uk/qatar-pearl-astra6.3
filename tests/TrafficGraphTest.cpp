@@ -1,5 +1,5 @@
 // Single road graph per roundabout and no reversal round a central island (docs/TrafficGraph.md).
-// Portable C++20; lane: test (Linux). bash tests/check-trafficgraph.sh
+// Portable C++23; lane: test (Linux). bash tests/check-trafficgraph.sh
 #include "Motion.hpp"
 #include "TrafficGraph.hpp"
 #include <cmath>

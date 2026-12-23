@@ -1,5 +1,5 @@
 #!/bin/bash
-# Road paint seating on the real map (portable C++20): dense paint check plus the stock road checks. Lane: test (Linux).
+# Road paint seating on the real map (portable C++23): dense paint check plus the stock road checks. Lane: test (Linux).
 set -eu
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-roadpaint.XXXXXX")"

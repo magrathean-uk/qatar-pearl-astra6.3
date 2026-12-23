@@ -1,6 +1,6 @@
 #!/bin/bash
 # Swan-neck street lamps and gateway poles (src/LandscapeFurniture.cpp): every template is one joined piece, so no spike,
-# scroll or fitting floats beside the pole. Portable C++20; lane: test (Linux). See docs/Landscape.md.
+# scroll or fitting floats beside the pole. Portable C++23; lane: test (Linux). See docs/Landscape.md.
 set -eu
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-swanlamps.XXXXXX")"

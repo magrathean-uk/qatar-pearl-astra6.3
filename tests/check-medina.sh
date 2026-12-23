@@ -1,6 +1,6 @@
 #!/bin/bash
 # Medina Centrale restaurant walk (docs/MedinaLife.md): terraces, diners and walkers on the real map over the Terrain,
-# Roads, Districts, Landmarks and Landscape layers. Portable C++20; lane: test (Linux). tests/run.sh picks it up.
+# Roads, Districts, Landmarks and Landscape layers. Portable C++23; lane: test (Linux). tests/run.sh picks it up.
 set -eu
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-medina.XXXXXX")"

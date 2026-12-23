@@ -1,5 +1,5 @@
 #!/bin/bash
-# Floresta circle approach sign (docs/FashtPanel.md). Portable C++20, Linux test lane. Stage: src, tests, assets/pearl.map,
+# Floresta circle approach sign (docs/FashtPanel.md). Portable C++23, Linux test lane. Stage: src, tests, assets/pearl.map,
 # assets/textures/Sign.png. The atlas is decoded for the glyph checks by ffmpeg when present, else by the stdlib python3
 # decoder tests/signpreview_decode.py (about 70 s), never by the code under test.
 set -euo pipefail

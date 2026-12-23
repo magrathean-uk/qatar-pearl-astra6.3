@@ -1,5 +1,5 @@
 #!/bin/bash
-# Street 201 deliveries, actual Motion bays and parked rendering. Portable C++20.
+# Street 201 deliveries, actual Motion bays and parked rendering. Portable C++23.
 set -eu
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-panelvan.XXXXXX")"

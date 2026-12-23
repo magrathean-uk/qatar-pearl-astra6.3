@@ -1,5 +1,5 @@
 #!/bin/bash
-# Traffic bodywork checks (src/VehiclesTraffic.inl). Portable C++20. Lane: test (Linux).
+# Traffic bodywork checks (src/VehiclesTraffic.inl). Portable C++23. Lane: test (Linux).
 # Set TRAFFIC_VIEW_DIR=<dir> to also write CPU close-ups (PPM) of the oncoming SUV, sedan, hatch, luxury, pickup and a wheel.
 set -eu
 cd "$(dirname "$0")/.."

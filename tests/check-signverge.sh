@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pearl Boulevard right verge on the Floresta approach (docs/SignVerge.md). Portable C++20, Linux test lane.
+# Pearl Boulevard right verge on the Floresta approach (docs/SignVerge.md). Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-signverge.XXXXXXXX")

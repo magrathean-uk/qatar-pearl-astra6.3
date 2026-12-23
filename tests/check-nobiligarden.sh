@@ -1,5 +1,5 @@
 #!/bin/bash
-# Corso Venezia trees and lamps at the Nobili link (docs/NobiliGarden.md). Portable C++20; lane: test (Linux).
+# Corso Venezia trees and lamps at the Nobili link (docs/NobiliGarden.md). Portable C++23; lane: test (Linux).
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp "${TMPDIR:-/tmp}/pearl-nobiligarden.XXXXXX")

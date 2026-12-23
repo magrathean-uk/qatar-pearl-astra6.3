@@ -1,6 +1,6 @@
 #pragma once
 // MedinaLife: lived-in pavements on Medina Centrale's restaurant walk (x 85..108, z 195..256), docs/MedinaLife.md.
-// Portable C++20, header only. Included once by src/StreetLife.cpp (after Quays.hpp) and called from
+// Portable C++23, header only. Included once by src/StreetLife.cpp (after Quays.hpp) and called from
 // streetlife::buildStats right after quays::build and before the pedestrian sweep, so walkers keep clear of the tables.
 // Frontages come from the mapped footprints: Sammach (way 771591886, west face) and the former TGI Friday's unit
 // (way 771591887, west and north faces, dressed as a coffee house). Survey medina8 v05-0037 (gilded bougainvillea box),

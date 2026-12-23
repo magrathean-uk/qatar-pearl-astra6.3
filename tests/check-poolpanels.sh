@@ -1,6 +1,6 @@
 #!/bin/bash
 # Beach Centrale tower dressing: gate, budgets, mounting, openings, clearance.
-# Portable bash and C++20, no native app. The check binary runs under its own
+# Portable bash and C++23, no native app. The check binary runs under its own
 # memory and time ceiling so a runaway fails fast.
 set -euo pipefail
 cd "$(dirname "$0")/.."

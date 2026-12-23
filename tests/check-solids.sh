@@ -1,6 +1,6 @@
 #!/bin/bash
 # Solid pieces supplied by the features (src/SolidShapes.hpp) against Motion on the real map: lane clearance, unchanged
-# drives, one run into each piece, and near-road geometry without contact by feature. Portable C++20; lane: test (Linux).
+# drives, one run into each piece, and near-road geometry without contact by feature. Portable C++23; lane: test (Linux).
 # The build stays in the printed folder. Set PEARL_SOLIDS_OUT to choose it.
 set -eu
 cd "$(dirname "$0")/.."

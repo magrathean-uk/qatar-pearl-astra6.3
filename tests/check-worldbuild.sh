@@ -1,5 +1,5 @@
 #!/bin/bash
-# The whole city built side by side against the builders in turn (src/WorldBuild.hpp). Portable C++20; lane: test (Linux).
+# The whole city built side by side against the builders in turn (src/WorldBuild.hpp). Portable C++23; lane: test (Linux).
 # --threads builds with ThreadSanitizer instead and takes several minutes.
 set -euo pipefail
 cd "$(dirname "$0")/.."

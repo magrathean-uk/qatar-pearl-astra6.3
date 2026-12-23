@@ -1,5 +1,5 @@
 #!/bin/bash
-# Geometry helper checks (src/Geo.hpp). Portable C++20, no dependencies. Lane: test (Linux). Set GEO_OBJ_DIR to dump example OBJs.
+# Geometry helper checks (src/Geo.hpp). Portable C++23, no dependencies. Lane: test (Linux). Set GEO_OBJ_DIR to dump example OBJs.
 set -eu
 cd "$(dirname "$0")/.."
 CXX="${CXX:-c++}"

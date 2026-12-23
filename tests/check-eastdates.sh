@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pearl Boulevard east median dates and standards (docs/EastDates.md). Portable C++20, Linux test lane.
+# Pearl Boulevard east median dates and standards (docs/EastDates.md). Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-eastdates.XXXXXXXX")

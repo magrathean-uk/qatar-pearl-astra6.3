@@ -1,5 +1,5 @@
 #!/bin/bash
-# Exact terrain ground packing on the supplied map, portable C++20. See docs/TerrainPack.md.
+# Exact terrain ground packing on the supplied map, portable C++23. See docs/TerrainPack.md.
 # It also builds the layer without the hook in src/Terrain.cpp, which must be there, and
 # compares every expanded triangle corner, instance and barrier byte for byte.
 set -euo pipefail

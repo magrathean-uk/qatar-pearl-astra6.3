@@ -6,7 +6,7 @@ The partial trial at `/Volumes/4TB/dev/assets/the-pearl-qatar/builds/probes/pear
 
 ## Runtime contract
 
-`src/Probes.hpp` is portable C++20. `readProbes(path, file)` validates the complete file and leaves the output unchanged on failure. `nearestProbes(file.points, {x,y,z})` returns four IDs and weights. The weights smoothly fall to zero between 80 m and 140 m from the nearest probe; beyond that use the sky fallback. Select probes for the relevant camera or reflected object position, not the world origin. Probe positions are world metres, +x east, +y up, +z south. The selection structure is 32 bytes, aligned to 16, matching Metal's `PearlProbeSelection`.
+`src/Probes.hpp` is portable C++23. `readProbes(path, file)` validates the complete file and leaves the output unchanged on failure. `nearestProbes(file.points, {x,y,z})` returns four IDs and weights. The weights smoothly fall to zero between 80 m and 140 m from the nearest probe; beyond that use the sky fallback. Select probes for the relevant camera or reflected object position, not the world origin. Probe positions are world metres, +x east, +y up, +z south. The selection structure is 32 bytes, aligned to 16, matching Metal's `PearlProbeSelection`.
 
 `src/ProbesMetal.hpp` supplies `pearl::loadProbeTextures(device, path, output, allowPartial=false)`. It creates a linear `RGBA8Unorm` texture and releases its temporary CPU pixel copy. Missing, truncated, unsupported or partial data returns false and leaves the output unchanged. Only pass `true` for a deliberate partial-scene test. The path points to the `.prb` file; the integrator must package or otherwise provide it in the app's resources. Failure means use the existing sky/ground environment.
 

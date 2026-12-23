@@ -1,4 +1,4 @@
-// Isola Dana, Ras Saihan and the eastern beaches (docs/Isola.md). Portable C++20, lane test (Linux).
+// Isola Dana, Ras Saihan and the eastern beaches (docs/Isola.md). Portable C++23, lane test (Linux).
 // Checks the extended survey box on the real map: stable per-kind order with the eastern additions appended,
 // the continuous Ras Saihan causeway, ground and water under it, graph reach from Pearl Boulevard and back,
 // the ten starts, and a hands-on virtual drive from the Pearl over the causeway to the Isola turning circle.

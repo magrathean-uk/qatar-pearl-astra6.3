@@ -1,6 +1,6 @@
 #!/bin/bash
 # Park conversation on the eastern lawn (docs/ParkChat.md): four standing adults on the real map over Terrain, Roads
-# and Landscape. --adjacent also runs the StreetLife checks they must not disturb. Portable C++20; lane: test (Linux).
+# and Landscape. --adjacent also runs the StreetLife checks they must not disturb. Portable C++23; lane: test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if (( $# > 1 )) || [[ $# == 1 && $1 != --adjacent ]]; then exit 2; fi

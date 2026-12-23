@@ -1,6 +1,6 @@
 #!/bin/bash
 # Teatro posts control comparison: the passing build, then mutants of later
-# placements, instances and templates that must each fail. Portable C++20, Linux test lane.
+# placements, instances and templates that must each fail. Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-teatroproof.XXXXXXXX")

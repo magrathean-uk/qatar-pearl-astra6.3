@@ -1,5 +1,5 @@
 #!/bin/bash
-# Street 181 crossroads signal heads (docs/MedinaHeads.md). Portable C++20; lane: test (Linux). Run from a checkout
+# Street 181 crossroads signal heads (docs/MedinaHeads.md). Portable C++23; lane: test (Linux). Run from a checkout
 # with assets/pearl.map. Uses src/MedinaCycle.hpp for the phase checks when it is present.
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -4,7 +4,7 @@
 //     parapet back along the walk (Q_0882..Q_0900);
 //  B. the soft, darker understorey and shrub masses under and between the crowns and the fan palm in garden
 //     1035999942 beyond the water, which hide the white buildings further east (Q_0906..Q_0915).
-// See docs/CanalVerge.md. The data half is portable C++20 and public to tests. The placement half compiles only inside
+// See docs/CanalVerge.md. The data half is portable C++23 and public to tests. The placement half compiles only inside
 // src/Landscape.cpp (PEARL_CANALVERGE_PLACE), after canallamps_place::place, and uses that file's private context.
 // No new meshes: the hedge reuses the kit's low island hedge (Kit::ab[8]), the shrubs the kit's rounded shrub stock.
 #include "Pearl.hpp"

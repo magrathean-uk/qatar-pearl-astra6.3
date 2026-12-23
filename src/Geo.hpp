@@ -1,6 +1,6 @@
 #pragma once
 // Geo.hpp - procedural mesh builder for the Pearl simulator (city and vehicle modelling).
-// Header only, C++20, depends only on Pearl.hpp. See docs/geometry.md for usage and examples.
+// Header only, C++23, depends only on Pearl.hpp. See docs/geometry.md for usage and examples.
 //
 // Conventions (docs/CONTRACT.md): metres, right handed, +x east, +y up, +z south, yaw zero = -z, positive to the
 // right. Triangles are CCW seen from outside, vertex normals are unit length and agree with the winding.

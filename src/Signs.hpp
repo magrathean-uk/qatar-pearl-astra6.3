@@ -1,5 +1,5 @@
 #pragma once
-// Road signs and roadside fittings (Signs worker). Portable C++20; depends on Pearl.hpp, World.hpp, MotionRoad.hpp, Geo.hpp,
+// Road signs and roadside fittings (Signs worker). Portable C++23; depends on Pearl.hpp, World.hpp, MotionRoad.hpp, Geo.hpp,
 // Roads.hpp (RoadFootprint) and the generated SignsAtlas.hpp. See docs/Signs.md.
 //   buildSigns(Scene&, const MapData&)      World.hpp; appends shared template meshes and one Instance per placement.
 //   planSigns(map)                          the placement list buildSigns uses; deterministic, no Scene needed (tests, Motion).

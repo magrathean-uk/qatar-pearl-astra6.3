@@ -1,5 +1,5 @@
 #!/bin/bash
-# Al Safliya entry posts (src/EntryPosts.hpp) with the Signs hook applied. Portable C++20; lane: test (Linux).
+# Al Safliya entry posts (src/EntryPosts.hpp) with the Signs hook applied. Portable C++23; lane: test (Linux).
 # Needs the hook in src/Signs.cpp and src/SignsModels.cpp and the entry_* tiles in src/SignsAtlas.hpp.
 set -euo pipefail; cd "$(dirname "$0")/.."
 grep -q 'entryposts::append' src/Signs.cpp && grep -q 'entryposts::model' src/SignsModels.cpp || { echo "EntryPosts hook missing" >&2; exit 2; }

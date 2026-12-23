@@ -4,7 +4,7 @@
 // paving (EastWalk: walk, pink pavers and the green lane, s 2302..2638, plus 0.3 m to every edge), moves an impacted
 // standard just behind the walk edge onto open grass or culls it, then restores the surveyed run of big dates on the
 // lawn in the break between the flower runs. Right side (+d) only. See docs/ParkDates.md.
-// Data half: portable C++20, public to tests. Placement half: only inside src/Landscape.cpp
+// Data half: portable C++23, public to tests. Placement half: only inside src/Landscape.cpp
 // (PEARL_PARKDATES_PLACE), after vivapalms_place::place. No new meshes: kit date stocks 4 and 1.
 #include "EastDates.hpp"
 #include "Pearl.hpp"

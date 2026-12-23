@@ -1,6 +1,6 @@
 #pragma once
 // PersonHead: sculpted adult heads for the walkers (src/StreetLifeModels.cpp) and the seated quay guests (src/QuayGuests.hpp).
-// Private to those two builders; portable C++20, Geo.hpp only. docs/Faces.md.
+// Private to those two builders; portable C++23, Geo.hpp only. docs/Faces.md.
 // One continuous skin surface (star shaped about the head centre, so every other part can be measured against it), small
 // features mounted on that surface (relaxed eyes and lids, brows, a bridged nose, discrete lips, ears), hair as a tapered
 // shell with the ears left free, beards and stubble, angled sunglasses, and head cloth (ghutra with a double agal, shayla,

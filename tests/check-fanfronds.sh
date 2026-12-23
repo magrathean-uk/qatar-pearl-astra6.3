@@ -1,5 +1,5 @@
 #!/bin/bash
-# Street 201 fan shape and LOD budgets. Templates only, portable C++20.
+# Street 201 fan shape and LOD budgets. Templates only, portable C++23.
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp "${TMPDIR:-/tmp}/pearl-fanfronds.XXXXXXXX")

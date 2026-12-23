@@ -1,5 +1,5 @@
 #!/bin/bash
-# Landscape layer checks (templates, atlas UV rule, budgets, placement on the real map). Portable C++20; lane: test (Linux).
+# Landscape layer checks (templates, atlas UV rule, budgets, placement on the real map). Portable C++23; lane: test (Linux).
 set -eu
 cd "$(dirname "$0")/.."
 out="${TMPDIR:-/tmp}/pearl-landscape-test.$$"

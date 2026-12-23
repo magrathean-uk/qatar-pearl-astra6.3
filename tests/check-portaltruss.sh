@@ -1,5 +1,5 @@
 #!/bin/bash
-# Surveyed Pearl Boulevard portal truss (docs/PortalTruss.md). Portable C++20, lane test (Linux).
+# Surveyed Pearl Boulevard portal truss (docs/PortalTruss.md). Portable C++23, lane test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-portaltruss.XXXXXX")

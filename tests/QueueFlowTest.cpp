@@ -1,5 +1,5 @@
 // Hands-free queue flow (docs/QueueFlow.md): the drives that locked after 184b2fe, default seed and density, real
-// map. Each start drives on autopilot; fails on any player hit or a standstill over the limit. Portable C++20.
+// map. Each start drives on autopilot; fails on any player hit or a standstill over the limit. Portable C++23.
 #include "Map.hpp"
 #include "Motion.hpp"
 #include <algorithm>

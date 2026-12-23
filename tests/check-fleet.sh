@@ -1,5 +1,5 @@
 #!/bin/bash
-# Porto Arabia fleet checks (designs, LODs, berths, fairways) on the real map (portable C++20). Lane: test (Linux); tests/run.sh picks it up.
+# Porto Arabia fleet checks (designs, LODs, berths, fairways) on the real map (portable C++23). Lane: test (Linux); tests/run.sh picks it up.
 set -eu
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-fleet.XXXXXX")"

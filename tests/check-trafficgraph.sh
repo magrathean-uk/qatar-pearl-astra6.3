@@ -1,5 +1,5 @@
 #!/bin/bash
-# Single road graph per roundabout, no reversal round a central island (docs/TrafficGraph.md). Portable C++20;
+# Single road graph per roundabout, no reversal round a central island (docs/TrafficGraph.md). Portable C++23;
 # lane: test (Linux). Default: graph and synthetic checks, about 30 s with build.
 #   --drives   also the hands-free world drives that showed the twin-ring regressions (world fixtures, HOSTMAN_JOBS);
 #              PEARL_TG_DRIVES names a file of further "key seconds density seed" lines.

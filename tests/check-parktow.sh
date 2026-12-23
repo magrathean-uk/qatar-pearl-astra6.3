@@ -1,5 +1,5 @@
 #!/bin/bash
-# Drive 23, Street 100 Beach Centrale No Parking post with tow plaque. Portable C++20, Linux test lane.
+# Drive 23, Street 100 Beach Centrale No Parking post with tow plaque. Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-parktow.XXXXXXXX")

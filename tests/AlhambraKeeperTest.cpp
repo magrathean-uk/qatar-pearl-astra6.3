@@ -1,6 +1,6 @@
 // Medina fountain garden groundskeeper: registration on the real map, paving contact for shoes, wheels and the A-frame,
 // pole and hand contact, the sleeve on the south globe, planted feet, clearances, culling, night and an unchanged roster
-// off site. Portable C++20.
+// off site. Portable C++23.
 #include "Map.hpp"
 #include "RenderScene.hpp"
 #include "Roads.hpp"

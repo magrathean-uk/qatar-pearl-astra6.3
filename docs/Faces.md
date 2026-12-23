@@ -1,7 +1,7 @@
 # Faces
 
 Sculpted adult heads for the two people builders: the walkers (`src/StreetLifeModels.cpp`, pedestrian torso and far figure) and
-the seated quay guests (`src/QuayGuests.hpp`, `gd::head`). Both call `src/PersonHead.hpp`, private to them. Portable C++20,
+the seated quay guests (`src/QuayGuests.hpp`, `gd::head`). Both call `src/PersonHead.hpp`, private to them. Portable C++23,
 Geo.hpp only; same materials as before (Cloth for skin, hair and cloth, Glass lenses, Metal frames), no textures, no new assets.
 
 ## What replaced what

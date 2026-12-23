@@ -6,7 +6,7 @@
 // to local -x with two scroll curls under it and an up-turned tip, and a pendant with a dark grey canopy over a warm
 // white lens. No banner brackets. Local metres before the slip's uniform 1.26 scale; the pendant and spike keep the
 // kit swan-neck's reach (1.265) and top (9.25) so the surveyed reach, height and feet are unchanged.
-// Portable C++20. Private to LandscapeFurniture.cpp (makeLantern kind kKind) and its tests. See docs/BoulevardLamps.md.
+// Portable C++23. Private to LandscapeFurniture.cpp (makeLantern kind kKind) and its tests. See docs/BoulevardLamps.md.
 #include "Pearl.hpp"
 #include <cmath>
 #include <cstddef>

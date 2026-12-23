@@ -1,5 +1,5 @@
 #!/bin/bash
-# Date palm trunk relief (docs/DateTrunk.md): template tag and shader arithmetic. Portable C++20; lane: test (Linux), seconds.
+# Date palm trunk relief (docs/DateTrunk.md): template tag and shader arithmetic. Portable C++23; lane: test (Linux), seconds.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-datetrunk.XXXXXXXX")

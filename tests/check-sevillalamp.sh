@@ -1,5 +1,5 @@
 #!/bin/bash
-# The dressed standard at the Street 181 mouth (docs/SevillaLamp.md). Portable C++20, Linux test lane.
+# The dressed standard at the Street 181 mouth (docs/SevillaLamp.md). Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-sevillalamp.XXXXXXXX")

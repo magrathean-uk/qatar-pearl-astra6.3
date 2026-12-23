@@ -1,5 +1,5 @@
 #!/bin/bash
-# Giardino pair, docs/GiardinoPair.md. Portable C++20 check on Linux.
+# Giardino pair, docs/GiardinoPair.md. Portable C++23 check on Linux.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-giardinopair.XXXXXX")

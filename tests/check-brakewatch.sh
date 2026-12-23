@@ -1,6 +1,6 @@
 #!/bin/bash
 # Bodies hidden between corridor samples on tight bends (docs/BrakeWatch.md).
-# Portable C++20; lane: test (Linux). Pure geometry, then the key 3 replay
+# Portable C++23; lane: test (Linux). Pure geometry, then the key 3 replay
 # to 514 s in which car 641 stopped from 0.446 m/s in one tick at 8c720ea.
 # --pure runs the geometry alone; crossflow runs the TrafficSpacingTest drives.
 set -euo pipefail

@@ -8,7 +8,7 @@
 // corners. Original botanical artwork only, built as thin geometric layers:
 // no text, signage, characters or atlas. Every piece is clamped, hung or
 // seated on existing PoolSlides structure (rails, deck slabs, cage bars,
-// ring). Header only, C++20. docs/PoolPanels.md.
+// ring). Header only, C++23. docs/PoolPanels.md.
 #include "PoolSite.hpp"
 #include "PoolDetail.hpp"
 #include "PoolSlides.hpp"

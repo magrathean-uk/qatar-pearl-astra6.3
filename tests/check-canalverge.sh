@@ -1,6 +1,6 @@
 #!/bin/bash
 # Street 201 east of the Qanat bridge: the clipped hedge behind the walk on the approach and the understorey and
-# screen masses in garden 1035999942 beyond the water (docs/CanalVerge.md). Portable C++20; lane: test (Linux).
+# screen masses in garden 1035999942 beyond the water (docs/CanalVerge.md). Portable C++23; lane: test (Linux).
 # Needs src/Landscape.cpp with the CanalVerge hook (job hook.patch until the lead integrates it).
 # --related adds the crest lamps, Garden201, verge, verge clearance and landscape checks (export VERGE_MIN_GREEN=9900
 # as tests/check-vergeclear.sh does).

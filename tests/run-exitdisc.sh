@@ -1,6 +1,6 @@
 #!/bin/bash
 # Drive 23 exit disc after the Viva Bahriya circle (docs/EastSpeed.md) and the
-# neighbouring sign checks it must not disturb. Portable C++20, Linux test lane.
+# neighbouring sign checks it must not disturb. Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bash tests/check-eastspeed.sh

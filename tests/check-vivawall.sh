@@ -1,5 +1,5 @@
 #!/bin/bash
-# Viva Bahriya entrance wall beside the east circle (docs/VivaWall.md). Portable C++20, Linux test lane.
+# Viva Bahriya entrance wall beside the east circle (docs/VivaWall.md). Portable C++23, Linux test lane.
 # -Werror covers the files this part touches (VivaWall.hpp via Terrain.cpp and the test), not other layers.
 set -euo pipefail
 cd "$(dirname "$0")/.."

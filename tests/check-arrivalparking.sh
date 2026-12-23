@@ -1,5 +1,5 @@
 #!/bin/bash
-# Portable C++20. If staged alongside RegisPodium, check its actual pavers and planting too.
+# Portable C++23. If staged alongside RegisPodium, check its actual pavers and planting too.
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-arrivalparking.XXXXXXXX")

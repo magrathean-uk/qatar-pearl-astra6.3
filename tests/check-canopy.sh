@@ -1,6 +1,6 @@
 #!/bin/bash
 # Canopy checks (tree and palm shape at eye level: clear trunks, broken crowns, seasonal tint, LOD agreement, fan palms).
-# Portable C++20, templates only; lane: test (Linux), about 2 s.
+# Portable C++23, templates only; lane: test (Linux), about 2 s.
 set -eu
 cd "$(dirname "$0")/.."
 out="${TMPDIR:-/tmp}/pearl-canopy-test.$$"

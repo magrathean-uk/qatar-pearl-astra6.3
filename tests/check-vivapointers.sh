@@ -1,5 +1,5 @@
 #!/bin/bash
-# Drive 23, Viva Bahriya chevron board and fork disc. Portable C++20, Linux test lane.
+# Drive 23, Viva Bahriya chevron board and fork disc. Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-vivapointers.XXXXXXXX")

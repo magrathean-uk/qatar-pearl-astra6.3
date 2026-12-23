@@ -1,6 +1,6 @@
 # The Pearl gateway and hotels
 
-Call `pearl::buildLandmarks(scene, map)` once during world assembly. It appends static meshes and instances, leaves earlier mesh IDs intact and needs no frame update. Compile `src/Landmarks.cpp` with the existing C++20 world. The other Landmarks files are private headers. There are no new assets or runtime dependencies.
+Call `pearl::buildLandmarks(scene, map)` once during world assembly. It appends static meshes and instances, leaves earlier mesh IDs intact and needs no frame update. Compile `src/Landmarks.cpp` with the existing C++23 world. The other Landmarks files are private headers. There are no new assets or runtime dependencies.
 
 ## Ownership and placement
 

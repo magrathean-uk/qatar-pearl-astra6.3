@@ -1,5 +1,5 @@
 #!/bin/bash
-# Street 201 east lawn: chain openings and sprinkler heads on the real map (portable C++20, Linux).
+# Street 201 east lawn: chain openings and sprinkler heads on the real map (portable C++23, Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-lawnheads.XXXXXXXX")

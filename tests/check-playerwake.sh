@@ -1,6 +1,6 @@
 #!/bin/bash
 # The Cruiser's straight ghosts against a turning car the pilot waits on (docs/PlayerWake.md).
-# Portable C++20; lane: test (Linux). Needs the PlayerWake hook in src/Motion.cpp.
+# Portable C++23; lane: test (Linux). Needs the PlayerWake hook in src/Motion.cpp.
 # Builds the test twice: the rule ON must pass its controls and drives; the stock rule (-DPEARL_PLAYERWAKE_OFF)
 # must still show the phantom stop (else exit 4, witness lost). Prints both side by side.
 set -uo pipefail

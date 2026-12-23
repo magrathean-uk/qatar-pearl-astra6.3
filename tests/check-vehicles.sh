@@ -1,5 +1,5 @@
 #!/bin/bash
-# Vehicle fleet checks (src/Vehicles*.cpp). Portable C++20, no dependencies. Lane: test (Linux).
+# Vehicle fleet checks (src/Vehicles*.cpp). Portable C++23, no dependencies. Lane: test (Linux).
 # Set VEH_VIEW_DIR=<dir> to also render the cockpit/exterior review sheets (PPM) with the software rasteriser.
 set -eu
 cd "$(dirname "$0")/.."

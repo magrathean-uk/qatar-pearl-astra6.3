@@ -1,5 +1,5 @@
 #!/bin/bash
-# Clipped hedge on the slip 162348033 right-hand lawn against Drive 23 (docs/SlipHedges.md). Portable C++20; lane: test (Linux).
+# Clipped hedge on the slip 162348033 right-hand lawn against Drive 23 (docs/SlipHedges.md). Portable C++23; lane: test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-sliphedges.XXXXXXXX")

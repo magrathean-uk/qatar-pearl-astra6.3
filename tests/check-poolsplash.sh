@@ -1,6 +1,6 @@
 #!/bin/bash
 # Drive 23 slide pool water: guard, budget, LOD centres, flight physics,
-# landings, clearances and GPU admission. Portable C++20, no native app; the
+# landings, clearances and GPU admission. Portable C++23, no native app; the
 # check runs under its own memory and time ceiling.
 set -euo pipefail
 cd "$(dirname "$0")/.."

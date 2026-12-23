@@ -1,5 +1,5 @@
 // Medina Centrale restaurant walk (docs/MedinaLife.md): terraces, diners and walkers on the real map over Terrain, Roads,
-// Districts, Landmarks and Landscape, built through streetlife::buildStats as in the app. Portable C++20; lane: test (Linux).
+// Districts, Landmarks and Landscape, built through streetlife::buildStats as in the app. Portable C++23; lane: test (Linux).
 #include "StreetLife.hpp"
 #include "MedinaLife.hpp"
 #include "Roads.hpp"

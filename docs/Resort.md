@@ -6,7 +6,7 @@ The two drone views look south over the swimming beach. The club is on the left,
 
 `buildLandmarks` already passes building 10705010 to `marsa(Scene&, const Way&)`. Its existing 88-point guard also gates the new work. The garden wall between survey points 61 and 62 retains its shell. Two runs of original balcony bays flank a glazed arch below a raised central dome and paired lanterns. The roof gardens fit inside the two wings. The footprint, covered entrances, service return and St Regis are unchanged.
 
-All additions are original, static C++20 geometry in `LandmarksResort.hpp`. The header uses the existing mesh, instance, material and leaf atlas interfaces. There are no new public calls, textures, map reads, GPU changes or collision layers. Terrain still supplies the land, sloping shore, sea, paths and underlying pools. StreetLife still supplies both T-piers. Landscape retains the mapped trees.
+All additions are original, static C++23 geometry in `LandmarksResort.hpp`. The header uses the existing mesh, instance, material and leaf atlas interfaces. There are no new public calls, textures, map reads, GPU changes or collision layers. Terrain still supplies the land, sloping shore, sea, paths and underlying pools. StreetLife still supplies both T-piers. Landscape retains the mapped trees.
 
 ## Placement
 

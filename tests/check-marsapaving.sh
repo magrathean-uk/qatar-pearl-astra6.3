@@ -1,5 +1,5 @@
 #!/bin/bash
-# Real map, road meshes at both distances and the guided LC300. Linux, C++20.
+# Real map, road meshes at both distances and the guided LC300. Linux, C++23.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-marsapaving.XXXXXXXX")

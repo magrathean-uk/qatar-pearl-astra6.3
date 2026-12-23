@@ -1,5 +1,5 @@
 #!/bin/bash
-# Medina Centrale bowl trees: guard, budget and clearance on the real map. Portable C++20; lane: test (Linux).
+# Medina Centrale bowl trees: guard, budget and clearance on the real map. Portable C++23; lane: test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-medinabowls.XXXXXX")

@@ -1,7 +1,7 @@
 #!/bin/bash
 # The load-time sweep of StreetLife keeps the same pedestrians with its banded ring index as with a walk along every
 # whole ring: builds both, compares the kept people pose by pose, and checks the index against plain point-in-polygon
-# tests. Portable C++20; lane: test (Linux). See docs/StreetLife.md.
+# tests. Portable C++23; lane: test (Linux). See docs/StreetLife.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-walkersweep.XXXXXX")"

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Street 201, second crossing. Portable C++20.
+# Street 201, second crossing. Portable C++23.
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-parkmarker.XXXXXXXX")

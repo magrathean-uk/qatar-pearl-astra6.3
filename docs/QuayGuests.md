@@ -1,6 +1,6 @@
 # QuayGuests layer
 
-Owner: QuayGuests worker. Files: src/QuayGuests.hpp (header only, portable C++20), tests/QuayGuestsTest.cpp and tests/check-diners.sh (lane test), this file. Hooks: src/Quays.hpp records each table's set variant, calls `guests::seat` at the end of `quays::build` and includes the header at its end; src/StreetLife.cpp `animateStreetLife` has one call, `quays::guests::animate(f, cam, time)`.
+Owner: QuayGuests worker. Files: src/QuayGuests.hpp (header only, portable C++23), tests/QuayGuestsTest.cpp and tests/check-diners.sh (lane test), this file. Hooks: src/Quays.hpp records each table's set variant, calls `guests::seat` at the end of `quays::build` and includes the header at its end; src/StreetLife.cpp `animateStreetLife` has one call, `quays::guests::animate(f, cam, time)`.
 
 ## Integration
 - Guests sit on the chairs of the Quays table sets that were just placed (same seat centres and facings as `quays::detail::tableSet`), so every body lies inside its table's 0.95 m footprint. The pedestrian sweep and `quays::blocked` are unchanged: no body reaches a clear walk, promenade or path.

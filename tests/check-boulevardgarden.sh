@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pearl Boulevard west slip divider bed and lawn (docs/BoulevardGarden.md). Portable C++20; lane: test (Linux).
+# Pearl Boulevard west slip divider bed and lawn (docs/BoulevardGarden.md). Portable C++23; lane: test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-boulevardgarden.XXXXXXXX")

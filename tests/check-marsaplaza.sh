@@ -1,5 +1,5 @@
 #!/bin/bash
-# Marsa Arabia plaza (Street 110 throughabout) contact probe on the real map (portable C++20). Lane: test (Linux).
+# Marsa Arabia plaza (Street 110 throughabout) contact probe on the real map (portable C++23). Lane: test (Linux).
 # MARSA_PPM=<dir> writes a top-down raster; MARSA_BASELINE=1 reports without failing.
 set -eu
 cd "$(dirname "$0")/.."

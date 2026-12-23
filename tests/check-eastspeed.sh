@@ -1,5 +1,5 @@
 #!/bin/bash
-# Drive 23, eastbound 80 / 60 disc, column and pins past the Street 181 box. Portable C++20, Linux test lane.
+# Drive 23, eastbound 80 / 60 disc, column and pins past the Street 181 box. Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-eastspeed.XXXXXXXX")

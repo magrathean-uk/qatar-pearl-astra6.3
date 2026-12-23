@@ -1,5 +1,5 @@
 #!/bin/bash
-# The ordinary gate needs only C++20. Optional art sheet uses Hostman's libpng.
+# The ordinary gate needs only C++23. Optional art sheet uses Hostman's libpng.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-phoenixleaf.XXXXXXXX")

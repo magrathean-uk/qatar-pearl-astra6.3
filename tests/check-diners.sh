@@ -1,6 +1,6 @@
 #!/bin/bash
 # Seated guests at the Qanat canal-front terraces (docs/QuayGuests.md) on the real map over Terrain, Roads and Landscape.
-# Portable C++20; lane: test (Linux). tests/run.sh picks it up.
+# Portable C++23; lane: test (Linux). tests/run.sh picks it up.
 set -eu
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-diners.XXXXXX")"

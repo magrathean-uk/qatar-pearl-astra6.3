@@ -1,5 +1,5 @@
 // Offline: Radiance RGBE panorama -> golden-hour sky layer (assets/sky/twilight.rgb9e5).
-// C++20, portable, single threaded, deterministic. Build and run:
+// C++23, portable, single threaded, deterministic. Build and run:
 //   g++ -O2 -std=c++23 -Isrc tools/sky/twilight.cpp -o twilight
 //   ./twilight citrus_orchard_puresky_4k.hdr assets/sky/twilight.rgb9e5
 // The Radiance decoder matches tools/sky/prefilter.cpp. The output is the

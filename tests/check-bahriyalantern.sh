@@ -1,5 +1,5 @@
 #!/bin/bash
-# VB18 and VB19 lantern domes (docs/BahriyaLantern.md). Portable C++20, lane test (Linux).
+# VB18 and VB19 lantern domes (docs/BahriyaLantern.md). Portable C++23, lane test (Linux).
 # Builds the same test without the lantern as a reference, then checks the
 # lantern build against it (nothing else may change).
 set -euo pipefail

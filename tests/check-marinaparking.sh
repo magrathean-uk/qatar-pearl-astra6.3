@@ -1,5 +1,5 @@
 #!/bin/bash
-# Portable C++20. Marina Drive court parking through Motion, Terrain and Vehicles.
+# Portable C++23. Marina Drive court parking through Motion, Terrain and Vehicles.
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-marinaparking.XXXXXXXX")

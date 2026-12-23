@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pickup fit checks (src/VehiclesPickup.inl, docs/Pickup.md). Portable C++20. Lane: test (Linux).
+# Pickup fit checks (src/VehiclesPickup.inl, docs/Pickup.md). Portable C++23. Lane: test (Linux).
 # Set PICKUP_VIEW_DIR=<dir> to also write CPU raster stills (PPM) of the pickup: approach, close front, nose, rear,
 # side, bed from above, front wheel at full lock and the far LOD.
 set -eu

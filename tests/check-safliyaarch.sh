@@ -1,5 +1,5 @@
 #!/bin/bash
-# Al Safliya arrival arch checks (src/SafliyaArch.hpp through the Signs plan, obstacles and templates). Portable C++20; lane: test (Linux).
+# Al Safliya arrival arch checks (src/SafliyaArch.hpp through the Signs plan, obstacles and templates). Portable C++23; lane: test (Linux).
 set -eu
 cd "$(dirname "$0")/.."
 out="${TMPDIR:-/tmp}/pearl-safliyaarch-test.$$"

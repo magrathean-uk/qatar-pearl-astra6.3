@@ -1,6 +1,6 @@
 #pragma once
 // WalkingClothes: tailored cloth, limbs, hands and shoes of the StreetLife walkers (docs/WalkingClothes.md).
-// Internal to src/StreetLifeModels.cpp. Portable C++20, Geo.hpp only. Every part keeps the joint origins of
+// Internal to src/StreetLifeModels.cpp. Portable C++23, Geo.hpp only. Every part keeps the joint origins of
 // src/StreetLifeKit.hpp (limbs hang along -y from their proximal joint, facing -z) and is mirror symmetric in x, because
 // the same mesh serves the left and the right limb: the thumb sits on the front edge of the hand, which is where it is
 // on both hands of a relaxed walker (palm to the thigh).

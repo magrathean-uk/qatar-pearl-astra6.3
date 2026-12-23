@@ -1,6 +1,6 @@
 #!/bin/bash
 # Wheel roll (src/WheelRadius.hpp): every traffic style turns its wheels by the distance driven over its own tyre radius.
-# Portable C++20.
+# Portable C++23.
 set -eu
 cd "$(dirname "$0")/.."
 CXX="${CXX:-c++}"

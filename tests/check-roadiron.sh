@@ -1,5 +1,5 @@
 #!/bin/bash
-# Cast iron road covers (docs/RoadIron.md), portable C++20. Lane: test (Linux).
+# Cast iron road covers (docs/RoadIron.md), portable C++23. Lane: test (Linux).
 # Builds the road layer twice, untagged baseline and tagged, and compares them.
 set -eu
 cd "$(dirname "$0")/.."

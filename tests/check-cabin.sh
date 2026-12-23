@@ -1,6 +1,6 @@
 #!/bin/bash
 # Cockpit checks (src/VehiclesCockpit.inl): sight lines at 54 and 50 degrees, looking round, mirror UV tags, budgets.
-# Portable C++20, no dependencies. Lane: test (Linux). CABIN_VIEW_DIR=<dir> also writes PPM previews.
+# Portable C++23, no dependencies. Lane: test (Linux). CABIN_VIEW_DIR=<dir> also writes PPM previews.
 set -eu
 cd "$(dirname "$0")/.."
 CXX="${CXX:-c++}"

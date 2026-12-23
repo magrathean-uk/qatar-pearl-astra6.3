@@ -1,5 +1,5 @@
 #!/bin/bash
-# Executive saloon checks (src/VehiclesExecutive.inl, style 7, docs/Executive.md). Portable C++20. Lane: test (Linux).
+# Executive saloon checks (src/VehiclesExecutive.inl, style 7, docs/Executive.md). Portable C++23. Lane: test (Linux).
 # Runs the saloon checks plus the vehicle suites that pin style 7 (traffic bodywork, traffic glass, pickup baselines,
 # fleet). Set EXEC_VIEW_DIR=<dir> to also write CPU raster stills (PPM): front and rear three-quarter at road level,
 # side, a 20 m approach, a close quarter, from behind, the LC300 for scale and the far LOD beside the near body.

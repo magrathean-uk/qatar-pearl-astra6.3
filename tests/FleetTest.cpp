@@ -1,7 +1,7 @@
 // Porto Arabia fleet checks (src/MarinaFleet.hpp): every design and LOD validates and floats, tiered silhouettes keep
 // their air draft at far LOD, triangle budgets per LOD, then on the real map: hull boxes never overlap, stern-to rows
 // keep a clear fairway ahead of the bows, the size mix is varied and the cruising launches never cross a moored hull.
-// FLEET_PPM=<dir> writes a contact sheet of the designs and a driver-height marina view. Portable C++20; lane: test.
+// FLEET_PPM=<dir> writes a contact sheet of the designs and a driver-height marina view. Portable C++23; lane: test.
 #include "StreetLife.hpp"
 #include "StreetLifeKit.hpp"
 #include "MarinaFleet.hpp"

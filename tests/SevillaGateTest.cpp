@@ -1,6 +1,6 @@
 // Sevilla Street gate piers and UDC slab (docs/SevillaGate.md): sites on the real map, distance to the carriageway,
 // registered ground, clearances to paths, plants, lamps, parked cars, street props and walkers, facing, cost and the
-// negative map guards. Portable C++20; lane: test (Linux) via tests/check-sevillagate.sh.
+// negative map guards. Portable C++23; lane: test (Linux) via tests/check-sevillagate.sh.
 #include "Landscape.hpp"
 #include "Motion.hpp"
 #include "Roads.hpp"

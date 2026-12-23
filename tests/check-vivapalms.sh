@@ -1,5 +1,5 @@
 #!/bin/bash
-# Viva Bahriya roundabout island: the eight measured dates (docs/VivaPalms.md). Portable C++20, Linux test lane.
+# Viva Bahriya roundabout island: the eight measured dates (docs/VivaPalms.md). Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-vivapalms.XXXXXXXX")

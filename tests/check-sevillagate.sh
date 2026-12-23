@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sevilla Street gate piers and UDC slab on the real map (portable C++20). Lane: test (Linux).
+# Sevilla Street gate piers and UDC slab on the real map (portable C++23). Lane: test (Linux).
 # --related also runs the existing StreetLife layer check.
 set -euo pipefail
 cd "$(dirname "$0")/.."

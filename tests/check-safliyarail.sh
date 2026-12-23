@@ -1,5 +1,5 @@
 #!/bin/bash
-# Seaward promenade rail past the Abraj booth kiosks (docs/SafliyaRail.md). Portable C++20, lane test (Linux).
+# Seaward promenade rail past the Abraj booth kiosks (docs/SafliyaRail.md). Portable C++23, lane test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-safliyarail.XXXXXX")
