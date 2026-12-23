@@ -20,7 +20,7 @@ struct Key {
 static const Key wKey{13, @"w"}, aKey{0, @"a"}, sKey{1, @"s"}, dKey{2, @"d"},
     reverseKey{15, @"r"}, space{49, @" "}, camera{8, @"c"}, mute{46, @"m"},
     tourKey{17, @"t"}, causewayKey{34, @"i"}, demo{35, @"p"}, resetKey{51, @"\177"},
-    up{126, @"\uF700"}, down{125, @"\uF701"}, left{123, @"\uF702"}, rightKey{124, @"\uF703"};
+    behind{7, @"x"}, up{126, @"\uF700"}, down{125, @"\uF701"}, left{123, @"\uF702"}, rightKey{124, @"\uF703"};
 
 static NSEvent *event(NSWindow *w, Key k, NSEventType type, bool repeat = false,
                       NSEventModifierFlags flags = 0) {
@@ -35,6 +35,12 @@ static void tap(NSWindow *w, Key k) {
   press(w, k);
   release(w, k);
 }
+// Shift lets a drive or start key end a journey, and turns Delete into the restart.
+static void shifted(NSWindow *w, Key k) {
+  [w sendEvent:event(w, k, NSEventTypeKeyDown, false, NSEventModifierFlagShift)];
+  release(w, k);
+}
+static void restart(NSWindow *w) { shifted(w, resetKey); }
 static NSEvent *drag() {
   CGEventRef cg = CGEventCreateMouseEvent(nullptr, kCGEventLeftMouseDragged,
                                            CGPointMake(40, 40), kCGMouseButtonLeft);
@@ -63,16 +69,276 @@ static NSEvent *button(NSWindow *w, NSEventType type) {
 - (void)stop { self.running = NO; }
 @end
 
-@interface QuitProbe : NSObject
-@property(nonatomic) BOOL called;
-@property(nonatomic, strong) NSURL *mapURL;
+@interface MenuProbe : NSObject
+@property(nonatomic) BOOL quit, map;
 @end
-@implementation QuitProbe
-- (void)terminate:(id)sender { self.called = YES; }
-- (void)openDrivingGuide:(NSMenuItem *)sender { self.mapURL = sender.representedObject; }
+@implementation MenuProbe
+- (void)terminate:(id)sender { self.quit = YES; }
+- (void)openDrivingGuide:(id)sender { self.map = YES; }
 @end
 
-static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output, NSString *resources) {
+// A journey survives stray keys, Delete frees the car where it is, P brings it to
+// rest, X looks behind, and the live picture lies between two steps.
+static void feelChecks(NSWindow *w, PearlView *v) {
+  Engine &e = *v->engine;
+  const Key eastKey{14, @"e"}, sunKey{37, @"l"}, one{18, @"1"}, eight{28, @"8"};
+  auto run = [&](int ticks) { for (int i = 0; i < ticks; ++i) e.step(); };
+  auto away = [](const auto &a, const auto &b) { return std::hypot(a.p.x - b.p.x, a.p.z - b.p.z); };
+  auto sameView = [](const Camera &a, const Camera &b) {
+    return length(a.p - b.p) < .005f && std::fabs(a.yaw - b.yaw) < .001f && std::fabs(a.pitch - b.pitch) < .001f;
+  };
+
+  e.prepare(Options{});
+  restart(w);
+  check(!e.returnToPrevious(), "no journey to return to after a launch");
+  tap(w, eight);
+  press(w, wKey);
+  run(300);
+  release(w, wKey);
+  const Pose trip = e.motion.player();
+  const int slot = e.sunSlot;
+  check(e.underway() && away(trip, e.locations[7]) > kJourney, "a journey from start 8 under way");
+  for (Key k : {eastKey, one, tourKey, causewayKey, eight}) {
+    tap(w, k);
+    check(!e.opt.demo && away(e.motion.player(), trip) == 0, "a stray drive or number key leaves a moving car alone");
+  }
+  tap(w, sunKey);
+  check(e.sunSlot != slot, "the light still changes while driving");
+  shifted(w, eastKey);
+  check(e.opt.demo && e.driveStart == 3 && away(e.motion.player(), trip) > 500, "Shift-E ends the journey");
+  run(240);
+  tap(w, one); // guided: no Shift needed, and the scripted drive is not the journey to keep
+  check(!e.driveStart && away(e.motion.player(), e.locations[0]) < .02f, "1 replaces the E drive");
+  check(e.returnToPrevious() && away(e.motion.player(), trip) < .02f && !e.motion.player().speed &&
+            !e.opt.demo && e.holdAtStart, "the previous position comes back, parked");
+
+  // Delete: the nearest lane, facing the same way.
+  press(w, wKey);
+  run(240);
+  press(w, dKey);
+  run(60);
+  release(w, dKey);
+  release(w, wKey);
+  const Pose stuck = e.motion.player();
+  tap(w, resetKey);
+  const Pose freed = e.motion.player();
+  fprintf(stderr, "Delete moved the car %.2f m and turned it %.1f degrees\n", away(freed, stuck),
+          std::remainder(freed.yaw - stuck.yaw, 2 * pearlPi) * 180 / pearlPi);
+  check(away(freed, stuck) < 60 && !freed.speed && e.holdAtStart && e.motion.onRoad(freed.p) &&
+            std::fabs(std::remainder(freed.yaw - stuck.yaw, 2 * pearlPi)) < pearlPi / 3,
+        "Delete frees the car on a lane near by");
+  run(600);
+  check(away(e.motion.player(), freed) < .02f, "and holds it there");
+  restart(w);
+  check(away(e.motion.player(), e.locations[7]) < .02f, "Shift-Delete returns to start 8");
+
+  // P off: brakes to rest and holds.
+  tap(w, demo);
+  for (int i = 0; i < 2400 && e.motion.player().speed < 4; ++i) e.step();
+  const float before = e.motion.player().speed;
+  tap(w, demo);
+  e.step();
+  check(before >= 4 && !e.opt.demo && e.settling && e.controls.brake >= reverseinput::kSettle && !e.controls.throttle,
+        "P off brakes");
+  int ticks = 0;
+  for (; ticks < 1800 && !e.holdAtStart; ++ticks) e.step();
+  run(120);
+  const Pose rest = e.motion.player();
+  run(600);
+  fprintf(stderr, "P off at %.2f m/s: held after %d ticks\n", before, ticks);
+  check(!rest.speed && away(e.motion.player(), rest) < .01f && !e.settling, "P off stops the car and holds it");
+  tap(w, demo);
+  for (int i = 0; i < 2400 && e.motion.player().speed < 4; ++i) e.step();
+  tap(w, demo);
+  e.step();
+  tap(w, left); // a short tap between two steps is an input
+  e.step();
+  check(!e.settling && !e.controls.brake, "steering takes over from the braking");
+
+  // X: behind while it is held, in every view.
+  restart(w);
+  run(240);
+  for (int view = 0; view < 3; ++view) {
+    const Camera ahead = e.frame().camera;
+    press(w, behind);
+    run(240);
+    const Camera back = e.frame().camera;
+    check(std::cos(back.yaw - ahead.yaw) < -.9f, "X looks behind");
+    check(view != 2 || dot(back.p - e.motion.player().p, forward(e.motion.player().yaw)) < -2.5f,
+          "the bonnet view looks back from the tail");
+    release(w, behind);
+    run(240);
+    check(!e.lookBack && sameView(e.frame().camera, ahead), "and ahead again on release");
+    tap(w, camera);
+  }
+  check(!e.camera, "cockpit after the three views");
+
+  // French layout: the letters follow the player's keys, the pedals their place.
+  const bool muted = v->sound->muted;
+  tap(w, {41, @"m"});
+  check(v->sound->muted != muted, "AZERTY M is the sound key");
+  tap(w, {41, @"m"});
+  press(w, {13, @"z"});
+  e.step();
+  check(e.controls.throttle == 1, "AZERTY Z lies under the accelerator");
+  release(w, {13, @"z"});
+  check([PearlView labelForKey:13].length == 1, "the W position has a name in this layout");
+
+  // The live picture. Physics and frame() keep the whole steps.
+  e.prepare(Options{});
+  restart(w);
+  press(w, wKey);
+  run(240);
+  const Pose from = e.motion.player();
+  const float then = e.time;
+  e.stepLive(nil);
+  const Pose to = e.motion.player();
+  const Frame whole = e.frame(), old = e.liveFrame(0), half = e.liveFrame(.5f);
+  const float stride = length(to.p - from.p);
+  check(stride > .01f && std::fabs(length(half.camera.p - whole.camera.p) - .5f * stride) < .1f * stride &&
+            std::fabs(length(old.camera.p - whole.camera.p) - stride) < .1f * stride,
+        "the live camera lies between the last two steps");
+  check(old.time >= then - 1e-4f && old.time < half.time && half.time < whole.time, "with its own time");
+  const Camera again = e.frame().camera;
+  check(std::memcmp(&whole.camera, &again, sizeof(Camera)) == 0 && e.time == whole.time, "drawing changes no state");
+  release(w, wKey);
+  tap(w, resetKey);
+  const Camera placed = e.liveFrame(.5f).camera, exact = e.frame().camera;
+  check(std::memcmp(&placed, &exact, sizeof(Camera)) == 0, "a placement is a cut");
+  while (e.sunSlot) tap(w, sunKey);
+  restart(w);
+}
+
+static void eachItem(NSMenu *menu, void (^visit)(NSMenuItem *)) {
+  for (NSMenuItem *item in menu.itemArray) {
+    visit(item);
+    if (item.submenu)
+      eachItem(item.submenu, visit);
+  }
+}
+static NSMenuItem *itemFor(NSMenu *menu, SEL action, NSInteger tag = 0, NSString *name = nil) {
+  __block NSMenuItem *found = nil;
+  eachItem(menu, ^(NSMenuItem *item) {
+    if (!found && item.action == action && item.tag == tag &&
+        (!name || [item.representedObject isEqualToString:name]))
+      found = item;
+  });
+  return found;
+}
+// The menu bar, the remembered settings, the size of the picture, the title and Save Picture.
+static void menuChecks(NSWindow *w, AppDelegate *delegate, const std::string &out) {
+  using appinput::Command;
+  PearlView *v = delegate.view;
+  Engine &e = *v->engine;
+  NSMenu *menu = NSApp.mainMenu;
+  auto choose = [&](NSMenuItem *item) {
+    check(item && [delegate validateMenuItem:item], "the menu item is there and enabled");
+    [NSApp sendAction:item.action to:item.target from:item];
+    [delegate validateMenuItem:item];
+  };
+  auto command = [&](Command c) { return itemFor(menu, @selector(gameCommand:), NSInteger(c)); };
+  auto setting = [&](NSString *name, int value) { return itemFor(menu, @selector(chooseSetting:), value, name); };
+
+  // Bare keys belong to keyDown. The menu must never answer one first.
+  for (const auto &l : appinput::letters)
+    for (NSEventModifierFlags flags : {NSEventModifierFlags(0), NSEventModifierFlags(NSEventModifierFlagShift)})
+      check(![menu performKeyEquivalent:event(w, {l.key, [NSString stringWithFormat:@"%c", l.letter]},
+                                              NSEventTypeKeyDown, false, flags)],
+            "a bare letter is no key equivalent");
+  eachItem(menu, ^(NSMenuItem *item) {
+    check(!item.keyEquivalent.length || (item.keyEquivalentModifierMask & NSEventModifierFlagCommand),
+          "every key equivalent has Command");
+    check(!item.target || [item.target respondsToSelector:item.action], "every target answers its action");
+  });
+  for (int c = int(Command::Camera); c <= int(Command::Start10); ++c)
+    if (Command(c) != Command::StartBefore && Command(c) != Command::StartAfter)
+      check(command(Command(c)), "every command of the player is in a menu");
+  for (const auto &f : appsettings::fields)
+    if (f.allowed.size() > 2 || f.value == &appsettings::Settings::rate)
+      for (int value : f.allowed)
+        check(setting(@(f.name), value), "every offered value is in a menu");
+
+  MenuProbe *probe = [MenuProbe new];
+  itemFor(menu, @selector(openDrivingGuide:)).target = probe;
+  itemFor(menu, @selector(terminate:)).target = probe;
+  check([menu performKeyEquivalent:event(w, {44, @"/"}, NSEventTypeKeyDown, false, NSEventModifierFlagCommand)] &&
+            probe.map, "Command-/ opens the driving map");
+  check([menu performKeyEquivalent:event(w, {12, @"q"}, NSEventTypeKeyDown, false, NSEventModifierFlagCommand)] &&
+            probe.quit && [delegate applicationShouldTerminateAfterLastWindowClosed:NSApp],
+        "Command-Q action and last-window termination policy");
+  for (NSURL *file in @[ delegate.drivingMap, delegate.credits ])
+    check([NSFileManager.defaultManager isReadableFileAtPath:file.path], "map and credits are in the bundle");
+  check(guideAlert().accessoryView.frame.size.height > 50, "the guide lists the keys");
+
+  // Remembered settings, in a store of their own.
+  NSString *suite = @"uk.magrathean.pearl.driverinput";
+  NSUserDefaults *store = [[NSUserDefaults alloc] initWithSuiteName:suite];
+  [store removePersistentDomainForName:suite];
+  e.prepare(Options{});
+  v->store = store;
+  choose(setting(@"camera", 1));
+  check(e.camera == 1 && setting(@"camera", 1).state == NSControlStateValueOn, "Chase is chosen and marked");
+  choose(setting(@"light", 2));
+  choose(command(Command::Haze));
+  choose(command(Command::Sound));
+  choose(setting(@"fieldOfView", 60));
+  check(std::fabs(e.frame().camera.fov - pearlPi / 3) < 1e-4f, "the wider lens reaches the camera");
+  choose(setting(@"frameRate", 30));
+  check(v.preferredFramesPerSecond == 30, "30 Hz from the menu");
+  const NSSize full = [v convertSizeToBacking:v.bounds.size];
+  choose(setting(@"renderHeight", 1080));
+  check(v.drawableSize.width <= 1920 && v.drawableSize.height <= 1080, "the lower resolution reaches the layer");
+  choose(setting(@"renderHeight", 0));
+  check(NSEqualSizes(v.drawableSize, full), "and full resolution takes every pixel");
+  auto kept = storedSettings(store);
+  check(kept.camera == 1 && kept.light == 2 && kept.haze && kept.muted && kept.angle == 60 && kept.rate == 30 &&
+            !kept.height && ![store objectForKey:@"night"], "changed settings are stored, the others are not");
+  tap(w, {45, @"n"}); // the game is paused: no key, no change
+  check(![store objectForKey:@"night"], "a paused game stores nothing");
+  [store setInteger:77 forKey:@"camera"];
+  [store setObject:@"dusk" forKey:@"light"];
+  kept = storedSettings(store);
+  check(!kept.camera && !kept.light && kept.haze, "a stored value without a meaning falls back to the default");
+  v->store = nil;
+  choose(command(Command::Sound));
+  choose(setting(@"renderHeight", 1440));
+  check([store integerForKey:@"muted"] == 1, "without a store nothing is written");
+  [store removePersistentDomainForName:suite];
+  while (e.sunSlot) choose(command(Command::Light));
+  e.prepare(Options{});
+  [v updateCadence:NSProcessInfo.processInfo.thermalState];
+
+  // Starts and the way back. The menu needs no Shift.
+  check(delegate.starts.numberOfItems == (NSInteger)e.locations.size(),
+        "the starts are listed");
+  choose(command(Command::Start1));
+  [v setGameActive:YES];
+  check([w.title isEqualToString:@"Street 201, Qanat Quartier"], "street and district in the title");
+  [v setGameActive:NO];
+  check([w.title hasSuffix:@"(Paused)"], "and the pause");
+  check(![delegate validateMenuItem:command(Command::Previous)], "no journey yet");
+  e.keys[13] = true;
+  for (int i = 0; i < 300; ++i) e.step();
+  e.keys[13] = false;
+  const Pose trip = e.motion.player();
+  choose(command(Command::Venezia));
+  check(e.driveStart == 1 && e.opt.demo, "a drive from the menu while the car moves");
+  choose(command(Command::Previous));
+  check(length(e.motion.player().p - trip.p) < .02f && !e.opt.demo, "and back to the journey");
+
+  // Two pictures in one second are two files, and the clock stands still.
+  NSURL *folder = [NSURL fileURLWithPath:@(out.c_str()) isDirectory:YES];
+  const float then = e.time;
+  NSURL *one = [v savePictureIn:folder], *two = [v savePictureIn:folder];
+  NSBitmapImageRep *image = one ? [NSBitmapImageRep imageRepWithData:[NSData dataWithContentsOfURL:one]] : nil;
+  check(one && two && ![one isEqual:two] && image.pixelsWide == 3840 && image.pixelsHigh == 2160 && e.time == then,
+        "Save Picture writes new files of 3840 x 2160");
+  check(![v savePictureIn:[folder URLByAppendingPathComponent:@"missing"]], "a missing folder is an error");
+  e.prepare(Options{});
+  e.restart();
+}
+
+static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output) {
   PearlView *v = delegate.view;
   Engine &e = *v->engine;
   check(!w.visible && w.firstResponder == v && v.paused, "hidden, paused, first responder");
@@ -97,7 +363,7 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
   for (int i = 0; i < 120; ++i) e.step();
   check(e.motion.player().speed > .25f, "accelerator releases start hold");
   release(w, wKey);
-  tap(w, resetKey);
+  restart(w);
   parkedAtStart();
   tap(w, demo);
   check(e.opt.demo, "P starts drive");
@@ -155,7 +421,7 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
 
   // B: cloudless blue sky, light only, by the same rules as H: one toggle per
   // fresh press, Command-B is not a game key, the drive, camera and sun slot
-  // carry on. It stays remembered through H, N, L and the Delete restart; the
+  // carry on. It stays remembered through H, N, L and the Shift-Delete restart; the
   // shader hides it in haze, at night and for low L presets (docs/BlueSky.md).
   {
     const Key blueKey{11, @"b"}, hazeKey{4, @"h"}, nightKey{45, @"n"}, sunKey{37, @"l"};
@@ -184,8 +450,8 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
       cycle = cycle && kept();
     }
     check(cycle && e.sunSlot == slot, "every L preset keeps B remembered");
-    tap(w, resetKey);
-    check(kept(), "Delete restart keeps B");
+    restart(w);
+    check(kept(), "Shift-Delete restart keeps B");
     tap(w, blueKey);
     check(e.blueSky == before && e.frame().blueSky == before && e.haze == haze0 && e.night == night0 &&
               e.sunSlot == slot,
@@ -194,13 +460,13 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
 
   // J (St Regis drive) and N (night) through the same keyDown path as H and L.
   // J starts or restarts the hands-free route, any driving key takes over in
-  // place, P, T, I and Delete replace it; N is light only and never touches
+  // place, P, T, I and Shift-Delete replace it; N is light only and never touches
   // the drive. Neither changes haze, mute, camera or the L sun slot.
   {
     const Key regisKey{38, @"j"}, nightKey{45, @"n"}, sunKey{37, @"l"};
     const bool night0 = e.night, haze0 = e.haze, muted0 = output->muted;
     const int slot0 = e.sunSlot, view0 = e.camera;
-    tap(w, resetKey);
+    restart(w);
     const Pose parked = e.motion.player();
     auto same = [](const Pose &a, const Pose &b) {
       return length(a.p - b.p) < .0001f && a.yaw == b.yaw && a.speed == b.speed;
@@ -262,16 +528,16 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     release(w, wKey);
     e.step();
     check(!tour::takeover(e.controls) && !e.opt.demo, "key-up after J leaves manual control");
-    tap(w, regisKey);
-    check(e.opt.arrival && same(e.motion.player(), gate), "J after manual takeover restarts the route");
+    shifted(w, regisKey);
+    check(e.opt.arrival && same(e.motion.player(), gate), "Shift-J after manual takeover restarts the route");
     for (int i = 0; i < 240; ++i) e.step();
     const Pose braking = e.motion.player();
     tap(w, sKey);
     check(!e.opt.arrival && !e.opt.demo && same(e.motion.player(), braking),
           "brief brake tap takes over J between ticks");
 
-    // Autopilot selection: J and P, T, I replace each other; Delete parks.
-    tap(w, regisKey);
+    // Autopilot selection: J and P, T, I replace each other; Shift-Delete parks.
+    shifted(w, regisKey);
     for (int i = 0; i < 240; ++i) e.step();
     const Pose cruising = e.motion.player();
     tap(w, demo);
@@ -288,9 +554,9 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     check(e.opt.causeway && !e.opt.arrival, "I replaces J");
     tap(w, regisKey);
     check(e.opt.arrival && !e.opt.causeway && same(e.motion.player(), gate), "J replaces I");
-    tap(w, resetKey);
+    restart(w);
     check(!e.opt.arrival && !e.opt.demo && e.holdAtStart && length(e.motion.player().p - parked.p) < .02f,
-          "Delete ends J at the default start");
+          "Shift-Delete ends J at the default start");
     e.step();
     check(!e.regisLook.enabled && !e.regisLook.yaw && !e.regisLook.pitch, "St Regis glance cleared");
 
@@ -316,8 +582,8 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
   // look offsets, places the car, centres the view and arms the plain
   // autopilot; repeats and Command are ignored; light, camera and audio stay.
   // Manual keys take over in place, P, T, I, J and the number keys replace it,
-  // Delete parks at the launch start. A --venezia or --gateway launch is a
-  // plain --pose --demo run, so Delete there restarts at the measured point.
+  // Shift-Delete parks at the last numbered start. A --venezia or --gateway launch is
+  // a plain --pose --demo run, so Shift-Delete there restarts at the measured point.
   {
     const Key veneziaKey{9, @"v"}, gatewayKey{5, @"g"}, regisKey{38, @"j"}, nightKey{45, @"n"},
         blueKey{11, @"b"}, hazeKey{4, @"h"};
@@ -338,12 +604,12 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
       check(same(e.motion.player(), ref) && e.opt.demo && e.opt.pose && !e.driveStart,
             "--venezia/--gateway launch places exactly the --pose --demo start");
       for (int i = 0; i < 240; ++i) e.step();
-      tap(w, resetKey);
+      restart(w);
       check(same(e.motion.player(), ref) && e.opt.demo && !e.driveStart,
-            "Delete in a --venezia/--gateway launch restarts there, hands-free as --pose --demo");
+            "Shift-Delete in a --venezia/--gateway launch restarts there, hands-free as --pose --demo");
     }
     e.prepare(Options{});
-    tap(w, resetKey);
+    restart(w);
     const Pose parked = e.motion.player();
     check(!e.opt.pose && !e.opt.demo && !e.driveStart && e.holdAtStart, "back to the default launch");
     const bool night0 = e.night, haze0 = e.haze, blue0 = e.blueSky, muted0 = output->muted;
@@ -421,20 +687,20 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     release(w, wKey);
     e.step();
     check(!tour::takeover(e.controls) && !e.opt.demo && !e.driveStart, "key-up after V leaves manual control");
-    tap(w, gatewayKey);
-    onStart(gRef, 2, "G after manual driving starts at exactly the --gateway pose");
+    shifted(w, gatewayKey);
+    onStart(gRef, 2, "Shift-G after manual driving starts at exactly the --gateway pose");
     for (int i = 0; i < 240; ++i) e.step();
     const Pose steering = e.motion.player();
     tap(w, left);
     check(!e.opt.demo && !e.driveStart && same(e.motion.player(), steering), "left arrow takes over G in place");
-    tap(w, gatewayKey);
+    shifted(w, gatewayKey);
     for (int i = 0; i < 240; ++i) e.step();
     const Pose braking = e.motion.player();
     tap(w, sKey);
     check(!e.opt.demo && !e.driveStart && same(e.motion.player(), braking), "brake tap takes over G in place");
 
     // P, T, I, J, number keys and the other start replace each other cleanly.
-    tap(w, gatewayKey);
+    shifted(w, gatewayKey);
     for (int i = 0; i < 240; ++i) e.step();
     const Pose cruising = e.motion.player();
     tap(w, demo);
@@ -472,9 +738,10 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
             slip.p.z, slip.speed, e.motion.telemetry().odometer, e.motion.telemetry().hits, offRoad);
     check(e.opt.demo && e.driveStart == 2 && slip.p.x - gRef.p.x > 40 && !offRoad && !e.motion.telemetry().hits,
           "G drives hands-free east along the slip with road walls and fixtures, no hits");
-    tap(w, resetKey);
-    check(!e.opt.demo && !e.driveStart && !e.opt.pose && e.holdAtStart && length(e.motion.player().p - parked.p) < .02f,
-          "Delete ends G at the default start");
+    restart(w);
+    check(!e.opt.demo && !e.driveStart && !e.opt.pose && e.holdAtStart &&
+              length(e.motion.player().p - e.locations[2].p) < .02f,
+          "Shift-Delete ends G at the last numbered start");
     parkedAtStart();
     kept("V and G leave light, camera and mute as found");
   }
@@ -497,11 +764,11 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     check(same(e.motion.player(), eRef) && e.opt.demo && e.opt.pose && !e.driveStart,
           "--eastbound launch places exactly the --pose 39.25 -163.41 108 --demo start");
     for (int i = 0; i < 240; ++i) e.step();
-    tap(w, resetKey);
+    restart(w);
     check(same(e.motion.player(), eRef) && e.opt.demo && !e.driveStart,
-          "Delete in an --eastbound launch restarts there, hands-free as --pose --demo");
+          "Shift-Delete in an --eastbound launch restarts there, hands-free as --pose --demo");
     e.prepare(Options{});
-    tap(w, resetKey);
+    restart(w);
     const Pose parked = e.motion.player();
     check(!e.opt.pose && !e.opt.demo && !e.driveStart && e.holdAtStart, "back to the default launch before E");
     const bool night0 = e.night, haze0 = e.haze, blue0 = e.blueSky, muted0 = output->muted;
@@ -589,8 +856,8 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     e.step();
     check(e.holdAtStart && !tour::takeover(e.controls) && !e.opt.demo, "releasing S after E parks under manual control");
 
-    // E among the other starts, then Delete parks at the launch start.
-    tap(w, veneziaKey);
+    // E among the other starts, then Shift-Delete parks at the launch start.
+    shifted(w, veneziaKey); // still rolling back
     tap(w, eastKey);
     onStart(eRef, 3, "E replaces V");
     tap(w, gatewayKey);
@@ -601,9 +868,9 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     check(!e.opt.demo && !e.driveStart && same(e.motion.player(), eRef), "P during E stops hands-free in place");
     tap(w, eastKey);
     onStart(eRef, 3, "E after P");
-    tap(w, resetKey);
+    restart(w);
     check(!e.opt.demo && !e.driveStart && !e.opt.pose && e.holdAtStart && length(e.motion.player().p - parked.p) < .02f,
-          "Delete ends E at the default start");
+          "Shift-Delete ends E at the default start");
     parkedAtStart();
     check(e.night == night0 && e.haze == haze0 && e.blueSky == blue0 && e.sunSlot == slot0 && e.camera == view0 &&
               output->muted == muted0,
@@ -625,10 +892,10 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     check(same(e.motion.player(), fRef) && e.opt.demo && e.opt.pose && !e.driveStart,
           "--floresta launch places exactly the --pose 795.37 -200.93 100.2 --demo start");
     for (int i = 0; i < 240; ++i) e.step();
-    tap(w, resetKey);
-    check(same(e.motion.player(), fRef) && e.opt.demo && !e.driveStart, "Delete in a --floresta launch restarts there");
+    restart(w);
+    check(same(e.motion.player(), fRef) && e.opt.demo && !e.driveStart, "Shift-Delete in a --floresta launch restarts there");
     e.prepare(Options{});
-    tap(w, resetKey);
+    restart(w);
     const Pose parked = e.motion.player();
     const bool night0 = e.night, haze0 = e.haze, blue0 = e.blueSky, muted0 = output->muted;
     const int slot0 = e.sunSlot, view0 = e.camera;
@@ -673,15 +940,15 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     release(w, sKey);
     e.step();
     check(e.holdAtStart && !e.opt.demo, "releasing S after F parks under manual control");
-    tap(w, eastKey);
+    shifted(w, eastKey); // still rolling back
     check(e.driveStart == 3 && e.opt.demo, "E replaces F");
     tap(w, fKey);
     onStart("F replaces E");
     tap(w, demo);
     check(!e.opt.demo && !e.driveStart && same(e.motion.player(), fRef), "P during F stops hands-free in place");
-    tap(w, resetKey);
+    restart(w);
     check(!e.opt.demo && !e.driveStart && !e.opt.pose && e.holdAtStart && length(e.motion.player().p - parked.p) < .02f,
-          "Delete ends F at the default start");
+          "Shift-Delete ends F at the default start");
     parkedAtStart();
     check(e.night == night0 && e.haze == haze0 && e.blueSky == blue0 && e.sunSlot == slot0 && e.camera == view0 &&
               output->muted == muted0,
@@ -702,10 +969,10 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     e.prepare(kFlag);
     check(same(e.motion.player(), kRef) && e.opt.demo && e.opt.pose && !e.driveStart, "--safliya launch places exactly the --pose --demo start");
     for (int i = 0; i < 240; ++i) e.step();
-    tap(w, resetKey);
-    check(same(e.motion.player(), kRef) && e.opt.demo && !e.driveStart, "Delete in a --safliya launch restarts there");
+    restart(w);
+    check(same(e.motion.player(), kRef) && e.opt.demo && !e.driveStart, "Shift-Delete in a --safliya launch restarts there");
     e.prepare(Options{});
-    tap(w, resetKey);
+    restart(w);
     const Pose parked = e.motion.player();
     auto onStart = [&](const char *label) {
       check(e.opt.demo && same(e.motion.player(), kRef) && e.driveStart == 5 && !e.opt.tour && !e.opt.causeway &&
@@ -745,13 +1012,13 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     check(e.motion.player().speed < -.5f && e.motion.telemetry().gear == -1 && e.motion.telemetry().hits == kHits,
           "held Down after the K stop backs up without a hit");
     release(w, down);
-    tap(w, fKey);
+    shifted(w, fKey); // still rolling back
     check(e.driveStart == 4 && e.opt.demo, "F replaces K");
     tap(w, kKey);
     onStart("K replaces F");
-    tap(w, resetKey);
+    restart(w);
     check(!e.opt.demo && !e.driveStart && !e.opt.pose && e.holdAtStart && length(e.motion.player().p - parked.p) < .02f,
-          "Delete ends K at the default start");
+          "Shift-Delete ends K at the default start");
     parkedAtStart();
   }
 
@@ -787,8 +1054,11 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
           "number key jumps to correct start, centred and out of tour");
     parkedAtStart();
   }
-  tap(w, resetKey);
-  check(std::abs(e.motion.player().p.x - tour::startX) < .02f, "Delete restores start");
+  restart(w);
+  check(length(e.motion.player().p - e.locations[9].p) < .02f, "Shift-Delete returns to the last numbered start");
+  tap(w, {18, @"1"});
+  restart(w);
+  check(std::abs(e.motion.player().p.x - tour::startX) < .02f, "Shift-Delete restores start");
   tap(w, demo);
   tap(w, demo);
   check(!e.opt.demo, "P toggles off");
@@ -808,13 +1078,13 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
   check(!e.opt.causeway && e.opt.tour && e.director.active(), "T replaces I");
   tap(w, causewayKey);
   check(e.opt.causeway && !e.opt.tour && !e.director.active(), "I replaces T");
-  tap(w, resetKey);
-  check(!e.opt.causeway && !e.opt.demo && e.holdAtStart, "Delete parks after I");
+  restart(w);
+  check(!e.opt.causeway && !e.opt.demo && e.holdAtStart, "Shift-Delete parks after I");
   tap(w, tourKey);
   [v mouseDragged:drag()];
   e.step();
   check(e.director.active() && e.opt.demo && e.opt.tour, "looking keeps tour running");
-  tap(w, resetKey);
+  restart(w);
   check(!e.director.active() && !e.opt.demo && !e.lookYaw, "reset ends tour");
   tap(w, tourKey);
   tap(w, reverseKey);
@@ -837,28 +1107,13 @@ static void inputChecks(NSWindow *w, AppDelegate *delegate, SoundOutput *output,
     e.step();
     check(!tour::takeover(e.controls), "key-up releases control");
   }
-  tap(w, tourKey);
+  shifted(w, tourKey);
   press(w, left);
   e.step();
   check(!e.director.active() && !e.opt.demo && e.controls.turn == -1, "steering takes tour");
   release(w, left);
 
-  NSMenu *menu = applicationMenu(delegate, resources);
-  QuitProbe *quit = [QuitProbe new];
-  NSMenuItem *map = [menu itemAtIndex:1].submenu.itemArray.firstObject;
-  check(map.target == delegate && [delegate respondsToSelector:map.action] &&
-            map.action == @selector(openDrivingGuide:), "Help menu targets the driving guide");
-  map.target = quit;
-  check([menu performKeyEquivalent:event(w, {44, @"/"}, NSEventTypeKeyDown, false,
-                                        NSEventModifierFlagCommand)] &&
-            quit.mapURL.isFileURL && [quit.mapURL.path.lastPathComponent isEqualToString:@"Map.pdf"] &&
-            [NSFileManager.defaultManager isReadableFileAtPath:quit.mapURL.path],
-        "Command-/ resolves the bundled, readable driving map");
-  [menu itemAtIndex:0].submenu.itemArray.firstObject.target = quit;
-  check([menu performKeyEquivalent:event(w, {12, @"q"}, NSEventTypeKeyDown, false,
-                                        NSEventModifierFlagCommand)] && quit.called &&
-            [delegate applicationShouldTerminateAfterLastWindowClosed:NSApp],
-        "Command-Q action and last-window termination policy");
+  feelChecks(w, v);
   [v setGameActive:NO];
 }
 
@@ -922,8 +1177,8 @@ static void liveDraw(PearlView *v, const Options &options) {
   v.delegate = v;
   intervals("hidden_MTKView_draw", meter->draws);
   @synchronized(meter) { intervals("drawable_presentedTime", meter->presented); }
-  if (!meter->draws.empty())
-    check(stopped > 0 && e.motion.telemetry().odometer > 0, "live timer drives physics");
+  check(!meter->draws.empty(), "the live timer draws");
+  check(stopped > 0 && e.motion.telemetry().odometer > 0, "live timer drives physics");
 }
 
 // Both mapped roads share this node. Check the actual exit centreline, direction
@@ -963,7 +1218,7 @@ struct CocoaDriver {
   Controls controls() const { return e.controls; }
   int gear() const { return e.motion.telemetry().gear; }
   bool held() const { return e.holdAtStart; }
-  void restart() { tap(v.window, resetKey); }
+  void restart() { ::restart(v.window); }
   void blur() {
     AppDelegate *delegate = (AppDelegate *)v.window.delegate;
     [delegate windowDidResignKey:[NSNotification notificationWithName:NSWindowDidResignKeyNotification
@@ -1185,8 +1440,17 @@ int main(int argc, const char **argv) {
     AppDelegate *delegate = [AppDelegate new];
     SoundOutput *output = [SoundOutput new];
     output->audio = (AVAudioEngine *)(id)[QuietEngine new];
-    NSWindow *w = gameWindow(e, device, delegate, output);
-    inputChecks(w, delegate, output, [NSString stringWithUTF8String:argv[1]]);
+    check(e.scene.meshes.empty() && e.scene.objects.empty() && e.scene.barriers.empty() && e.meshCount && e.vertexCount,
+          "the source geometry is freed after the upload");
+    NSApp.mainMenu = applicationMenu(delegate, [NSString stringWithUTF8String:argv[1]]);
+    NSWindow *w = gameWindow({}, delegate);
+    check(![w.contentView isKindOfClass:PearlView.class] &&
+              ![delegate validateMenuItem:itemFor(NSApp.mainMenu, @selector(gameCommand:), NSInteger(appinput::Command::Tour))] &&
+              ![delegate validateMenuItem:itemFor(NSApp.mainMenu, @selector(savePicture:))],
+          "while the city is built the window has no game and the menus offer none");
+    showGame(w, e, device, delegate, output, {}, nil);
+    inputChecks(w, delegate, output);
+    menuChecks(w, delegate, argv[2]);
     liveDraw(delegate.view, {});
     Options slow;
     check(capture::parse({"--30fps"}, slow), "parse override");

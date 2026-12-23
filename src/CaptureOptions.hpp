@@ -57,6 +57,8 @@ struct Options {
   // --venezia, --gateway or --eastbound (src/DriveStarts.hpp): the id of the measured start
   // that set pose and demo, 0 for none. Only used to reject conflicts.
   int driveStart = 0;
+  // --size and --30fps or --60fps given: they win over the remembered window and rate.
+  bool sizeGiven = false, rateGiven = false;
 
   // Called on a key press as well as on each physics tick, so a short
   // brake or reverse tap releases guidance before the next step.
@@ -190,6 +192,7 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
     } else if (!line && a == "--size" && i + 2 < args.size()) {
       if (!integer(args[++i], o.width) || !integer(args[++i], o.height))
         return false;
+      o.sizeGiven = true;
     } else if (!line && a == "--benchmark" && i + 1 < args.size()) {
       if (!integer(args[++i], o.frames))
         return false;
@@ -199,11 +202,10 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
     } else if (!line && a == "--fps" && i + 1 < args.size()) {
       if (!integer(args[++i], o.fps) || o.fps > 120)
         return false;
-    } else if (!line && a == "--30fps")
-      o.liveFps = 30;
-    else if (!line && a == "--60fps")
-      o.liveFps = 60;
-    else if (!line && a == "--shot" && i + 1 < args.size()) {
+    } else if (!line && (a == "--30fps" || a == "--60fps")) {
+      o.liveFps = a == "--30fps" ? 30 : 60;
+      o.rateGiven = true;
+    } else if (!line && a == "--shot" && i + 1 < args.size()) {
       o.shot = args[++i];
       if (!pngName(o.shot))
         return false;

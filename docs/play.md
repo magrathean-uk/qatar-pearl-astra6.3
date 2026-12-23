@@ -4,7 +4,7 @@ The simulator drops you on Street 201 in Qanat Quartier, facing the canal crossi
 
 ## First minute
 
-Unzip the download and open **The-Pearl-Bahriya.app** on the Mac. It includes the map, sun and sky lighting, vehicle and environmental sound, scenery and controls. There is no account, network connection or third-party engine to start.
+Unzip the download and open **The-Pearl-Bahriya.app** on the Mac. It includes the map, sun and sky lighting, vehicle and environmental sound, scenery and controls. There is no account, network connection or third-party engine to start. The first launch shows the main keys in a sheet. Help → How to Drive shows them again.
 
 macOS blocks the first launch because the app is signed only for local use and is not notarised by Apple. To allow it:
 
@@ -19,9 +19,10 @@ The car waits with the parking brake on. Accelerate to move away, or press **T**
 | Action | Control |
 | --- | --- |
 | Accelerate, steer, brake | W, A or D, S or use the arrow keys |
-| Reverse | Hold S or ↓ at a stop. From speed it brakes, pauses a second, then backs up. R + W also works |
+| Reverse | Hold S or ↓ at a stop. From speed it brakes, pauses a second, then backs up. Let go once stopped and the car waits. R + W also works |
 | Handbrake | Space |
 | Look around or centre the view | Drag or right-click |
+| Look behind | Hold X |
 | Cockpit, chase or bonnet view | C |
 | Morning, dawn or late afternoon | L |
 | Night or return to the previous daylight | N |
@@ -34,13 +35,19 @@ The car waits with the parking brake on. Accelerate to move away, or press **T**
 | Street 181 towards Viva Bahriya | E |
 | Pearl Boulevard towards Floresta Gardens | F |
 | Al Safliya Street through the entrance arch | K |
-| Toggle hands-free driving | P |
-| Return to the launch start | Delete |
+| Toggle hands-free driving | P. Off stops the car in its lane |
+| Put the car back on the nearest lane | Delete |
+| Return to the last numbered start or the launch start | Shift-Delete |
 | Sound | M |
+| Go back to where a drive took you away | Drive → Return to Where I Was |
+| Save a picture in the Pictures folder | ⌘ S |
+| Full screen | ⌃ ⌘ F |
 | Open the driving map and controls | ⌘ / or Help → Driving Map and Controls |
 | Quit | ⌘ Q |
 
-The [driving map](../assets/guide/Map.pdf) shows the ten starts. Select **1** for Qanat Quartier, **2** for Abraj Quartier, **3** for Porto Arabia, **4** for Medina Centrale, **5** for Viva Bahriya, **6** for Corso Venezia, **7** for Marsa Malaz, **8** for Fasht Al Heraif, **9** for Pearl Boulevard and **0** for the outside approach. The [controls](controls.md) include a gamepad layout.
+The [driving map](../assets/guide/Map.pdf) shows the ten starts. Select **1** for Qanat Quartier, **2** for Abraj Quartier, **3** for Porto Arabia, **4** for Medina Centrale, **5** for Viva Bahriya, **6** for Corso Venezia, **7** for Marsa Malaz, **8** for Fasht Al Heraif, **9** for Pearl Boulevard and **0** for the outside approach. While you drive, the numbers and the drives below need **Shift**, so a stray key cannot end your trip. At rest they work alone. The [controls](controls.md) include a gamepad layout and notes for other keyboards.
+
+Every drive, view and light is also in the menus. The title bar names the street and the district you are in. The game remembers the window, view, light and sound for the next launch. For less load on a laptop, choose View → Frame Rate → 30 or a lower resolution in the same menu. The standard limit is 2560 × 1440 pixels, and Full Resolution uses every pixel of the display.
 
 ## Drives around the island
 
@@ -62,4 +69,4 @@ The map supplies the road and building layout. The engine constructs bridge deck
 
 Street 201 and the main entrance have the closest survey coverage. The farther parts of the island use more repeated building, planting and street kits. Rooflines, unseen elevations, traffic paths, pool depths and details hidden from the road include estimates. The handling and automatic traffic are simulations of ordinary driving. The local car model and ambient audio are original interpretations.
 
-See the [credits](../assets/guide/Credits.txt), [map notes](map.md), [materials](materials.json), [vehicle description](Vehicles.md) and [lighting overview](Illumination.md).
+See the [credits](../assets/guide/Credits.txt), also under Help → Credits, [map notes](map.md), [materials](materials.json), [vehicle description](Vehicles.md) and [lighting overview](Illumination.md).

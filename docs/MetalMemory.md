@@ -4,7 +4,7 @@
 
 The city, car and scenery use **261.41 MB** of static vertex, attribute and index buffers, down from **390.13 MB**. That frees **128.72 MB, or 33.0%**, with the same objects, vertices and triangles. The land, road and building geometry stays at full precision. The renderer shares identical normals, colours and material numbers within a mesh, then uses the shortest safe index for that mesh.
 
-These are decimal megabytes of graphics buffers on the integrated test build of 13 December 2026, before the next round of additions. The CPU scene still uses its original 48-byte vertices. Textures, shadows, lighting fields, frame buffers, instance data and other allocations sit outside this figure. This measurement excludes the memory needed to build the scene.
+These are decimal megabytes of graphics buffers on the integrated test build of 13 December 2026, before the next round of additions. The CPU scene still uses its original 48-byte vertices. `Engine::init` frees it after the upload, since 23 December 2026, so its 390.13 MB no longer stay in memory while you drive. The peak while the city is built is unchanged. Textures, shadows, lighting fields, frame buffers, instance data and other allocations sit outside this figure. This measurement excludes the memory needed to build the scene.
 
 | Measured in bytes | Before | After |
 | --- | ---: | ---: |
@@ -36,7 +36,7 @@ Apple M3 Pro, macOS 27.2, Metal 32023.922. Each row gives two runs of the same 4
 | Day | 16.668 / 16.376 ms | 15.363 / 15.408 ms | 19.083 / 18.949 ms | 17.561 / 17.605 ms |
 | Night | 13.965 / 13.964 ms | 12.920 / 14.058 ms | 15.630 / 16.976 ms | 14.538 / 17.418 ms |
 
-Average daytime median GPU time fell by 6.9%. Night results varied. The highest resident size that the OS reported over these four tours per configuration fell from 1,898,004,480 to 1,761,509,376 bytes. This is a process measurement and cannot establish total machine memory use. The complete app with fresh lighting needs its own run.
+Average daytime median GPU time fell by 6.9%. Night results varied. The highest resident size that the OS reported over these four tours per configuration fell from 1,898,004,480 to 1,761,509,376 bytes. Those runs still kept the CPU scene. This is a process measurement and cannot establish total machine memory use. The complete app with fresh lighting needs its own run.
 
 ## Reproduction
 

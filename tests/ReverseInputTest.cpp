@@ -141,6 +141,46 @@ static void rules() {
   check(!park, "R released while braking does not park yet");
   c = drive(s, pedals(0, 0), false, 0, 0, 1, dt, park);
   check(park, "R + brake to a stop, gear -1 accepted, full release parks");
+
+  // A stop on the brake parks on release, before the pause that selects reverse.
+  for (float pad : {0.f, .6f}) {
+    const bool key = !pad;
+    s = {};
+    c = drive(s, pedals(0, key ? 1 : pad), key, pad, 6, 2, dt, park);
+    c = drive(s, pedals(0, 0), false, 0, 5.9f, 2, dt, park);
+    check(!park, "brake released while moving coasts, no park");
+    c = drive(s, pedals(0, key ? 1 : pad), key, pad, 3, 1, dt, park);
+    for (int i = 0; i < 60; ++i) c = drive(s, pedals(0, key ? 1 : pad), key, pad, 0, 1, dt, park);
+    check(!park && !c.reverse && c.brake > 0, "the brake still holds the stopped car");
+    c = drive(s, pedals(0, 0), false, 0, 0, 1, dt, park);
+    check(park && !c.reverse && !c.brake, key ? "S released after a stop parks" : "left trigger released after a stop parks");
+    drive(s, pedals(0, 0), false, 0, 0, 1, dt, park);
+    check(!park, "a stop parks once");
+  }
+  s = {};
+  drive(s, pedals(0, 1), true, 0, 3, 1, dt, park);
+  drive(s, pedals(0, 1), true, 0, 0, 1, dt, park);
+  drive(s, pedals(1, 1), true, 0, 0, 1, dt, park);
+  drive(s, pedals(1, 0), false, 0, 0, 1, dt, park);
+  drive(s, pedals(0, 0), false, 0, 0, 1, dt, park);
+  check(!park, "throttle after the stop forgets it");
+  s = {};
+  drive(s, pedals(0, 0, true), false, 0, 0, 1, dt, park);
+  drive(s, pedals(0, 0), false, 0, 0, 1, dt, park);
+  check(!park, "the handbrake alone never latches");
+
+  // P switched off: the pilot's lane, at least a gentle brake, no thrust.
+  Controls pilot = pedals(.6f, 0);
+  pilot.turn = .3f;
+  bool done = true;
+  c = settle(pilot, 9, done);
+  check(!done && !c.throttle && !c.reverse && c.brake == kSettle && c.turn == .3f, "P off brakes gently in the lane");
+  c = settle(pedals(0, .8f), 9, done);
+  check(!done && c.brake == .8f, "P off keeps harder braking for traffic");
+  c = settle(pilot, -2, done);
+  check(!done && !c.turn && c.brake == kSettle, "P off stops a car that rolls back");
+  settle(pilot, 0, done);
+  check(done, "P off is done at rest");
 }
 
 // Engine::step's manual path in src/App.mm, without Cocoa.
@@ -263,8 +303,7 @@ static void padDrive(Driver &d) {
     ticks(240);
     check(speed() >= 0 && d.gear() >= 1, "no reverse after the moving trigger check");
   }
-  // Pedal-alone reverse still works once the trigger is gone (from the idle creep
-  // it brakes to a stop first).
+  // Pedal-alone reverse still works once the trigger is gone and the car is parked.
   a = m.player();
   d.key(S, true);
   for (n = 0; n < 240 && d.gear() != -1; ++n) d.step();
@@ -273,6 +312,51 @@ static void padDrive(Driver &d) {
         "S alone backs up after the trigger checks");
   d.key(S, false);
   ticks(240);
+}
+
+// The car stays where the driver stopped it, whatever stopped it.
+static void stays(Driver &d) {
+  using namespace reversecheck;
+  Motion &m = d.m;
+  auto still = [&](const char *label) {
+    const Pose a = m.player();
+    for (int i = 0; i < 600; ++i) d.step();
+    check(d.held() && m.player().speed == 0 && length(m.player().p - a.p) < .01f, label);
+  };
+  for (bool trigger : {false, true}) {
+    d.restart();
+    d.key(W, true);
+    for (int i = 0; i < 145; ++i) d.step();
+    d.key(W, false);
+    if (trigger) d.pad = .5f; else d.key(S, true);
+    for (int i = 0; i < 900 && m.player().speed != 0; ++i) d.step();
+    for (int i = 0; i < 30; ++i) d.step();
+    d.key(S, false);
+    d.pad = 0;
+    d.step();
+    still(trigger ? "left trigger stop stays put for 5 s" : "S stop stays put for 5 s");
+  }
+  // Engine::settle in src/App.mm: P ends a drive that is under way.
+  d.restart();
+  d.hold = false;
+  for (int i = 0; i < 2400 && m.player().speed < 4; ++i) m.step(dt, m.autopilot());
+  const float before = m.player().speed;
+  const Pose from = m.player();
+  bool done = false;
+  int n = 0;
+  for (; n < 1800 && !done; ++n) {
+    Controls c = reverseinput::settle(m.autopilot(), m.player().speed, done);
+    if (done) {
+      d.hold = true;
+      c.handbrake = true;
+    }
+    m.step(dt, c);
+    d.clean += !m.telemetry().onRoad || m.telemetry().collided;
+  }
+  std::fprintf(stderr, "P off at %.2f m/s: at rest after %d ticks and %.1f m\n", before, n,
+               length(m.player().p - from.p));
+  check(before >= 4 && done, "P off brings a moving car to rest");
+  still("P off stays put for 5 s");
 }
 
 int main() {
@@ -316,6 +400,9 @@ int main() {
   padDrive(d);
   std::fprintf(stderr, "trigger drive: %d off-road or contact ticks\n", d.clean);
   check(!d.clean, "trigger drive stays on the road without contact");
+  d.clean = 0;
+  stays(d);
+  check(!d.clean, "stops stay on the road without contact");
   std::fprintf(stderr, "Reverse input failures %d\n", failures);
   return failures ? 1 : 0;
 }
