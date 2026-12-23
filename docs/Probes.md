@@ -2,7 +2,7 @@
 
 This is an offline, static-scene reflection field. The CUDA baker calls the available C++ world builders, uses their actual `Scene` meshes and instances, chooses the same near/far LOD bands as the renderer at each probe, and traces a two-level instance/mesh BVH. Each probe records a 128 x 64 full lat-long panorama with four subpixel samples. A primary miss is transparent, so the current runtime sky or ground shows through. Hits use linearised vertex tint, the renderer's approximate sky and warm bounce, and a shadowed directional sun. SSR, Fresnel and exposure are not baked.
 
-The partial trial at `/Volumes/4TB/dev/assets/the-pearl-qatar/builds/probes/pearl-probes-v2-partial-20261212.prb` is **not final**: it contains roads, districts and landscape only (layer mask 22); terrain, landmarks, signs and street life were not present. It was baked for the earlier sun `(0.68, 0.47, 0.56)`, not the chosen final sun `(-0.812, 0.399, 0.428)`. The runtime sun-mismatch fade therefore suppresses it with the final sun. The baker now defaults to the chosen sun and supports `--sun X Y Z`. The trial also predates the closed-roundabout and separated bridge/underpass placement fixes. Rebake after all layers land. The contact sheet `preview-v2-partial-20261212.png` beside it is a visualisation of the actual atlas, not a game screenshot; blue is a preview background for transparent sky misses.
+The partial trial at `/Volumes/4TB/dev/assets/the-pearl-qatar/builds/probes/pearl-probes-v2-partial-20261212.prb` is **not final**: it contains roads, districts and landscape only (layer mask 22); terrain, landmarks, signs and street life were not present. It was baked for the earlier sun `(0.68, 0.47, 0.56)`, not the chosen final sun `(0.878, 0.413, -0.219)`. The runtime sun-mismatch fade therefore suppresses it with the final sun. The baker now defaults to the chosen sun and supports `--sun X Y Z`. The trial also predates the closed-roundabout and separated bridge/underpass placement fixes. Rebake after all layers land. The contact sheet `preview-v2-partial-20261212.png` beside it is a visualisation of the actual atlas, not a game screenshot; blue is a preview background for transparent sky misses.
 
 ## Runtime contract
 
@@ -35,8 +35,10 @@ From a fresh isolated snapshot of the final repository, including `src/`, `tools
 mkdir -p "$CLEAN_DEV_BUILDS/pearl-probes"
 tools/probes/build.sh cuda "$CLEAN_DEV_BUILDS/pearl-probes/bake"
 OMP_NUM_THREADS=8 "$CLEAN_DEV_BUILDS/pearl-probes/bake" assets/pearl.map \
-  /path/to/output/probes.prb --sun -0.812 0.399 0.428
+  /path/to/output/probes.prb
 ```
+
+Leave out `--sun` for the shipped file. The baker's default matches the game's opening sun, and a file baked for a distant direction loads without an error but adds nothing to the reflections.
 
 For example, from the final source snapshot on the Mac, submit and retrieve one scoped job (replace the task-specific scratch name and output filename if reusing this example):
 
