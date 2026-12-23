@@ -63,6 +63,16 @@ static MapData city() {
   rect(m, -340, 5, -280, 13, "natural", "water");  // canal under the low end of the bridge x=-300; long edges cross the deck off-centre (added last: keeps way ids)
   return m;
 }
+// One-way circuit with a side road that lands between the two lanes of the main road at the origin: the junction shape
+// whose merge holds are timed by the traffic clock (src/MergeGrid.inl).
+static MapData mergeCircuit() {
+  MapData m;
+  m.ways.push_back(mk({P(-200, 0), P(0, 0)}, {{"highway", "primary"}, {"lanes", "2"}, {"oneway", "yes"}}));
+  m.ways.push_back(mk({P(0, 0), P(200, 0)}, {{"highway", "primary"}, {"lanes", "2"}, {"oneway", "yes"}}));
+  m.ways.push_back(mk({P(200, 0), P(200, 160), P(-160, 160), P(-200, 160), P(-200, 0)}, {{"highway", "primary"}, {"lanes", "2"}, {"oneway", "yes"}}));
+  m.ways.push_back(mk({P(-160, 160), P(-160, 64), P(0, 0)}, {{"highway", "residential"}, {"oneway", "yes"}}));
+  return m;
+}
 struct Sim {
   Motion mo; MapData map;
   explicit Sim(bool traffic = false) { map = city(); mo.init(map); mo.setTrafficDensity(traffic ? 1.0f : 0.0f); }
@@ -506,6 +516,23 @@ int main() {
     CHECK(drawn ? west > -1694.0f && west < -1691.5f : west > -1709.5f && west < -1707.5f, "west contact x %.2f", west);
     CHECK(drawn ? north > -322.0f && north < -319.0f : north > -327.0f && north < -324.5f, "north contact z %.2f", north);
     CHECK(south > -275.5f && south < -273.0f, "south contact z %.2f", south);
+  }
+  // 14. a reset restarts the drive exactly: the same start and seed give the same traffic after an earlier drive
+  {
+    MapData m = mergeCircuit(); Motion mo; mo.init(m); mo.setTrafficDensity(2.0f);
+    auto drive = [&] {
+      std::vector<float> trace; mo.reset(P(0, -30), 0);
+      for (int i = 0; i < 180 * 30; i++) {
+        mo.step(1.0f / 30, Controls{});
+        for (const TrafficCar& c : mo.traffic()) trace.insert(trace.end(), {float(c.id), c.pose.p.x, c.pose.p.z, c.pose.speed});
+      }
+      return trace;
+    };
+    const std::vector<float> first = drive(), again = drive();
+    size_t same = 0; while (same < first.size() && same < again.size() && first[same] == again[same]) same++;
+    std::printf("reset replay: %zu car samples, identical for %zu\n", first.size() / 4, same / 4);
+    CHECK(!first.empty(), "no traffic on the merge circuit");
+    CHECK(first == again, "drive after a reset differs from car sample %zu of %zu", same / 4, first.size() / 4);
   }
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;

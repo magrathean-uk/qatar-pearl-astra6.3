@@ -3451,7 +3451,8 @@ struct Motion::Impl {
         // A ring exit with no room ahead: go round again rather than stop on the ring (Marsa Malaz, exit 13889 to 4062
         // at -380,-626: ring car 11 stood on 5380 for its queued exit and the ring, whose 4058/4059 loop feeds that same
         // exit queue, locked behind it). The ring continuation is fixed, so no random draw.
-        // noRoom overwrites the wait link of the decision: put it back whenever the exit is kept.
+        // noRoom overwrites the wait link of the decision, even when it finds room (-1, the Cruiser): put it back whenever
+        // the exit is kept, or a car held by another car on a conflicting turn is recorded as waiting on the Cruiser.
         const int why = whyDbg, room = roomDbg;
         if (o.yielding && paths[c.path].ring && !paths[c.path].conn && c.nextConn >= 0 && !paths[c.nextConn].ring &&
             noRoom(d, c.nextConn, B)) {
@@ -3794,7 +3795,7 @@ Motion& Motion::operator=(Motion&&) noexcept = default;
 void Motion::init(const MapData& map) { m->init(map); }
 void Motion::reset(Vec3 position, float yaw) {
   m->medinaTicks = 0;
-  m->simTime = 0;  // every memory that stores a time of this clock is cleared below
+  m->simTime = 0;  // timed rules compare differences of this float, so its rounding must not depend on earlier drives; what stores its times is cleared below
   m->thirdWaitReset();  // ThirdWait.inl: no episode survives a reset
   m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->passHolds.clear(); m->backMarks.clear(); m->spawnT = 0;
   m->mergeGridCommits.clear();  // a new trip reuses car ids: no hold commits carry over (MergeGrid.inl)
