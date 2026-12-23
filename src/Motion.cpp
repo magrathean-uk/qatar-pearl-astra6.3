@@ -471,6 +471,7 @@ struct Motion::Impl {
     laneFits = connFits = islandCuts = 0;
     buildRoads(map); buildSolids(map); finishRoutes(); buildParked(map);
     buildMedinaRoutes();
+    standTower();
     fixtures.clear(); fixGrid.clear(); fixMaxR = 0; fixStats = FixtureStats();
     walls.clear(); wallGrid.clear();
     ready = true;
@@ -976,7 +977,38 @@ struct Motion::Impl {
       addSolidEdge(a, b, n, false, water);
     }
   }
+  // Tower 121. The drawn podium stands 9 to 15 m back from the mapped lot beside the drop-off ring. Lanes and bays are
+  // still laid against the lot; standTower then swaps its edges for the drawn foot, which is what the car touches.
+  static constexpr int64_t kTower121 = 539858476;
+  struct TowerLot { size_t first = 0, last = 0; std::vector<V2> foot; } tower;  // the lot's run in solids, drawn plinth
+  // The plinth as Gateway::tower and fitLobby (LandmarksGateway.hpp) place it, mirrored here without linking them.
+  static std::vector<V2> towerFoot(const std::vector<V2>& lot) {
+    constexpr float shoulder = 17.15f, corner = 14.65f, window = 8.2f, grow = 1.047f * 1.013f;
+    constexpr float t = (46.7f - 0.041f) / 47.05f, yaw = 0.5f * PI + 0.163f;  // t: lobby taper at the plinth top
+    V2 lo = lot[0], hi = lo;
+    for (V2 p : lot) { lo = {std::min(lo.x, p.x), std::min(lo.z, p.z)}; hi = {std::max(hi.x, p.x), std::max(hi.z, p.z)}; }
+    const V2 origin = (lo + hi) * 0.5f + V2{15.6f, 4.8f};
+    std::vector<V2> face{{-corner, shoulder}}, foot;
+    for (int k = -6; k <= 6; k++) { float x = k * (window / 6); face.push_back({x, shoulder + 1.46f * std::max(0.0f, 1 - x * x / (window * window))}); }
+    face.push_back({corner, shoulder});
+    for (int k = 0; k < 4; k++) for (V2 p : face) {
+      const float a = -0.5f * PI * k;
+      V2 q = (rgt2(a) * p.x - fwd2(a) * p.z) * grow;
+      q.x = (q.x * (1 - t * (q.x > 0 ? 0.104f : 0.043f)) - t * 0.69f) * 1.119f;
+      q.z = (q.z * (1 - t * (q.z > 0 ? 0.145f : 0.026f)) + t * 2.78f) * 1.016f;
+      foot.push_back(origin + rgt2(yaw) * q.x - fwd2(yaw) * q.z);
+    }
+    return foot;
+  }
+  void standTower() {
+    if (tower.foot.empty()) return;
+    solids.erase(solids.begin() + std::ptrdiff_t(tower.first), solids.begin() + std::ptrdiff_t(tower.last));
+    addPoly(tower.foot, true, true);
+    solidGrid.clear();
+    for (int i = 0; i < int(solids.size()); i++) solidGrid.addSeg(i, solids[i].a, solids[i].b);
+  }
   void buildSolids(const MapData& map) {
+    tower = {};
     const Way* teatro = teatrofront::fit(map);
     const Way* court = nobilicourt::fit(map);
     for (const Way& w : map.ways) {
@@ -995,7 +1027,12 @@ struct Motion::Impl {
         if (rad > 0) { std::vector<V2> o; for (int k = 0; k < 8; k++) { float a = 2 * PI * k / 8; o.push_back(pts[0] + V2{std::cos(a), std::sin(a)} * rad); } addPoly(o, true, false); }
         continue;
       }
-      if (!w.get("building").empty() && w.closed && w.get("building") != "roof") { addPoly(pts, true, true); continue; }
+      if (!w.get("building").empty() && w.closed && w.get("building") != "roof") {
+        const size_t first = solids.size();
+        addPoly(pts, true, true);
+        if (w.id == kTower121 && pts.size() > 2 && w.get("pearl") == "building") tower = {first, solids.size(), towerFoot(pts)};
+        continue;
+      }
       std::string nat = w.get("natural");
       if (nat == "water" && w.closed) { addPoly(pts, true, false, true); continue; }
       if (nat == "coastline") {

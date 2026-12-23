@@ -487,6 +487,26 @@ int main() {
       CHECK(ap ? mo.telemetry().hits == 0 : mo.telemetry().hits > 0, "gate hits %d", mo.telemetry().hits);
     }
   }
+  // 13. Tower 121 (way 539858476): the car touches the drawn foot, not the mapped lot 9 to 15 m in front of it beside
+  // the drop-off ring. The same outline under any other id stays solid along its mapped edge.
+  for (bool drawn : {true, false}) {
+    MapData m; m.ways.push_back(mk({P(-1730, -420), P(-1730, -200)}, {{"highway", "residential"}}));
+    m.ways.push_back(mk({P(-1705.98f, -319.14f), P(-1705.82f, -286.64f), P(-1696.38f, -276.72f), P(-1665.88f, -276.74f),
+                         P(-1670.41f, -308.66f), P(-1671.27f, -322.1f), P(-1686.93f, -323.72f)}, {{"building", "office"}, {"pearl", "building"}}, true));
+    if (drawn) m.ways.back().id = 539858476;
+    Motion mo; mo.init(m); mo.setTrafficDensity(0.0f);
+    auto touch = [&](Vec3 from, float yaw) {  // centre of the car at its first contact
+      mo.reset(from, yaw); int hits0 = mo.telemetry().hits;
+      for (int i = 0; i < 12 * 60 && mo.telemetry().hits == hits0; i++) { Controls c; c.throttle = 0.6f; mo.step(1.0f / 60, c); }
+      CHECK(mo.telemetry().hits > hits0, "tower (drawn %d) not solid from (%.0f,%.0f)", int(drawn), from.x, from.z);
+      return mo.player().p;
+    };
+    float west = touch(P(-1716, -298), 3.14159265f / 2).x, north = touch(P(-1680, -336), 3.14159265f).z, south = touch(P(-1676, -262), 0.0f).z;
+    std::printf("tower 121 (%s): west x %.2f, north z %.2f, south z %.2f\n", drawn ? "drawn foot" : "mapped lot", west, north, south);
+    CHECK(drawn ? west > -1694.0f && west < -1691.5f : west > -1709.5f && west < -1707.5f, "west contact x %.2f", west);
+    CHECK(drawn ? north > -322.0f && north < -319.0f : north > -327.0f && north < -324.5f, "north contact z %.2f", north);
+    CHECK(south > -275.5f && south < -273.0f, "south contact z %.2f", south);
+  }
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }
