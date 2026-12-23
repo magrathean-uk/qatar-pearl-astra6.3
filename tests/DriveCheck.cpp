@@ -11,7 +11,12 @@
 #define PEARL_PARKED_ON_ROAD_MAX 2  // one kerbside bay (lot 1035355871) sits 0.2 m past a 5.8 m service road, inside onRoad's 0.25 m slack
 #endif
 
-// Exercise the shipped files together. Pass 60 for an extended diagnostic.
+// Exercise the shipped files together: the Street 201 bridge and the Marina Drive gate, then every start hands free.
+// The argument is the length of each start's drive in seconds. At the default 6 s a start only has to stand on a road
+// and move off: hits and off-road time are printed, and no distance is checked. The distance limits need 60 s or more
+// (key 6 needs 120 s), and the two long roundabout drives at the end need 75 s. The suite runs 6 s. Its minimum
+// distances are in check-junctions.sh (key 1) and check-crossflow.sh (keys 2, 3 and 4).
+// Every start is driven and reported even if an earlier one fails. The exit code is that of the first failure.
 int main(int argc,char** argv) {
     using namespace pearl;
     int duration = argc>1 ? std::atoi(argv[1]) : 6;
@@ -19,7 +24,8 @@ int main(int argc,char** argv) {
     Motion m;
     m.init(map);
     std::ifstream starts("assets/spawns.txt");
-    int n=0;
+    int n=0, failed=0;
+    auto fail=[&](int code) { if (!failed) failed=code; };
     constexpr float rad=3.14159265358979323846f/180.f;
     std::printf("Street segments %zu, parked cars %zu\n",m.roadSegmentCount(),m.parked().size());
     int visible=0;
@@ -117,38 +123,39 @@ int main(int argc,char** argv) {
         if (!(line>>v.x>>v.z>>yaw)) return 1;
         ++n;
         m.reset(v,yaw*rad);
-        if (!m.onRoad(m.player().p)) { std::printf("Start %d off road\n",n);return 2; }
-        int off=0;
+        if (!m.onRoad(m.player().p)) { std::printf("FAIL: start %d is off road\n",n); fail(2); continue; }
+        int off=0; bool finite=true;
         for (int i=0;i<duration*120;i++) {
             auto ctl=m.autopilot();
             m.step(1.f/120.f,ctl);
             auto p=m.player();
-            if (!std::isfinite(p.yaw+p.speed+p.p.x+p.p.y+p.p.z)) return 3;
+            if (!std::isfinite(p.yaw+p.speed+p.p.x+p.p.y+p.p.z)) { finite=false; break; }
             if (!m.onRoad(p.p)) ++off;
             if (duration>10 && n<=2 && (i+1)%600==0)
                 std::printf("  %3ds   xz %7.1f %7.1f   yaw %6.1f  v %5.2f   y %.2f  hits %d\n",
                     (i+1)/120,p.p.x,p.p.z,p.yaw/rad,p.speed,p.p.y,m.telemetry().hits);
         }
+        if (!finite) { std::printf("FAIL: key %d position is not finite\n",n%10); fail(3); continue; }
         auto& t=m.telemetry();
         std::printf("Key %d  %4.1fm %6.2fkm/h %d hits %.2fs off road %zu traffic\n",n%10,t.odometer,t.speedKph,t.hits,off/120.f,m.traffic().size());
-        if (t.odometer<1.0f && duration>=5) return 4;
+        if (t.odometer<1.0f && duration>=5) { std::printf("FAIL: key %d did not move off\n",n%10); fail(4); }
         // Distance floors below were measured at 75 s; a 60 s run scales them by its own duration.
         const float sc = std::min(1.0f, duration/75.0f);
         // Qanat Quartier, hands free over the Street 201 bridge and through the junctions on the far side: it used to
         // take a public stub into a private compound and park at the end of driveway 772666896 (331.9 m).
-        if (n==1 && duration>=60 && (t.odometer<400.0f*sc || t.hits)) { std::printf("FAIL: key 1 stalled or hit (%.1f m, %d hits)\n",t.odometer,t.hits); return 9; }
+        if (n==1 && duration>=60 && (t.odometer<400.0f*sc || t.hits)) { std::printf("FAIL: key 1 stalled or hit (%.1f m, %d hits)\n",t.odometer,t.hits); fail(9); }
         // Porto Arabia: the left lane of one-way way 1854 had no exit at the roundabout entry, so traffic parked at its
         // end across the right lane's connector and the queue behind (and the player) deadlocked at 250.9 m.
         if ((n==2 || n==3) && duration>=60 && (t.odometer<(n==3?400.0f:1000.0f)*sc || t.speedKph<=0.0f || t.hits)) {
-            std::printf("FAIL: key %d deadlocked or hit (%.1f m, %.1f km/h, %d hits)\n",n,t.odometer,t.speedKph,t.hits); return 10; }
+            std::printf("FAIL: key %d deadlocked or hit (%.1f m, %.1f km/h, %d hits)\n",n,t.odometer,t.speedKph,t.hits); fail(10); }
         // Marsa Malaz: arrival round the Kempinski forecourt ring. Its exit 19143 bends 141 deg at a 1.7 m radius
         // (the Land Cruiser needs about 5.4 m): the car swung across oncoming lane 5430 and hit car 34 head-on at 33.7 s.
         // Corso Venezia, 300 s stress: from Street 213 it turned towards the closed gate at 95.1 s and stood there 205 s.
         if (n==6 && duration>=120 && (t.odometer<650.0f || t.hits)) {
-            std::printf("FAIL: key 6 stalled or hit near the Marina Drive gate (%.1f m, %d hits)\n",t.odometer,t.hits); return 17; }
+            std::printf("FAIL: key 6 stalled or hit near the Marina Drive gate (%.1f m, %d hits)\n",t.odometer,t.hits); fail(17); }
         if (n==7 && duration>=60 && (t.odometer<450.0f*sc || t.hits)) {
-            std::printf("FAIL: key 7 hit or stalled at the Marsa Malaz forecourt (%.1f m, %d hits)\n",t.odometer,t.hits); return 12; }
-        if (n==10 && duration>=60 && (t.odometer<450.0f*sc || t.hits)) { std::printf("FAIL: Al Safliya approach stalled or hit\n"); return 20; }
+            std::printf("FAIL: key 7 hit or stalled at the Marsa Malaz forecourt (%.1f m, %d hits)\n",t.odometer,t.hits); fail(12); }
+        if (n==10 && duration>=60 && (t.odometer<450.0f*sc || t.hits)) { std::printf("FAIL: Al Safliya approach stalled or hit (%.1f m, %d hits)\n",t.odometer,t.hits); fail(20); }
     }
     // Roundabout gridlock, 300 s stress from key 4 (Marsa Malaz approach): the ring filled bumper to bumper and entry
     // cars waited with their noses in the circulating lane, so ring and entries locked; the car stood 72.9 s from
@@ -160,7 +167,7 @@ int main(int argc,char** argv) {
         int held=0, longest=0;
         for (int i=0;i<240*120;i++) { k4.step(1.f/120.f,k4.autopilot()); held=std::abs(k4.player().speed)<.3f?held+1:0; longest=std::max(longest,held); }
         std::printf("Key 4 240 s: %.1f m, %d hits, longest standstill %.1f s\n",k4.telemetry().odometer,k4.telemetry().hits,longest/120.f);
-        if (k4.telemetry().hits || longest>20*120) { std::printf("FAIL: key 4 gridlocked or hit at a roundabout\n"); return 18; }
+        if (k4.telemetry().hits || longest>20*120) { std::printf("FAIL: key 4 gridlocked or hit at a roundabout\n"); fail(18); }
         // Box blocking, 300 s from key 7: at 84 s the five-link gyratory at -440,-566 (6974, 5964, 6976, 6975, 5965)
         // locked with car 113 waiting on 5965 for room, its tail across exit 17746; the car stood 215.7 s at 524.2 m.
         std::ifstream sp7("assets/spawns.txt"); row=0;
@@ -168,7 +175,8 @@ int main(int argc,char** argv) {
         Motion k7; k7.init(map); k7.setTrafficDensity(1); k7.reset({x,0,z},y*rad); held=longest=0;
         for (int i=0;i<300*120;i++) { k7.step(1.f/120.f,k7.autopilot()); held=std::abs(k7.player().speed)<.3f?held+1:0; longest=std::max(longest,held); }
         std::printf("Key 7 300 s: %.1f m, %d hits, longest standstill %.1f s\n",k7.telemetry().odometer,k7.telemetry().hits,longest/120.f);
-        if (k7.telemetry().hits || longest>15*120 || k7.telemetry().odometer<1500.f) { std::printf("FAIL: key 7 locked in the gyratory box or hit\n"); return 19; }
+        if (k7.telemetry().hits || longest>15*120 || k7.telemetry().odometer<1500.f) { std::printf("FAIL: key 7 locked in the gyratory box or hit\n"); fail(19); }
     }
-    return n==10 ? 0 : 5;
+    if (n!=10) { std::printf("FAIL: %d starts in assets/spawns.txt, expected 10\n",n); fail(5); }
+    return failed;
 }

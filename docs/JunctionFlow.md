@@ -38,7 +38,9 @@ script is untouched, so the regression does not depend on the new slower timing 
 Default check (tests/check-junctions.sh, about 25 s with build): old tour 0 s, active tour 0 s, P 0 s, old tour
 launch delays 0.2 and 1.2 s, 90 s each; checks no player hit, player not held over 20 s outside the tour's own stop,
 no traffic car near the player standing over 45 s, no traffic overlap, no traffic deceleration over 9.6 m/s2 between
-ticks, tour past the junction.
+ticks, tour past the junction, and a minimum distance for P (`minPilotMetres` in the test). The figures below come from
+an earlier version of the test, which made each body 0.4 m shorter and 0.2 m narrower and so missed overlaps of up to
+that much. It now measures the full bodies and prints the closest gap.
 
 | drive (90 s)        | before                              | after                       |
 |---------------------|-------------------------------------|-----------------------------|

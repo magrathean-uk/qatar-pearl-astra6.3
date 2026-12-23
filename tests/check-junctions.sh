@@ -1,6 +1,7 @@
 #!/bin/bash
 # Qanat junction flow (docs/JunctionFlow.md): the old and active tour and hands-free P through the junction at
-# -300,-940.6 on the real map, no gridlock, no hits, traffic clear of each other. Portable C++20; lane: test (Linux).
+# -300,-940.6 on the real map, no gridlock, no hits, a minimum distance for hands-free P, and no two traffic bodies
+# overlapping at full size, bumper to bumper and side to side. Portable C++20; lane: test (Linux).
 # Default about 20 s; --long adds launch delays 0-2 s and start offsets (several minutes); --debug dumps stalls.
 set -eu
 cd "$(dirname "$0")/.."

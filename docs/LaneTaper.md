@@ -2,8 +2,9 @@
 
 Brief (wave35n): the start 7 / seed 3201 spillback drive (tests/check-exitrelease.sh --spillback) crawls through
 near-straight connectors that step 1.4-1.7 m sideways in about 2.4 m where the mapped lane layout changes
-(docs/ChassisArc.md). Owner files: src/LaneTaper.hpp (pure geometry), tests/LaneTaperTest.cpp,
-tests/check-lanetaper.sh, this note. The Motion.cpp candidate is a separate hook patch, not applied here.
+(docs/ChassisArc.md). The engine has no lane taper: the Motion.cpp candidate below was tried and rejected, and this
+note is its record. Owner files: tests/LaneTaper.hpp (pure geometry), tests/LaneTaperTest.cpp,
+tests/check-lanetaper.sh, this note.
 
 ## Cause
 
@@ -61,5 +62,5 @@ queue returns and WaitRecovery fails. Not acceptable.
 ## Check
 
 `bash tests/check-lanetaper.sh` (Linux, seconds): geometry checks, LANETAPER PASS. `--survey` adds the map survey
-(Motion::init only, about 20 s). The survey test includes Motion.cpp directly to read the road graph; it is a
+(Motion::init only, about 20 s). Only the survey build includes Motion.cpp, to read the road graph; it is a
 diagnostic and changes nothing in Motion.

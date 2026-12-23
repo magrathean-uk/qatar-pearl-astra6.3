@@ -4,7 +4,7 @@ Outcome: no production change. The slow passages are lane-offset S connectors wh
 wheelbase, but a rigid chassis with both axles on the trace still needs about the reserve ceiling there. Relief would
 have to come from letting the pursuit miss the trace, which is a tracking tolerance, not a geometric error.
 
-Owner files: src/ChassisArc.hpp (diagnostic helpers, not included by Motion), tests/ChassisArcTest.cpp,
+Owner files: tests/ChassisArc.hpp (diagnostic helpers, not part of the engine), tests/ChassisArcTest.cpp,
 tests/check-chassisarc.sh. No Motion.cpp hook is proposed.
 
 ## Reproduction (Linux Hostman, base 9bb8833)
@@ -29,7 +29,7 @@ the same node). The cubic Bezier between trims of 0.8-2.75 m each side packs the
 9564 turns -0.26 rad then +0.46 rad in 5.6 m; 11863 steps 1.48 m sideways in 1.73 m along (lobes of radius 0.8 m).
 No duplicated short-path lengths were found: fs distances and path cum lengths are consistent.
 
-## Chassis measurement (src/ChassisArc.hpp)
+## Chassis measurement (tests/ChassisArc.hpp)
 
 A rigid chassis whose axles both stay on the trace yaws with its wheelbase chord. chassisCurvature is the chord's yaw
 rate per metre; reverses() flags a trace that turns both ways by at least 0.05 rad within one wheelbase; demand()

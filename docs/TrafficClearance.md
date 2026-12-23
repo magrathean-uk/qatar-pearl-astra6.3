@@ -167,4 +167,4 @@ the same area over the same steps without the car and must fail on the encounter
 Both controls also fail on the encounter alone at 8c720ea. Without the hold, the merge control there
 met a car arriving after placement (5.63 m gap) and passed, which is why the area stays clear over the
 encounter. Al Safliya is unchanged: one clearance at placement, its replay and control pass on both
-builds. `bash tests/check-bendproof.sh` runs the whole file on Linux.
+builds. `bash tests/run-bendproof.sh` runs the whole file on Linux.

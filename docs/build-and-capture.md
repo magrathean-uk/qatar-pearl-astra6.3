@@ -53,6 +53,15 @@ bash tests/run.sh
 bash tools/measure/endurance.sh 1200 12345 "0 1" 20
 ```
 
+`run.sh` compiles each engine file once per set of compiler flags and shares the result between the checks. A check started on its own, such as `bash tests/check-motion.sh`, compiles what it needs. Add names to run only some checks, and `-j` to run several at once. A few checks have time limits or measure time, so leave cores free.
+
+```sh
+bash tests/run.sh -j 3
+bash tests/run.sh motion map junctions
+```
+
+GitHub runs the syntax check of all scripts and a small part of the suite on every pull request and every change of `main` (`.github/workflows/checks.yml`). The full suite and the Mac checks are run by hand. The `tests/run-*.sh` scripts are not part of the suite: they repeat a group of checks for one feature, or trace a drive.
+
 The normal test suite uses shorter journeys. The endurance script prints its output folder. Read `summary.txt` there and the individual trace for any location that needs attention. Successful execution means the measurements were collected, so check the actual impact counts and stop times.
 
 Daylight and reflections can be recomputed from the scene using the [ground light](GroundLight.md) and [reflection probe](Probes.md) tools. The Mac reads the finished files at startup and handles moving shadows, mirrors, steering, sound and rendering locally.

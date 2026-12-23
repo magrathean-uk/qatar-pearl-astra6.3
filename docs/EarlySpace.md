@@ -31,10 +31,10 @@ every candidate fix would relax a forecast ghost or a junction yield, both out o
   the kind of broad priority change that was unsound at crossings before.
 - Steering car 23's draw: a route difference, not a physical obstruction; route and RNG are out of scope.
 
-## Check
+## Trace
 
-`tests/check-earlyspace.sh` (Linux, lane test) builds tests/EarlySpaceTest.cpp against the sources and checks that
-the diagnosis still holds: the first brake comes from the fine walk on car 11's ghost alone, before any coarse sample,
-and car 16 then stands short of its stop line yielding to an occupied conflict. It prints EARLYSPACE PASS/FAIL. With
-`<car-id> <t0> <t1>` it traces one driver with the coarse corridor beside the full evalDrv. Car ids are test-only;
+`bash tests/run-earlyspace.sh` (Linux) builds tests/EarlySpaceTest.cpp against the sources and prints car 16 from 8.3
+to 9.4 s, the first brake in step 1. With `<car-id> <t0> <t1>` it traces any one driver: the coarse corridor beside the
+full evalDrv, and whether the fine walk meets a real body or only a ghost. It is a tool, not a check, and passes no
+verdict: the chain above belongs to one build, and a sound traffic change may move this car. Car ids are test-only;
 nothing in production names them.

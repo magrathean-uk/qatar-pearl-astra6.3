@@ -1,7 +1,7 @@
 #!/bin/bash
-# EarlySpace probe (docs/EarlySpace.md). Portable C++20; lane: test (Linux).
+# EarlySpace trace (docs/EarlySpace.md), a manual diagnostic outside the suite. Portable C++20; Linux.
 # Traces one driver of the start 7 / 3201 incident drive with the coarse corridor beside the full evalDrv.
-# Usage: tests/check-earlyspace.sh [car-id t0 t1]. Reuses objects in ${EARLYSPACE_OBJ:-a temp dir}.
+# Usage: tests/run-earlyspace.sh [car-id t0 t1]. Reuses objects in ${EARLYSPACE_OBJ:-a temp dir}.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 obj=${EARLYSPACE_OBJ:-}
