@@ -32,4 +32,4 @@ check-farcoast and check-drivewayturf stay green with the hook in.
 - Approach from 60 m to 15 m: the fringe should fade in as texture noise by 48 m with no pop at 20 m. If the 48 m cut is visible, raise kFar toward 60.
 - Grazing view along the island kerb at walking height: no blades on the stone, no floating petals.
 - Shimmer at 30 to 45 m in motion with TAA. If it sparkles, lower kFar or the tip colour contrast.
-- Blades are small faces and may enter the sun shadow cascades; there is no per-instance shadow switch in the shared interface. Check that no visible shadow speckle appears on the turf.
+- Blades are small faces and enter the sun shadow cascades. The size limit on distant casters tests a whole mesh, and each bank is one mesh far wider than a shadow texel. There is no per-instance shadow switch in the shared interface. Check that no visible shadow speckle appears on the turf.

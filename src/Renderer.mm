@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <cstring>
 #include <cstdlib>
+#include <optional>
 #include <utility>
 
 namespace pearl {
@@ -199,6 +200,16 @@ bool readTile(NSString* path, bool normal, std::vector<uint8_t>& pixels, size_t 
 // Compact slices by material bit rank. With no optional art both tables
 // occupy a single dummy texel, and the shader takes no texture samples.
 float srgbToLinear(float v) { return v<=.04045f ? v/12.92f : std::pow((v+.055f)/1.055f,2.4f); }
+// The decoded images hold bytes, so the same 256 values cover every texel
+// whose colour is not scaled by its alpha.
+float byteToLinear(uint8_t v) {
+    static const auto table=[] {
+        std::array<float,256> t{};
+        for (int i=0;i<256;++i) t[i]=srgbToLinear(i/255.f);
+        return t;
+    }();
+    return table[v];
+}
 float linearToSrgb(float v) { return v<=.0031308f ? 12.92f*v : 1.055f*std::pow(v,1.f/2.4f)-.055f; }
 
 // ImageIO resizes the whole sheet, including its slightly uneven dividers.
@@ -225,8 +236,8 @@ void padMerchants(std::vector<uint8_t>& pixels, size_t side) {
 void hedgeRelief(std::vector<uint8_t>& pixels, size_t side) {
     std::vector<float> lum(side*side), soft(side*side);
     for (size_t j=0;j<side*side;++j)
-        lum[j]=.3f*srgbToLinear(pixels[j*4]/255.f)+.57f*srgbToLinear(pixels[j*4+1]/255.f)+
-               .13f*srgbToLinear(pixels[j*4+2]/255.f);
+        lum[j]=.3f*byteToLinear(pixels[j*4])+.57f*byteToLinear(pixels[j*4+1])+
+               .13f*byteToLinear(pixels[j*4+2]);
     const float weight[3]={.25f,.5f,.25f};
     for (size_t y=0;y<side;++y) for (size_t x=0;x<side;++x) {
         float sum=0;
@@ -282,16 +293,18 @@ id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t&
             if (m==Leaves) phoenix::paint(pixels,side);
             double sum[3] = {};
             for (size_t j=0;j<side*side;++j) {
-                float a = pixels[j*4+3]/255.f;
+                const uint8_t alpha = pixels[j*4+3];
+                const float a = alpha/255.f;
                 for (int c=0;c<3;++c) {
-                    float encoded = pixels[j*4+c]/255.f;
+                    const uint8_t byte = pixels[j*4+c];
                     // CoreGraphics delivers encoded premultiplied pixels. Re-encode
                     // linear-premultiplied leaf RGB so filtering and mipmaps remain
                     // correct; the fragment shader unpremultiplies after sampling.
-                    float straight = a>0 ? std::min(encoded/a,1.f) : 0.f;
-                    sum[c] += srgbToLinear(straight);
+                    const float linear = alpha==255 ? byteToLinear(byte)
+                        : srgbToLinear(alpha ? std::min(byte/255.f/a,1.f) : 0.f);
+                    sum[c] += linear;
                     if (m==Leaves) {
-                        float premul = srgbToLinear(straight)*a;
+                        float premul = linear*a;
                         pixels[j*4+c] = uint8_t(std::round(std::clamp(linearToSrgb(premul),0.f,1.f)*255));
                     }
                 }
@@ -302,7 +315,7 @@ id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t&
                 m==Sand || m==Grass || m==Wood || m==Tile || m==Bark) {
                 double modulation[3] = {};
                 for (size_t j=0;j<side*side;++j) for (int c=0;c<3;++c) {
-                    float sample=srgbToLinear(pixels[j*4+c]/255.f);
+                    float sample=byteToLinear(pixels[j*4+c]);
                     float ratio=std::clamp(sample/std::max(mean[c],.001f),.35f,2.f);
                     modulation[c] += .52f+.48f*ratio;
                 }
@@ -318,8 +331,8 @@ id<MTLTexture> tiles(id<MTLDevice> device, NSString* dir, bool normal, uint32_t&
     return result;
 }
 
-bool hasAggregateConstant(id<MTLLibrary> library) {
-    return [library newFunctionWithName:@"material"].functionConstantsDictionary[@"roadAggregate"]!=nil;
+bool hasConstant(id<MTLLibrary> library, NSString* function, NSString* name) {
+    return [library newFunctionWithName:function].functionConstantsDictionary[name]!=nil;
 }
 
 id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> library,
@@ -332,9 +345,9 @@ id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> library
     d.label = fragment ?: vertex;
     d.vertexFunction = [library newFunctionWithName:vertex];
     NSError* error = nil;
-    // Even an optional constant requires a specialised MTLFunction.
-    // An empty set selects ordinary material, including for direct probes.
-    if (!constants && [fragment isEqualToString:@"material"] && hasAggregateConstant(library))
+    // Even an optional constant requires a specialised MTLFunction. An empty
+    // set selects the ordinary function, including for direct probes.
+    if (!constants && fragment && [library newFunctionWithName:fragment].functionConstantsDictionary.count)
         constants=[MTLFunctionConstantValues new];
     if (constants) d.fragmentFunction=[library newFunctionWithName:fragment constantValues:constants error:&error];
     else if (fragment) d.fragmentFunction = [library newFunctionWithName:fragment];
@@ -348,6 +361,28 @@ id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> library
     id<MTLRenderPipelineState> p = [device newRenderPipelineStateWithDescriptor:d error:&error];
     if (!p) NSLog(@"Pearl pipeline %@ failed%@: %@",d.label,fallback,error);
     return p;
+}
+
+// One pass over the city needs two pipelines. Meshes with leaf cards take the
+// one that may discard. All others take the solid one, which lets the GPU remove
+// hidden surfaces before shading. An older library without the constant, or a
+// failed variant, draws everything with the first.
+struct Variants { id<MTLRenderPipelineState> cutout, solid; };
+Variants variants(id<MTLDevice> device, id<MTLLibrary> library, NSString* vertex, NSString* fragment,
+                  MTLPixelFormat colour, MTLPixelFormat extra = MTLPixelFormatInvalid,
+                  bool aggregate = false) {
+    auto values=[MTLFunctionConstantValues new];
+    const bool on=true;
+    if (aggregate) [values setConstantValue:&on type:MTLDataTypeBool withName:@"roadAggregate"];
+    Variants v{};
+    v.cutout=pipeline(device,library,vertex,fragment,colour,depthFormat,extra,aggregate ? values : nil,
+                      aggregate ? @", using plain material" : @"");
+    if (v.cutout && hasConstant(library,fragment,@"solidMesh")) {
+        [values setConstantValue:&on type:MTLDataTypeBool withName:@"solidMesh"];
+        v.solid=pipeline(device,library,vertex,fragment,colour,depthFormat,extra,values,@", using the cutout variant");
+    }
+    if (!v.solid) v.solid=v.cutout;
+    return v;
 }
 
 id<MTLDepthStencilState> depthState(id<MTLDevice> device, MTLCompareFunction test) {
@@ -427,7 +462,7 @@ uint32_t shopBank(const Instance& i, ShopLayout layout) {
 
 struct Range : geometry::Range {
     ShopLayout shops;
-    bool asphalt;
+    bool asphalt, cutouts;
 };
 constexpr uint32_t mirrorPass = ShadowCount, opaquePass = ShadowCount+1, rearPass=opaquePass+1;
 constexpr NSUInteger rearWidth=256, rearHeight=128;
@@ -467,18 +502,20 @@ struct Renderer::Impl {
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
     MTLPixelFormat format;
-    id<MTLRenderPipelineState> shadow, top, mirror, geometry, occlusion, lighting, develop, antialias, temporal;
+    Variants shadow, top, mirror, geometry;
+    id<MTLRenderPipelineState> occlusion, lighting, develop, antialias, temporal;
     id<MTLRenderPipelineState> nightOcclusion;
     // Optional baked recess light (docs/RecessLight.md). recessGeometry is the
     // opaque G-buffer pipeline with one visibility byte per uploaded vertex at
     // vertex buffer 3. It is used only while recess holds a byte for every vertex.
-    id<MTLRenderPipelineState> recessGeometry;
-    id<MTLRenderPipelineState> aggregateGeometry, aggregateRecessGeometry;
+    Variants recessGeometry;
+    Variants aggregateGeometry, aggregateRecessGeometry;
     id<MTLBuffer> recess;
     const char* recessOff=nullptr;
     bool recessReported=false;
     std::string resources;
-    id<MTLRenderPipelineState> rearSkyState, rearSceneState;
+    id<MTLRenderPipelineState> rearSkyState;
+    Variants rearSceneState;
     id<MTLRenderPipelineState> finishOptics, finishSpatial, reduceLight, diffuseLight;
     float lightGain=0, shutterGain=0;
     bool shutterValid=false;
@@ -512,6 +549,8 @@ struct Renderer::Impl {
     std::vector<MirrorOcclusion> mirrorOccluders;
     std::vector<Placement> fixed;
     Visibility visible;
+    std::array<DrawList,3> rearLists;
+    std::vector<Placement> rearMoving;
     Slot slots[inFlight]{};
     size_t cursor = 0;
     bool frameFailed=false; // the last finished frame failed; logged once per run
@@ -576,23 +615,26 @@ struct Renderer::Impl {
             NSLog(@"Pearl shader library failed: %@",error);
             return false;
         }
-        shadow = pipeline(device,lib,@"packedSunVertex",@"sunCutout",MTLPixelFormatInvalid,depthFormat);
-        top = pipeline(device,lib,@"packedTopVertex",@"topColour",albedoFormat,depthFormat);
-        mirror = pipeline(device,lib,@"packedMirrorVertex",@"waterfront",reflectionFormat,depthFormat);
-        geometry = pipeline(device,lib,@"packedSceneVertex",@"material",albedoFormat,depthFormat,surfaceFormat);
+        // The sun maps hold depth alone, so a solid caster needs no fragment.
+        shadow.cutout = pipeline(device,lib,@"packedSunVertex",@"sunCutout",MTLPixelFormatInvalid,depthFormat);
+        shadow.solid = pipeline(device,lib,@"packedSunVertex",nil,MTLPixelFormatInvalid,depthFormat);
+        if (!shadow.solid) shadow.solid = shadow.cutout;
+        top = variants(device,lib,@"packedTopVertex",@"topColour",albedoFormat);
+        mirror = variants(device,lib,@"packedMirrorVertex",@"waterfront",reflectionFormat);
+        geometry = variants(device,lib,@"packedSceneVertex",@"material",albedoFormat,surfaceFormat);
         // PEARL_RECESS=0 keeps the previous G-buffer pipeline for comparisons.
         const char* recessSetting=std::getenv("PEARL_RECESS");
         if (recessSetting && std::strcmp(recessSetting,"0")==0) recessOff="PEARL_RECESS=0";
         else {
-            recessGeometry=pipeline(device,lib,@"packedRecessVertex",@"material",albedoFormat,depthFormat,surfaceFormat);
-            if (!recessGeometry) recessOff="recess pipeline unavailable";
+            recessGeometry=variants(device,lib,@"packedRecessVertex",@"material",albedoFormat,surfaceFormat);
+            if (!recessGeometry.cutout) recessOff="recess pipeline unavailable";
         }
         const char* mirrorSetting=std::getenv("PEARL_MIRRORS");
         rearRequested=!(mirrorSetting && std::strcmp(mirrorSetting,"0")==0);
         if(rearRequested) {
             rearSkyState=pipeline(device,lib,@"fullscreen",@"rearSky",albedoFormat,depthFormat);
-            rearSceneState=pipeline(device,lib,@"packedSceneVertex",@"rearMaterial",albedoFormat,depthFormat);
-            if(!rearSkyState || !rearSceneState) {NSLog(@"Pearl rear mirrors unavailable; using chrome");rearRequested=false;}
+            rearSceneState=variants(device,lib,@"packedSceneVertex",@"rearMaterial",albedoFormat);
+            if(!rearSkyState || !rearSceneState.cutout) {NSLog(@"Pearl rear mirrors unavailable; using chrome");rearRequested=false;}
         }
         occlusion = pipeline(device,lib,@"fullscreen",@"occlusion",ambientFormat);
         loadNight(lib);
@@ -627,7 +669,7 @@ struct Renderer::Impl {
         if (temporalRequested && !temporal) {NSLog(@"Pearl temporal pipeline unavailable; using FXAA");temporalRequested=false;}
         less = depthState(device,MTLCompareFunctionLess);
         greater = depthState(device,MTLCompareFunctionGreater);
-        if (!shadow || !top || !mirror || !geometry || !occlusion ||
+        if (!shadow.cutout || !top.cutout || !mirror.cutout || !geometry.cutout || !occlusion ||
             !lighting || !develop || !antialias || !less || !greater)
             return false;
 
@@ -702,17 +744,13 @@ struct Renderer::Impl {
         }
         // Older libraries may have the kernel but no material specialisation.
         // Leave their existing material and texture bindings alone.
-        if (aggregateField.width>1 && hasAggregateConstant(lib)) {
-            auto values=[MTLFunctionConstantValues new];
-            bool enabled=true;
-            [values setConstantValue:&enabled type:MTLDataTypeBool withName:@"roadAggregate"];
+        if (aggregateField.width>1 && hasConstant(lib,@"material",@"roadAggregate")) {
             auto road=[&](NSString* vertex) {
-                return pipeline(device,lib,vertex,@"material",albedoFormat,depthFormat,surfaceFormat,
-                                values,@", using plain material");
+                return variants(device,lib,vertex,@"material",albedoFormat,surfaceFormat,true);
             };
             aggregateGeometry=road(@"packedSceneVertex");
-            if (recessGeometry) aggregateRecessGeometry=road(@"packedRecessVertex");
-            if (!aggregateGeometry && !aggregateRecessGeometry) aggregateField=fallback;
+            if (recessGeometry.cutout) aggregateRecessGeometry=road(@"packedRecessVertex");
+            if (!aggregateGeometry.cutout && !aggregateRecessGeometry.cutout) aggregateField=fallback;
         }
         id<MTLCommandBuffer> cmd = [queue commandBuffer];
         id<MTLComputeCommandEncoder> compute = [cmd computeCommandEncoder];
@@ -781,7 +819,8 @@ struct Renderer::Impl {
             }
             const bool valid=r.count!=0;
             r.shops=valid && (albedoMask&(1u<<merchants)) ? shopLayout(mesh) : ShopLayout::None;
-            r.asphalt=valid && (aggregateGeometry || aggregateRecessGeometry) && hasAsphalt(mesh);
+            r.asphalt=valid && (aggregateGeometry.cutout || aggregateRecessGeometry.cutout) && hasAsphalt(mesh);
+            r.cutouts=valid && (albedoMask&(1u<<Leaves)) && hasCutouts(mesh);
             models.push_back(valid ? bounds(mesh) : Bounds{});
             mirrorModels.push_back(valid ? mirrorGeometry(mesh) : std::array<MirrorLocal,3>{});
             mirrorOccluders.emplace_back();
@@ -828,7 +867,7 @@ struct Renderer::Impl {
             if (!recessReported) NSLog(@"Pearl recess light off: %s",why);
             recessReported=true;
         };
-        if (!recessGeometry) { off(recessOff ?: "recess pipeline unavailable"); return; }
+        if (!recessGeometry.cutout) { off(recessOff ?: "recess pipeline unavailable"); return; }
         Recess file;
         if (!file.load(resources+"/ambient/recess.pao")) { off("ambient/recess.pao missing or invalid"); return; }
         std::vector<const uint8_t*> found(ranges.size(),nullptr);
@@ -891,23 +930,31 @@ struct Renderer::Impl {
         return true;
     }
 
+    // Pipelines change in place and the draws stay in list order. Coplanar
+    // surfaces of different meshes go to whichever is drawn first.
     void drawMeshes(id<MTLRenderCommandEncoder> e, const Slot& slot, const ViewData& view,
-                    const DrawList& list, uint32_t passIndex, id<MTLRenderPipelineState> state=nil,
-                    id<MTLRenderPipelineState> road=nil) {
+                    const DrawList& list, uint32_t passIndex, const Variants& state,
+                    const Variants& road={}) {
         if (list.batches.empty() || !vertices || !attributes || !indices) return;
         [e setVertexBuffer:vertices offset:0 atIndex:0];
         [e setVertexBuffer:slot.instances offset:slot.offsets[passIndex] atIndex:1];
         [e setVertexBytes:&view length:sizeof(view) atIndex:2];
         [e setVertexBuffer:attributes offset:0 atIndex:4];
         AggregateRuns runs;
-        if (road) for (const auto& b:list.batches)
+        if (road.cutout) for (const auto& b:list.batches)
             if (ranges[b.mesh].asphalt && nearAsphalt(list,b,models[b.mesh])) runs.add(b);
+        const Variants* current=&state;
+        id<MTLRenderPipelineState> bound=nil;
         for (const auto& batch : list.batches) {
             const auto change=runs.change(batch);
-            if (change!=AggregateRuns::Keep)
-                [e setRenderPipelineState:change==AggregateRuns::Road ? road : state];
+            if (change!=AggregateRuns::Keep) current=change==AggregateRuns::Road ? &road : &state;
             const auto& r = ranges[batch.mesh];
             if (!r.count) continue;
+            id<MTLRenderPipelineState> wanted=r.cutouts ? current->cutout : current->solid;
+            if (wanted!=bound) {
+                [e setRenderPipelineState:wanted];
+                bound=wanted;
+            }
             const auto type=r.wide ? MTLIndexTypeUInt32 : MTLIndexTypeUInt16;
             [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:r.count
                            indexType:type indexBuffer:indices indexBufferOffset:r.offset
@@ -938,11 +985,10 @@ struct Renderer::Impl {
             colourTarget(pass,1,targets.surface);
         }
         id<MTLRenderCommandEncoder> e = [cmd renderCommandEncoderWithDescriptor:pass];
-        const bool recessLit = !caster && !reflected && recess && recessGeometry;
-        id<MTLRenderPipelineState> state = caster ? (passIndex==Overhead ? top : shadow)
-                                                 : (reflected ? mirror : (recessLit ? recessGeometry : geometry));
-        e.label = passIndex==Overhead ? @"Overhangs" : state.label;
-        [e setRenderPipelineState:state];
+        const bool recessLit = !caster && !reflected && recess && recessGeometry.cutout;
+        const Variants& state = caster ? (passIndex==Overhead ? top : shadow)
+                                       : (reflected ? mirror : (recessLit ? recessGeometry : geometry));
+        e.label = passIndex==Overhead ? @"Overhangs" : state.cutout.label;
         [e setDepthStencilState:caster ? less : greater];
         [e setCullMode:MTLCullModeNone];
         [e setFrontFacingWinding:MTLWindingCounterClockwise];
@@ -972,7 +1018,7 @@ struct Renderer::Impl {
             [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
         }
         if (recessLit) [e setVertexBuffer:recess offset:0 atIndex:3];
-        id<MTLRenderPipelineState> road=nil;
+        Variants road{};
         if (passIndex==opaquePass && !(view.pad0&nightFlag))
             road=recessLit ? aggregateRecessGeometry : aggregateGeometry;
         drawMeshes(e,slot,view,list,passIndex,state,road);
@@ -1007,7 +1053,7 @@ struct Renderer::Impl {
         [e setFragmentTexture:sky.specular atIndex:0];
         [e setFragmentTexture:golden atIndex:1];
         [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
-        [e setRenderPipelineState:rearSceneState];[e setDepthStencilState:greater];
+        [e setDepthStencilState:greater];
         night.bind(e);
         bindDriving(e);
         [e setCullMode:MTLCullModeNone];[e setFrontFacingWinding:MTLWindingCounterClockwise];
@@ -1015,7 +1061,7 @@ struct Renderer::Impl {
         [e setFragmentBytes:&tileData length:sizeof(tileData) atIndex:1];
         [e setFragmentTexture:albedos atIndex:0];[e setFragmentTexture:sky.diffuse atIndex:1];
         [e setFragmentTexture:signs atIndex:2];
-        drawMeshes(e,slot,view,list,rearPass+which);
+        drawMeshes(e,slot,view,list,rearPass+which,rearSceneState);
         [e endEncoding];
         return true;
     }
@@ -1126,12 +1172,9 @@ struct Renderer::Impl {
                 length(xyz(view.data.forward)-xyz(previous.forward))<.00001f &&
                 length(xyz(view.data.up)-xyz(previous.up))<.00001f &&
                 std::abs(view.data.up.w-previous.up.w)<.000001f;
-            // Eight centred Halton(2,3) samples; the first frame is repeatable.
-            constexpr float samples[8][2]={{0.f,-1.f/6.f},{-.25f,1.f/6.f},{.25f,-7.f/18.f},
-                {-.375f,-1.f/18.f},{.125f,5.f/18.f},{-.125f,-5.f/18.f},{.375f,1.f/18.f},{-.4375f,7.f/18.f}};
-            // Re-centre the finite eight-sample cycle so its mean is zero.
-            view.data.jitter={samples[jitterIndex%8][0]+7.f/128.f,
-                              samples[jitterIndex%8][1]+1.f/18.f,float(historyAge),0};
+            // The index restarts with the history, so the first frame is repeatable.
+            const auto& sample=temporalJitter[jitterIndex%temporalJitter.size()];
+            view.data.jitter={sample[0],sample[1],float(historyAge),0};
             view.data.pad1=(historyValid ? 1u : 0u) | (stationary ? 2u : 0u);
         }
         view.data.albedos = albedoMask;
@@ -1151,7 +1194,8 @@ struct Renderer::Impl {
         // Night shadows use the local overhead field. Omit solar draws and
         // their instance uploads while keeping visibility collection shared.
         if (useNight) for (int i=0;i<CascadeCount;++i) visible.shadows[i].clear();
-        std::array<DrawList,3> rearLists;
+        // Slot::write copies all three lists, also with no mirror in view.
+        for (auto& list:rearLists) list.clear();
         std::array<ViewData,3> rearViews{};
         CabinMirrors cabin;
         const char* mirrorSwitch=std::getenv("PEARL_MIRRORS");
@@ -1166,16 +1210,19 @@ struct Renderer::Impl {
         if(rearMask && !prepareRearTargets())rearMask=0;
         if(rearMask) {
             const Instance& car=frame.dynamic[cabin.instance];
+            std::array<std::optional<View>,3> rears;
+            std::array<const View*,3> seen{};
             for(int i=0;i<3;++i) if(rearMask&(1u<<i)) {
                 const auto& face=mirrorModels[car.mesh][i];
                 Frame back=rearFrame(frame,car,face,i);
-                View rear(back,uint32_t(std::round(rearHeight*face.aspect)),uint32_t(rearHeight));
+                View& rear=rears[i].emplace(back,uint32_t(std::round(rearHeight*face.aspect)),uint32_t(rearHeight));
                 rear.data.viewport={float(rearWidth),float(rearHeight),1.f/rearWidth,1.f/rearHeight};
                 rear.data.pad0=view.data.pad0;rear.data.albedos=albedoMask;
                 if (useNight) rear.data.sun={0,1,0,rear.data.sun.w};
                 rearViews[i]=rear.data;
-                collectRear(rear,fixed,frame.dynamic,models,cabin.instance,cabin.steering,rearLists[i]);
+                seen[i]=&rear;
             }
+            collectRear(seen,fixed,frame.dynamic,models,cabin.instance,cabin.steering,rearMoving,rearLists);
         }
         view.data.pad0 |= rearMask<<4;
         // Main view only, set after the rear copies so mirrors never trace it.
@@ -1214,7 +1261,7 @@ struct Renderer::Impl {
         auto& t = targets;
         screen(cmd,view.data,useNight ? nightOcclusion : occlusion,t.ambient,{t.depth,t.surface,overhead});
         screen(cmd,view.data,lighting,t.light,{t.depth,t.surface,t.colour,t.ambient,maps,sky.specular,sky.diffuse,streets,ground.texture,golden});
-        screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour,sky.specular,probes.atlas,golden},&probeView);
+        screen(cmd,view.data,develop,t.film,{t.depth,t.surface,t.colour,t.light,t.reflection,overhead,localColour,sky.specular,probes.atlas,golden,streets},&probeView);
         if (useTemporal) {
             unsigned next=1-historyIndex;
             resolveTemporal(cmd,view.data,previous,historyIndex,next);

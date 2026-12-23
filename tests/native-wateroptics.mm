@@ -176,6 +176,39 @@ void lowSun(Renderer& r,id<MTLTexture> t,const std::string& dir) {
     std::printf("Low sun reflection %.2f sides %.2f clipped green %d/11520\n",core,sides,clipped);
     check(core>sides+15 && clipped<115,"missing sun path or broad clipping");
 }
+// A lagoon at -0.32 m, 1.18 m above the plane of the mirror pass. Land starts
+// 20 m out at -0.08 m. A true reflected ray has already climbed over it there.
+Scene raised(const Frame& f,Color land,const Color* wall) {
+    Scene s;
+    Geo g;
+    g.quad({-100,-.32f,2},{100,-.32f,2},{100,-.32f,-20},{-100,-.32f,-20},{.32f,.72f,.70f},Water);
+    g.quad({-100,-.32f,-20},{100,-.32f,-20},{100,-.08f,-20},{-100,-.08f,-20},{.5f,.5f,.5f},Stucco);
+    g.quad({-100,-.08f,-20},{100,-.08f,-20},{100,-.08f,-120},{-100,-.08f,-120},land,Stucco);
+    if (wall) g.quad({-100,-.08f,-20.2f},{100,-.08f,-20.2f},{100,3,-20.2f},{-100,3,-20.2f},*wall,Stucco);
+    auto p=f.camera.p; p.y=0;
+    s.objects.push_back({s.add(std::move(g.m)),p,f.camera.yaw});
+    return s;
+}
+void lagoon(Renderer& r,id<MTLTexture> t,const std::string& dir) {
+    const Color red{.70f,.06f,.06f}, blue{.06f,.06f,.70f};
+    // From 1.85 m above the water, 9.2 to 16.7 m away on a level lens.
+    constexpr Band water{410,480};
+    for (bool dark:{false,true}) {
+        auto f=pose(true,dark);
+        auto shot=[&](Color land,const Color* wall) {
+            r.upload(raised(f,land,wall));
+            return render(r,t,f);
+        };
+        auto open=shot(red,nullptr);
+        double underside=diff(open,shot(blue,nullptr),water);
+        auto banked=shot(red,&red);
+        double bank=diff(banked,shot(red,&blue),water);
+        save(banked,dir+(dark ? "/lagoon-night.png" : "/lagoon.png"));
+        std::printf("Raised water %s land underside %.3f bank %.3f\n",dark ? "night" : "day",underside,bank);
+        check(underside<.2,"raised water mirrors the underside of the land");
+        if (!dark) check(bank>3,"raised water lost its far bank");
+    }
+}
 // Pure camera rotation has an exact homography for every ray, including
 // rays reflected by the moving surface when scene time is held fixed.
 double panError(const Image& before,const Image& turned,float yaw,float fov,Band rows) {
@@ -308,6 +341,7 @@ int main(int argc,char** argv) {
         motion(r,t,dir,true,false,compare ? &old : nullptr);
         motion(r,t,dir,true,true,compare ? &old : nullptr);
         lowSun(r,t,dir);
+        lagoon(r,t,dir);
         if (compare) {
             timePairs(r,old,device,true);
             timePairs(r,old,device,true,true);

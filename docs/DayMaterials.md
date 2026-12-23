@@ -8,7 +8,7 @@ before `light = albedo*(indirect+direct*(1-f0))`. Test: `tests/native-daymateria
 
 ## What it does
 
-Two weights, both zero in full dust or at a low sun:
+Two weights, both reduced by dust and a low sun:
 
 - `midday = smoothstep(.315, .725, sun.y) * (1 - dust)`
 - `clear = (1 - lowSun) * (1 - dust)`, with the shader's existing `lowSun`
@@ -33,9 +33,25 @@ float literals are uniform. Results match the prototype to 1.7e-7 relative over
 ## Exactness and fallback
 
 When both weights are zero the helper returns before touching anything. That
-covers dust 1 (any sun) and lowSun 1 (sun.y <= .04, where midday is also 0), so
-haze, golden hour, twilight and night output are bit for bit as before. The test
-checks bitwise passthrough on 43,534 cases including every non-target material.
+covers dust 1 (any sun) and lowSun 1 (sun.y <= .04, where midday is also 0). The
+test checks bitwise passthrough on 43,534 cases including every non-target
+material. Night output is unchanged because `lighting` returns before the call.
+
+Haze and golden hour are not passthrough. Real dust (`pearlHazeDust`) stops at
+.69 and falls to about .4 under a low sun, and no sun preset reaches .04. The
+approved haze and low-sun looks include this share of the response:
+
+| Sun preset (`L`) | sun.y | midday, clear | clear, clear | midday, haze | clear, haze |
+|---|---|---|---|---|---|
+| 0 clear morning | .415 | .150 | 1 | .047 | .310 |
+| 1 low dawn | .137 | 0 | .259 | 0 | .144 |
+| 2 late afternoon | .110 | 0 | .148 | 0 | .088 |
+| 3 Boulevard afternoon | .446 | .242 | 1 | .075 | .310 |
+
+In haze at the default sun, for example, direct light on asphalt rises by 8.6%
+instead of 27.9%. Changing any gain therefore also moves the haze and low-sun
+pictures, so compare those when tuning. The test holds these eight pairs of
+weights with the shader's own dust.
 The fallback sky (no image sky, `pad0&1` unset) needs nothing new: the weights
 read only sun height and dust, so it gets the same material response.
 

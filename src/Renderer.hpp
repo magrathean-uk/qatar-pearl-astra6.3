@@ -19,7 +19,8 @@ namespace pearl {
 // resources live under resourceDir/sky/. Missing files fall back individually
 // to procedural materials and sky. Textures load once at init.
 // Glass is opaque reflective glazing. Leave the driver's line of sight
-// clear of windscreen geometry. Water reflects across world y = -1.50 m.
+// clear of windscreen geometry. Water at world y = -1.50 m reflects
+// in a planar mirror. Raised water traces its reflection on screen.
 //
 // Call serially. Upload again to replace static geometry. Frame.dynamic uses
 // the same mesh indices. Targets must be single-sample 2D render targets in

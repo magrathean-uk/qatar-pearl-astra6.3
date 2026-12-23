@@ -77,6 +77,18 @@ inline Bounds bounds(const Mesh& mesh) {
     return result;
 }
 
+// A triangle can only discard where the interpolated UVs of a Leaves face reach
+// the branch atlas (branchAtlas in Pearl.metal). Meshes without one are drawn
+// with a fragment that cannot discard. Call it on a mesh with valid indices.
+inline bool hasCutouts(const Mesh& mesh) {
+    for (size_t k=0;k+2<mesh.i.size();k+=3) {
+        const Vertex &a=mesh.v[mesh.i[k]], &b=mesh.v[mesh.i[k+1]], &c=mesh.v[mesh.i[k+2]];
+        if ((a.mat==Leaves || b.mat==Leaves || c.mat==Leaves) &&
+            std::min({a.u,b.u,c.u})<=3.f && std::max({a.u,b.u,c.u})>=2.f) return true;
+    }
+    return false;
+}
+
 // Mirror face tags are part of the cockpit UV contract, not a new material.
 struct MirrorLocal {
     Vec3 centre{}, normal{};
@@ -230,6 +242,21 @@ inline Placement place(const Instance& i, Bounds local) {
 inline constexpr std::array<float,CascadeCount> splits{26, 105, 440};
 inline constexpr float nearPlane = 0.045f;
 
+// Eight Halton(2,3) samples in pixels. The base 3 column already has a zero
+// mean over this cycle. The base 2 column needs 7/128, or a still view would
+// settle to one side of the unjittered cabin and signs.
+inline constexpr auto temporalJitter = [] {
+    std::array<std::array<float,2>,8> samples{{{0.f,-1.f/6.f},{-.25f,1.f/6.f},{.25f,-7.f/18.f},
+        {-.375f,-1.f/18.f},{.125f,5.f/18.f},{-.125f,-5.f/18.f},{.375f,1.f/18.f},{-.4375f,7.f/18.f}}};
+    for (auto& s : samples) s[0]+=7.f/128.f;
+    return samples;
+}();
+static_assert([] {
+    float x=0, y=0;
+    for (const auto& s : temporalJitter) { x+=s[0]; y+=s[1]; }
+    return x>-1.e-6f && x<1.e-6f && y>-1.e-6f && y<1.e-6f;
+}(),"the jitter cycle must average to zero");
+
 struct View {
     ViewData data{};
     Vec3 eye;
@@ -339,6 +366,13 @@ struct View {
         return std::abs(project(m.u,d)) <= 1+r.x && std::abs(project(m.v,d)) <= 1+r.y &&
                std::abs(project(m.z,d)-.5f) <= .5f+r.z;
     }
+    // A caster narrower than one texel only leaves specks that come and go as
+    // the light grid turns with the camera. Drop it from the two distant sun
+    // maps. The nearest map and the overhead map keep everything.
+    bool castsShadow(int i, float radius) const {
+        const SunMap& m = data.cascades[i];
+        return i==0 || i>=CascadeCount || 2*radius>=std::min(m.size.y,m.size.z);
+    }
     bool inReflection(Vec3 d, float radius) const {
         if (d.y+radius<data.sun.w) return false;
         d.y = 2*data.sun.w-d.y;
@@ -434,19 +468,26 @@ struct DrawList {
     }
 };
 
-inline void collectRear(const View& view,const std::vector<Placement>& fixed,
+// One walk over the city fills the list of every mirror face in view. A null
+// view leaves its list empty. The caller keeps moving and out between frames,
+// so their storage is reused.
+inline void collectRear(const std::array<const View*,3>& views,const std::vector<Placement>& fixed,
                         const std::vector<Instance>& dynamic,const std::vector<Bounds>& models,
-                        int cabin,int steering,DrawList& out) {
-    out.clear();std::vector<Placement> moving;moving.reserve(dynamic.size());
+                        int cabin,int steering,std::vector<Placement>& moving,std::array<DrawList,3>& out) {
+    for(auto& list:out)list.clear();
+    moving.clear();
     for(size_t i=0;i<dynamic.size();++i)
         if(int(i)!=cabin && int(i)!=steering && dynamic[i].mesh<models.size())moving.push_back(placeSphere(dynamic[i],models[dynamic[i].mesh]));
     std::sort(moving.begin(),moving.end(),[](const Placement& a,const Placement& b){return a.mesh<b.mesh;});
     auto emit=[&](const Placement& p,bool animated) {
-        Vec3 d=p.world.centre-view.eye;float d2=dot(d,d);
-        if(d2<p.start2 || d2>=p.end2 || d2>(220.f+p.world.radius)*(220.f+p.world.radius) || !view.inCamera(d,p.world.radius))return;
-        ObjectData data=p.data;data.tint.w=animated?0.f:1.f;
-        data.x.w-=view.eye.x;data.y.w-=view.eye.y;data.z.w-=view.eye.z;
-        out.add(p.mesh,data);
+        for(size_t k=0;k<views.size();++k)if(views[k]) {
+            const View& view=*views[k];
+            Vec3 d=p.world.centre-view.eye;float d2=dot(d,d);
+            if(d2<p.start2 || d2>=p.end2 || d2>(220.f+p.world.radius)*(220.f+p.world.radius) || !view.inCamera(d,p.world.radius))continue;
+            ObjectData data=p.data;data.tint.w=animated?0.f:1.f;
+            data.x.w-=view.eye.x;data.y.w-=view.eye.y;data.z.w-=view.eye.z;
+            out[k].add(p.mesh,data);
+        }
     };
     auto next=moving.begin();
     for(const auto& p:fixed) {
@@ -497,7 +538,7 @@ struct Visibility {
             }
             if (view.inReflection(d,r)) add(reflection);
             for (int i=0; i<ShadowCount; ++i)
-                if (view.inSun(i,d,r)) add(shadows[i]);
+                if (view.castsShadow(i,r) && view.inSun(i,d,r)) add(shadows[i]);
         };
         // Keep the common distance rejection in the traversal loop.
         auto emit = [&](const Placement& p, bool dynamicObject) {

@@ -31,6 +31,13 @@ void prototype(thread float3& albedo, thread float3& direct, thread float3& indi
     bool leaf = m==Leaves;
     float midday=smoothstep(.315f,.725f,sun.y)*(1.f-dust); float clear=(1.f-lowSun)*(1.f-dust); if (leaf){float lum=dot(albedo,float3(.27f,.60f,.13f)); albedo=mix(albedo,float3(lum),midday*0.395f); albedo*=mix(float3(1),float3(1.230f,1.120f,1.380f),midday); direct*=1.f+midday*1.060f;}if (m==Asphalt && n.y>.6f) {albedo*=mix(float3(1),float3(1.154f,1.201f,1.164f),mix(clear,midday,.45f)); direct*=1.f+0.279f*clear; indirect*=1.f+-0.035f*clear;} if(m==Stucco || m==Stone || m==Concrete){direct*=1.f+midday*0.140f; indirect*=1.f+midday*-0.247f;}if(m==Pavers){float pY=dot(albedo,float3(.3f,.57f,.13f));albedo=mix(albedo,float3(pY),midday*0.510f);} if(leaf){direct*=1.f+0.21f*clear;indirect*=1.f-.07f*clear; float wrap=midday*shadow*(.35f+.65f*abs(signedNL));float3 deeps=midday*float3(.044f,.041f,.056f);direct+=wrap*float3(0.968f,0.998f,0.405f); indirect+=deeps;albedo*=mix(float3(1),float3(1.000f,1.f,1.000f),midday);}
 }
+// The weights a frame really gets: x midday, y clear, z dust, w golden weight.
+kernel void looks(device const float4* suns [[buffer(0)]], device float4* out [[buffer(1)]], uint i [[thread_position_in_grid]]) {
+    float3 sun=suns[i].xyz;
+    float dust=pearlHazeDust(suns[i].w>0.f ? pearlHazeFlag : 0u,sun);
+    PearlDayWeights w=pearlDayWeights(sun.y,dust,1.f-smoothstep(.04f,.33f,sun.y));
+    out[i]=float4(w.midday,w.clear,dust,pearlGoldenWeight(sun.y));
+}
 kernel void probe(device const Case* cases [[buffer(0)]], device Result* out [[buffer(1)]], uint i [[thread_position_in_grid]]) {
     Case c = cases[i];
     float3 a=c.albedo.xyz, d=c.direct.xyz, k=c.indirect.xyz;
@@ -42,6 +49,6 @@ kernel void probe(device const Case* cases [[buffer(0)]], device Result* out [[b
 EOF
 xcrun -sdk macosx metal -I"$root/src" -c "$out/probe.metal" -o "$out/probe.air"
 xcrun -sdk macosx metallib "$out/probe.air" -o "$out/probe.metallib"
-xcrun clang++ -std=c++20 -O2 -fobjc-arc "$root/tests/native-daymaterials.mm" \
+xcrun clang++ -std=c++20 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-daymaterials.mm" \
     -framework Foundation -framework Metal -o "$out/native-daymaterials"
 "$out/native-daymaterials" "$out/probe.metallib"

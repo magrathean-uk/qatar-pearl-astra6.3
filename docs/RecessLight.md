@@ -12,7 +12,7 @@ The renderer reads the optional baked file `ambient/recess.pao` (format and bake
 
 ## GPU
 
-* Only the opaque G-buffer pass changes, and only while the buffer exists: `recessVertex` (vertex buffer 3, `uchar`, indexed by the same `vertex_id` as the vertices, which includes the base vertex) replaces `sceneVertex`. Both call the same `scenePixel`. Shadow, overhead, waterfront mirror and cabin rear-view passes keep their old functions and bindings.
+* Only the opaque G-buffer pass changes, and only while the buffer exists: `packedRecessVertex` (vertex buffer 3, `uchar`, indexed by the same `vertex_id` as the vertices, which includes the base vertex) replaces `packedSceneVertex`. Both call the same `scenePixel`. Shadow, overhead, waterfront mirror and cabin rear-view passes keep their old functions and bindings.
 * Coverage is `1 - byte/255`, interpolated per fragment. It is set only for static draws (`tint.w >= .5`) of Stucco, Concrete, Stone, Tile, Wood and Metal, the baker's casting set. Dynamic draws stay at zero even if they share a baked mesh.
 * G-buffer `colour.a` holds an 8-bit code: material in the low five bits (including the private `Count` code of a lit mirror image), recess level 0 to 7 in the high three bits. Neutral pixels keep level 0, so every code below 32 has its old meaning and byte value. The level is dithered with interleaved gradient noise that moves with the temporal jitter, so it is unbiased and the temporal resolve averages it into a smooth gradient.
 * `gMaterial` and `gRecess` decode it in every consumer of the G-buffer colour: lighting, develop (wet and glossy reflections, SSR) and the temporal resolve. The overhead `localColour` side target still stores a plain material code.

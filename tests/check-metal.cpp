@@ -71,6 +71,38 @@ int main() {
             }
         }
     }
+    // Sub-texel casters leave the two distant sun maps and no other.
+    for (int j=0;j<ShadowCount;++j) {
+        const auto& size = v.data.cascades[j].size;
+        const float half = .5f*std::min(size.y,size.z);
+        assert(v.castsShadow(j,1.01f*half));
+        assert(v.castsShadow(j,.99f*half)==(j==0 || j==Overhead));
+    }
+    {
+        const std::vector<Bounds> pair{{{0,0,0},.05f},{{0,0,0},1}};
+        const std::vector<Instance> casters{{0,v.eye+Vec3{0,0,-200}},{1,v.eye+Vec3{0,0,-200}}};
+        Visibility distant;
+        distant.collect(v,{},casters,pair);
+        const auto& last = distant.shadows[CascadeCount-1];
+        assert(last.batches.size()==1 && last.batches[0].mesh==1 && distant.opaque.instances.size()==2);
+    }
+
+    // Only a Leaves face whose UVs reach the branch atlas needs a cutout.
+    auto cutout = [](Material mat, float a, float b, float c) {
+        Mesh m;
+        for (float s : {.5f,a,.5f,b,.5f,c}) {
+            Vertex corner;
+            corner.u = s;
+            corner.mat = m.v.size()%2 ? mat : Stucco;
+            m.v.push_back(corner);
+        }
+        m.i = {0,2,4,1,3,5};
+        return hasCutouts(m);
+    };
+    assert(cutout(Leaves,2.006f,2.49f,2.2f) && cutout(Leaves,3,3.4f,3.2f) && cutout(Leaves,0,4,4));
+    assert(!cutout(Leaves,0,.5f,1) && !cutout(Leaves,4.5f,4.9f,4.6f) && !cutout(Sign,2.1f,2.2f,2.3f));
+    assert(!hasCutouts({}));
+
     std::vector<Bounds> models(3,{{0,0,0},1});
     Instance car;
     car.p = v.eye+Vec3{0,0,-10};

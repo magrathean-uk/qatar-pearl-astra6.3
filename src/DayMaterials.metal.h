@@ -7,9 +7,11 @@
 // after the recess shelter and before the diffuse sum, so direct (and with it
 // the specular term) carries the change.
 //
-// Both weights vanish when dust is 1 or the sun is low (lowSun 1 needs
-// sun.y <= .04, where midday is 0 too); the helper then returns before
-// touching anything, so haze, golden hour and night are bit for bit unchanged.
+// Both weights shrink with dust and a falling sun but reach zero only at dust 1
+// or sun.y <= .04. pearlHazeDust stops at .69 and the low-sun presets stand at
+// .137 and .110, so haze keeps 31% of the clear-day response and golden hour
+// 26% and 15% of the clear weight. Tuning a gain here moves those looks too.
+// Night never gets this far: lighting() returns before it.
 // Material ids are the shared G-buffer ids from Pearl.metal; include after them.
 
 struct PearlDayWeights { float midday, clear; };

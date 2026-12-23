@@ -31,8 +31,8 @@ struct Vertex {
 };
 static_assert(sizeof(Vertex)==48 && sizeof(ViewData)==384, "host/shader ABI");
 
-// GeometryPack.hpp uses an absolute attribute ID. The original 48-byte
-// entry points below also feed the same vertex bodies for standalone probes.
+// GeometryPack.hpp uses an absolute attribute ID. The vertex bodies below
+// take the unpacked 48-byte form, which standalone probes also pass directly.
 struct PackedVertex {
     packed_float3 p;
     float u, v;
@@ -145,8 +145,13 @@ float4 atlasSample(texture2d_array<float> albedos, uint mask, uint mat, float2 u
 bool branchAtlas(uint mat, float2 uv, uint mask) {
     return mat==Leaves && uv.x>=2.f && uv.x<=3.f && (mask&(1u<<Leaves));
 }
+// Only branch cards are cut out. Renderer.mm draws every mesh without them with
+// solidMesh set, so those fragments cannot discard and the GPU can remove hidden
+// surfaces before it shades them. Left undefined, the cutout stays.
+constant bool solidMesh [[function_constant(2)]];
+constant bool cutoutMesh = is_function_constant_defined(solidMesh) ? !solidMesh : true;
 void clipBranch(uint mat, float2 uv, uint mask, texture2d_array<float> albedos) {
-    if (branchAtlas(mat,uv,mask) && atlasSample(albedos,mask,Leaves,uv-float2(2,0)).a<0.36f)
+    if (cutoutMesh && branchAtlas(mat,uv,mask) && atlasSample(albedos,mask,Leaves,uv-float2(2,0)).a<0.36f)
         discard_fragment();
 }
 #include "MedinaSpray.metal.h"
@@ -156,12 +161,6 @@ inline CutoutPixel sunPixel(Vertex a, device const ObjectData& m, constant ViewD
     medinaSpray::animate(a,m,view);
     float3 p = breezed(positionOf(a.p,m),float2(a.u,a.v),a.mat,m,view);
     return {float4(inLight(p,view.cascades[layer]),1),float2(a.u,a.v),a.mat};
-}
-vertex CutoutPixel sunVertex(uint index [[vertex_id]], uint instance [[instance_id]],
-                        device const Vertex* vertices [[buffer(0)]],
-                        device const ObjectData* objects [[buffer(1)]],
-                        constant ViewData& view [[buffer(2)]], constant uint& layer [[buffer(3)]]) {
-    return sunPixel(vertices[index],objects[instance],view,layer);
 }
 vertex CutoutPixel packedSunVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                                    device const PackedVertex* vertices [[buffer(0)]],
@@ -187,12 +186,6 @@ inline TopPixel topPixel(Vertex a, device const ObjectData& m, constant ViewData
     float3 p = breezed(positionOf(a.p,m),float2(a.u,a.v),a.mat,m,view);
     return {float4(inLight(p,view.cascades[Overhead]),1),
             half3(linearise(saturate(float3(a.c)*m.tint.rgb))),float2(a.u,a.v),a.mat};
-}
-vertex TopPixel topVertex(uint index [[vertex_id]], uint instance [[instance_id]],
-                          device const Vertex* vertices [[buffer(0)]],
-                          device const ObjectData* objects [[buffer(1)]],
-                          constant ViewData& view [[buffer(2)]]) {
-    return topPixel(vertices[index],objects[instance],view);
 }
 vertex TopPixel packedTopVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                                 device const PackedVertex* vertices [[buffer(0)]],
@@ -295,16 +288,10 @@ inline Pixel scenePixel(Vertex v, device const ObjectData& m, constant ViewData&
     }
     return o;
 }
-// Also called directly by the Medina spray compute probe.
+// For the Medina spray compute probe, which reads 48-byte vertices.
 inline Pixel scenePixel(uint index, uint instance, device const Vertex* vertices,
                         device const ObjectData* objects, constant ViewData& view) {
     return scenePixel(vertices[index],objects[instance],view);
-}
-vertex Pixel sceneVertex(uint index [[vertex_id]], uint instance [[instance_id]],
-                         device const Vertex* vertices [[buffer(0)]],
-                         device const ObjectData* objects [[buffer(1)]],
-                         constant ViewData& view [[buffer(2)]]) {
-    return scenePixel(index,instance,vertices,objects,view);
 }
 vertex Pixel packedSceneVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                                device const PackedVertex* vertices [[buffer(0)]],
@@ -329,13 +316,6 @@ inline Pixel recessPixel(Vertex v, device const ObjectData& m, constant ViewData
     if (m.tint.w>=.5f && recessReceiver(o.mat))
         o.recess = 1.f-float(recess[index])*(1.f/255.f);
     return o;
-}
-vertex Pixel recessVertex(uint index [[vertex_id]], uint instance [[instance_id]],
-                          device const Vertex* vertices [[buffer(0)]],
-                          device const ObjectData* objects [[buffer(1)]],
-                          constant ViewData& view [[buffer(2)]],
-                          device const uchar* recess [[buffer(3)]]) {
-    return recessPixel(vertices[index],objects[instance],view,index,recess);
 }
 vertex Pixel packedRecessVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                                 device const PackedVertex* vertices [[buffer(0)]],
@@ -1265,12 +1245,6 @@ inline MirrorPixel mirrorPixel(Vertex a, device const ObjectData& m, constant Vi
     o.pane = night::paneKey(v.pad0,o.mat,o.p+v.eyeTime.xyz,float3(o.n),o.uv,float3(o.base),m.tint.w);
     return o;
 }
-vertex MirrorPixel mirrorVertex(uint index [[vertex_id]], uint instance [[instance_id]],
-                                device const Vertex* vertices [[buffer(0)]],
-                                device const ObjectData* objects [[buffer(1)]],
-                                constant ViewData& v [[buffer(2)]]) {
-    return mirrorPixel(vertices[index],objects[instance],v);
-}
 vertex MirrorPixel packedMirrorVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                                       device const PackedVertex* vertices [[buffer(0)]],
                                       device const ObjectData* objects [[buffer(1)]],
@@ -1400,6 +1374,11 @@ inline StreetExposure streetExposure(texture2d<float> streets, float3 eye, float
     float ground=1.f-smoothstep(height*.38f,max(height,3.f),eye.y);
     float tight=1.f-smoothstep(8.f,28.f,skyRoom.a*32.f);
     return {noon,noon*ground*tight*(1.f-smoothstep(.51f,.92f,skyRoom.r))};
+}
+// One value for the whole frame. lighting() scales the scene and the sky by it,
+// develop() every reflection that does not read that image back.
+inline float cameraGain(texture2d<float> streets, constant ViewData& v) {
+    return streetGain(streetExposure(streets,v.eyeTime.xyz,v.sun.xyz,v.pad0));
 }
 inline void streetIndirect(thread float3& indirect, StreetExposure e, uint m, float ny, bool protectedMaterial) {
     if (e.noon<=0.f || protectedMaterial) return;
@@ -1727,24 +1706,37 @@ float3 localEnvironment(float3 fallback, float3 p, float3 n, float3 r, constant 
 #include "LagoonSpray.metal.h"
 #include "LawnSpray.metal.h"
 #include "Windscreen.metal.h"
+// light already carries the street exposure, so a screen-space hit does too.
+// gain is that exposure, for the sky, probe, local and planar radiance here.
 float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m, float3 base,
                     constant ViewData& v, depth2d<float> depth, texture2d<float> light,
                     texture2d<float> surface, texture2d<float> mirror,
                     depth2d<float> overhead, texture2d<float> localColour, texture2d<float> skySpec,
-                    texture2d<float> probeAtlas, texture2d<float> golden, constant ProbeView& probeView) {
+                    texture2d<float> probeAtlas, texture2d<float> golden, constant ProbeView& probeView,
+                    float gain) {
     float nv = saturate(dot(-ray,n));
     float3 r = reflect(ray,n);
     bool dark=(v.pad0&night::flag)!=0;
     float4 hit = 0;
-    if (m==Water) hit=water::reflected(mirror,ray,r,z,rough,v);
+    // The one mirror pass is drawn about the sea. A lagoon, pool or fountain
+    // stands above that plane and would show the underside of its own banks,
+    // so it traces the screen like the other reflectors. The slack grows with
+    // range because p comes back from the depth buffer.
+    bool planar = m==Water && abs(p.y-v.sun.w)<.1f+.00002f*z;
+    if (planar) {
+        hit=water::reflected(mirror,ray,r,z,rough,v);
+        hit.xyz*=gain;
+    }
     // Most quay pixels are completely covered. Skip the dome in that case.
     float3 sky = 0;
     if (hit.w<.99999f) sky=sceneSky(skySpec,golden,r,v.sun.xyz,v.pad0,rough);
     float3 ground = float3(.112f,.101f,.087f)*(.68f+.32f*saturate(r.y+1));
     if (dark) ground=float3(.014f,.012f,.014f);
     float3 environment = mix(ground,sky,smoothstep(-.16f,.21f,r.y));
-    if (m!=Water && z<240.f) {
+    if (!planar && z<240.f) {
         hit = traceReflection(p,n,r,z,rough,v,depth,light,surface);
+        // Water adds its own sky to the uncovered share below.
+        if (m==Water) hit.xyz*=hit.w;
     }
     if (!dark && (v.pad0&4u) && (m==Paint || m==Glass || m==Facade || m==Chrome) && hit.w<1.f) {
         // Selection is centred on the camera, so limit its use to nearby,
@@ -1763,16 +1755,17 @@ float3 reflectionAt(float3 ray, float z, float3 p, float3 n, float rough, uint m
     // static probe, just as a confirmed screen-space hit does.
     if (m!=Water && z<64.f && hit.w<.98f)
         environment=localEnvironment(environment,p,n,r,v,overhead,localColour);
+    environment*=gain;
     float3 radiance = mix(environment,hit.xyz,hit.w);
     if (m==Water) {
         // The footprint is premultiplied. Open taps see the sky, never the
         // generic brown lower hemisphere used by non-water materials.
-        float3 dome=dark ? sky*float3(.42f,.53f,.67f) : min(sky,float3(3.2f));
+        float3 dome=(dark ? sky*float3(.42f,.53f,.67f) : min(sky,float3(3.2f)))*gain;
         float3 tint=dark ? float3(.89f,.88f,.86f) :
             mix(float3(.57f,.71f,.69f),float3(.74f,.84f,.9f),smoothstep(.05f,.14f,rough));
         radiance=hit.xyz*tint+(1.f-hit.w)*dome*(dark ? float3(1) : tint);
     }
-    if(!dark && (m==Glass || m==Facade)) radiance= min(radiance,float3(.865f,.982f,1.116f))*float3(.80f,.92f,.99f);
+    if(!dark && (m==Glass || m==Facade)) radiance= min(radiance,float3(.865f,.982f,1.116f)*gain)*float3(.80f,.92f,.99f);
     float3 f = fresnel(reflectance(m,base),nv);
     if (m==Water) f=water::fresnel(nv);
     if (m==Paint) f = coatReflection(nv);
@@ -1807,6 +1800,7 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
                         texture2d<float> skySpec [[texture(7)]],
                         texture2d<float> probeAtlas [[texture(8)]],
                         texture2d<float> golden [[texture(9)]],
+                        texture2d<float> streets [[texture(10)]],
                         constant ProbeView& probeView [[buffer(1)]]) {
     uint2 px = uint2(frag.xy);
     float2 uv = frag.xy*v.viewport.zw;
@@ -1818,7 +1812,8 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
         if (vergeWater::road(m) && vergeWater::nearby(v)) {
             float z=eyeDepth(raw,v);
             if (vergeWater::inDepthRange(z,v))
-                vergeWater::reflectFilm(scene,rayAt(uv,v)*z,z,px,v,depth,light,surface,skySpec,golden);
+                vergeWater::reflectFilm(scene,rayAt(uv,v)*z,z,px,v,depth,light,surface,skySpec,golden,
+                                        cameraGain(streets,v));
         }
         if (m==Water || m==Glass || m==Facade || m==Metal || m==Chrome || m==Paint) {
             float4 s = surface.read(px);
@@ -1830,7 +1825,8 @@ fragment float4 develop(float4 frag [[position]], constant ViewData& v [[buffer(
             // Cast iron covers take no screen, probe or sky mirror at all.
             if (!(m==Metal && roadIron::band(s.z)))
                 scene += reflectionAt(normalize(p),z,p,n,s.z,m,paint.rgb,v,depth,light,
-                                      surface,mirror,overhead,localColour,skySpec,probeAtlas,golden,probeView);
+                                      surface,mirror,overhead,localColour,skySpec,probeAtlas,golden,probeView,
+                                      cameraGain(streets,v));
         }
     }
     if (v.pad0&lagoonSpray::flag)

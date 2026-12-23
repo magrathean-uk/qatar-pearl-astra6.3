@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 int main() {
   using namespace pearl;
   using namespace pearl::render;
@@ -75,13 +76,54 @@ int main() {
   frame.dynamic.push_back(front);
   Frame backFrame = rearFrame(frame, frame.dynamic[0], cabin[2], 2);
   View backView(backFrame, 384, 192);
-  DrawList rear;
-  collectRear(backView, {}, frame.dynamic, models, 0, 1, rear);
+  std::vector<Placement> moving;
+  std::array<DrawList, 3> lists;
+  collectRear({nullptr, nullptr, &backView}, {}, frame.dynamic, models, 0, 1,
+              moving, lists);
+  const DrawList &rear = lists[2];
+  assert(lists[0].instances.empty() && lists[1].instances.empty());
   assert(!rear.instances.empty());
   for (const auto &batch : rear.batches)
     assert(batch.mesh != fleet.cabin && batch.mesh != fleet.steering);
   std::printf("rear traffic instances=%zu, cockpit and wheel excluded\n",
               rear.instances.size());
+  // Several mirrors share one walk over the city. Each must get the list that
+  // a walk of its own would give, and nothing from the frame before.
+  std::vector<Placement> fixed;
+  for (uint32_t mesh = 0; mesh < 2; ++mesh)
+    for (int i = 0; i < 24; ++i) {
+      Instance parked = back;
+      parked.mesh = fleet.body[mesh];
+      parked.p = {float(i % 6) * 7 - 17.5f, 0, float(i / 6) * 60 - 40};
+      fixed.push_back(place(parked, models[parked.mesh]));
+    }
+  Visibility::sortByMesh(fixed);
+  std::vector<View> faces;
+  for (int i = 0; i < 3; ++i)
+    faces.emplace_back(rearFrame(frame, frame.dynamic[0], cabin[i], i), 384,
+                       192);
+  std::array<DrawList, 3> together, alone;
+  collectRear({&backView, &backView, &backView}, fixed, frame.dynamic, models, 0,
+              1, moving, together);
+  collectRear({&faces[0], &faces[1], &faces[2]}, fixed, frame.dynamic, models, 0,
+              1, moving, together);
+  for (int i = 0; i < 3; ++i) {
+    std::array<const View *, 3> one{};
+    one[i] = &faces[i];
+    collectRear(one, fixed, frame.dynamic, models, 0, 1, moving, alone);
+    const auto &a = together[i], &b = alone[i];
+    assert(a.instances.size() > 2 && a.instances.size() == b.instances.size() &&
+           a.batches.size() == b.batches.size());
+    assert(!std::memcmp(a.instances.data(), b.instances.data(),
+                        a.instances.size() * sizeof(ObjectData)));
+    for (size_t j = 0; j < a.batches.size(); ++j)
+      assert(a.batches[j].mesh == b.batches[j].mesh &&
+             a.batches[j].first == b.batches[j].first &&
+             a.batches[j].count == b.batches[j].count);
+  }
+  std::printf("shared mirror walk: %zu, %zu and %zu instances\n",
+              together[0].instances.size(), together[1].instances.size(),
+              together[2].instances.size());
   // A fully obscured face must not request a rear render.
   Mesh small;
   auto addQuad = [&](float z, float half, Material material, float u) {
