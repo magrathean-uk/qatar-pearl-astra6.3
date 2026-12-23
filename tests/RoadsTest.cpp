@@ -331,6 +331,30 @@ int main(int argc, char** argv) {
     CHECK(std::fabs(h - 2.34f) < 0.06f, "Street 201 crest %.2f, want 2.34", h);
   }
   auto wayById = [&](int64_t id) -> const Way* { for (const Way& w : map.ways) if (w.id == id) return &w; return nullptr; };
+  // Crossing paths over several carriageways carry a zebra on every one, not only on the first. These mapped nodes near
+  // Medina have no marking tag of their own, so only the path (771845176, 771845177, 914329333, 919258179..182) asks for it.
+  {
+    struct Zebra { int64_t way; Vec3 p; };
+    const Zebra zebras[] = {
+      {1028088157, {118.91f, 0, -126.13f}}, {1028088154, {101.62f, 0, -148.10f}}, {1028088160, {132.00f, 0, -137.65f}},
+      {1034262495, {-21.70f, 0, -11.89f}}, {120647167, {-39.34f, 0, -10.18f}}, {151541747, {-44.03f, 0, 4.29f}},
+      {120647167, {-36.15f, 0, 7.51f}}};
+    for (const Zebra& z : zebras) {
+      const Way* w = wayById(z.way); size_t i = 0;
+      while (w && i < w->pts.size() && std::hypot(w->pts[i].x - z.p.x, w->pts[i].z - z.p.z) > 0.01f) i++;
+      bool found = w && i + 1 < w->pts.size();
+      CHECK(found, "way %lld has no crossing node at %.2f,%.2f", (long long)z.way, z.p.x, z.p.z);
+      if (!found) continue;
+      // both ends of every 0.6 m bar on the 1.1 m pitch across the carriageway
+      Vec3 t = unit(w->pts[i + 1] - w->pts[i]), r{-t.z, 0, t.x};
+      int nb = std::max(1, int(2 * roadHalfWidth(*w) / 1.1f)), painted = 0;
+      for (int b = 0; b < nb; b++) for (float u : {-0.9f, 0.9f}) {
+        Vec3 q = z.p + t * u + r * ((b - 0.5f * (nb - 1)) * 1.1f);
+        painted += !std::isnan(marks.at(q.x, q.z, 0, RoadMark, 0.3f));
+      }
+      CHECK(painted == 2 * nb, "zebra on way %lld at %.2f,%.2f: %d of %d bar ends painted", (long long)z.way, z.p.x, z.p.z, painted, 2 * nb);
+    }
+  }
   // Motion.cpp samples heights only when !closed && (wayHasExplicitHeight || isBridge || isTunnel)
   for (int64_t id : {256499053LL, 256498981LL, 256499042LL, 1301449579LL, 771916795LL, 1301449674LL, 772666892LL, 151542337LL, 162348035LL, 151530852LL, 151530860LL}) {
     const Way* w = wayById(id); CHECK(w, "way %lld missing", (long long)id);

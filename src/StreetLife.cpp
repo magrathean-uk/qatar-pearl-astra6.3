@@ -156,31 +156,25 @@ PoseOut schedule(const World& w, const Person& p, float t) {
   float T = 2 * L / v + cd + p.pa + p.pb;
   float tt = std::fmod(t + p.t0, T); if (tt < 0) tt += T;
   float cyc = std::floor((t + p.t0) / T);
-  float s = 0, dir = 1, walked = 0; bool walking = true; int chat = 0; float turn = -1;
+  float s = 0, dir = 1, walked = 0; bool walking = true; int chat = 0;
+  float turn = -1;  // end pause: progress of the turn, 1 and over once complete; dir stays the arrival direction
   float a1 = stop >= 0 ? stop / v : L / v;
   if (tt < a1) { s = tt * v; walked = s; }
   else if (stop >= 0 && tt < a1 + cd) { s = stop; walked = s; walking = false; chat = 1; }
   else if (tt < L / v + cd) { s = stop >= 0 ? stop + (tt - a1 - cd) * v : tt * v; walked = s; }
   else if (tt < L / v + cd + p.pb) { s = L; walked = L; walking = false; turn = (tt - L / v - cd) / std::min(1.2f, p.pb); }
   else if (tt < 2 * L / v + cd + p.pb) { float q = (tt - L / v - cd - p.pb) * v; s = L - q; walked = L + q; dir = -1; }
-  else { s = 0; walked = 2 * L; walking = false; dir = -1; turn = 1 + (tt - 2 * L / v - cd - p.pb) / std::min(1.2f, p.pa); }
+  else { s = 0; walked = 2 * L; walking = false; dir = -1; turn = (tt - 2 * L / v - cd - p.pb) / std::min(1.2f, p.pa); }
   if (p.mirror) { s = L - s; dir = -dir; }
   Vec3 d; Vec3 c = routeAt(r, s, &d);
-  float yaw = yawOf(d * dir);
-  if (turn >= 0) {  // end pause: turn round over ~1.2 s
-    float a = turn < 1 ? std::min(turn, 1.f) : std::min(turn - 1, 1.f);
-    float y0 = turn < 1 ? yawOf(d * (p.mirror ? -1.f : 1.f)) : yawOf(d * (p.mirror ? 1.f : -1.f));
-    yaw = y0 + kit::PI * sstep(a);
-  }
+  const float heading = yawOf(d * dir);
+  float yaw = heading;
+  if (turn >= 0) yaw += kit::PI * sstep(turn);  // end pause: turn round once over ~1.2 s, then wait facing back
   // keep right, closing in for a conversation
   float latF = 1;
   if (stop >= 0) latF = sstep((std::fabs((p.mirror ? L - s : s) - stop) - 0.2f) / 1.5f);
-  if (turn < 0) c = c + Vec3{std::cos(yawOf(d * dir)), 0, std::sin(yawOf(d * dir))} * (p.lat * latF);
-  else {  // turning: drift across from the arrival side to the departure side, never past the route end
-    float a = turn < 1 ? std::min(turn, 1.f) : std::min(turn - 1, 1.f);
-    float y0 = turn < 1 ? yawOf(d * (p.mirror ? -1.f : 1.f)) : yawOf(d * (p.mirror ? 1.f : -1.f));
-    c = c + Vec3{std::cos(y0), 0, std::sin(y0)} * (p.lat * std::cos(kit::PI * sstep(a)));
-  }
+  // turning: drift across from the arrival side to the departure side, never past the route end
+  c = c + Vec3{std::cos(heading), 0, std::sin(heading)} * (p.lat * (turn < 0 ? latF : std::cos(kit::PI * sstep(turn))));
   // gait amplitude fades in and out over the last/first 0.7 m before a stop
   float amp = 1;
   if (walking) {
