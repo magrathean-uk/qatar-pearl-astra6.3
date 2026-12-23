@@ -117,12 +117,13 @@ int main(int argc, char** argv) {
   if (extended) ok &= drive(witnessed, {6, 2022, 900, 5500, 450, 3200}, true, true);
 
   // The shipped world. On seed 3201 start 7 now takes a shorter, slower
-  // street, so its short check is the 450 m split with the full contact
-  // and hold checks over 120 s. The long check keeps 5 km in 1,200 s.
+  // street, so its short check is the 450 m split and 550 m at 120 s, with
+  // the full contact and hold checks. The recorded run covered 477.8 m and
+  // 641.6 m. The long check keeps 5 km in 1,200 s.
   std::puts("Shipped world");
   for (Journey j : {Journey{9, 3201, 120, 1100, 75, 750},
                     {9, 12345, 120, 1100, 75, 750},
-                    {7, 3201, 120, 450, 75, 450}}) {
+                    {7, 3201, 120, 550, 75, 450}}) {
     if (extended) j = {j.key, j.seed, 1200, 5000, j.splitSeconds, j.splitMetres};
     ok &= drive(shipped, j, true, true);
   }

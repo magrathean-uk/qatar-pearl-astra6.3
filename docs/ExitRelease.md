@@ -124,9 +124,9 @@ The short check keeps the three original journeys on the incident
 geometry at the original thresholds: 750 m at 75 s and 1,100 m at 120 s
 for start 9 on 3201 and 12345, and 450 m at 75 s and 900 m at 120 s for
 start 7 on 3201. On the shipped world it repeats both start 9 journeys
-at the same thresholds. Start 7 on 3201 has the 450 m split at 75 s and
-the hold, hit, gap, overlap, step, braking and fixture checks over 120 s,
-with no further distance target at 120 s. `--long` runs all three
+at the same thresholds. Start 7 on 3201 has the 450 m split at 75 s,
+550 m at 120 s, and the hold, hit, gap, overlap, step, braking and fixture
+checks over 120 s. `--long` runs all three
 starts for 1,200 s with 5,000 m on both worlds and the 900 s start 6 on
 2022 replay on both.
 
@@ -284,7 +284,7 @@ The thresholds, phases, splits, hold cap and diagnostics of
 
 The short check fails only on the incident start 7 on 3201: 473.9 m at 75 s,
 832.2 m at 120 s against 900 m, longest stop 1.15 s, no hits or overlaps. The
-shipped start 7 covers 831.4 m and only has the 450 m split. `--spillback`
+shipped start 7 covers 831.4 m; at that commit it only had the 450 m split. `--spillback`
 reaches 1,467.3 m at 170 s with no stop over 1.15 s, so the 37.83 s hold seen
 on 548cdb2 is gone. With the BrakeWatch call disabled in a diagnostic copy the
 drive falls back to 547.4 m, so BrakeWatch (c091a31, 0c704d1, eb6232a) is

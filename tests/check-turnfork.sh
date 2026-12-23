@@ -13,5 +13,7 @@ if [ -n "${BASE:-}" ]; then
   "${CXX:-c++}" "${flags[@]}" -I"$BASE" -Isrc -DTF_BASELINE -c tests/TurnForkTest.cpp -o "$out/base.o"
   "${CXX:-c++}" "${flags[@]}" -Isrc "$out/base.o" src/Map.cpp -o "$out/base"
   echo "baseline:"; "$out/base"
+else
+  echo "SKIPPED the baseline control: BASE is not set"
 fi
 echo "with hook:"; "$out/fix"

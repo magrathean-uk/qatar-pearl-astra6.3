@@ -12,6 +12,8 @@ if [ -f srcbase/Motion.cpp ]; then
   "${CXX:-c++}" "${flags[@]}" -DER_BASELINE -Isrcbase -Isrc -fno-access-control -c tests/EntryRaceTest.cpp -o "$out/base.o"
   "${CXX:-c++}" "${flags[@]}" -Isrc "$out/base.o" src/Map.cpp -o "$out/base"
   echo "baseline:"; "$out/base"
+else
+  echo "SKIPPED the baseline control: srcbase/Motion.cpp is missing"
 fi
 "${CXX:-c++}" "${flags[@]}" -Isrc -fno-access-control -c tests/EntryRaceTest.cpp -o "$out/probe.o"
 "${CXX:-c++}" "${flags[@]}" -Isrc "$out/probe.o" src/Map.cpp -o "$out/check"
