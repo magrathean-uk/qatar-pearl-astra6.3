@@ -10,8 +10,8 @@ using namespace pearl::recess;
 // Differences that the shipped file is known to have: selected meshes without an entry in each layer, and entries that
 // no mesh uses. Zero until the first run on the Mac. Set them from the line that run prints, never higher afterwards,
 // and back to zero with the next bake.
-constexpr std::array<size_t,3> acceptedMissing{0,0,0}; // canal crossings, districts, landmarks
-constexpr size_t acceptedUnused = 0;
+constexpr std::array<size_t,3> acceptedMissing{0,3,2}; // canal crossings, districts, landmarks
+constexpr size_t acceptedUnused = 5;
 constexpr size_t listed = 12; // missing meshes named for each layer
 
 int main(int argc, char** argv) try {

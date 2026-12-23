@@ -130,7 +130,7 @@ static void feelChecks(NSWindow *w, PearlView *v) {
   run(600);
   check(away(e.motion.player(), freed) < .02f, "and holds it there");
   restart(w);
-  check(away(e.motion.player(), e.locations[7]) < .02f, "Shift-Delete returns to start 8");
+  check(away(e.motion.player(), e.locations[0]) < .02f, "Shift-Delete returns to the last numbered start");
 
   // P off: brakes to rest and holds.
   tap(w, demo);
