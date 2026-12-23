@@ -306,7 +306,7 @@ osmium==4.4.0 \
     --hash=sha256:ebbe2670ba41ce97074ca907307973afcab793cf094710fe510f7c4026275c96 \
     --hash=sha256:ec050e3bf45ee797b8e298760da550c619bfc963b12ca81c3176e2444d924794 \
     --hash=sha256:ecafde45fe14ee68ac6090745b797aecc907dc7daa2ea4d33ebd568b37aa9733
-    # via -r /tmp/claude-0/s/211563832364/scratchpad/pip/in.txt
+    # direct
 requests==2.34.2 \
     --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0 \
     --hash=sha256:f288924cae4e29463698d6d60bc6a4da69c89185ad1e0bcc4104f584e960b9ed
@@ -376,7 +376,7 @@ shapely==2.2.0 \
     --hash=sha256:f8cd733a66a2a10f461a70dde9fad7b2b62c6a48c7a66cea57ee6f1cd9f2bd2f \
     --hash=sha256:fdb599ec540cea5b635ac47bf24fca4cdfd1c39730ffc0b6cf0d2666b0dd9a33 \
     --hash=sha256:ff9e87b534edf35af65758fafb31ad3b797354cba9323899e263f450c69a2ff2
-    # via -r /tmp/claude-0/s/211563832364/scratchpad/pip/in.txt
+    # direct
 urllib3==2.8.1 \
     --hash=sha256:12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435 \
     --hash=sha256:e7d3300530d62cdca7358781619e2d9ec169098e948ec0a2c5bef45b652f6b95
