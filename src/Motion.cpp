@@ -3413,10 +3413,14 @@ struct Motion::Impl {
         // A ring exit with no room ahead: go round again rather than stop on the ring (Marsa Malaz, exit 13889 to 4062
         // at -380,-626: ring car 11 stood on 5380 for its queued exit and the ring, whose 4058/4059 loop feeds that same
         // exit queue, locked behind it). The ring continuation is fixed, so no random draw.
-        if (o.yielding && paths[c.path].ring && !paths[c.path].conn && c.nextConn >= 0 && !paths[c.nextConn].ring &&
-            noRoom(d, c.nextConn, B)) {
+        if (o.yielding && paths[c.path].ring && !paths[c.path].conn && c.nextConn >= 0 && !paths[c.nextConn].ring) {
+          // noRoom writes roomDbg even when it finds room (-1, the Cruiser). Keep the index that belongs to whyDbg, or
+          // a car held by another car on a conflicting turn is recorded as waiting on the Cruiser (dependency).
+          const int blocker = roomDbg;
+          const bool full = noRoom(d, c.nextConn, B);
+          roomDbg = blocker;
           int r = -1;
-          for (int n : paths[c.path].nexts) if (paths[n].ring && (r < 0 || std::fabs(paths[n].turn) < std::fabs(paths[r].turn))) r = n;
+          if (full) for (int n : paths[c.path].nexts) if (paths[n].ring && (r < 0 || std::fabs(paths[n].turn) < std::fabs(paths[r].turn))) r = n;
           if (r >= 0) { c.nextConn = d.nextConn = r; o = evalDrv(d, B, false, 0, 0); }
         }
         leaveQueue(c, d, o, B);
@@ -3753,6 +3757,7 @@ Motion& Motion::operator=(Motion&&) noexcept = default;
 void Motion::init(const MapData& map) { m->init(map); }
 void Motion::reset(Vec3 position, float yaw) {
   m->medinaTicks = 0;
+  m->simTime = 0;  // timed rules compare differences of this float: its rounding must not depend on earlier drives
   m->thirdWaitReset();  // ThirdWait.inl: no episode survives a reset
   m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->passHolds.clear(); m->backMarks.clear(); m->spawnT = 0;
   m->mergeGridCommits.clear();  // a new trip reuses car ids: no hold commits carry over (MergeGrid.inl)

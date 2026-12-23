@@ -63,6 +63,34 @@ static MapData city() {
   rect(m, -340, 5, -280, 13, "natural", "water");  // canal under the low end of the bridge x=-300; long edges cross the deck off-centre (added last: keeps way ids)
   return m;
 }
+// Roundabout r=20 at the origin inside a two-way block loop. At each of its four nodes a one-way exit leaves ahead along
+// the travel direction and a one-way entry arrives from the far side, so every entry turn crosses the exit turn.
+static MapData crossingRing() {
+  MapData m; std::vector<Vec3> ring;
+  for (int k = 0; k < 16; k++) { float a = 3.14159265f * k / 8; ring.push_back(P(20 * std::cos(a), 20 * std::sin(a))); }
+  m.ways.push_back(mk(ring, {{"highway", "residential"}, {"junction", "roundabout"}}, true));
+  for (auto [x, z] : {std::pair{1.f, 0.f}, {0.f, -1.f}, {-1.f, 0.f}, {0.f, 1.f}}) {  // outward; (z, -x) is the ring's travel direction
+    m.ways.push_back(mk({P(20 * x, 20 * z), P(100 * x + 80 * z, 100 * z - 80 * x)}, {{"highway", "residential"}, {"oneway", "yes"}}));
+    m.ways.push_back(mk({P(100 * x - 80 * z, 100 * z + 80 * x), P(20 * x, 20 * z)}, {{"highway", "residential"}, {"oneway", "yes"}}));
+  }
+  m.ways.push_back(mk({P(100, 80), P(100, -80), P(100, -100), P(80, -100), P(-80, -100), P(-100, -100), P(-100, -80), P(-100, 80), P(-100, 100),
+                       P(-80, 100), P(80, 100), P(100, 100)}, {{"highway", "residential"}}, true));
+  return m;
+}
+// One-way circuit with a side road that lands between the two lanes of the main road at the origin: the junction shape
+// whose merge holds are timed by the traffic clock (src/MergeGrid.inl).
+static MapData mergeCircuit() {
+  MapData m;
+  m.ways.push_back(mk({P(-200, 0), P(0, 0)}, {{"highway", "primary"}, {"lanes", "2"}, {"oneway", "yes"}}));
+  m.ways.push_back(mk({P(0, 0), P(200, 0)}, {{"highway", "primary"}, {"lanes", "2"}, {"oneway", "yes"}}));
+  m.ways.push_back(mk({P(200, 0), P(200, 160), P(-160, 160), P(-200, 160), P(-200, 0)}, {{"highway", "primary"}, {"lanes", "2"}, {"oneway", "yes"}}));
+  m.ways.push_back(mk({P(-160, 160), P(-160, 64), P(0, 0)}, {{"highway", "residential"}, {"oneway", "yes"}}));
+  return m;
+}
+static size_t countOf(const std::string& text, const char* what) {
+  size_t n = 0; for (size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) n++;
+  return n;
+}
 struct Sim {
   Motion mo; MapData map;
   explicit Sim(bool traffic = false) { map = city(); mo.init(map); mo.setTrafficDensity(traffic ? 1.0f : 0.0f); }
@@ -472,6 +500,37 @@ int main() {
       CHECK(minZ > -60.0f + 2.0f, "%s car passed the closed gate (z %.2f)", ap ? "autopilot" : "manual", minZ);
       CHECK(ap ? mo.telemetry().hits == 0 : mo.telemetry().hits > 0, "gate hits %d", mo.telemetry().hits);
     }
+  }
+  // 13. a car held at a roundabout exit waits on the car that blocks it. The player stands on the central island, clear
+  // of every lane and turn, so no car can truthfully be waiting for it (id 4294967295 in the wait lines of debugState).
+  {
+    MapData m = crossingRing(); Motion mo; mo.init(m); mo.setTrafficDensity(2.0f); mo.reset(P(0, 0), 0);
+    size_t onPlayer = 0, heldByTurn = 0, maxN = 0;
+    for (int i = 0; i < 180 * 30; i++) {
+      mo.step(1.0f / 30, Controls{}); maxN = std::max(maxN, mo.traffic().size());
+      const std::string state = mo.debugState();
+      onPlayer += countOf(state, " on 4294967295 "); heldByTurn += countOf(state, " why=10");  // 100000 + occupied turn
+    }
+    std::printf("ring exits: max %zu cars, %zu samples held by an occupied turn, %zu recorded as waiting for the player\n", maxN, heldByTurn, onPlayer);
+    CHECK(maxN >= 6, "ring population %zu", maxN);
+    CHECK(onPlayer == 0, "%zu samples wait for a player nobody can meet", onPlayer);
+  }
+  // 14. a reset restarts the drive exactly: the same start and seed give the same traffic after an earlier drive
+  {
+    MapData m = mergeCircuit(); Motion mo; mo.init(m); mo.setTrafficDensity(2.0f);
+    auto drive = [&] {
+      std::vector<float> trace; mo.reset(P(0, -30), 0);
+      for (int i = 0; i < 180 * 30; i++) {
+        mo.step(1.0f / 30, Controls{});
+        for (const TrafficCar& c : mo.traffic()) trace.insert(trace.end(), {float(c.id), c.pose.p.x, c.pose.p.z, c.pose.speed});
+      }
+      return trace;
+    };
+    const std::vector<float> first = drive(), again = drive();
+    size_t same = 0; while (same < first.size() && same < again.size() && first[same] == again[same]) same++;
+    std::printf("reset replay: %zu car samples, identical for %zu\n", first.size() / 4, same / 4);
+    CHECK(!first.empty(), "no traffic on the merge circuit");
+    CHECK(first == again, "drive after a reset differs from car sample %zu of %zu", same / 4, first.size() / 4);
   }
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
