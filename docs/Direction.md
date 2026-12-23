@@ -1,6 +1,6 @@
 # The Pearl from the road
 
-The real driver view is docs/ref/Qanat-reference.jpg. The approved two-way framing is docs/ref/Qanat-driver-mock.png. Aim for convincing daylight at driver height on the whole road, with the stitched dash edge and a narrow, reflective off-white hood meeting the bottom of the picture. No overlay. All nine keys are in assets/spawns.txt. A stitched survey of 49 representative frames, named NN_SSSS.jpg by video number and second, is available locally under /Volumes/4TB/dev/assets/the-pearl-qatar/survey/stills. The source videos and their chapters are in docs/ref/The-Pearl-footage.md. Treat the mock's reverse view as inferred.
+The real driver view is [video 01 at 04:50](https://www.youtube.com/watch?v=tE02YjCLSuM&t=290s). The approved two-way framing is docs/ref/Qanat-driver-mock.png. Aim for convincing daylight at driver height on the whole road, with the stitched dash edge and a narrow, reflective off-white hood meeting the bottom of the picture. No overlay. All nine keys are in assets/spawns.txt. A stitched survey of 49 representative frames, named NN_SSSS.jpg by video number and second, is available locally under /Volumes/4TB/dev/assets/the-pearl-qatar/survey/stills. The source videos and their chapters are in docs/ref/The-Pearl-footage.md. Treat the mock's reverse view as inferred.
 
 ## Key 1
 
@@ -10,7 +10,7 @@ Building 10711129 on the left at the start has a 79 m road-facing wall from -408
 
 ## Key 2
 
-See 03_3120, 03_3175, 03_3200, 03_3255 and docs/ref/Abraj-approach.jpg. Pearl Boulevard eastbound way 151542340 continues into 151542337. The two tapering towers framing it are OSM 539858476 and 548147178. Their podiums and the curved double-arch cable-stayed Gewan road bridge in front of them must read clearly. Use the actual bridge alignment 1034237765 and the published building heights. See Survey.md. Do not duplicate it with the path layer. Keep the road drivable underneath.
+See 03_3120, 03_3175, 03_3200, 03_3255 and video 03 at 52:55 in the [footage index](ref/The-Pearl-footage.md). Pearl Boulevard eastbound way 151542340 continues into 151542337. The two tapering towers framing it are OSM 539858476 and 548147178. Their podiums and the curved double-arch cable-stayed Gewan road bridge in front of them must read clearly. Use the actual bridge alignment 1034237765 and the published building heights. See Survey.md. Do not duplicate it with the path layer. Keep the road drivable underneath.
 
 ## Districts
 

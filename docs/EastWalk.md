@@ -74,7 +74,7 @@ Run `bash tests/check-eastwalk.sh` in a Linux stage with src, tests and assets/p
 - band stations, the open lawn break, the ends, the open crossing at s 2530, the budget and the coverage;
 - the end section: the 2627 joint, the strip to 2678, the lane width and grass gap behind the sign, nothing within 0.5 m of either sign foot, and fallback to the old layer with 1293795419 moved or absent, and to the short plan with path 911504874 changed.
 
-`bash tests/check-endwalk.sh` runs check-eastwalk, check-parkpetals and check-terrain in parallel under `ulimit -v 2700000` and a 200 s timeout each.
+`bash tests/run-endwalk.sh` runs check-eastwalk, check-parkpetals and check-terrain in parallel under `ulimit -v 2700000` and a 200 s timeout each.
 
 ## Known conflicts
 

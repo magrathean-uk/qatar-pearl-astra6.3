@@ -29,6 +29,6 @@ Run `bash tests/check-parkchat.sh` in a Linux stage with src/, the test, tests/c
 - The test checks distinct outfits, varied scales, separation of at least 0.86 m and movement of no more than 4 m.
 - A moved park vertex, a shortened boulevard leg, a missing leisure tag or an empty map removes the group, including after a StreetLife rebuild.
 
-The script then runs tests/check-streetlife.sh.
+With `--adjacent` the script then runs tests/check-streetlife.sh.
 
 The tree the cameras placed at 944.08, -139.85 is not in the Landscape layer; nothing stands within 4.88 m of the group in the scene.

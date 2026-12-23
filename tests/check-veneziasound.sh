@@ -2,9 +2,11 @@
 # Venezia sound: build with warnings as errors, render from synthetic simulator clips (no assets), and check format,
 # loudness, peak, head and tail silence, cut smoothness, picture sync of every driving clip, determinism, that the
 # static shots' capture audio is ignored, other frame-rate suffixes, and refusal of missing or wrong clips.
+# --adjacent also checks the Bahriya mix, which shares the generator.
 # VENEZIA_OUT=dir keeps the outputs; otherwise a temporary directory is used.
 set -eu
 cd "$(dirname "$0")/.."
+if (( $# > 1 )) || [[ $# == 1 && $1 != --adjacent ]]; then exit 2; fi
 if [ -n "${VENEZIA_OUT:-}" ]; then out=$VENEZIA_OUT; mkdir -p "$out"; keep=1
 else out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-venezia.XXXXXX"); keep=0; fi
 cleanup() { [ "$keep" = 1 ] || rm -rf "$out"; }
@@ -69,5 +71,5 @@ grep -q 'nobili-30.wav: missing' "$out/err.txt" || fail "missing clip message"
 if "$out/venezia-sound" "$out/rate" "$out/x.wav" > /dev/null 2> "$out/err.txt"; then fail "accepted 44.1 kHz"; fi
 grep -q '48000 Hz' "$out/err.txt" || fail "rate message"
 echo 'Venezia sound checks passed'
-# The optional Bahriya mix shares this generator.
+[[ ${1:-} == --adjacent ]] || exit 0
 bash tests/check-bahriyasound.sh

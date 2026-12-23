@@ -148,7 +148,7 @@ txt(
     a, 68, "Q A T A R     /     D R I V I N G   G U I D E", 15, amber, w=650, space=1.45
 )
 txt(a - 3, 160, "The Pearl", 84, white, "Baskerville", 400, -1.75)
-txt(a, 208, "Land Cruiser 300", 26, aqua, w=500)
+txt(a, 208, "Drive a large four-by-four", 26, aqua, w=450)
 line(a, 250, e, 250, "#427078", 1.5)
 txt(a, 300, "STARTING POINTS", 16, amber, w=650, space=3)
 txt(e, 300, "PRESS 1–9 OR 0", 14, aqua, w=500, space=2, anchor="end")

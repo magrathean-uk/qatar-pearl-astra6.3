@@ -17,6 +17,10 @@
 using namespace pearl;
 namespace {
 constexpr float dt = 1.f / 120.f, deg = 180.f / tour::pi;
+// Two traffic cars count as overlapping when their drawn bodies meet by more than this, in metres.
+constexpr float overlapTolerance = 0;
+// Least distance of the 90 s hands-free drive from key 1. Without it a car that keeps moving but gets nowhere passes.
+constexpr float minPilotMetres = 480;
 int failures = 0;
 bool debug = false;
 void check(bool ok, const char *what, const char *label) {
@@ -36,19 +40,19 @@ enum class Mode { OldTour, Tour, Pilot };
 const char *name(Mode m) { return m == Mode::OldTour ? "old T" : m == Mode::Tour ? "T" : "P"; }
 struct Result {
   float metres = 0, playerStill = 0, trafficStill = 0, slam = 0;
+  float trafficGap = 100;
   int hits = 0, overlaps = 0, slams = 0; bool pastJunction = false;
 };
-bool overlap(const Pose &a, CarDims da, const Pose &b, CarDims db) {
-  auto axes = [](float yaw, float ax[2][2]) { ax[0][0] = std::sin(yaw); ax[0][1] = -std::cos(yaw); ax[1][0] = std::cos(yaw); ax[1][1] = std::sin(yaw); };
-  float A[2][2], B[2][2]; axes(a.yaw, A); axes(b.yaw, B);
-  float hA[2] = {da.length * .5f - .2f, da.width * .5f - .1f}, hB[2] = {db.length * .5f - .2f, db.width * .5f - .1f};
-  float dx = b.p.x - a.p.x, dz = b.p.z - a.p.z;
-  for (int k = 0; k < 4; k++) {
-    float *ax = k < 2 ? A[k] : B[k - 2], ra = 0, rb = 0;
-    for (int i = 0; i < 2; i++) { ra += hA[i] * std::fabs(A[i][0] * ax[0] + A[i][1] * ax[1]); rb += hB[i] * std::fabs(B[i][0] * ax[0] + B[i][1] * ax[1]); }
-    if (std::fabs(dx * ax[0] + dz * ax[1]) > ra + rb) return false;
+// Gap between two bodies as full-sized oriented rectangles, negative when they overlap (as in QueueRecoveryTest.cpp).
+float separation(const Pose &a, CarDims ad, const Pose &b, CarDims bd) {
+  Vec3 af = forward(a.yaw), ar = right(a.yaw), bf = forward(b.yaw), br = right(b.yaw);
+  float gap = -100;
+  for (Vec3 axis : {af, ar, bf, br}) {
+    float spanA = ad.length * std::fabs(dot(axis, af)) + ad.width * std::fabs(dot(axis, ar));
+    float spanB = bd.length * std::fabs(dot(axis, bf)) + bd.width * std::fabs(dot(axis, br));
+    gap = std::max(gap, std::fabs(dot(b.p - a.p, axis)) - (spanA + spanB) * 0.5f);
   }
-  return true;
+  return gap;
 }
 // Junction where the gridlock formed (the old tour held the player there after the canal).
 constexpr float jx = -300.f, jz = -940.6f;
@@ -90,14 +94,18 @@ Result drive(Motion &m, Pose s, Mode mode, float delay, float seconds, const cha
         if (dec > 9.6f) { ++r.slams; r.slam = std::max(r.slam, dec); }
       }
       lastV[id] = q.speed;
-      for (size_t b = a + 1; b < tr.size(); ++b)
-        if (std::fabs(q.p.y - tr[b].pose.p.y) < 2.5f && overlap(q, carDims(tr[a].style), tr[b].pose, carDims(tr[b].style))) {
+      for (size_t b = a + 1; b < tr.size(); ++b) {
+        if (std::fabs(q.p.y - tr[b].pose.p.y) >= 2.5f || length(q.p - tr[b].pose.p) > 12) continue;
+        const float gap = separation(q, carDims(tr[a].style), tr[b].pose, carDims(tr[b].style));
+        r.trafficGap = std::min(r.trafficGap, gap);
+        if (gap < -overlapTolerance) {
           if (debug && !r.overlaps)
             std::printf("[%s] overlap t=%.1f ids %u (%.1f,%.1f yaw %.0f v %.1f) and %u (%.1f,%.1f yaw %.0f v %.1f)\n%s", label, t, id,
                         q.p.x, q.p.z, q.yaw * deg, q.speed, tr[b].id, tr[b].pose.p.x, tr[b].pose.p.z, tr[b].pose.yaw * deg,
                         tr[b].pose.speed, m.debugState().c_str());
           ++r.overlaps;
         }
+      }
     }
     if (debug && !dumped && (playerRun > 15 || r.trafficStill > 30)) {
       dumped = true;
@@ -106,15 +114,16 @@ Result drive(Motion &m, Pose s, Mode mode, float delay, float seconds, const cha
   }
   r.hits = m.telemetry().hits; r.metres = m.telemetry().odometer;
   std::printf("%-26s %6.1f m, hits %d, player standstill %4.1f s, traffic standstill near %4.1f s, past junction %d, "
-              "traffic overlaps %d, slams %d (peak %.1f m/s2)\n", label, r.metres, r.hits, r.playerStill, r.trafficStill,
-              int(r.pastJunction), r.overlaps, r.slams, r.slam);
+              "traffic overlaps %d (closest %.3f m), slams %d (peak %.1f m/s2)\n", label, r.metres, r.hits, r.playerStill, r.trafficStill,
+              int(r.pastJunction), r.overlaps, r.trafficGap, r.slams, r.slam);
   return r;
 }
 void verdict(const Result &r, Mode mode, const char *label) {
   check(r.hits == 0, "player collided", label);
   check(r.playerStill < 20.f, "player held over 20 s (gridlock)", label);
   check(r.trafficStill < 45.f, "traffic car near the player stood over 45 s (gridlock)", label);
-  check(r.overlaps == 0, "traffic cars overlapped", label);
+  check(r.overlaps == 0, "traffic bodies overlapped at full size", label);
+  if (mode == Mode::Pilot) check(r.metres >= minPilotMetres, "hands-free drive covered too little ground", label);
   check(r.slams == 0, "traffic braked harder than 9.6 m/s2 between ticks", label);
   if (mode != Mode::Pilot) check(r.pastJunction, "tour never got past the Qanat junction", label);
 }

@@ -74,7 +74,7 @@ The rows now continue past s 2648.4 to the splitter nose at the fountain roundab
 - **Registration.** The tail (`kTail`) must match its id, node count, end nodes to 5 cm, road, oneway, highway, lanes, lane width and surface tags, carry no bridge, tunnel or junction tag, appear exactly once and start on the last node of 151530016. If it does, the median and the station frame extend from kEast1 (2662) to kLast1 (2752). Otherwise only the rows beyond s 2662 are skipped and counted in `stats().unreached`, and the original stretch stays exactly as it was. The first new date at 2659.3 lies inside the original stretch and is always placed.
 - **Generic planting.** On the shipped map the reach retires 85 generic kit instances (plants, lamps and low pieces) with their Motion solids. Nothing else is touched.
 
-Linux (`bash tests/check-lastdates.sh`, Hostman):
+Linux (`bash tests/run-lastdates.sh`, Hostman):
 
 | Measurement | Result |
 | --- | ---: |

@@ -22,6 +22,9 @@ python3 -B "$src/frames.py" "$1" "$2" --renders "${4:-builds/preview3/survey}" -
     umask 077
     cd "$SCRATCH/pearl-vision"
     work=$(mktemp -d "$PWD/run-XXXXXXXX")
+    # The folder holds copies of the survey stills, so it goes once the results are sent. A failed run keeps it.
+    kept() { if (( $? )); then echo "Failed. The stills and logs of this run are still in $work" >&2; fi; }
+    trap kept EXIT
     echo "Staging $work" >&2
     tar -xf - -C "$work"
     if [[ "$mode" == seg || ! -s packages.txt ]]; then bash "$work/src/prepare.sh" seg >&2; fi
@@ -32,5 +35,6 @@ python3 -B "$src/frames.py" "$1" "$2" --renders "${4:-builds/preview3/survey}" -
     fi
     tail -12 "$work/slurm.log" >&2
     cp packages.txt "$work/results/"
-    tar -cf - -C "$work/results" .'"'" |
+    tar -cf - -C "$work/results" .
+    rm -rf "$work"'"'" |
     tar -xf - -C "$3"

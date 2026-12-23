@@ -80,18 +80,39 @@ struct Sim {
     for (float t = 0; t < secs; t += dt) mo.step(dt, f(mo));
   }
 };
-static bool obbOverlap(const Pose& a, CarDims da, const Pose& b, CarDims db) {
-  auto axes = [](float yaw, float ax[2][2]) { ax[0][0] = std::sin(yaw); ax[0][1] = -std::cos(yaw); ax[1][0] = std::cos(yaw); ax[1][1] = std::sin(yaw); };
-  float A[2][2], B[2][2]; axes(a.yaw, A); axes(b.yaw, B);
-  float hA[2] = {da.length * 0.5f - 0.2f, da.width * 0.5f - 0.1f}, hB[2] = {db.length * 0.5f - 0.2f, db.width * 0.5f - 0.1f};
-  float dx = b.p.x - a.p.x, dz = b.p.z - a.p.z;
-  for (int k = 0; k < 4; k++) {
-    float* ax = k < 2 ? A[k] : B[k - 2];
-    float ra = 0, rb = 0; for (int i = 0; i < 2; i++) { ra += hA[i] * std::fabs(A[i][0] * ax[0] + A[i][1] * ax[1]); rb += hB[i] * std::fabs(B[i][0] * ax[0] + B[i][1] * ax[1]); }
-    if (std::fabs(dx * ax[0] + dz * ax[1]) > ra + rb) return false;
+// Gap between two bodies as full-sized oriented rectangles, negative when they overlap (as in QueueRecoveryTest.cpp).
+static float separation(const Pose& a, CarDims ad, const Pose& b, CarDims bd) {
+  Vec3 af = forward(a.yaw), ar = right(a.yaw), bf = forward(b.yaw), br = right(b.yaw);
+  if (length(b.p - a.p) > 12) return 100;  // longer than any two bodies reach
+  float gap = -100;
+  for (Vec3 axis : {af, ar, bf, br}) {
+    float spanA = ad.length * std::fabs(dot(axis, af)) + ad.width * std::fabs(dot(axis, ar));
+    float spanB = bd.length * std::fabs(dot(axis, bf)) + bd.width * std::fabs(dot(axis, br));
+    gap = std::max(gap, std::fabs(dot(b.p - a.p, axis)) - (spanA + spanB) * 0.5f);
   }
-  return true;
+  return gap;
 }
+// Traffic counts as overlapping when the drawn bodies meet by more than this, in metres.
+constexpr float overlapTolerance = 0;
+// A blind drive into traffic presses the bodies together before the contact is resolved. Deeper than this is a body
+// inside another, and that may last for fewer than maxPressed steps of the app (0.13 s).
+constexpr float pressTolerance = 0.2f;
+constexpr size_t maxPressed = 16;
+constexpr CarDims cruiser{4.95f, 1.98f};
+// The app always steps at 1/120 s and traffic takes the whole step, so every case with traffic or the autopilot runs at
+// that rate. The player's vehicle is substepped, so the manual cases may use a longer step.
+constexpr float appStep = 1.0f / 120;
+struct Overlaps {  // over all pairs of traffic cars
+  size_t samples = 0; float closest = 100;
+  void add(const std::vector<TrafficCar>& tr, float t) {
+    for (size_t i = 0; i < tr.size(); i++) for (size_t j = i + 1; j < tr.size(); j++) {
+      const float gap = separation(tr[i].pose, carDims(tr[i].style), tr[j].pose, carDims(tr[j].style));
+      closest = std::min(closest, gap);
+      if (gap < -overlapTolerance && samples++ < 4)
+        std::printf("  overlap %.3f m t=%.1f A(%.1f,%.1f yaw %.2f v %.1f) B(%.1f,%.1f yaw %.2f v %.1f)\n", -gap, t, tr[i].pose.p.x, tr[i].pose.p.z, tr[i].pose.yaw, tr[i].pose.speed, tr[j].pose.p.x, tr[j].pose.p.z, tr[j].pose.yaw, tr[j].pose.speed);
+    }
+  }
+};
 
 int main() {
   // 1. acceleration, braking, top speed on the dyno straight
@@ -232,34 +253,34 @@ int main() {
   {
     Sim s(true); Pose sp = s.mo.spawnNear(P(75, 150), 3.14159265f / 2); s.mo.reset(sp.p, sp.yaw);
     auto t0 = std::chrono::steady_clock::now();
-    size_t maxN = 0, off = 0, samples = 0, overlaps = 0, playerOverlaps = 0; float vsum = 0; size_t vn = 0;
+    size_t maxN = 0, off = 0, samples = 0; Overlaps overlaps, player; float vsum = 0; size_t vn = 0;
     float minDistPlayer = 1e9;
-    for (float t = 0; t < 180; t += 1.0f / 30) {
-      s.mo.step(1.0f / 30, Controls{});  // player stays put in his lane, brake off but speed 0 (rolling resistance holds)
-      auto& tr = s.mo.traffic(); maxN = std::max(maxN, tr.size());
+    for (float t = 0; t < 180; t += appStep) {
+      s.mo.step(appStep, Controls{});  // player stays put in his lane, brake off but speed 0 (rolling resistance holds)
+      auto& tr = s.mo.traffic(); maxN = std::max(maxN, tr.size()); overlaps.add(tr, t);
       for (size_t i = 0; i < tr.size(); i++) {
         samples++; if (!s.mo.onRoad(tr[i].pose.p)) off++;
         vsum += tr[i].pose.speed; vn++;
-        if (obbOverlap(tr[i].pose, carDims(tr[i].style), s.mo.player(), CarDims{4.95f, 1.98f})) playerOverlaps++;
+        const float gap = separation(tr[i].pose, carDims(tr[i].style), s.mo.player(), cruiser);
+        player.closest = std::min(player.closest, gap); if (gap < -overlapTolerance) player.samples++;
         minDistPlayer = std::min(minDistPlayer, std::hypot(tr[i].pose.p.x - s.mo.player().p.x, tr[i].pose.p.z - s.mo.player().p.z));
-        for (size_t j = i + 1; j < tr.size(); j++) if (obbOverlap(tr[i].pose, carDims(tr[i].style), tr[j].pose, carDims(tr[j].style))) { if (overlaps++ < 4) std::printf("  overlap t=%.1f A(%.1f,%.1f yaw %.2f v %.1f) B(%.1f,%.1f yaw %.2f v %.1f)\n", t, tr[i].pose.p.x, tr[i].pose.p.z, tr[i].pose.yaw, tr[i].pose.speed, tr[j].pose.p.x, tr[j].pose.p.z, tr[j].pose.yaw, tr[j].pose.speed); }
       }
     }
-    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / (180 * 30);
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / (180 * 120);
     std::printf("step cost with traffic + checks %.3f ms\n", ms);
-    std::printf("traffic: max %zu cars, off-road %zu/%zu, avg speed %.2f, car-car overlaps %zu, player overlaps %zu, min dist %.2f\n", maxN, off, samples, vn ? vsum / vn : 0, overlaps, playerOverlaps, minDistPlayer);
+    std::printf("traffic: max %zu cars, off-road %zu/%zu, avg speed %.2f, car-car overlaps %zu (closest %.3f m), player overlaps %zu (closest %.3f m), min dist %.2f\n", maxN, off, samples, vn ? vsum / vn : 0, overlaps.samples, overlaps.closest, player.samples, player.closest, minDistPlayer);
     CHECK(maxN >= 6, "population %zu", maxN);
     CHECK(off * 100 <= samples, "traffic off road %zu/%zu", off, samples);
-    CHECK(overlaps == 0, "car-car overlaps %zu", overlaps);
-    CHECK(playerOverlaps == 0, "traffic ran into the player %zu", playerOverlaps);
+    CHECK(overlaps.samples == 0, "car-car overlaps %zu, deepest %.3f m", overlaps.samples, -overlaps.closest);
+    CHECK(player.samples == 0, "traffic ran into the player %zu, deepest %.3f m", player.samples, -player.closest);
     CHECK(vn && vsum / vn > 1.5f, "traffic flows");
   }
   // 7. autopilot drives the route, with traffic, through junctions
   {
     Sim s(true); Pose sp = s.mo.spawnNear(P(-140, 3), 3.14159265f / 2); s.mo.reset(sp.p, sp.yaw);
     Pose p0 = s.mo.player(); size_t on = 0, n = 0; float maxLat = 0, dist = 0, maxSpeed = 0; Vec3 prev = p0.p; float yawAcc = 0, yprev = p0.yaw;
-    for (float t = 0; t < 150; t += 1.0f / 60) {
-      Controls c = s.mo.autopilot(); s.mo.step(1.0f / 60, c);
+    for (float t = 0; t < 150; t += appStep) {
+      Controls c = s.mo.autopilot(); s.mo.step(appStep, c);
       Pose p = s.mo.player(); n++; if (s.mo.onRoad(p.p)) on++;
       if (s.mo.telemetry().collided) { double nd = 1e9; for (auto& q : s.mo.traffic()) nd = std::min(nd, (double)std::hypot(q.pose.p.x - p.p.x, q.pose.p.z - p.p.z)); std::printf("  autopilot hit t=%.1f at (%.1f,%.1f) yaw %.2f v %.1f impact %.2f nearest traffic %.1f\n", t, p.p.x, p.p.z, p.yaw, p.speed, s.mo.telemetry().impact, nd); }
       maxLat = std::max(maxLat, std::fabs(s.mo.telemetry().latG)); maxSpeed = std::max(maxSpeed, p.speed);
@@ -276,40 +297,44 @@ int main() {
   // 6b. the player drives blindly into oncoming traffic: contacts are resolved, nobody passes through
   {
     Sim s(true); s.mo.reset(P(-280, 146), 3.14159265f / 2);   // eastbound in the westbound lane of the primary road
-    size_t pen = 0; int hits = 0;
-    for (float tt = 0; tt < 90; tt += 1.0f / 60) {
-      Controls c; c.throttle = s.mo.player().speed < 12 ? 0.5f : 0.1f; s.mo.step(1.0f / 60, c);
-      for (auto& q : s.mo.traffic()) if (obbOverlap(q.pose, carDims(q.style), s.mo.player(), CarDims{4.95f, 1.98f})) pen++;
+    size_t pen = 0; int hits = 0; float deepest = 100;
+    for (float tt = 0; tt < 90; tt += appStep) {
+      Controls c; c.throttle = s.mo.player().speed < 12 ? 0.5f : 0.1f; s.mo.step(appStep, c);
+      for (auto& q : s.mo.traffic()) {
+        const float gap = separation(q.pose, carDims(q.style), s.mo.player(), cruiser);
+        deepest = std::min(deepest, gap); if (gap < -pressTolerance) pen++;
+      }
     }
     hits = s.mo.telemetry().hits;
-    std::printf("head-on run: hits %d, penetration samples %zu, x=%.0f\n", hits, pen, s.mo.player().p.x);
-    CHECK(pen < 8, "player overlapped traffic for %zu samples", pen);
+    std::printf("head-on run: hits %d, %zu samples pressed deeper than %.2f m, closest %.3f m, x=%.0f\n", hits, pen, pressTolerance, deepest, s.mo.player().p.x);
+    CHECK(pen < maxPressed, "player more than %.2f m inside traffic for %zu steps", pressTolerance, pen);
     CHECK(hits >= 1, "no contact: the oncoming lane was empty");
   }
   // 7b. free flow with the player out of the way
   {
     Sim s(true); s.mo.reset(P(-75, 75), 0);
-    size_t n = 0, slow = 0, overlaps = 0, maxN = 0; float vs = 0;
-    for (float tt = 0; tt < 240; tt += 1.0f / 30) {
-      s.mo.step(1.0f / 30, Controls{});
+    size_t n = 0, slow = 0, maxN = 0; Overlaps overlaps; float vs = 0;
+    for (float tt = 0; tt < 240; tt += appStep) {
+      s.mo.step(appStep, Controls{});
       auto& tr = s.mo.traffic(); maxN = std::max(maxN, tr.size());
-      if (tt > 30) for (size_t i = 0; i < tr.size(); i++) {
+      if (tt <= 30) continue;
+      overlaps.add(tr, tt);
+      for (size_t i = 0; i < tr.size(); i++) {
         n++; vs += tr[i].pose.speed; if (tr[i].pose.speed < 0.3f) slow++;
-        for (size_t j = i + 1; j < tr.size(); j++) if (obbOverlap(tr[i].pose, carDims(tr[i].style), tr[j].pose, carDims(tr[j].style))) overlaps++;
       }
     }
     if (slow * 100 >= n * 35) std::printf("%s", s.mo.debugState().c_str());
-    std::printf("free flow: max %zu cars, mean speed %.2f m/s, stationary %.1f%%, overlaps %zu\n", maxN, vs / std::max<size_t>(n, 1), 100.0 * slow / std::max<size_t>(n, 1), overlaps);
+    std::printf("free flow: max %zu cars, mean speed %.2f m/s, stationary %.1f%%, overlaps %zu (closest %.3f m)\n", maxN, vs / std::max<size_t>(n, 1), 100.0 * slow / std::max<size_t>(n, 1), overlaps.samples, overlaps.closest);
     CHECK(vs / std::max<size_t>(n, 1) > 4.0f, "free flow speed");
     CHECK(slow * 100 < n * 35, "too many stationary cars (gridlock?)");
-    CHECK(overlaps == 0, "free flow overlaps %zu", overlaps);
+    CHECK(overlaps.samples == 0, "free flow overlaps %zu, deepest %.3f m", overlaps.samples, -overlaps.closest);
   }
   // 8. autopilot through the roundabout
   {
     Sim s(true); Pose sp = s.mo.spawnNear(P(340, 300), 3.14159265f / 2); s.mo.reset(sp.p, sp.yaw);
     float minC = 1e9; size_t on = 0, n = 0; bool passed = false;
-    for (float t = 0; t < 120; t += 1.0f / 60) {
-      Controls c = s.mo.autopilot(); s.mo.step(1.0f / 60, c);
+    for (float t = 0; t < 120; t += appStep) {
+      Controls c = s.mo.autopilot(); s.mo.step(appStep, c);
       Pose p = s.mo.player(); float d = std::hypot(p.p.x - 450, p.p.z - 300); minC = std::min(minC, d); if (minC < 24 && d > 60) passed = true; n++; if (s.mo.onRoad(p.p)) on++;
     }
     std::printf("roundabout: min dist to centre %.1f, passed through %d, on-road %.1f%%, hits %d\n", minC, int(passed), 100.0 * on / n, s.mo.telemetry().hits);
@@ -321,29 +346,29 @@ int main() {
   // 8b. roundabout traffic with the player parked on the central island
   {
     Sim s(true); s.mo.reset(P(450, 300), 0);
-    size_t overlaps = 0, ringCars = 0, maxN = 0; std::vector<float> ang;
-    for (float tt = 0; tt < 240; tt += 1.0f / 30) {
-      s.mo.step(1.0f / 30, Controls{});
-      auto& tr = s.mo.traffic(); maxN = std::max(maxN, tr.size());
+    size_t ringCars = 0, maxN = 0; Overlaps overlaps; std::vector<float> ang;
+    for (float tt = 0; tt < 240; tt += appStep) {
+      s.mo.step(appStep, Controls{});
+      auto& tr = s.mo.traffic(); maxN = std::max(maxN, tr.size()); overlaps.add(tr, tt);
       for (size_t i = 0; i < tr.size(); i++) {
         float d = std::hypot(tr[i].pose.p.x - 450, tr[i].pose.p.z - 300);
         if (d > 15 && d < 25 && tr[i].pose.speed > 0.5f) ringCars++;
-        for (size_t j = i + 1; j < tr.size(); j++) if (obbOverlap(tr[i].pose, carDims(tr[i].style), tr[j].pose, carDims(tr[j].style))) overlaps++;
       }
     }
-    std::printf("roundabout traffic: max %zu cars, ring samples %zu, overlaps %zu\n", maxN, ringCars, overlaps);
-    CHECK(ringCars > 50, "cars use the roundabout %zu", ringCars);
-    CHECK(overlaps == 0, "roundabout overlaps %zu", overlaps);
+    std::printf("roundabout traffic: max %zu cars, %.1f car seconds in the ring, overlaps %zu (closest %.3f m)\n", maxN, ringCars * appStep, overlaps.samples, overlaps.closest);
+    CHECK(ringCars * appStep > 50 / 30.0f, "cars use the roundabout: %.1f car seconds", ringCars * appStep);
+    CHECK(overlaps.samples == 0, "roundabout overlaps %zu, deepest %.3f m", overlaps.samples, -overlaps.closest);
   }
   // 6c. a car parked in the lane: traffic queues, then goes round it without touching it
   {
     Sim s(true); Pose sp = s.mo.spawnNear(P(0, 1002), 3.14159265f / 2); s.mo.reset(sp.p, sp.yaw);
-    std::unordered_map<uint32_t, float> side; size_t passed = 0, pen = 0;
-    for (float tt = 0; tt < 300; tt += 1.0f / 30) {
-      s.mo.step(1.0f / 30, Controls{});
+    std::unordered_map<uint32_t, float> side; size_t passed = 0, pen = 0; float closest = 100;
+    for (float tt = 0; tt < 300; tt += appStep) {
+      s.mo.step(appStep, Controls{});
       const auto& tr = s.mo.traffic(); const auto& ids = s.mo.trafficIds();
       for (size_t i = 0; i < tr.size(); i++) {
-        if (obbOverlap(tr[i].pose, carDims(tr[i].style), s.mo.player(), CarDims{4.95f, 1.98f})) pen++;
+        const float gap = separation(tr[i].pose, carDims(tr[i].style), s.mo.player(), cruiser);
+        closest = std::min(closest, gap); if (gap < -overlapTolerance) pen++;
         float dx = tr[i].pose.p.x - s.mo.player().p.x; if (std::fabs(tr[i].pose.p.z - s.mo.player().p.z) > 6) continue;
         auto it = side.find(ids[i]);
         if (it == side.end()) side[ids[i]] = dx;
@@ -351,16 +376,16 @@ int main() {
         else if (std::fabs(dx) > 8) it->second = dx;
       }
     }
-    std::printf("blocked lane: %zu cars went round the player, overlaps %zu\n", passed, pen);
-    CHECK(pen == 0, "traffic touched the blocker %zu", pen);
+    std::printf("blocked lane: %zu cars went round the player, overlaps %zu (closest %.3f m)\n", passed, pen, closest);
+    CHECK(pen == 0, "traffic touched the blocker %zu, deepest %.3f m", pen, -closest);
     CHECK(passed >= 1, "nobody got past the blocker");
   }
   // 8c. autopilot through a hard bend inside one way
   {
     Sim s; Pose sp = s.mo.spawnNear(P(-190, 3000), 3.14159265f / 2); s.mo.reset(sp.p, sp.yaw);
     size_t on = 0, n = 0; float maxLat = 0;
-    for (float tt = 0; tt < 40; tt += 1.0f / 60) {
-      Controls c = s.mo.autopilot(); s.mo.step(1.0f / 60, c); n++; if (s.mo.onRoad(s.mo.player().p)) on++; maxLat = std::max(maxLat, std::fabs(s.mo.telemetry().latG));
+    for (float tt = 0; tt < 40; tt += appStep) {
+      Controls c = s.mo.autopilot(); s.mo.step(appStep, c); n++; if (s.mo.onRoad(s.mo.player().p)) on++; maxLat = std::max(maxLat, std::fabs(s.mo.telemetry().latG));
     }
     Pose p = s.mo.player();
     std::printf("bend: end (%.1f,%.1f) on-road %.1f%% max lat %.2f g\n", p.p.x, p.p.z, 100.0 * on / n, maxLat);
@@ -371,15 +396,15 @@ int main() {
   // 9. determinism
   {
     Sim a(true), b(true); Pose sp = a.mo.spawnNear(P(75, 150), 3.14159265f / 2); a.mo.reset(sp.p, sp.yaw); b.mo.reset(sp.p, sp.yaw);
-    for (int i = 0; i < 900; i++) { Controls c; c.throttle = (i / 120) % 2 ? 0.5f : 0.0f; c.turn = std::sin(i * 0.01f); a.mo.step(1.0f / 60, c); b.mo.step(1.0f / 60, c); }
+    for (int i = 0; i < 1800; i++) { Controls c; c.throttle = (i / 240) % 2 ? 0.5f : 0.0f; c.turn = std::sin(i * 0.005f); a.mo.step(appStep, c); b.mo.step(appStep, c); }
     bool same = a.mo.player().p.x == b.mo.player().p.x && a.mo.player().yaw == b.mo.player().yaw && a.mo.traffic().size() == b.mo.traffic().size();
     for (size_t i = 0; same && i < a.mo.traffic().size(); i++) same = a.mo.traffic()[i].pose.p.x == b.mo.traffic()[i].pose.p.x && a.mo.traffic()[i].pose.p.z == b.mo.traffic()[i].pose.p.z;
     CHECK(same, "deterministic");
     // A reset after a drive gives the same run as a fresh instance: nothing of the earlier drive survives it.
     Motion fresh; fresh.init(a.map); fresh.setTrafficDensity(1.0f); fresh.reset(sp.p, sp.yaw); a.mo.reset(sp.p, sp.yaw);
     int diff = -1;
-    for (int i = 0; i < 900 && diff < 0; i++) {
-      Controls c; c.throttle = (i / 120) % 2 ? 0.5f : 0.0f; c.turn = std::sin(i * 0.01f); a.mo.step(1.0f / 60, c); fresh.step(1.0f / 60, c);
+    for (int i = 0; i < 1800 && diff < 0; i++) {
+      Controls c; c.throttle = (i / 240) % 2 ? 0.5f : 0.0f; c.turn = std::sin(i * 0.005f); a.mo.step(appStep, c); fresh.step(appStep, c);
       auto equal = [](const Pose& p, const Pose& q) { return p.p.x == q.p.x && p.p.y == q.p.y && p.p.z == q.p.z && p.yaw == q.yaw && p.speed == q.speed; };
       const auto &ta = a.mo.traffic(), &tf = fresh.traffic();
       bool ok = equal(a.mo.player(), fresh.player()) && a.mo.trafficIds() == fresh.trafficIds() && ta.size() == tf.size();
@@ -402,8 +427,8 @@ int main() {
     double initMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     Pose sp = m.spawnNear(P(1200, 1200), 0); m.reset(sp.p, sp.yaw);
     t0 = std::chrono::steady_clock::now(); size_t maxN = 0;
-    for (int i = 0; i < 60 * 30; i++) { Controls c = m.autopilot(); m.step(1.0f / 60, c); maxN = std::max(maxN, m.traffic().size()); }
-    double stepMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / (60 * 30);
+    for (int i = 0; i < 120 * 30; i++) { Controls c = m.autopilot(); m.step(appStep, c); maxN = std::max(maxN, m.traffic().size()); }
+    double stepMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / (120 * 30);
     std::printf("scale: init %.0f ms (%zu road segments), step+autopilot %.3f ms avg, %zu cars, hits %d\n", initMs, m.roadSegmentCount(), stepMs, maxN, m.telemetry().hits);
     CHECK(initMs < 5000, "init %.0f ms", initMs);
     CHECK(stepMs < 2.0, "step %.3f ms", stepMs);
@@ -423,7 +448,7 @@ int main() {
     Motion mo; mo.init(m); mo.setTrafficDensity(0.0f);
     mo.reset(P(1.6f, -120), 0.0f);
     float minZ = 0;
-    for (int i = 0; i < 60 * 60; i++) { mo.step(1.0f / 60, mo.autopilot()); minZ = std::min(minZ, mo.player().p.z); }
+    for (int i = 0; i < 60 * 120; i++) { mo.step(appStep, mo.autopilot()); minZ = std::min(minZ, mo.player().p.z); }
     std::printf("route choice (%s): odometer %.0f m, furthest north z %.1f, hits %d\n", privateLoops ? "private loop" : "private dead end",
                 mo.telemetry().odometer, minZ, mo.telemetry().hits);
     CHECK(minZ > -214.0f, "autopilot entered the private branch (z %.1f)", minZ);
@@ -491,7 +516,7 @@ int main() {
     for (int ap = 0; ap < 2; ap++) {
       Motion mo; mo.init(m); mo.setTrafficDensity(0.0f); Pose s = mo.spawnNear(P(0, -5), 0.0f); mo.reset(s.p, s.yaw);
       float minZ = 1e9f;
-      for (int i = 0; i < 12 * 60; i++) { Controls c; if (ap) c = mo.autopilot(); else c.throttle = 0.6f; mo.step(1.0f / 60, c); minZ = std::min(minZ, mo.player().p.z); }
+      for (int i = 0; i < 12 * 120; i++) { Controls c; if (ap) c = mo.autopilot(); else c.throttle = 0.6f; mo.step(appStep, c); minZ = std::min(minZ, mo.player().p.z); }
       std::printf("lift gate %s: min z %.2f hits %d\n", ap ? "autopilot" : "manual", minZ, mo.telemetry().hits);
       CHECK(minZ > -60.0f + 2.0f, "%s car passed the closed gate (z %.2f)", ap ? "autopilot" : "manual", minZ);
       CHECK(ap ? mo.telemetry().hits == 0 : mo.telemetry().hits > 0, "gate hits %d", mo.telemetry().hits);
@@ -522,8 +547,8 @@ int main() {
     MapData m = mergeCircuit(); Motion mo; mo.init(m); mo.setTrafficDensity(2.0f);
     auto drive = [&] {
       std::vector<float> trace; mo.reset(P(0, -30), 0);
-      for (int i = 0; i < 180 * 30; i++) {
-        mo.step(1.0f / 30, Controls{});
+      for (int i = 0; i < 180 * 120; i++) {
+        mo.step(appStep, Controls{});
         for (const TrafficCar& c : mo.traffic()) trace.insert(trace.end(), {float(c.id), c.pose.p.x, c.pose.p.z, c.pose.speed});
       }
       return trace;

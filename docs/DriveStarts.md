@@ -74,7 +74,7 @@ plain-spawn.png
   keys, exact `--pose --demo` equivalence, combinations and conflicts,
   manifests, and an autopilot run from each point (map, traffic and parked
   cars) with no hits or off-road ticks. Also runs `tests/CameraTrackTest.cpp`.
-- `tests/check-eastdrive.sh [seconds]` (portable, Linux): runs
+- `tests/run-eastdrive.sh [seconds]` (portable, Linux): runs
   `check-drivestarts.sh` and `check-drivepresets.sh`, the focused check for E.
 - `tests/native-driverinput.sh` (Mac): V and G through the real keyDown path:
   exact start against both command-line forms, Delete in a `--venezia`

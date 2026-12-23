@@ -4,7 +4,7 @@
 
 <h1 align="center">The Pearl, Qatar</h1>
 
-<p align="center">Offline driving simulator of The Pearl, Qatar for Apple silicon Macs, written in C++20 and Metal.</p>
+<p align="center">Drive a large 4x4 through the streets of Doha's artificial island, by day or by night.</p>
 
 <p align="center">
   <a href="https://github.com/magrathean-uk/qatar-pearl-astra6.3/releases">Releases</a> ·
@@ -59,7 +59,7 @@ Set `PEARL_OUT` to choose the output folder. Rules for contributors are in [AGEN
 
 <p>
   <img src="docs/views/Canal.jpg" width="280" alt="Qanat Quartier canal">
-  <img src="docs/views/Cruiser.jpg" width="280" alt="Land Cruiser in the simulator">
+  <img src="docs/views/Cruiser.jpg" width="280" alt="Driving in Qanat Quartier">
   <img src="docs/views/Over-water.jpg" width="280" alt="The island from above the water">
 </p>
 
@@ -69,11 +69,15 @@ Report vulnerabilities privately through GitHub's private vulnerability reportin
 
 ## Licence
 
-The repository has no licence file. Map data is © OpenStreetMap contributors and its derived
-database is under the [Open Database Licence 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
-`assets/pearl.map` and `src/CoastData.hpp` are derived from OpenStreetMap and carry the Open
-Database Licence. Surface data and sky panoramas are CC0. This is an independent simulator; see the
-[credits](assets/guide/Credits.txt).
+The repository has no licence file. These parts carry their own terms:
+
+| Path | What it is | Terms |
+| --- | --- | --- |
+| `assets/pearl.map`, `src/CoastData.hpp` | Derived from OpenStreetMap, © OpenStreetMap contributors | [Open Database Licence 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+| `assets/textures`, except `Leaves.png`, `Facade.png`, `Merchants.png` and `Sign.png`, which were made for this project | Surfaces from Poly Haven and `Hedge.png` by Para | CC0 |
+| `assets/sky/diffuse.rgba16f`, `spec*.rgba16f`, `twilight.rgb9e5` | Sky panoramas from Poly Haven | CC0 |
+
+This is an independent simulator; see the [credits](assets/guide/Credits.txt).
 
 ## Credits
 

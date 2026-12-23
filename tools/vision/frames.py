@@ -51,8 +51,8 @@ def pack(root, mode, renders, stream, bundle=False):
     manifest = {}
     with tarfile.open(fileobj=stream, mode="w|") as tar:
         if bundle:
-            for file in ("airr.sh", "depth.py", "fetch.py", "frames.py", "geometry.py",
-                         "measure.py", "prepare.sh", "segment.py", "test_vision.py"):
+            for file in ("airr.sh", "da3.txt", "depth.py", "fetch.py", "frames.py", "geometry.py",
+                         "measure.py", "prepare.sh", "seg.txt", "segment.py", "test_vision.py"):
                 tar.add(Path(__file__).with_name(file), arcname="src/" + file, recursive=False)
         prefix = "input/" if bundle else ""
         for name, path in paths.items():

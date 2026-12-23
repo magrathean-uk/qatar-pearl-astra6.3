@@ -1,9 +1,9 @@
 #!/bin/bash
 # Exit release proof (docs/ExitRelease.md).
-# 1. Direct control (tests/check-exitpair.sh): the original start 9 / 3201 fork lock replayed from its exact state at
-#    27.500 s in four cells (with and without the tightExitConflict call, ConnectorPair on and off). Without both the
-#    original lock must form; ConnectorPair alone must let it form and clear it (else exit 4, Witness lost); the sources
-#    must pass with ConnectorPair on and off.
+# 1. With --adjacent, first the direct control (tests/check-exitpair.sh, which the suite runs on its own): the original
+#    start 9 / 3201 fork lock replayed from its exact state at 27.500 s in four cells (with and without the
+#    tightExitConflict call, ConnectorPair on and off). Without both the original lock must form; ConnectorPair alone
+#    must let it form and clear it (else exit 4, Witness lost); the sources must pass with ConnectorPair on and off.
 # 2. World drives, unmodified worlds: the sources must pass --witness (start 9 / 3201 on the incident geometry at 750 m
 #    and 1,100 m) and --spillback (start 7 / 3201 to 170 s, 900 m at 120 s, no stop over 30 s).
 # 3. The same world drive from the copy without the call is reported, not required to fail: since 3c998bb traffic
@@ -11,12 +11,15 @@
 # Exit 1 means only that a world drive missed its limit, because tests/run.sh knows that failure by it.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-bash tests/check-exitpair.sh; rc=$?
-case $rc in
-  0) ;;
-  4) exit 4 ;;
-  *) echo "Direct control failed (exit $rc)"; exit 5 ;;
-esac
+if (( $# > 1 )) || [[ $# == 1 && $1 != --adjacent ]]; then exit 2; fi
+if [[ ${1:-} == --adjacent ]]; then
+  bash tests/check-exitpair.sh; rc=$?
+  case $rc in
+    0) ;;
+    4) exit 4 ;;
+    *) echo "Direct control failed (exit $rc)"; exit 5 ;;
+  esac
+fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/pearl-exitproof.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 jobs=${HOSTMAN_JOBS:-4}
@@ -42,7 +45,7 @@ wait $a && wait $b || { echo "Build failed"; exit 2; }
 echo "== World drive without the tightExitConflict call (reported only)"
 "$work/scratch/obj/check" --witness; wrc=$?
 if (( wrc == 1 )); then echo "WORLD NEGATIVE: the queue still forms on the unmodified world"
-elif (( wrc == 0 )); then echo "WORLD NEGATIVE: no queue on the unmodified world; the direct control above stands in"
+elif (( wrc == 0 )); then echo "WORLD NEGATIVE: no queue on the unmodified world; the direct control (check-exitpair.sh) stands in"
 else echo "WORLD NEGATIVE: exit $wrc"; exit "$wrc"; fi
 echo "== World drives, sources"
 ok=0
@@ -51,5 +54,5 @@ for drive in --witness --spillback; do
   if (( rc > 1 )); then echo "World drive $drive did not finish (exit $rc)"; exit "$rc"; fi
   if (( rc == 1 )); then ok=1; fi
 done
-echo "EXITPROOF: direct control passed both ways; world drives $( (( ok )) && echo FAILED || echo passed)"
+echo "EXITPROOF: world drives $( (( ok )) && echo FAILED || echo passed)"
 exit $ok
