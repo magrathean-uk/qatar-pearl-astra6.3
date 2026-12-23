@@ -8,7 +8,7 @@ Roads now takes the stone backs of drives 771916793 and 771916794, the four retu
 
 The path is the original two-metre ribbon of 771916787 at −18 mm. Each of the four kerb crossings follows the path edges on that side of the drive. The stone drops over two metres and falls to the path level across its top. At the southern bend, the grass follows the outside facet of Terrain's path joint and the inside intersection of the two strips. East of the walk the grass finishes at the garden boundary. The last stones meet the lower compound paving at −105 mm. The 50 mm change in ground level has a closed stone end.
 
-The surface uses the garden's Grass material, world UV scale, lawn colour, noise seeds and spatial frequency. Area-weighted normals smooth the shared turf vertices. The map guard in `src/DrivewayTurf.hpp` checks the surveyed street, drive widths, shared walk nodes and garden edge. Recheck these when replacing the map. This header is private to Roads. No shared interface, runtime asset, map, route, gate, object or Terrain change is needed.
+The surface uses the garden's Grass material, world UV scale, lawn colour, noise seeds and spatial frequency. Area-weighted normals smooth the shared turf vertices. The map guard in `src/DrivewayTurf.hpp` checks the surveyed street, drive widths, shared walk nodes and garden edge. If it fails, the ordinary verge stays. An edge row missing later leaves the verge there open and adds the build note `driveway turf 771916793 and 771916794 not built`. Recheck these when replacing the map. This header is private to Roads. No shared interface, runtime asset, map, route, gate, object or Terrain change is needed.
 
 ## Linux mesh comparison
 

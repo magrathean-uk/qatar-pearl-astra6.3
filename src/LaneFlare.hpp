@@ -246,26 +246,28 @@ struct LaneFlare {
       else a=r->paintEnd();
     }
   }
+  // Interpolate the same cross-sections as the asphalt, including the
+  // averaged normal at a mapped bend. Offsets are along the section's right.
+  static void stripe(const auto& rows,Sink& marks,Color white,float a,float b,float width,auto offset) {
+    if (b-a<.05f) return;
+    std::vector<std::vector<Vertex>> line;
+    for (size_t k=1;k<rows.size();++k) {
+      const auto &v=rows[k-1], &w=rows[k];
+      if (v.a>=b || w.a<=a) continue;
+      auto add=[&](float s) {
+        auto point=[&](const auto& q,float d) { return q.p+q.r*(offset(q)+d)+kUp*kMarkY; };
+        auto at=[&](float d) { return lerp(point(v,d),point(w,d),(s-v.a)/(w.a-v.a)); };
+        line.push_back({VX(at(-width*.5f),kUp,0,s,white,RoadMark),VX(at(width*.5f),kUp,1,s,white,RoadMark)});
+      };
+      if (line.empty()) add(std::max(v.a,a));
+      add(std::min(w.a,b));
+    }
+    strip(marks,line,{1});
+  }
   void paint(int ci,const auto& rows,Sink& marks,Color white) const {
     for (auto r:{&abraj,&coast,&feeder}) if (ci==r->chain) {
-      // Interpolate the same cross-sections as the asphalt, including the
-      // averaged normal at the mapped bend. Positive is left of traffic.
-      auto stripe=[&](float a,float b,float width,auto offset) {
-        if (b-a<.05f) return;
-        std::vector<std::vector<Vertex>> line;
-        for (size_t k=1;k<rows.size();++k) {
-          const auto &v=rows[k-1], &w=rows[k];
-          if (v.a>=b || w.a<=a) continue;
-          auto add=[&](float s) {
-            auto point=[&](const auto& q,float d) { return q.p+q.r*(offset(q)+d)+kUp*kMarkY; };
-            auto at=[&](float d) { return lerp(point(v,d),point(w,d),(s-v.a)/(w.a-v.a)); };
-            line.push_back({VX(at(-width*.5f),kUp,0,s,white,RoadMark),VX(at(width*.5f),kUp,1,s,white,RoadMark)});
-          };
-          if (line.empty()) add(std::max(v.a,a));
-          add(std::min(w.a,b));
-        }
-        strip(marks,line,{1});
-      };
+      // Both chains run against the traffic, so positive is left of it.
+      auto stripe=[&](float a,float b,float width,auto offset) { LaneFlare::stripe(rows,marks,white,a,b,width,offset); };
       if (r==&abraj) {
         stripe(r->lo,r->hi,.15f,[](const auto& v){return v.hw-.45f;});
         for (float s=std::ceil(r->lo/1.2f)*1.2f;s<r->hi;s+=1.2f)

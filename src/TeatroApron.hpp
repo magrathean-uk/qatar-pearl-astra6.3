@@ -7,7 +7,9 @@
 // fan, back face), one graded asphalt apron from the road edge to the 0.17 m thresholds, and the paint: the
 // hatched centre wedge that opens where the VeneziaRail double line ends, the through-and-right arrow, the west
 // edge line round both returns, dashes across the mouth and a short outlined nib on the central pier.
-// Every input is checked against the map; any mismatch leaves the generic road untouched.
+// Every input is checked against the map in fit(); a mismatch there leaves the generic road untouched. The kerb
+// tangents are only found after the generic kerb and footway have been cut and the apron has joined the public
+// footprint, so if one is missing the opening stays unbuilt and a build note says so.
 struct TeatroApron {
   // ---- registration ----
   static constexpr int64_t kRoad = 256498987, kBuilding = 912649427, kWalk = 1035349233;
@@ -180,7 +182,11 @@ struct TeatroApron {
 
   // ---- geometry ----
   template<class B> void emit(B& b, int ci) {
-    if (chain < 0 || ci != chain || !tanN.ok || !tanS.ok) return;
+    if (chain < 0 || ci != chain) return;
+    if (!tanN.ok || !tanS.ok) {
+      b.st.notes.push_back(std::string("teatro apron 256498987 not built: no kerb tangent at the ") + (tanN.ok ? "south" : tanS.ok ? "north" : "north and south") + " return, west kerb left open");
+      return;
+    }
     const Color stone{0.80f, 0.78f, 0.73f}, pav{0.80f, 0.62f, 0.52f}, util{0.78f, 0.77f, 0.73f};
     auto tri = [&](Vertex a, Vertex c, Vertex d) {
       Mesh& m = b.detail.at((a.p + c.p + d.p) / 3.f);

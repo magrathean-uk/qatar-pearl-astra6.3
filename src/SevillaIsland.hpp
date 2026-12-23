@@ -7,7 +7,9 @@
 // with one compact kerbed pink paver triangle set back from every lane, a solid white boulevard edge and yellow
 // chevrons in the two tapers. Here: the generic kerbs and walks facing the gore go, the measured gore (bounded by the
 // real carriageway cover) is filled flush, and one closed bevelled kerb ring with a paver top sits inside it with a
-// fixed clearance from every carriageway. Any mismatch with the expected map leaves the generic road untouched.
+// fixed clearance from every carriageway. Any mismatch with the expected map in fit() leaves the generic road
+// untouched. The clearance from the rendered asphalt can only be measured after the generic kerbs have gone; if it
+// fails, emit() leaves the gore unfilled and a build note says so.
 #include <cstdio>
 #include <map>
 namespace sevillaisland {
@@ -16,6 +18,7 @@ inline const Vec3 kA{199.44f, 0, -115.01f}, kB{227.52f, 0, -92.02f}, kC{268.82f,
 constexpr float kStep = .25f;       // station spacing along the boulevard
 constexpr float kLaneClear = .80f;  // kerb face to the boulevard edge
 constexpr float kSlipClear = .60f;  // kerb face to the slip and Sevilla Street mouth asphalt
+constexpr float kMinClear = .50f;   // least measured clearance of a kerb face from any carriageway
 constexpr float kNose = .90f;       // narrowest kerbed width: bevelled noses
 constexpr float kFoot = .02f, kTop = .12f, kKerb = .22f, kPaveY = .116f;
 inline const Color kPink{.80f, .62f, .52f}, kStone{.82f, .80f, .75f}, kWhite{.93f, .93f, .90f}, kYellow{.93f, .64f, .11f};
@@ -134,7 +137,7 @@ struct Island {
         for (int k = 0; k < 16 && !hit; k++) { float an = k * kPi / 8; Vec3 q = p + Vec3{std::cos(an), 0, std::sin(an)} * d; if (b.cover.covered(q, 0.f)) { hit = true; cl = d; } }
       minClear = std::min(minClear, hit ? cl : 1.5f);
     }
-    if (minClear < .5f) { why = "island clearance " + std::to_string(minClear); ring.clear(); return; }
+    if (minClear < kMinClear) { why = "island clearance " + std::to_string(minClear); ring.clear(); return; }
     // Suppression zone: the gore grown 0.35 m outwards, 9 m along each taper where the slips' trimmed edges and
     // kerb ends lie inside the boulevard lane (slip 776 reaches lateral 2.1 m at x 247), and 1.6 m into the lane.
     size_t ext = size_t(9.f / kStep), z0 = g0 > ext ? g0 - ext : 0, z1 = std::min(g1 + ext, s.size() - 1);
@@ -193,13 +196,19 @@ struct Island {
   }
   std::vector<float> rgap; size_t r0 = 0, r1 = 0;
 
+  // Slip kerb face to the rendered asphalt beyond it, the least over the island rows. The face stands at
+  // gap - kSlipClear, so the shipped map gives about kSlipClear.
+  float renderedClear() const {
+    float worst = 9;
+    for (size_t i = i0; i <= i1; i++) worst = std::min(worst, rgap[i] - (gap[i] - kSlipClear));
+    return worst;
+  }
   template<class B> void emit(B& b) {
     if (!ok) return;
     measure(b);
     // The island keeps its clearance from both the logical and the rendered carriageway.
-    float worst = 9;
-    for (size_t i = i0; i <= i1; i++) worst = std::min(worst, rgap[i] - (gap[i] - kSlipClear) + kSlipClear);
-    if (worst < .5f) { b.st.notes.push_back("sevilla island: rendered asphalt within " + std::to_string(worst) + " m of the kerb"); return; }
+    const float worst = renderedClear();
+    if (worst < kMinClear) { b.st.notes.push_back("sevilla island: rendered asphalt within " + std::to_string(worst) + " m of the kerb"); return; }
     // Flush asphalt over the whole gore, 4 mm under the decks it meets and tucked under each of them.
     const Vec3 ctr = at(b, .5f * (s[g0] + s[g1]), hw[g0] + 2.f);
     for (Sink* sk : {&b.detail, &b.far}) {
@@ -261,9 +270,9 @@ struct Island {
     };
     chevrons(g0 + 2, i0 > 4 ? i0 - 4 : g0);
     chevrons(i1 + 4, g1 > 2 ? g1 - 2 : g1);
-    char note[200];
-    std::snprintf(note, sizeof note, "sevilla island: gore x %.1f..%.1f (%.1f m, widest %.2f m), kerbed island %.1f m2, %.2f m clear of the cover",
-                  at(b, s[g0], 0).x, at(b, s[g1], 0).x, s[g1] - s[g0], *std::max_element(gap.begin() + long(g0), gap.begin() + long(g1) + 1), area, minClear);
+    char note[240];
+    std::snprintf(note, sizeof note, "sevilla island: gore x %.1f..%.1f (%.1f m, widest %.2f m), kerbed island %.1f m2, %.2f m clear of the cover, %.2f m of the rendered slip",
+                  at(b, s[g0], 0).x, at(b, s[g1], 0).x, s[g1] - s[g0], *std::max_element(gap.begin() + long(g0), gap.begin() + long(g1) + 1), area, minClear, worst);
     b.st.notes.push_back(note);
   }
 };

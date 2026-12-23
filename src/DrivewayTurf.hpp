@@ -2,6 +2,7 @@
 // First two east drives on Street 201. The road builder supplies the actual
 // back edges of the stones, including the curved returns. Each lawn is lofted
 // once between them, with a two metre opening for Terrain's existing path.
+// A map that fails the check in the constructor keeps the ordinary verge.
 #include "ParkGrade.hpp"
 #include <array>
 #include <map>
@@ -113,8 +114,10 @@ struct DrivewayTurf {
     return kLawn*(1.f+.36f*(.6f*noise(x,z,61)+.4f*noise(x*2.7f,z*2.7f,68)-.5f));
   }
 
-  void emit(Mesh& m,const Grade& g) {
-    if (!ok) return;
+  // By now the ordinary verge along these runs has been left out. Without
+  // every edge row the lawns stay open: false, and the builder notes it.
+  bool emit(Mesh& m,const Grade& g) {
+    if (!ok) return false;
     auto sort=[](Row& r,auto coord) {
       std::sort(r.begin(),r.end(),[&](Vec3 a,Vec3 b){return coord(a)<coord(b);});
       r.erase(std::unique(r.begin(),r.end(),[](Vec3 a,Vec3 b){return length(a-b)<.001f;}),r.end());
@@ -122,14 +125,14 @@ struct DrivewayTurf {
     for (auto& b:sides) {
       for (Row* v:{&b.bend,&b.west,&b.east}) {
         sort(*v,[&](Vec3 p){return u(p);});
-        if (v->size()<2) return;
+        if (v->size()<2) return false;
       }
     }
     for (auto& r:street) {
       sort(r,[&](Vec3 p){return s(p);});
-      if (r.size()<2) return;
+      if (r.size()<2) return false;
     }
-    if (seam[0].empty() || seam[1].empty()) return;
+    if (seam[0].empty() || seam[1].empty()) return false;
 
     std::map<std::array<float,3>,uint32_t> indices;
     size_t start=m.v.size();
@@ -269,6 +272,7 @@ struct DrivewayTurf {
       }
     }
     for (size_t i=start;i<m.v.size();++i) m.v[i].n=unit(m.v[i].n);
+    return true;
   }
 };
 }  // namespace pearl::verge201
