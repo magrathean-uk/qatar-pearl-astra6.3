@@ -208,7 +208,7 @@ struct Chain {
   std::vector<CV> v; std::vector<float> a; float len = 0; bool closed = false;
   int nodeA = -1, nodeB = -1; float trimA = 0, trimB = 0;
 };
-struct Crossing { int chain; float s; Vec3 p; bool zebra; bool table; };
+struct Crossing { int chain; float s; Vec3 p; bool zigzag; bool table; };  // zigzag: with the approach zigzags (kZZ0..kZZ1)
 struct Frame { Vec3 p, t, r; float hw; int road; bool fwd; float g; };
 
 inline uint64_t nodeKey(Vec3 p) { uint32_t a, b; float x = p.x + 0.f, z = p.z + 0.f; std::memcpy(&a, &x, 4); std::memcpy(&b, &z, 4); return (uint64_t(a) << 32) | b; }
@@ -847,13 +847,14 @@ struct Builder {
     return best;
   }
   void findCrossings() {
-    auto add = [&](Vec3 p, bool zebra, bool table) {
+    auto add = [&](Vec3 p, bool zigzag, bool table) {
       float s = 0; int ci = nearestChain(p, s, 8.f); if (ci < 0) return false;
       const Chain& c = chains[ci];
       if (roads[frameAt(c, roads, s).road].rank <= 1) return false;
       for (const Crossing& x : crossings) if (x.chain == ci && std::fabs(x.s - s) < 5) return true;
-      crossings.push_back({ci, s, p, zebra, table}); return true;
+      crossings.push_back({ci, s, p, zigzag, table}); return true;
     };
+    std::vector<std::pair<Vec3, bool>> beyond;  // where a crossing path meets a road after its first one, and its table tag
     for (const Way& w : map.ways) {
       std::string cr = w.get("crossing"), mk = w.get("crossing:markings");
       bool marked = (cr == "marked" || cr == "zebra" || cr == "uncontrolled" || cr == "traffic_signals") || (!mk.empty() && mk != "no");
@@ -864,15 +865,33 @@ struct Builder {
       } else if (w.get("pearl") == "path" && w.get("footway") == "crossing" && marked) {
         // intersect the crossing path with road chains
         bool hit = false;
-        for (size_t i = 1; i < w.pts.size() && !hit; i++) {
+        int run = -1; bool kept = false; float off = 0;  // the road under the last sample, whether it is in beyond, its distance there
+        for (size_t i = 1; i < w.pts.size(); i++) {
           Vec3 a = w.pts[i - 1], b = w.pts[i];
-          for (int k = 0; k <= 8 && !hit; k++) {
+          for (int k = 0; k <= 8; k++) {
             Vec3 q = lerp(a, b, k / 8.f); float s = 0; int ci = nearestChain(q, s, 1.0f);
-            if (ci >= 0) hit = add(q, true, table);
+            const bool same = ci == run; run = ci;
+            if (ci < 0) continue;
+            if (!hit) { hit = add(q, true, table); kept = false; continue; }
+            const Chain& c = chains[ci]; const Frame f = frameAt(c, roads, s);
+            const float d = dist2d(q, f.p);
+            if (same) {  // still on one carriageway: a shallow path keeps only the sample nearest to its centreline
+              if (kept && d < off) { beyond.back().first = q; off = d; }
+              continue;
+            }
+            // Not met: a road over or under the path, or an arm that only starts at a junction on the path.
+            const Road& r = roads[f.road];
+            bool arm = (c.nodeA >= 0 && s < 1.5f) || (c.nodeB >= 0 && s > c.len - 1.5f);
+            kept = !arm && !r.bridge && !r.tunnel; off = d;
+            if (kept) beyond.push_back({q, table});
           }
         }
       }
     }
+    // The further carriageways of the same paths, once every mapped crossing node has its place: add() skips a carriageway
+    // that already has this crossing. Zebra and give-way line only. The approach zigzags reach 10.5 m, across the signal
+    // stop bars (MedinaBars.hpp) and into the next crossing on these short links.
+    for (const auto& [q, table] : beyond) add(q, false, table);
     st.crossings = crossings.size();
   }
 
@@ -2644,7 +2663,7 @@ struct Builder {
       if (r.w->id == abraj::safliya || r.w->id == abraj::street100 || r.w->id == abraj::slip) continue;
       // zig-zag ranges around marked crossings on this run
       std::vector<std::pair<float, float>> zz;
-      for (const Crossing& x : crossings) if (x.chain == ci && x.s > a0 - 20 && x.s < a1 + 20 && r.rank >= 3) {
+      for (const Crossing& x : crossings) if (x.chain == ci && x.zigzag && x.s > a0 - 20 && x.s < a1 + 20 && r.rank >= 3) {
         zz.push_back({x.s - kZZ1, x.s - kZZ0}); zz.push_back({x.s + kZZ0, x.s + kZZ1});
       }
       auto inZZ = [&](float s) { for (auto& z : zz) if (s >= z.first && s <= z.second) return true; return false; };
@@ -2664,7 +2683,7 @@ struct Builder {
         std::vector<float> cuts{b0, b1};
         if (v1 > v0) { cuts.push_back(v0); cuts.push_back(v1); }
         if (wedge) { cuts.push_back(w0); cuts.push_back(w1); }
-        for (const Crossing& x : crossings) if (x.chain == ci) { cuts.push_back(x.s - kZZ0); cuts.push_back(x.s + kZZ0); if (r.rank >= 3) { cuts.push_back(x.s - kZZ1); cuts.push_back(x.s + kZZ1); } }
+        for (const Crossing& x : crossings) if (x.chain == ci) { cuts.push_back(x.s - kZZ0); cuts.push_back(x.s + kZZ0); if (r.rank >= 3 && x.zigzag) { cuts.push_back(x.s - kZZ1); cuts.push_back(x.s + kZZ1); } }
         std::sort(cuts.begin(), cuts.end());
         for (size_t k = 0; k + 1 < cuts.size(); k++) {
           float u0 = std::max(b0, cuts[k]), u1 = std::min(b1, cuts[k + 1]); if (u1 - u0 < 0.3f) continue;

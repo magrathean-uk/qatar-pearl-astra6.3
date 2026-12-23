@@ -243,6 +243,9 @@ int main(int argc, char** argv) {
   int inPlanting = 0, onWaterside = 0, beyondRail = 0;
   int bad = 0, slipBad = 0, floatBad = 0, samples = 0;
   std::vector<streetlife::Body> prev;
+  // rotation gathered over each pause, up to and including the first step away: one half turn at a route end, none at a chat
+  std::vector<float> turned(P0.size(), 0.f);
+  int resumed = 0, turnedBack = 0, turnBad = 0;
   for (float t = 0; t < 240.f; t += 0.05f) {
     auto P = streetlife::people(t);
     for (size_t i = 0; i < P.size(); i++) {
@@ -268,6 +271,15 @@ int main(int argc, char** argv) {
       float low = std::min(b.sole[0].y, b.sole[1].y) - b.ground;
       samples++;
       if (std::fabs(low) > 0.035f) { if (floatBad++ < 3) std::printf("  person %zu lowest sole %.3f above ground\n", i, low); }
+      if (!prev.empty() && b.route >= 0 && !prev[i].walking) {
+        turned[i] += std::fabs(std::remainder(b.yaw - prev[i].yaw, 2 * 3.14159265f));
+        if (b.walking) {
+          resumed++;
+          if (turned[i] > 2.4f) turnedBack++;
+          if (turned[i] > 4.7f && turnBad++ < 3) std::printf("  person %zu (route %d) turned %.0f degrees in one pause at t=%.2f\n", i, b.route, turned[i] * 57.29578f, t);
+          turned[i] = 0;
+        }
+      }
       if (!prev.empty() && b.walking && prev[i].walking)
         for (int k = 0; k < 2; k++)
           if (b.stance[k] && prev[i].stance[k]) {
@@ -281,6 +293,8 @@ int main(int argc, char** argv) {
   CHECK(bad == 0, "%d people off walkable ground", bad);
   CHECK(floatBad == 0, "%d floating or sunk feet", floatBad);
   CHECK(slipBad < samples / 40, "feet slide: %d", slipBad);
+  std::printf("pauses: %d walkers set off again, %d after a turn, %d turned twice or snapped round\n", resumed, turnedBack, turnBad);
+  CHECK(turnedBack > 0 && turnBad == 0, "%d of %d route-end turns repeat or snap round", turnBad, turnedBack);
   CHECK(tshirt, "no white T-shirt stroller on the right park path at Street 201");
   CHECK(onRise, "the Street 201 walker never climbed the raised garden path");
   CHECK(inPlanting == 0, "%d pedestrian samples inside the Street 100 planting", inPlanting);
@@ -289,7 +303,7 @@ int main(int argc, char** argv) {
   {  // full cycles at 20 Hz: nobody jumps or spins on the spot, and talking pairs pass clear of each other
     std::vector<int> stops(P0.size(), 0); std::vector<char> inStep(P0.size(), 1), met(P0.size(), 0);
     std::vector<float> gap(P0.size(), 1e9f);
-    float maxMove = 0, maxTurn = 0, corner = 0, unexplained = 0;
+    float maxMove = 0, maxTurn = 0, corner = 0, unexplained = 0, highest = 0; int shifted = 0, slid = 0;
     auto last = streetlife::people(0);
     for (int k = 1; k <= 30000; k++) {
       auto P = streetlife::people(k * 0.05f);
@@ -299,6 +313,9 @@ int main(int argc, char** argv) {
         if (a.walking && b.walking) {   // under way the line itself bends: a side step belongs to the bend, and no bend is a turn back
           corner = std::max(corner, tn); unexplained = std::max(unexplained, mv - 2 * std::sin(tn / 2));
         } else { maxMove = std::max(maxMove, mv); maxTurn = std::max(maxTurn, tn); }
+        if (!a.walking && !b.walking && mv > 0.02f) {   // stepping aside or turning: on one foot at a time, never sliding on both
+          shifted++; slid += b.stance[0] == b.stance[1]; highest = std::max(highest, std::fabs(b.sole[0].y - b.sole[1].y));
+        }
         if (a.walking && !b.walking) stops[i]++;
         if (i + 1 == P.size() || b.route < 0 || P[i + 1].route != b.route) { inStep[i] = 0; continue; }
         const auto& c = P[i + 1];
@@ -315,6 +332,8 @@ int main(int argc, char** argv) {
       if (inStep[i] && met[i]) { pairs++; CHECK(stops[i] >= 4, "talking pair %zu stopped only %d times", i, stops[i]); closest = std::min(closest, gap[i]); }
     }
     std::printf("full cycles: largest step %.3f m and %.3f rad in 0.05 s, %d talking pairs no closer than %.2f m, at least %d stops each, sharpest bend %.2f rad, %.3f m step beyond it\n", maxMove, maxTurn, pairs, closest, fewest, corner, unexplained);
+    std::printf("moves on the spot: %d samples, %d on both feet, highest step %.3f m\n", shifted, slid, highest);
+    CHECK(shifted > 0 && slid == 0 && highest > 0.04f, "%d of %d moves on the spot slide on both feet", slid, shifted);
     CHECK(fewest >= 3, "a walker stopped only %d times: less than a full cycle sampled", fewest);
     // the widest line, 0.92 m off the route, swings 0.18 m in a step at the middle of a turn
     CHECK(maxMove < 0.2f && maxTurn < 0.25f, "walkers jump: %.3f m, %.3f rad", maxMove, maxTurn);
