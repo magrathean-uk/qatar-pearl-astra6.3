@@ -58,5 +58,5 @@ yellow Q_8022: yellow 13.6 / 14.9%, soil 6.7 / 4.3%. red-white Q_8040: white 7.8
 stretch without planting across the bed 1.00 m at s 211.5 / 0.
 
 ## Checks
-`bash tests/check-blossomspacing.sh` on Linux: the metric for every layout, then check-boulevardbloom,
-check-boulevardgarden and check-landscape with the default. `BLOSSOM_QUICK=1` runs the metric only.
+`bash tests/check-blossomspacing.sh` on Linux: the metric for every layout. `--adjacent` also runs
+check-boulevardbloom, check-boulevardgarden and check-landscape with the default layout.

@@ -54,7 +54,7 @@ places, seeds or start points appear in the rule. `mergeGridEnabled` (always tru
 
 - check-waitrecovery: exit 0 with the hook (case 3 key 2/2011: 2929.2 m, stop 16.94 s, 0 hits, fleet gap 0.281 m,
   0 overlapping pair samples; all six cases 0 hits, 0 overlaps). At base the same script exits 123 (2614 m < 2800).
-- check-meetproof: exit 0 (bend, merge, Al Safliya natural and replay and control all 1).
+- run-meetproof: exit 0 (bend, merge, Al Safliya natural and replay and control all 1).
 - `bash tests/check-mergegrid.sh`: unit checks on the recorded key 2 arrangement (hold acts at -2.2 m/s^2 naming 82;
   refused when switched off, other car moving, already inside the sweep, too fast to stop at 4.5 m/s^2, arriving car
   standing, arriving car on a connector, arriving car able to pass, other car backing), then the two natural drives with
@@ -165,7 +165,7 @@ adjacent lanes. At such a node the two cars' approach lanes must themselves be s
 | check-waitrecovery key 2 5762 | 1591.5 m, stop 187.31 s (FAIL) | 2930.0 m, stop 21.60 s |
 | check-waitrecovery key 2 2011 | 2917.6 m, stop 19.26 s | 2836.4 m, stop 48.85 s (FAIL) |
 | check-routequeue key 7 | 8535.8 m, stop 4.90 s, peak braking 144.32 (FAIL) | 8668.6 m, stop 2.58 s, peak braking 144.32 (FAIL, unchanged) |
-check-meetproof and check-passhold pass. Unit probes 10/10.
+run-meetproof and check-passhold pass. Unit probes 10/10.
 
 Independent red case: key 2 seed 2011 stands 48.8 s ending 253.9 s with the hold switched off entirely (same stop with it
 on); the Cruiser queues on 3543 behind 373 near (110,-144), far from node 261. The old all-junction rule retimed traffic

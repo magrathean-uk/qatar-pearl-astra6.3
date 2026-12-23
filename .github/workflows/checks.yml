@@ -1,0 +1,26 @@
+# A few minutes of checks on Linux for every pull request and every change of main: the syntax of all scripts, then a
+# small part of the portable suite. The full suite (bash tests/run.sh) and the Mac build are run by hand.
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Script syntax
+        run: |
+          status=0
+          while IFS= read -r -d '' script; do
+            bash -n "$script" || status=1
+          done < <(git ls-files -z '*.sh')
+          exit $status
+      - name: Portable checks
+        run: bash tests/run.sh -j 2 motion drive map capture mactools cxxshared

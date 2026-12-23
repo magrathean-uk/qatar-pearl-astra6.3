@@ -274,9 +274,11 @@ With the sources car 14 brakes at 27.675 s, the pair never closes inside
 0.2523 m), no Cruiser contact or hits (closest 0.535 m), no Cruiser stop of
 30 s and the original 750 m at 75 s and 1,100 m at 120 s.
 
-`check-exitproof.sh` now runs the direct control first, then the world
+`check-exitproof.sh --adjacent` runs the direct control first, then the world
 drives from the sources (`--witness` and `--spillback`), unchanged and
 required. The world drive without the call is still run and reported.
+Without `--adjacent` it runs the world drives only, because the suite runs
+the direct control as `check-exitpair.sh`.
 The thresholds, phases, splits, hold cap and diagnostics of
 `check-exitrelease.sh` are unchanged on both geometries.
 

@@ -47,7 +47,7 @@ Why: on key 7 seed 12345 the old rule held car 58 on an ordinary 14.25 m lane ag
 
 The probe adds two ordinary-junction negative controls from those events (lanes found by a measured point and length): the arc still crosses the waiter (the old answer) but nothing holds. The exit-lane queue and across checks now run on the arc test alone, since 7278's exit lane is 111.16 m; a waiter across it is outside the class.
 
-`bash tests/check-bridgeclass.sh` (Linux; `NOSECLEAR=1` adds check-noseclear) on hostman, 14 Dec 2026:
+`bash tests/check-bridgeclass.sh --adjacent` (Linux; `NOSECLEAR=1` adds check-noseclear; without `--adjacent` only the fleet drive runs) on hostman, 14 Dec 2026:
 
 - check-bridgewait fix build: every decision, the replay (759 out 5.600 s, 738 out 1.617 s, Cruiser 4.133 s, key gap 1.155 m, braking 9.50) and both negative controls pass.
 - `--fleet 7 12345 300` with the motion limits: 2394.2 m, stop 2.58 s, fleet gap 0.231 m, peak braking 9.50 m/s^2 (was 112.89).

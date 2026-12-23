@@ -1,5 +1,6 @@
 #!/bin/bash
 # Portable motion check: builds src/Motion.cpp with tests/MotionTest.cpp and runs it. No platform dependencies.
+# Traffic and the autopilot run at the app's 1/120 s step, and overlaps are measured between full-sized bodies.
 set -eu
 cd "$(dirname "$0")/.."
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/pearl-motion.XXXXXX")"

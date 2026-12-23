@@ -1,20 +1,22 @@
-// Lane taper (docs/LaneTaper.md). Without arguments: pure geometry checks of src/LaneTaper.hpp.
-// --survey: build the shipped map's road graph (Motion::init only) and list every near-straight connector that joins
-// lane ends with a lateral step, with the room each lane end has to take part of the step legally.
-#include <bits/stdc++.h>
+// Lane taper (docs/LaneTaper.md). Pure geometry checks of LaneTaper.hpp, without the engine.
+// Built with -DLANETAPER_SURVEY it surveys instead: build the shipped map's road graph (Motion::init only) and list
+// every near-straight connector that joins lane ends with a lateral step, with the room each lane end has to take
+// part of the step legally.
 #include "LaneTaper.hpp"
+#include <cmath>
+#include <cstdio>
+#ifdef LANETAPER_SURVEY
+#include <bits/stdc++.h>
 #define private public
 #include "Motion.cpp"
 #undef private
 #include "Map.hpp"
-
 using namespace pearl;
-
+#endif
 using namespace pearl::lanetaper;
-static int fails = 0;
-static void expect(bool ok, const char* what) { std::printf("%s %s\n", ok ? "ok  " : "FAIL", what); fails += !ok; }
 
-static int survey() {
+#ifdef LANETAPER_SURVEY
+int main() {
   const auto map = loadMap("assets/pearl.map");
   Motion mo; mo.init(map);
   auto& I = *mo.m;
@@ -45,9 +47,11 @@ static int survey() {
               n, over, twoToOne, legalFix, kRes);
   return 0;
 }
+#else
+static int fails = 0;
+static void expect(bool ok, const char* what) { std::printf("%s %s\n", ok ? "ok  " : "FAIL", what); fails += !ok; }
 
-int main(int argc, char** argv) {
-  if (argc == 2 && std::string_view(argv[1]) == "--survey") return survey();
+int main() {
   const float kRes = reserveCurvature();
   expect(std::fabs(kRes - 0.1585f) < 0.002f, "reserve curvature 0.158 1/m at 0.425 rad on 2.85 m");
   // ChassisArc's synthetic case: 1.55 m in 5.5 m Bezier with parallel ends sits around the reserve
@@ -66,3 +70,4 @@ int main(int argc, char** argv) {
   std::printf("LANETAPER %s\n", fails ? "FAIL" : "PASS");
   return fails ? 1 : 0;
 }
+#endif

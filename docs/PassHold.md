@@ -91,7 +91,7 @@ timers and update order (index mod 5, 712 before 665) as logged, free slots hold
 
 No overlap, no Cruiser hits. Hold 2.6 s. Unit negatives on the same arrangement: no retreat seen, no pass, not waiting
 on the passer, passer backing, already moving, under a giveWay (the giveWay hold's case), passer through (sweep 3.5 m,
-opening): no hold in each. The 409/446 checks are unchanged and pass. `tests/check-pairgrace.sh` runs this check
+opening): no hold in each. The 409/446 checks are unchanged and pass. `tests/run-pairgrace.sh` runs this check
 with check-backingpeer and check-passcreep.
 
 Caveat: 712 departs late (+32 s) because it then queues on 638 and the Cruiser on 3817; it is not held by the guard.

@@ -33,7 +33,7 @@ Remeasured (lead, `builds/scripts/portalFid36.txt`, Q_12720..12728 at 4K): the t
 Stock two 0.45 m circles at the post centres kept, plus one 0.25 m circle per post and one 0.5 m circle for the ladder cage (hx + 0.64), all 7.4 m tall (contact heights live in `src/Signs.cpp`, not changed here). Kind stays Gantry through the `gantry_` prefix.
 
 ## Checks
-`tests/check-portalspan.sh` (Linux, 2 CPU, ulimit -v 2800000, 225 s per binary) runs check-portaltruss, check-signs and check-abraj. PortalTrussTest pins the truss underside 8.05 +/- 0.02 m, top 10.22 +/- 0.02 m, each print centre and width +/- 0.02 m, height +/- 0.02 m, bottom 10.42 +/- 0.02 m, its U range inside its own panel, three full-height indicators, overall top 13.9 to 14.0 m and the addition under 32 KiB.
+`tests/run-portalspan.sh` (Linux, 2 CPU, ulimit -v 2800000, 225 s per binary) runs check-portaltruss, check-signs and check-abraj. PortalTrussTest pins the truss underside 8.05 +/- 0.02 m, top 10.22 +/- 0.02 m, each print centre and width +/- 0.02 m, height +/- 0.02 m, bottom 10.42 +/- 0.02 m, its U range inside its own panel, three full-height indicators, overall top 13.9 to 14.0 m and the addition under 32 KiB.
 
 ## Not checked
 Landscape lamps and kit near the two feet (Landscape layer not linked in these tests); the lead's full gates and native render.

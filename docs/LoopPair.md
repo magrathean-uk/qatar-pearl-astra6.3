@@ -57,7 +57,7 @@ Replay of the recorded 838.242 s scene (10 cars, Cruiser on 2340 s 50.9), 120 Hz
 Scope negatives (additive, same recorded bodies and timings, lanes changed): the pair on an ordinary road's
 opposing lanes and with the partner on another loop's return lane is neither granted nor kept; both on one loop lane is
 refused; 998 on its exit connector 10733 keeps the scope for 911 on 2341, but a fresh grant from a connector is refused
-and a departure against another loop is not kept. `bash tests/check-loopscope.sh` runs the replay under the worker
+and a departure against another loop is not kept. `bash tests/run-loopscope.sh` runs the replay under the worker
 limits (2.7 GB address space, 240 s).
 
 ## Limits

@@ -1,7 +1,7 @@
 #pragma once
 // Lane taper (docs/LaneTaper.md): pure geometry for near-straight junction connectors that join lane ends with a
-// lateral offset (a two-way way meeting a one-way at the same node). Diagnostic helpers only; Motion does not
-// include this header. No world, no state.
+// lateral offset (a two-way way meeting a one-way at the same node). Diagnostic helpers for LaneTaperTest.cpp only: the
+// engine has no lane taper. No world, no state.
 #include <cmath>
 
 namespace pearl::lanetaper {
