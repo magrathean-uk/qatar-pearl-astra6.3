@@ -1,0 +1,5 @@
+# Direct packages that the depth run adds to seg.in. da3.txt is made from this file with the command at its top.
+numpy==1.26.4
+einops==0.8.1
+omegaconf==2.3.0
+addict==2.4.0
