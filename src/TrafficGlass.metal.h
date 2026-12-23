@@ -2,7 +2,7 @@
 // Analytic cabins behind the clear glass of background traffic and parked cars
 // (styles 0, 2-7; never the LC300, style 1). See docs/TrafficGlass.md.
 //
-// The table below is shared: Vehicles.cpp includes this file (portable C++20)
+// The table below is shared: Vehicles.cpp includes this file (portable C++23)
 // to tag the near trim glass, and Pearl.metal includes it after
 // PassengerGlass.metal.h to shade the tagged panes. Everything after the table
 // is Metal only.

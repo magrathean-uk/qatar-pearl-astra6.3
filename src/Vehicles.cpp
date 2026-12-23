@@ -1,4 +1,4 @@
-// Vehicle fleet (see Vehicles.hpp and docs/Vehicles.md). Portable C++20.
+// Vehicle fleet (see Vehicles.hpp and docs/Vehicles.md). Portable C++23.
 #include "Vehicles.hpp"
 #include "DrivingLights.hpp"
 #include "Motion.hpp"

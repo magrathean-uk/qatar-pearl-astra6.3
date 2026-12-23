@@ -38,6 +38,6 @@ kernel void band(texture2d<float, access::read> store [[texture(0)]], device uin
 EOF
 xcrun -sdk macosx metal -I"$root/src" -c "$out/probe.metal" -o "$out/probe.air"
 xcrun -sdk macosx metallib "$out/probe.air" -o "$out/probe.metallib"
-xcrun clang++ -std=c++20 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-roadiron.mm" "$root/src/Renderer.mm" \
+xcrun clang++ -std=c++23 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-roadiron.mm" "$root/src/Renderer.mm" \
   -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics -o "$out/native-roadiron"
 "$out/native-roadiron" "$out/probe.metallib" "$out"

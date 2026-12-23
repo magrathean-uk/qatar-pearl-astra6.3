@@ -18,12 +18,12 @@ Coverage is x [-4200, 3637.5), z [-3400, 2306.25), with +x east and +z south; 36
 Regenerate on a Linux compute node from the repository root:
 
 ```sh
-g++ -O3 -std=c++20 -fopenmp tools/horizon/bake.cpp src/Map.cpp -o /path/to/build/bake
+g++ -O3 -std=c++23 -fopenmp tools/horizon/bake.cpp src/Map.cpp -o /path/to/build/bake
 OMP_NUM_THREADS=8 /path/to/build/bake assets/pearl.map /path/to/output/streets.rgba8
 python3 tools/horizon/test.py /path/to/build/bake
 ```
 
-The output is 38,756,352 bytes (36.96 MiB), tightly packed row-major RGBA8, with no header. The test builds synthetic open sky and buildings near the centre and at the east end and checks blockage, equal shade on all four sides of a square block, height ordering, colour-bounce strength, contact and wall-edge extension. On macOS, compile `tools/horizon/check-metal.mm` with `clang++ -std=c++20 -fobjc-arc -framework Foundation -framework Metal` and run it with `src/Streets.metal.h` as its argument; its five GPU probes check ground lighting, height fade, raised-grade compensation, outside-coverage behaviour and vertical-normal masking. It writes temporary files in the OS temporary directory. The tool validates the map and refuses to bake if a local building falls outside the fixed bounds. The source map credits OpenStreetMap contributors and is distributed under ODbL 1.0; this field is derived from that map.
+The output is 38,756,352 bytes (36.96 MiB), tightly packed row-major RGBA8, with no header. The test builds synthetic open sky and buildings near the centre and at the east end and checks blockage, equal shade on all four sides of a square block, height ordering, colour-bounce strength, contact and wall-edge extension. On macOS, compile `tools/horizon/check-metal.mm` with `clang++ -std=c++23 -fobjc-arc -framework Foundation -framework Metal` and run it with `src/Streets.metal.h` as its argument; its five GPU probes check ground lighting, height fade, raised-grade compensation, outside-coverage behaviour and vertical-normal masking. It writes temporary files in the OS temporary directory. The tool validates the map and refuses to bake if a local building falls outside the fixed bounds. The source map credits OpenStreetMap contributors and is distributed under ODbL 1.0; this field is derived from that map.
 
 ## Bake and probe record
 

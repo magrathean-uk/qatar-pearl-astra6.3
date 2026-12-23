@@ -23,13 +23,13 @@ for v in fix control relief; do
   case $v in control|relief) sed -i.bak 's/ || bridgeWaitArcHeld(test)) return true;/) return true;/' "$out/$v/src/Motion.cpp"
                       ! grep -q "$hook" "$out/$v/src/Motion.cpp" ;; esac
 done
-flags=(-std=c++20 -O2 -Wall -Wextra -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-function -fno-access-control -Itests)
+flags=(-std=c++23 -O2 -Wall -Wextra -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-function -fno-access-control -Itests)
 build() {
   local v=$1 defs=()
   case $v in control) defs+=(-DBRIDGEWAIT_CONTROL -DPEARL_BENDRELIEF_ABLATE) ;;
              relief) defs+=(-DBRIDGEWAIT_CONTROL -DBRIDGEWAIT_RELIEF) ;; esac
   "${CXX:-c++}" "${flags[@]}" -I"$out/$v/src" "${defs[@]}" -c tests/BridgeWaitTest.cpp -o "$out/$v.o"
-  "${CXX:-c++}" "$out/$v.o" src/Map.cpp -Isrc -std=c++20 -O2 -o "$out/$v.bin"
+  "${CXX:-c++}" "$out/$v.o" src/Map.cpp -Isrc -std=c++23 -O2 -o "$out/$v.bin"
 }
 pids=()
 for v in control relief fix; do

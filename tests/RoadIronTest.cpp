@@ -1,4 +1,4 @@
-// Cast iron road covers (docs/RoadIron.md) on the real map, portable C++20.
+// Cast iron road covers (docs/RoadIron.md) on the real map, portable C++23.
 //   roadiron-test dump  <map> <file>   baseline built with -DPEARL_ROADIRON_UNTAGGED
 //   roadiron-test check <map> <file>   tagged build, compared against that baseline
 // The check proves the hook changes only the UVs of the three cover classes

@@ -28,7 +28,7 @@ for src in src/*.cpp src/*.mm; do
   name=${src##*/}
   objects+=("$out/obj/${name%.*}.o")
 done
-xcrun clang++ -std=c++20 -O2 -fobjc-arc -Isrc tests/native-driverinput.mm "${objects[@]}" \
+xcrun clang++ -std=c++23 -O2 -fobjc-arc -Isrc tests/native-driverinput.mm "${objects[@]}" \
   -framework Cocoa -framework Metal -framework MetalKit -framework QuartzCore \
   -framework ImageIO -framework CoreGraphics -framework AVFoundation -framework CoreVideo \
   -framework CoreMedia -framework GameController -o "$work/driverinput"

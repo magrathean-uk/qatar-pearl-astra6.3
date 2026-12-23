@@ -1,7 +1,7 @@
 #!/bin/bash
 # Clipped hedge material tags (docs/Hedge.md): which templates carry the
 # clipped-leaf sentinel, the atlas and solid-leaf UV rules, and no breeze on
-# tagged vertices. Portable C++20; lane: test (Linux).
+# tagged vertices. Portable C++23; lane: test (Linux).
 set -eu
 cd "$(dirname "$0")/.."
 work="${TMPDIR:-/tmp}/pearl-clippedhedge.$$"
@@ -109,5 +109,5 @@ int main() {
   return fails ? 1 : 0;
 }
 CPP
-${CXX:-c++} -std=c++20 -O2 -Wall -Wextra -Isrc "$work/ClippedHedgeTest.cpp" src/Landscape*.cpp src/Map.cpp -o "$work/clippedhedge"
+${CXX:-c++} -std=c++23 -O2 -Wall -Wextra -Isrc "$work/ClippedHedgeTest.cpp" src/Landscape*.cpp src/Map.cpp -o "$work/clippedhedge"
 "$work/clippedhedge"

@@ -1,6 +1,6 @@
 #pragma once
 // Golden-hour sky layer: portable file format, shared-exponent codec and the
-// day/twilight blend weight. C++20, no platform dependencies. The Metal side
+// day/twilight blend weight. C++23, no platform dependencies. The Metal side
 // lives in GoldenHour.metal.h (shader) and GoldenHourMetal.hpp (loader).
 //
 // assets/sky/twilight.rgb9e5 is a 48 byte little-endian header followed by

@@ -1,6 +1,6 @@
 // Cockpit checks (src/VehiclesCockpit.inl): mesh validity and budget, sight lines at 54 and 50 degrees vertical from
 // kEye straight, depressed and looking round, A-pillar to roof joins, and the three mirror faces' UV tags (docs/CONTRACT.md).
-// Portable C++20. Optional argument: directory for PPM previews.
+// Portable C++23. Optional argument: directory for PPM previews.
 #include "../src/Vehicles.hpp"
 #include "../src/VehiclesView.hpp"
 #include <cstdio>

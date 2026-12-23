@@ -1,5 +1,5 @@
 #pragma once
-// Road paint draping (docs/RoadPaint.md). Portable C++20, depends on Pearl.hpp only.
+// Road paint draping (docs/RoadPaint.md). Portable C++23, depends on Pearl.hpp only.
 // Markings are laid out in the road frame (chain centreline, grade, no camber), while the finished
 // asphalt carries crown, junction pads, vertical curves and deck ramps. drape() re-seats every paint
 // vertex a fixed lift above the asphalt actually emitted under it, and bisects paint triangles whose

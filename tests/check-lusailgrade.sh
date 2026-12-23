@@ -6,7 +6,7 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-lusail.XXXXXXXX")
 trap 'rm -f "$out"/*.o "$out/check"; rmdir "$out"' EXIT
 pids=()
 for source in tests/LusailGradeTest.cpp src/Map.cpp src/Motion.cpp src/Roads.cpp; do
-  "${CXX:-c++}" -std=c++20 -O1 -Wall -Wextra -Isrc -c "$source" -o "$out/${source##*/}.o" &
+  "${CXX:-c++}" -std=c++23 -O1 -Wall -Wextra -Isrc -c "$source" -o "$out/${source##*/}.o" &
   pids+=($!)
 done
 failed=0

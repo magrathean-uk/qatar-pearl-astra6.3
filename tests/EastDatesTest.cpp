@@ -1,7 +1,7 @@
 // Pearl Boulevard east median (docs/EastDates.md). Drive 23 Q_8658..Q_9149, eastLeft26 / eastMedMid26.
 // Builds the Landscape layer on the shipped map and on a control map whose registration fails, then checks the
 // surveyed rows, their bases, lateral clearance, sign and fixture clearance, budgets and that nothing outside the
-// measured median changed. Portable C++20, Linux test lane.
+// measured median changed. Portable C++23, Linux test lane.
 #include "EastDates.hpp"
 #include "EastBaskets.hpp"
 #include "SevillaLamp.hpp"

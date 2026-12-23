@@ -6,7 +6,7 @@
 // Motion solid, its layer counter and its far skyline crown; a trunk or standard rooted just outside whose stem
 // (with its lean) would reach through the fence is moved out on open ground or culled. Outer park planting,
 // the surveyed ParkDates, EastWalk and every street object stay as built. See docs/PoolClear.md.
-// Data half: portable C++20, public to tests. Placement half: only inside src/Landscape.cpp
+// Data half: portable C++23, public to tests. Placement half: only inside src/Landscape.cpp
 // (PEARL_POOLCLEAR_PLACE), after parkdates_place::place. No new meshes.
 #include "PoolSite.hpp"
 #include "Pearl.hpp"

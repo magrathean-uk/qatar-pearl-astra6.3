@@ -2,7 +2,7 @@
 // Pearl Boulevard right verge, Floresta approach (Drive 23 Q_9162..Q_9192, vergeCloud33, treeBed33): generic kit planting
 // (every LOD) and stem solids off the extended walk from the s 2627 joint, invented kit palms out of the grass fringe,
 // kit standards kept (one in the band or lane steps just outside it). Right side (+d). Geometry in docs/SignVerge.md.
-// Data half portable C++20; placement half only in src/Landscape.cpp (PEARL_SIGNVERGE_PLACE), after FashtPalms.
+// Data half portable C++23; placement half only in src/Landscape.cpp (PEARL_SIGNVERGE_PLACE), after FashtPalms.
 #include "ParkDates.hpp"   // its paving clearance (a pure s, d test) stays ParkDates' own: no footprint is cleared twice
 #include "Pearl.hpp"
 #include <algorithm>

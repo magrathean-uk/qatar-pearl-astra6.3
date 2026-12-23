@@ -1,7 +1,7 @@
 // Park conversation on the eastern lawn (docs/ParkChat.md): the four standing adults from Drive 23 Q_9064 to Q_9074 on
 // the real map over Terrain, Roads and Landscape, built through streetlife::buildStats as in the app. Checks the site
 // control, separation, planted feet, grade against TerrainField and the ground mesh, clearance from roads, buildings,
-// trunks, lamps, furniture and other people, and that the gestures do not move in step. Portable C++20; lane: test.
+// trunks, lamps, furniture and other people, and that the gestures do not move in step. Portable C++23; lane: test.
 #include "ParkChat.hpp"
 #include "Landscape.hpp"
 #include "Map.hpp"

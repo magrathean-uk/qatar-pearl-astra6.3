@@ -8,6 +8,6 @@ extra=()
 if [[ ${1:-} == --fixtures ]]; then
   extra=(-DEAST_GARDEN_FIXTURES src/Landscape*.cpp src/Motion.cpp src/Signs.cpp src/SignsModels.cpp)
 fi
-"${CXX:-c++}" -std=c++20 -O1 -Wall -Wextra -Isrc tests/EastGardenTest.cpp \
+"${CXX:-c++}" -std=c++23 -O1 -Wall -Wextra -Isrc tests/EastGardenTest.cpp \
   src/Terrain.cpp src/Map.cpp src/Roads.cpp "${extra[@]}" -o "$out/check"
 "$out/check"

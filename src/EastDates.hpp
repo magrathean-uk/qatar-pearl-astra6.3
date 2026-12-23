@@ -2,7 +2,7 @@
 // Pearl Boulevard east median, Drive 23 (World Driving Tours) Q_8658..Q_9149, either side of the
 // Street 100 roundabout. Replaces the generic median planting on that stretch with the surveyed rhythm:
 // dressed double standards about every 46 m and the two rows of full-trunk date palms between them.
-// See docs/EastDates.md. The data half is portable C++20 and public to tests. The placement half compiles
+// See docs/EastDates.md. The data half is portable C++23 and public to tests. The placement half compiles
 // only inside src/Landscape.cpp (PEARL_EASTDATES_PLACE), after every other selection and emission, and uses
 // that file's private context. Kit date stocks 4 and 1, the undressed kit double swan-neck (Kit::lamp[4], the base of
 // the Abraj dressed lamp) and the kit single swan-neck (lamp kind 3) as the third head of the two triple standards.

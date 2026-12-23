@@ -1,7 +1,7 @@
 // Viva Bahriya entrance wall (docs/VivaWall.md). Builds Terrain on the shipped map and on a control map whose
 // registration fails, then checks the fit, orientation from the Drive 23 Q_8976 eye, clearances against roads,
 // footways, buildings, Landscape solids and instances and sign posts, seating on the ground, the inscription,
-// materials, LOD bands and the byte budget. Portable C++20, Linux test lane.
+// materials, LOD bands and the byte budget. Portable C++23, Linux test lane.
 #include "VivaWall.hpp"
 #include "Landscape.hpp"
 #include "Map.hpp"

@@ -4,5 +4,5 @@ set -eu
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-roadspan.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
-"${CXX:-c++}" -std=c++20 -O2 -Wall -Wextra -Isrc tests/RoadSpanTest.cpp src/Roads.cpp src/Map.cpp -o "$out/roadspan-test"
+"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Isrc tests/RoadSpanTest.cpp src/Roads.cpp src/Map.cpp -o "$out/roadspan-test"
 "$out/roadspan-test" assets/pearl.map

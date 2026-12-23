@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-turnfork.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
-flags=(-std=c++20 -O2 -Wall -Wextra -fno-access-control)
+flags=(-std=c++23 -O2 -Wall -Wextra -fno-access-control)
 "${CXX:-c++}" "${flags[@]}" -Isrc -c tests/TurnForkTest.cpp -o "$out/fix.o"
 "${CXX:-c++}" "${flags[@]}" -Isrc "$out/fix.o" src/Map.cpp -o "$out/fix"
 if [ -n "${BASE:-}" ]; then

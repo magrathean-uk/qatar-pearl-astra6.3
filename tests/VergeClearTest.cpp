@@ -1,4 +1,4 @@
-// Lane clearance of the Landscape layer on the real map (docs/VergeClear.md). Portable C++20; lane: test (Linux).
+// Lane clearance of the Landscape layer on the real map (docs/VergeClear.md). Portable C++23; lane: test (Linux).
 // Builds only the Landscape layer, then checks it against every mapped carriageway, the open tunnel approaches and
 // the raised St Regis deck: footprints of trunks, poles and benches, and the actual LOD0 trunk, palm and pole
 // triangles below the low canopy height, transformed exactly as the renderer places them.

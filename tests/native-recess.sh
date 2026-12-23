@@ -37,7 +37,7 @@ kernel void recessEncodeGrid(device uint* out [[buffer(0)]], uint id [[thread_po
 EOF
 xcrun -sdk macosx metal -I"$root/src" -c "$out/codes.metal" -o "$out/codes.air"
 xcrun -sdk macosx metallib "$out/codes.air" -o "$out/codes.metallib"
-xcrun clang++ -std=c++20 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-recess.mm" "$root/src/Renderer.mm" \
+xcrun clang++ -std=c++23 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-recess.mm" "$root/src/Renderer.mm" \
     -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics \
     -o "$out/native-recess"
 mkdir -p "$out/lit/ambient"

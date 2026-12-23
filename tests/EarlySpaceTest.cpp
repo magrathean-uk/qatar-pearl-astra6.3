@@ -1,6 +1,6 @@
 // EarlySpace trace (docs/EarlySpace.md): start 7 / 3201 on the incident geometry, the first divergence from d7e7a62.
 // A diagnostic, not a check: it follows one driver and prints the coarse corridor beside the full evalDrv, and which
-// bodies the fine walk meets when the coarse scan sees none. Portable C++20 (Linux). Built with -fno-access-control
+// bodies the fine walk meets when the coarse scan sees none. Portable C++23 (Linux). Built with -fno-access-control
 // to read Motion::Impl state; changes nothing.
 //   earlyspace [<id> <t0> <t1>]  default: car 16 from 8.3 to 9.4 s, its first brake at 8.575 s
 #if defined(__GNUC__) && !defined(__clang__)

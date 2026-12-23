@@ -1,7 +1,7 @@
 // FashtBasin checks on the real map: registration (fail closed), budget, bounds,
 // winding and normals, seams, spray clock coherence, jet clearances, LOD and
 // instancing. With -DFASHT_TERRAIN also the Terrain hook (no generic pool left,
-// no duplicate basin, TerrainField Pool kept). Portable C++20.
+// no duplicate basin, TerrainField Pool kept). Portable C++23.
 #include "FashtBasin.hpp"
 #include "Map.hpp"
 #ifdef FASHT_TERRAIN

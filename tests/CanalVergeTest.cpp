@@ -1,5 +1,5 @@
 // Street 201 east of the Qanat bridge (docs/CanalVerge.md): the clipped hedge behind the walk on the approach and the
-// understorey and screen masses in garden 1035999942 beyond the water. Portable C++20; lane: test (Linux).
+// understorey and screen masses in garden 1035999942 beyond the water. Portable C++23; lane: test (Linux).
 // Build: tests/check-canalverge.sh (needs src/Landscape.cpp with the CanalVerge hook).
 #include "CanalVerge.hpp"
 #include "Geo.hpp"

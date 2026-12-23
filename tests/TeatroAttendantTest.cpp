@@ -1,5 +1,5 @@
 // Teatro Palazzo 4 attendant: registration, grounding on the graded apron, pier and mouth clearance, planted
-// animation, driver-view visibility, pedestrian spacing and an unchanged roster off site. Portable C++20.
+// animation, driver-view visibility, pedestrian spacing and an unchanged roster off site. Portable C++23.
 #include "Map.hpp"
 #include "RenderScene.hpp"
 #include "Roads.hpp"

@@ -3,7 +3,7 @@
 // (Drive 23, World Driving Tours, Q_8658..Q_8666; levelled Q_8664). It is the same standard as the 21 of the east median
 // (EastDates.hpp): undressed kit double swan-neck Kit::lamp[4] at 1.25 with the shared basket and flag dressing meshes the
 // east median pass already added (EastBaskets.hpp). No new mesh. See docs/SevillaLamp.md. The data half is portable
-// C++20 and public to tests; the placement half compiles only inside src/Landscape.cpp (PEARL_SEVILLALAMP_PLACE), after
+// C++23 and public to tests; the placement half compiles only inside src/Landscape.cpp (PEARL_SEVILLALAMP_PLACE), after
 // eastdates_place::place, and places nothing unless that pass registered and this short approach matches the map.
 #include "EastDates.hpp"
 #include "Pearl.hpp"

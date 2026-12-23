@@ -1,6 +1,6 @@
 #pragma once
 // Signal masts and heads at the Pearl Boulevard / Street 181 / Hayr Al Khirregana
-// crossroads (docs/MedinaHeads.md). Portable C++20, header only, depends on Geo.hpp.
+// crossroads (docs/MedinaHeads.md). Portable C++23, header only, depends on Geo.hpp.
 //   site(map)             true only while the seven mapped signals and the registered ways are unmoved
 //   owns(node)            the mapped signal nodes this site replaces (generic heads are skipped while site())
 //   fixtures / heads      static plan in the junction's local u,v metres (u along Pearl Boulevard eastbound)

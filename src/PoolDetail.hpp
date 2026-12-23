@@ -1,5 +1,5 @@
 #pragma once
-// Shared LOD bounds for same-origin mesh variants. Header only, portable C++20.
+// Shared LOD bounds for same-origin mesh variants. Header only, portable C++23.
 // docs/PoolFence.md.
 //
 // The renderer selects a distance band by the world bounding centre

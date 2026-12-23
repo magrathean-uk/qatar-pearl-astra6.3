@@ -1,6 +1,6 @@
 #pragma once
 // Player contact against the vertical road wall faces (Scene::barriers, pearl::RoadBarrier). Private to Motion.cpp.
-// Portable C++20, header only, no allocation per query. Planar x,z metres, y up. docs/BarrierContact.md.
+// Portable C++23, header only, no allocation per query. Planar x,z metres, y up. docs/BarrierContact.md.
 //
 // A face is a vertical quad: top edge a..b, lower edge at the same x,z from lowA to lowB. It blocks from either side,
 // so inner and outer faces of a parapet (0.32 m apart) and faces given in either winding work alike. The car is pushed

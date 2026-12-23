@@ -1,11 +1,11 @@
 # The Pearl, Qatar
 
-A native macOS driving simulator for Apple silicon. A C++20 engine with a Metal renderer and no third-party engine builds the streets, buildings, vehicles, people and boats of The Pearl from OpenStreetMap data and hand-authored models. It runs offline, with no account.
+A native macOS driving simulator for Apple silicon. A C++23 engine with a Metal renderer and no third-party engine builds the streets, buildings, vehicles, people and boats of The Pearl from OpenStreetMap data and hand-authored models. It runs offline, with no account.
 
 ## Layout
 
 - `src/`: the engine. `Pearl.hpp` declares the shared types, `World.hpp` the build order of the layers, `App.mm` the app, input and captures, `Renderer.mm` and `Pearl.metal` the renderer, `Motion.cpp` with its `.inl` files the car and the traffic.
-- `tests/`: `check-*.sh` are portable checks. Most need only a C++20 compiler, some also need `python3`, and a few assume Linux (`timeout` and `ulimit -v`). `run-*.sh` repeat a group of checks or trace a drive by hand, and `run.sh` does not pick them up. `native-*.sh` need a Mac with Metal.
+- `tests/`: `check-*.sh` are portable checks. Most need only a C++23 compiler, some also need `python3`, and a few assume Linux (`timeout` and `ulimit -v`). `run-*.sh` repeat a group of checks or trace a drive by hand, and `run.sh` does not pick them up. `native-*.sh` need a Mac with Metal.
 - `tools/`: the app build, the native test runner, measurement drives, films, and the bakers for the lighting files.
 - `assets/`: the map, textures, sky, lighting, start positions, driving guide and credits.
 - `docs/`: notes on single features, plus the documents named below.
@@ -49,7 +49,7 @@ Run commands from the repository root and choose the smallest check that covers 
 
 ## What must stay true
 
-- The engine stays native: C++20 and Metal, no third-party engine, no network, no account.
+- The engine stays native: C++23 and Metal, no third-party engine, no network, no account.
 - The view stays free of a HUD. `docs/ref/Qanat-driver-mock.png` is the approved driver view: clear windscreen, a narrow strip of dashboard.
 - Everything is deterministic for the same start, seed and input. No uninitialised state, no dependence on frame rate or on container order, and one random draw per statement, because C++ does not fix the order of function arguments. Captures and driving checks rely on it.
 - A new reserved UV range goes into `docs/CONTRACT.md` before it is used, because the shader reads some ranges as special materials.

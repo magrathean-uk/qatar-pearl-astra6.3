@@ -257,6 +257,6 @@ int main(int argc, char** argv) {
     }
 }
 EOF
-xcrun clang++ -std=c++20 -O2 -fobjc-arc -I"$root/src" "$out/probe.mm" \
+xcrun clang++ -std=c++23 -O2 -fobjc-arc -I"$root/src" "$out/probe.mm" \
   -framework Foundation -framework Metal -o "$out/native-marinesky"
 "$out/native-marinesky" "$root/assets" "$out"

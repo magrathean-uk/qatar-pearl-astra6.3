@@ -1,6 +1,6 @@
 // Street 201 opening, east verge (docs/VergeTrees.md): the four measured fan palm stems, their crown heights and fan
 // crowns, the whitewashed third foot, sapling and surveyed lanterns, open lawn and clear fixtures. Portable; lane test.
-// Build: tests/check-fanrow.sh (c++ -std=c++20 -Isrc tests/VergeTest.cpp src/Landscape*.cpp src/Map.cpp).
+// Build: tests/check-fanrow.sh (c++ -std=c++23 -Isrc tests/VergeTest.cpp src/Landscape*.cpp src/Map.cpp).
 #include "Geo.hpp"
 #include "Landscape.hpp"
 #include "Map.hpp"

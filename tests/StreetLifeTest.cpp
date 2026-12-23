@@ -1,5 +1,5 @@
 // StreetLife checks on the real map: templates, budgets, survey furniture at Street 201 and Abraj, boats afloat and
-// clear of land and pontoons, pedestrians on walkable ground with planted feet. Portable C++20; lane: test (Linux).
+// clear of land and pontoons, pedestrians on walkable ground with planted feet. Portable C++23; lane: test (Linux).
 #include "StreetLife.hpp"
 #include "StreetLifeKit.hpp"
 #include "Geo.hpp"

@@ -16,7 +16,7 @@ The photographed cloud deck supplies warm radiance at low sun. That contribution
 
 ## Regenerate
 ```
-g++ -O2 -std=c++20 -Isrc tools/sky/twilight.cpp -o twilight
+g++ -O2 -std=c++23 -Isrc tools/sky/twilight.cpp -o twilight
 ./twilight citrus_orchard_puresky_4k.hdr assets/sky/twilight.rgb9e5      # optional: --scale S
 md5sum assets/sky/twilight.rgb9e5                                         # 85755176226dc00c6b4580314c6e1f04
 ```

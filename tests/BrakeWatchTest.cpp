@@ -1,7 +1,7 @@
 // BrakeWatch (docs/BrakeWatch.md): corridor holes on tight bends, then the
 // key 3 replay in which car 641 hit the swept-body guard at 512.633 s and
 // lost 0.446 m/s in one tick (53.56 m/s²). Same fleet history and measures
-// as TrafficSpacingTest. Portable C++20, lane test.
+// as TrafficSpacingTest. Portable C++23, lane test.
 //   brakewatch --pure                  corridor geometry only
 //   brakewatch                         pure checks, then key 3 for 514 s
 //   brakewatch crossflow               the three TrafficSpacingTest drives

@@ -19,7 +19,7 @@ for variant in before after; do
     xcrun -sdk macosx metal -I"$root/src" -c "$source" -o "$dir/Pearl.air"
     xcrun -sdk macosx metallib "$dir/Pearl.air" -o "$dir/Pearl.metallib"
 done
-xcrun clang++ -std=c++20 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-marsastone.mm" \
+xcrun clang++ -std=c++23 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-marsastone.mm" \
     "$root/src/Renderer.mm" -framework Foundation -framework Metal -framework QuartzCore \
     -framework ImageIO -framework CoreGraphics -o "$out/native-marsastone"
 PEARL_TAA=1 PEARL_OPTICS=1 "$out/native-marsastone" "$out"

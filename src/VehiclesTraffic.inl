@@ -1,5 +1,5 @@
 // Traffic bodywork kit (included by Vehicles.cpp inside pearl::vehicles' anonymous namespace, after VehiclesBody.inl).
-// Portable C++20. Near-LOD front and rear dressing for the background traffic styles (not the LC300, not the van):
+// Portable C++23. Near-LOD front and rear dressing for the background traffic styles (not the LC300, not the van):
 // inset headlamp and tail-lamp units with real depth, projector optics and light-guide DRLs, recessed grilles and
 // intakes with a slatted mesh behind the frame, a roadworthy lower bumper, legible Qatar plates, wipers and alloy wheels.
 // See docs/TrafficBody.md. Everything here is trim (untinted) except the lower bumper skirts, which are paint.

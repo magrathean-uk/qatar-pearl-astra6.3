@@ -5,7 +5,7 @@
 // above the kerb, with two balls of hot pink bougainvillea and petunia with white accents hanging on short chains from
 // scrolled arms across the road, and above them a pair of small flags fanning out on angled staffs. The neck crown
 // carries extra little iron curls. This header builds only that dressing, in the pole's local frame (same origin,
-// yaw and uniform scale as the pole instance; necks and arms along local x), as one mesh per LOD. Portable C++20.
+// yaw and uniform scale as the pole instance; necks and arms along local x), as one mesh per LOD. Portable C++23.
 #include "Geo.hpp"
 #include <algorithm>
 #include <cmath>

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-flags=(-std=c++20 -O3 -I"$root/src" -Wall -Wextra)
+flags=(-std=c++23 -O3 -I"$root/src" -Wall -Wextra)
 case "${1:-}:$#" in
   export:3)
     objects=()

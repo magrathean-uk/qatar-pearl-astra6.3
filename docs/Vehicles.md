@@ -1,6 +1,6 @@
 # Vehicles (src/Vehicles*.cpp, src/Vehicles*.hpp)
 
-Owner: vehicles worker. Portable C++20 (Pearl.hpp, Geo.hpp, Motion.hpp for carDims only). Check: `tests/check-vehicles.sh` (lane test).
+Owner: vehicles worker. Portable C++23 (Pearl.hpp, Geo.hpp, Motion.hpp for carDims only). Check: `tests/check-vehicles.sh` (lane test).
 World.hpp declares `Fleet`, `buildVehicles` and `buildParked`. `vehicles::drawVehicles` is in Vehicles.hpp.
 
 ## Integration

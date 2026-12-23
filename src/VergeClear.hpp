@@ -1,5 +1,5 @@
 #pragma once
-// Lane clearance of the Landscape layer (docs/VergeClear.md). Portable C++20, header only.
+// Lane clearance of the Landscape layer (docs/VergeClear.md). Portable C++23, header only.
 // Counters describe the most recent buildLandscape call; they are diagnostics, not placement inputs.
 #include <cstddef>
 namespace pearl::vergeclear {

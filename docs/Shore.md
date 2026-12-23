@@ -11,7 +11,7 @@ Open Gulf water takes its colour from a baked 2D coastal guide instead of one un
 
 ## Generator
 
-`tools/coast/bake.cpp` (portable C++20, about 2 s, deterministic): `shore-bake <pearl.map> <out.rg8> [preview.ppm]`.
+`tools/coast/bake.cpp` (portable C++23, about 2 s, deterministic): `shore-bake <pearl.map> <out.rg8> [preview.ppm]`.
 
 1. Classifies every texel centre with the Terrain layer's own `TerrainField`, so it follows the rendered coastline, beaches, canal cuts, lagoons and pools exactly.
 2. Exact Euclidean distance transforms to land and to beach.
@@ -23,7 +23,7 @@ Open Gulf water takes its colour from a baked 2D coastal guide instead of one un
 The committed asset was baked with GCC on Linux from the 6,712 ways in the supplied map. Rebake whenever the coastline changes.
 
 ```sh
-c++ -std=c++20 -O2 -Isrc tools/coast/bake.cpp src/Terrain*.cpp src/Roads.cpp src/Map.cpp -o shore-bake
+c++ -std=c++23 -O2 -Isrc tools/coast/bake.cpp src/Terrain*.cpp src/Roads.cpp src/Map.cpp -o shore-bake
 ./shore-bake assets/pearl.map assets/sky/shore.rg8
 ```
 

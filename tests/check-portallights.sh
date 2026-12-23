@@ -6,7 +6,7 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-portallights.XXXXXXXX")
 trap 'rm -f "$out"/*.o "$out/check"; rmdir "$out"' EXIT
 pids=()
 for unit in tests/PortalLightsTest.cpp src/{Districts,Map,Roads,Landmarks}.cpp; do
-    "${CXX:-c++}" -std=c++20 -O1 -Wall -Wextra -Werror -Isrc -c "$unit" -o "$out/${unit##*/}.o" &
+    "${CXX:-c++}" -std=c++23 -O1 -Wall -Wextra -Werror -Isrc -c "$unit" -o "$out/${unit##*/}.o" &
     pids+=("$!")
 done
 status=0

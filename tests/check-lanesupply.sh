@@ -10,7 +10,7 @@ mode=${1:-}
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-lanesupply.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
 export out CXX=${CXX:-c++}
-"$CXX" -std=c++20 -O2 -Wall -Wextra -Werror -Isrc tests/LaneSupplyTest.cpp -o "$out/unit"
+"$CXX" -std=c++23 -O2 -Wall -Wextra -Werror -Isrc tests/LaneSupplyTest.cpp -o "$out/unit"
 "$out/unit"
 [[ $mode == --unit ]] && exit 0
 # Same build, collisions and 120 Hz steps as tools/measure/endurance.sh. Baseline: the player stood behind a queue at
@@ -20,7 +20,7 @@ jobs=${HOSTMAN_JOBS:-3}
 sources=(tools/measure/drive.cpp src/Motion.cpp src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp
          src/Roads.cpp src/Landmarks.cpp)
 printf '%s\n' "${sources[@]}" | xargs -n 1 -P "$jobs" bash -ec '
-  "$CXX" -std=c++20 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$out/${1##*/}.o"
+  "$CXX" -std=c++23 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$out/${1##*/}.o"
 ' _
 "$CXX" "$out"/*.o -o "$out/drive"
 "$out/drive" 2 "$seconds" 1 3201 > "$out/drive.log"

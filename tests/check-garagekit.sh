@@ -6,7 +6,7 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-garagekit.XXXXXX")
 trap 'rm -f "$out"/*.o "$out/check" && rmdir "$out"' EXIT
 pids=()
 for unit in tests/GarageKitTest.cpp src/Districts.cpp src/Map.cpp src/Motion.cpp src/Vehicles.cpp; do
-    "${CXX:-c++}" -std=c++20 -O1 -Wall -Wextra -Werror -Isrc -c "$unit" -o "$out/$(basename "$unit").o" &
+    "${CXX:-c++}" -std=c++23 -O1 -Wall -Wextra -Werror -Isrc -c "$unit" -o "$out/$(basename "$unit").o" &
     pids+=("$!")
 done
 status=0

@@ -26,13 +26,13 @@ for v in fix control capture capture-control; do
                          { echo "BrakeWatch box test changed; update the capture control" >&2; exit 1; }
                        sed -i.bak 's/ || !boxMeets(k, b)) continue;/) continue;/' "$out/$v/BrakeWatch.inl" ;; esac
 done
-flags=(-std=c++20 -O2 -Wall -Wextra -Wno-unused-variable -Wno-unused-but-set-variable -fno-access-control -Itests)
+flags=(-std=c++23 -O2 -Wall -Wextra -Wno-unused-variable -Wno-unused-but-set-variable -fno-access-control -Itests)
 build() {
   local v=$1 defs=()
   case $v in *control) defs+=(-DTHIRDWAIT_CONTROL) ;; esac
   case $v in capture*) defs+=(-DTHIRDWAIT_CAPTURE) ;; esac
   "${CXX:-c++}" "${flags[@]}" -I"$out/$v" "${defs[@]}" -c tests/ThirdWaitTest.cpp -o "$out/$v.o"
-  "${CXX:-c++}" "$out/$v.o" src/Map.cpp -Isrc -std=c++20 -O2 -o "$out/$v.bin"
+  "${CXX:-c++}" "$out/$v.o" src/Map.cpp -Isrc -std=c++23 -O2 -o "$out/$v.bin"
 }
 pids=()
 for v in capture-control capture control fix; do

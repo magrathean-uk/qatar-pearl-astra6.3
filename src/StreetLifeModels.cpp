@@ -1,5 +1,5 @@
 // StreetLife mesh templates: articulated pedestrians in Qatar day wear, motor yachts, speedboats, launches and
-// street furniture. Portable C++20, Geo.hpp only.
+// street furniture. Portable C++23, Geo.hpp only.
 #include "StreetLifeKit.hpp"
 #include "MarinaFleet.hpp"
 #include "PersonHead.hpp"

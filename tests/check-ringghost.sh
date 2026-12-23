@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-ringghost.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
 mkdir -p "$out/base" "$out/fix"
-flags=(-std=c++20 -O2 -Wall -Wextra)
+flags=(-std=c++23 -O2 -Wall -Wextra)
 export INC='#include "TurnStand.inl"'
 export GAP='      float gap = c.speed > 1.0f ? std::min(mergingGap(c, u), crossApproachGap(c)) : pilotContact(mkObb(c.p, c.yaw, c.hl, c.hw), c.h, 0.15f);'
 export HOOK='      if (pilotLeaves(c, gap)) continue;  // RingGhost.inl'

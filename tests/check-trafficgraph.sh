@@ -1,5 +1,5 @@
 #!/bin/bash
-# Single road graph per roundabout, no reversal round a central island (docs/TrafficGraph.md). Portable C++20;
+# Single road graph per roundabout, no reversal round a central island (docs/TrafficGraph.md). Portable C++23;
 # lane: test (Linux). Default: graph and synthetic checks, about 30 s with build.
 #   --drives   also the hands-free world drives that showed the twin-ring regressions (world fixtures, HOSTMAN_JOBS);
 #              PEARL_TG_DRIVES names a file of further "key seconds density seed" lines.
@@ -8,13 +8,13 @@ cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-trafficgraph.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 export out CXX=${CXX:-c++}
-"$CXX" -std=c++20 -O2 -Wall -Wextra -Isrc tests/TrafficGraphTest.cpp src/Motion.cpp src/Map.cpp -o "$out/check"
+"$CXX" -std=c++23 -O2 -Wall -Wextra -Isrc tests/TrafficGraphTest.cpp src/Motion.cpp src/Map.cpp -o "$out/check"
 "$out/check"
 [[ ${1:-} == --drives ]] || exit 0
 jobs=${HOSTMAN_JOBS:-4}
 [[ $jobs =~ ^[1-9][0-9]*$ && $jobs -le 32 ]] || exit 2
 sources=(tools/measure/drive.cpp src/Motion.cpp src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Landmarks.cpp)
-printf '%s\n' "${sources[@]}" | xargs -n 1 -P "$jobs" bash -ec '"$CXX" -std=c++20 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$out/${1##*/}.o"' _
+printf '%s\n' "${sources[@]}" | xargs -n 1 -P "$jobs" bash -ec '"$CXX" -std=c++23 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$out/${1##*/}.o"' _
 "$CXX" "$out"/*.o -o "$out/drive"
 # key seconds density seed: spawn 5 met the lamppost at -59.9,168.4 after the island reversal; the rest stalled.
 cat >"$out/jobs" <<'DRIVES'

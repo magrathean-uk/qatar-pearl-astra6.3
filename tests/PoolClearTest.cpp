@@ -2,7 +2,7 @@
 // control map with one pool site control shifted 2 cm (registration fails closed), then checks that no generic kit
 // footprint, LOD companion, solid or far crown is left within the outer ring + 0.35 m, that members moved out from
 // the fence stand on open ground with their solids, that the Boulevard sightline to the front fence gains nothing,
-// and that nothing else changed (ParkDates, EastDates and everything outside the site). Portable C++20, Linux lane.
+// and that nothing else changed (ParkDates, EastDates and everything outside the site). Portable C++23, Linux lane.
 #include "PoolClear.hpp"
 #include "ParkDates.hpp"
 #include "EastDates.hpp"

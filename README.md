@@ -12,7 +12,7 @@
   <a href="https://github.com/magrathean-uk/qatar-pearl-astra6.3/blob/main/assets/guide/Map.pdf">Driving map</a>
 </p>
 
-- Native **macOS** app for Apple silicon: a C++20 engine with a **Metal** renderer and no third-party engine.
+- Native **macOS** app for Apple silicon: a C++23 engine with a **Metal** renderer and no third-party engine.
 - Runs offline, with no account or network connection.
 - The road and building layout come from **OpenStreetMap** data covering 159.85 km of mapped centrelines.
 - Streets, architecture, vehicles, people and boats are built in C++ from the map and hand-authored models.
@@ -36,7 +36,7 @@ local use and is not notarised by Apple. To allow it:
 The current download was built on macOS 27.2 for Apple silicon and has not been tested on an
 older version.
 
-To rebuild from source you need Xcode with the C++20 and Metal compilers. Since Xcode 26 the
+To rebuild from source you need Xcode with the C++23 and Metal compilers. Since Xcode 26 the
 Metal compiler is a separate download: `xcodebuild -downloadComponent MetalToolchain`.
 
 ```sh

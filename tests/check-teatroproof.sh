@@ -1,6 +1,6 @@
 #!/bin/bash
 # Teatro posts control comparison: the passing build, then mutants of later
-# placements, instances and templates that must each fail. Portable C++20, Linux test lane.
+# placements, instances and templates that must each fail. Portable C++23, Linux test lane.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-teatroproof.XXXXXXXX")
@@ -12,7 +12,7 @@ if (( jobs > 4 )); then jobs=4; fi
 mkdir "$out/obj" "$out/mut"
 printf '%s\n' tests/TeatroPostsTest.cpp src/{Map,Roads,Signs,SignsModels,Motion,StreetLife,StreetLifeModels}.cpp |
   xargs -P "$jobs" -n 1 bash -ec '
-    "$CXX" -std=c++20 -O1 -Wall -Wextra -Werror -Isrc -c "$1" -o "$out/obj/${1##*/}.o"
+    "$CXX" -std=c++23 -O1 -Wall -Wextra -Werror -Isrc -c "$1" -o "$out/obj/${1##*/}.o"
   ' _
 "$CXX" "$out"/obj/*.o -o "$out/check"
 "$out/check" >/dev/null
@@ -26,7 +26,7 @@ tintline='    in.tint = {a, a, a};'
 mutant() { # name, anchor line, inserted line, expected failure
   local name=$1 anchor=$2 add=$3 want=$4 got
   ANCHOR=$anchor ADD=$add perl -0pe 's/\Q$ENV{ANCHOR}\E\n/$ENV{ANCHOR}\n$ENV{ADD}\n/ or die "anchor missing\n"' src/Signs.cpp >"$out/mut/Signs.cpp"
-  "$CXX" -std=c++20 -O1 -Isrc -c "$out/mut/Signs.cpp" -o "$out/mut/Signs.o"
+  "$CXX" -std=c++23 -O1 -Isrc -c "$out/mut/Signs.cpp" -o "$out/mut/Signs.o"
   "$CXX" $(ls "$out"/obj/*.o | grep -v '/Signs.cpp.o$') "$out/mut/Signs.o" -o "$out/mut/check"
   if got=$("$out/mut/check" 2>&1 >/dev/null); then echo "FAIL mutant $name passed"; exit 1; fi
   [[ $got == *"FAIL Teatro posts: $want"* ]] || { echo "FAIL mutant $name: $got"; exit 1; }

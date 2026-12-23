@@ -3,7 +3,7 @@
 // (way 1056573585). Source: docs/WestBerths.md and docs/ref/WestBerths.csv (aerial survey, 37 stern-to yachts and 12
 // launches); the six small craft alongside the top of Pier B are read from west-k15n.jpg. Placement rules: docs/PierAB.md.
 // The table only applies while both outlines match the recorded map exactly; otherwise the generic berths stay.
-// Portable C++20.
+// Portable C++23.
 #include "Pearl.hpp"
 #include <algorithm>
 #include <cmath>

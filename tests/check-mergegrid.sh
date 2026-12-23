@@ -22,9 +22,9 @@ if command -v timeout > /dev/null; then limit=(timeout 160); fi
 export limitCmd="${limit[*]:-}"
 sources=(src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Landmarks.cpp)
 printf '%s\n' "${sources[@]}" | xargs -n 1 -P "$jobs" bash -ec '
-  "$CXX" -std=c++20 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$out/${1##*/}.o"
+  "$CXX" -std=c++23 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$out/${1##*/}.o"
 ' _
-"$CXX" -std=c++20 -O3 -Wall -Wextra -Isrc -DPEARL_WORLD_MEASURE -fno-access-control -c tests/MergeGridTest.cpp -o "$out/test.o"
+"$CXX" -std=c++23 -O3 -Wall -Wextra -Isrc -DPEARL_WORLD_MEASURE -fno-access-control -c tests/MergeGridTest.cpp -o "$out/test.o"
 "$CXX" "$out"/*.o -o "$out/check"
 status=0
 ${limit[@]+"${limit[@]}"} "$out/check" || status=1
