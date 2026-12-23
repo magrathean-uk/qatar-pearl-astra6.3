@@ -4,10 +4,12 @@
 #include "../src/Geo.hpp"
 #include "../src/Motion.hpp"
 #include "../src/VehiclesView.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <set>
+#include <string>
 using namespace pearl;
 using namespace pearl::vehicles;
 
@@ -18,10 +20,11 @@ static const float PI = 3.14159265358979f;
 static void testMeshes(const Scene& sc, const Fleet& fl) {
   size_t verts = 0, tris = 0;
   for (const Mesh& m : sc.meshes) { verts += m.v.size(); tris += m.i.size() / 3; }
-  CHECK(sc.meshes.size() == 8 * 6 + 3, "mesh count %zu", sc.meshes.size());
+  CHECK(sc.meshes.size() == 8 * 6 + 3 + 14, "mesh count %zu", sc.meshes.size());
   CHECK(fl.extra.size() == kExtraCount, "extra size %zu", fl.extra.size());
   std::set<uint32_t> ids; for (uint32_t s = 0; s < 8; s++) { ids.insert(fl.body[s]); ids.insert(fl.wheels[s]); for (uint32_t k : {uint32_t(kTrim), uint32_t(kBrake), uint32_t(kParked), uint32_t(kLod)}) ids.insert(fl.extra[k + s]); }
   ids.insert(fl.cabin); ids.insert(fl.steering); ids.insert(fl.extra[kTaxiSign]);
+  for (uint32_t k = kDigit; k <= kNeedle; k++) ids.insert(fl.extra[k]);   // ten digits, P, R, D and the dial needle
   CHECK(ids.size() == sc.meshes.size(), "ids unique %zu vs %zu", ids.size(), sc.meshes.size());
   for (uint32_t id : ids) {
     CHECK(id < sc.meshes.size(), "id range");
@@ -218,21 +221,24 @@ static void testVan(const Scene& sc, const Fleet& fl) {
               noseTop, rake, panes[0], panes[1], railR1 - railR0, mirror - hw, archGap, tl1 - tl0, glassMax, lod.i.size() / 3);
 }
 
+// Level road at each car's own height, so the wheels take the same seated path as in the app.
+struct LevelRoad { float groundHeight(Vec3, float hintY) const { return hintY; } };
 static Frame draw(const Fleet& fl, const Pose& p, const std::vector<TrafficCar>& t, bool cockpit, float time = 0, Vec3 cam = {0, 1.6f, 0}) {
-  Frame f; f.time = time; f.camera.p = cam; drawVehicles(f, fl, p, t, cockpit); return f;
+  Frame f; f.time = time; f.camera.p = cam; const LevelRoad road; drawVehicles(f, fl, p, t, cockpit, groundOf(road)); return f;
 }
 static int countMesh(const Frame& f, uint32_t m) { int n = 0; for (auto& i : f.dynamic) if (i.mesh == m) n++; return n; }
 
 static void testDraw(const Fleet& fl) {
   Pose p; p.p = {10, 0.2f, -20}; p.yaw = 0.7f; p.steer = 0.2f; p.spin = 1.0f; p.pitch = 0.02f; p.roll = 0.01f;
   { Frame f = draw(fl, p, {}, true);
-    CHECK(countMesh(f, fl.cabin) == 1 && countMesh(f, fl.steering) == 1 && f.dynamic.size() == 2, "cockpit draws cabin + steering only (%zu)", f.dynamic.size());
+    CHECK(countMesh(f, fl.cabin) == 1 && countMesh(f, fl.steering) == 1 && countMesh(f, fl.extra[kNeedle]) == 1 && f.dynamic.size() == 5, "cockpit draws cabin, steering, P, 0 and the needle only (%zu)", f.dynamic.size());
+    CHECK(f.dynamic[0].mesh == fl.cabin && f.dynamic[1].mesh == fl.steering, "cabin first, steering second");
     CHECK(countMesh(f, fl.body[1]) == 0 && countMesh(f, fl.wheels[1]) == 0, "no exterior player in the cockpit");
     for (auto& i : f.dynamic) CHECK(i.nearD == 0 && std::isfinite(i.p.x + i.p.y + i.p.z + i.yaw + i.pitch + i.roll), "finite cockpit instance"); }
   { Frame f = draw(fl, p, {}, false);
     CHECK(countMesh(f, fl.cabin) == 0 && countMesh(f, fl.body[1]) == 1 && countMesh(f, fl.extra[kTrim + 1]) == 1 && countMesh(f, fl.wheels[1]) == 4 && f.dynamic.size() == 6, "3rd person: body, trim, 4 wheels (%zu)", f.dynamic.size());
     for (auto& i : f.dynamic) if (i.mesh == fl.wheels[1]) {
-      CHECK(i.p.y > 0.2f && i.p.y < 0.2f + 0.6f, "wheel height %.2f", i.p.y);
+      CHECK(std::fabs(i.p.y - 0.2f - spec(1).wr) < 1e-4f, "wheel stands on the road, axle %.4f", i.p.y);
       CHECK(std::fabs(std::fabs(i.pitch) - p.spin) < 1e-5f, "wheel spin %.3f", i.pitch);
     }
     int steered = 0; for (auto& i : f.dynamic) if (i.mesh == fl.wheels[1] && (std::fabs(i.yaw - p.yaw - p.steer) < 1e-4f || std::fabs(i.yaw - p.yaw - p.steer - PI) < 1e-4f)) steered++;
@@ -270,6 +276,30 @@ static void testDraw(const Fleet& fl) {
         std::equal(before.begin(),before.end(),after.begin(),
           [](Color x,Color y){return x.x==y.x && x.y==y.y && x.z==y.z;}),
         "traffic paint changes after an independent shot");
+}
+
+// The centre display shows the rounded speed without leading zeros, and the direction. The needle agrees with it.
+static void testReadout(const Fleet& fl) {
+  struct Case { float speed; const char* digits; uint32_t gear; };   // gear 0 P, 1 R, 2 D
+  const Case cases[] = {{0, "0", 0}, {0.1f, "0", 0}, {-0.1f, "0", 0}, {0.2f, "1", 2}, {-2.f, "7", 1}, {13.9f, "50", 2},
+                        {25.f, "90", 2}, {27.9f, "100", 2}, {57.5f, "207", 2}, {1e9f, "999", 2}, {NAN, "0", 0}};
+  for (const Case& c : cases) {
+    Pose p; p.p = {10, 0.2f, -20}; p.yaw = 0.7f; p.pitch = 0.05f; p.roll = 0.03f; p.speed = c.speed;
+    Frame f = draw(fl, p, {}, true); std::vector<std::pair<float, uint32_t>> shown; int gear = -1, needles = 0;
+    const Vec3 rt = carToWorld(p, {1, 0, 0}) - p.p;
+    for (const Instance& i : f.dynamic) {
+      if (i.mesh >= fl.extra[kDigit] && i.mesh < fl.extra[kDigit] + 10) shown.push_back({dot(i.p - p.p, rt), i.mesh - fl.extra[kDigit]});
+      if (i.mesh >= fl.extra[kGear] && i.mesh < fl.extra[kGear] + 3) { CHECK(gear < 0, "one direction letter"); gear = int(i.mesh - fl.extra[kGear]); }
+      if (i.mesh == fl.extra[kNeedle]) {
+        needles++; float share = std::isfinite(c.speed) ? std::min(1.f, std::fabs(c.speed) * 3.6f / 240.f) : 0.f;
+        CHECK(std::fabs(p.roll - i.roll - PI * (1.25f - 1.5f * share)) < 1e-4f, "needle at %.1f m/s: %.3f", c.speed, p.roll - i.roll);
+      }
+    }
+    std::sort(shown.begin(), shown.end()); std::string text; for (auto& d : shown) text += char('0' + d.second);
+    CHECK(text == c.digits && gear == int(c.gear) && needles == 1, "%.1f m/s reads '%s', letter %d", c.speed, text.c_str(), gear);
+  }
+  Pose p; p.speed = 20; Frame f = draw(fl, p, {}, false);
+  for (uint32_t k = kDigit; k <= kNeedle; k++) CHECK(countMesh(f, fl.extra[k]) == 0, "no readout outside the cockpit");
 }
 
 static void testPaint() {
@@ -312,7 +342,7 @@ int main() {
   CHECK(std::fabs(rhs.y + .5f) < 1e-5f, "right-hand wheel centre follows the body, y %.3f", rhs.y);
   CHECK(std::fabs(vehview::basis(0, 0, lean.roll).x.y + .5f) < 1e-5f, "inspection view uses the same roll sign");
   Scene sc; Fleet fl; buildVehicles(sc, fl);
-  testMeshes(sc, fl); testSizes(sc, fl); testBodywork(sc, fl); testCruiser(sc, fl); testVan(sc, fl); testCockpit(sc, fl); testDraw(fl); testPaint(); testParked(sc, fl);
+  testMeshes(sc, fl); testSizes(sc, fl); testBodywork(sc, fl); testCruiser(sc, fl); testVan(sc, fl); testCockpit(sc, fl); testDraw(fl); testReadout(fl); testPaint(); testParked(sc, fl);
   std::printf("check-vehicles: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

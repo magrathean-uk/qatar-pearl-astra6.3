@@ -3,6 +3,7 @@
 #include "DrivingLights.hpp"
 #include "Motion.hpp"
 #include "VehiclesLoft.hpp"
+#include "WheelRadius.hpp"
 #include "TrafficGlass.metal.h"
 #include <algorithm>
 #include <array>
@@ -29,25 +30,26 @@ struct State {
 uint32_t hash32(uint32_t x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
 float rnd01(uint32_t h) { return float(h & 0xffffff) / float(0x1000000); }
 
+static_assert(std::size(kWheelRadius) == kCarStyles);
 Spec makeSpec(uint32_t style) {
-  Spec s; s.style = style; s.kind = 0;
+  Spec s; s.style = style; s.kind = 0; s.wr = wheelRadius(style);
   CarDims d = carDims(style); s.L = d.length; s.W = d.width;
   switch (style % kCarStyles) {
-    case 0: s.name = "sedan"; s.kind = 0; s.H = 1.46f; s.axleF = 1.0f; s.wheelbase = 2.82f; s.wr = 0.335f; s.tyreW = 0.215f; s.clear = 0.15f;
+    case 0: s.name = "sedan"; s.kind = 0; s.H = 1.46f; s.axleF = 1.0f; s.wheelbase = 2.82f; s.tyreW = 0.215f; s.clear = 0.15f;
       s.belt = 0.99f; s.lip = 0.72f; s.hoodMid = 0.80f; s.hoodEnd = 0.87f; s.cowl = 0.275f; s.hdr = 0.435f; s.rdr0 = 0.60f; s.rdr1 = 0.79f; s.bPillar = 0.545f; s.cPillar = 0.65f; break;
-    case 1: s.name = "lc300"; s.kind = 1; s.H = 1.95f; s.axleF = 0.97f; s.wheelbase = 2.85f; s.wr = 0.395f; s.tyreW = 0.265f; s.clear = 0.30f;   // tall blunt nose, high belt (measured off the VXR side view)
+    case 1: s.name = "lc300"; s.kind = 1; s.H = 1.95f; s.axleF = 0.97f; s.wheelbase = 2.85f; s.tyreW = 0.265f; s.clear = 0.30f;   // tall blunt nose, high belt (measured off the VXR side view)
       s.belt = 1.31f; s.lip = 1.13f; s.hoodMid = 1.23f; s.hoodEnd = 1.27f; s.cowl = 0.318f; s.hdr = 0.478f; s.rdr0 = 0.935f; s.rdr1 = 0.988f; s.bPillar = 0.556f; s.cPillar = 0.742f; break;
-    case 2: s.name = "van"; s.kind = 2; s.H = 1.98f; s.axleF = 1.05f; s.wheelbase = 3.2f; s.wr = 0.34f; s.tyreW = 0.205f; s.clear = 0.22f;
+    case 2: s.name = "van"; s.kind = 2; s.H = 1.98f; s.axleF = 1.05f; s.wheelbase = 3.2f; s.tyreW = 0.205f; s.clear = 0.22f;
       s.belt = 1.06f; s.lip = 0.74f; s.hoodMid = 0.96f; s.hoodEnd = 1.04f; s.cowl = 0.135f; s.hdr = 0.215f; s.rdr0 = 0.985f; s.rdr1 = 0.998f; s.bPillar = 0.40f; s.cPillar = 0.64f; break;
-    case 3: s.name = "compact"; s.kind = 3; s.H = 1.52f; s.axleF = 0.88f; s.wheelbase = 2.6f; s.wr = 0.32f; s.tyreW = 0.205f; s.clear = 0.17f;
+    case 3: s.name = "compact"; s.kind = 3; s.H = 1.52f; s.axleF = 0.88f; s.wheelbase = 2.6f; s.tyreW = 0.205f; s.clear = 0.17f;
       s.belt = 1.00f; s.lip = 0.72f; s.hoodMid = 0.82f; s.hoodEnd = 0.88f; s.cowl = 0.275f; s.hdr = 0.44f; s.rdr0 = 0.80f; s.rdr1 = 0.955f; s.bPillar = 0.56f; s.cPillar = 0.74f; break;
-    case 4: s.name = "fullsuv"; s.kind = 1; s.H = 1.92f; s.axleF = 1.0f; s.wheelbase = 3.0f; s.wr = 0.405f; s.tyreW = 0.275f; s.clear = 0.28f;
+    case 4: s.name = "fullsuv"; s.kind = 1; s.H = 1.92f; s.axleF = 1.0f; s.wheelbase = 3.0f; s.tyreW = 0.275f; s.clear = 0.28f;
       s.belt = 1.22f; s.lip = 1.02f; s.hoodMid = 1.12f; s.hoodEnd = 1.15f; s.cowl = 0.335f; s.hdr = 0.455f; s.rdr0 = 0.915f; s.rdr1 = 0.98f; s.bPillar = 0.56f; s.cPillar = 0.78f; break;
-    case 5: s.name = "hatch"; s.kind = 3; s.H = 1.50f; s.axleF = 0.78f; s.wheelbase = 2.45f; s.wr = 0.30f; s.tyreW = 0.185f; s.clear = 0.15f;
+    case 5: s.name = "hatch"; s.kind = 3; s.H = 1.50f; s.axleF = 0.78f; s.wheelbase = 2.45f; s.tyreW = 0.185f; s.clear = 0.15f;
       s.belt = 0.96f; s.lip = 0.68f; s.hoodMid = 0.77f; s.hoodEnd = 0.84f; s.cowl = 0.265f; s.hdr = 0.425f; s.rdr0 = 0.86f; s.rdr1 = 0.975f; s.bPillar = 0.55f; s.cPillar = 0.75f; break;
-    case 6: s.name = "pickup"; s.kind = 4; s.H = 1.85f; s.axleF = 1.0f; s.wheelbase = 3.2f; s.wr = 0.375f; s.tyreW = 0.255f; s.clear = 0.27f;
+    case 6: s.name = "pickup"; s.kind = 4; s.H = 1.85f; s.axleF = 1.0f; s.wheelbase = 3.2f; s.tyreW = 0.255f; s.clear = 0.27f;
       s.belt = 1.20f; s.lip = 1.00f; s.hoodMid = 1.08f; s.hoodEnd = 1.12f; s.cowl = 0.255f; s.hdr = 0.375f; s.rdr0 = 0.555f; s.rdr1 = 0.57f; s.bPillar = 0.47f; s.cPillar = 0.545f; break;
-    default: s.name = "luxury"; s.kind = 0; s.H = 1.47f; s.axleF = 1.0f; s.wheelbase = 2.95f; s.wr = 0.345f; s.tyreW = 0.235f; s.clear = 0.15f;
+    default: s.name = "luxury"; s.kind = 0; s.H = 1.47f; s.axleF = 1.0f; s.wheelbase = 2.95f; s.tyreW = 0.235f; s.clear = 0.15f;
       s.belt = 1.01f; s.lip = 0.70f; s.hoodMid = 0.81f; s.hoodEnd = 0.88f; s.cowl = 0.285f; s.hdr = 0.445f; s.rdr0 = 0.61f; s.rdr1 = 0.795f; s.bPillar = 0.55f; s.cPillar = 0.655f; break;
   }
   return s;
@@ -499,6 +501,9 @@ void buildFleet(Scene& sc, Fleet& f) {
   f.cabin = sc.add(buildCockpit());
   f.steering = sc.add(buildSteeringWheel());
   f.extra[kTaxiSign] = sc.add(buildTaxiSign());
+  for (uint32_t k = 0; k < 10; k++) f.extra[kDigit + k] = sc.add(buildDigit(k));
+  for (uint32_t k = 0; k < 3; k++) f.extra[kGear + k] = sc.add(buildGearLetter(k));
+  f.extra[kNeedle] = sc.add(buildNeedle());
 }
 
 namespace {
@@ -681,9 +686,22 @@ void pushCar(std::vector<Instance>& out, const Fleet& f, uint32_t s, const Pose&
     out.push_back(inst(f.wheels[s], at, yaw, {1, 1, 1}, 0, farD, leftSide ? spin : -spin, 0));
   }
 }
+
+// Speed and direction on the centre display, and the needle of the speed dial. Everything follows from the pose, so the
+// same pose always gives the same picture. A car that shows 0 km/h shows P.
+void pushReadout(std::vector<Instance>& out, const Fleet& f, const Pose& p) {
+  const float kph = std::isfinite(p.speed) ? std::min(std::fabs(p.speed) * 3.6f, 999.f) : 0.f;
+  const uint32_t shown = uint32_t(std::lround(kph));
+  auto put = [&](uint32_t mesh, float x) { out.push_back(inst(f.extra[mesh], carToWorld(p, readoutSlot(x)), p.yaw, {1, 1, 1}, 0, 1e9f, p.pitch, p.roll)); };
+  put(kGear + (shown == 0 ? 0 : p.speed < 0 ? 1 : 2), kGearX);
+  uint32_t left = shown;
+  for (int k = 0; k < 3 && (k == 0 || left > 0); k++) { put(kDigit + left % 10, kUnitsX - kDigitPitch * float(k)); left /= 10; }
+  // The needle turns about the dial axis, so it takes the axis tilt as pitch, like the steering wheel.
+  out.push_back(inst(f.extra[kNeedle], carToWorld(p, dialCentre(1)), p.yaw, {1, 1, 1}, 0, 1e9f, p.pitch - kDialTilt, p.roll - dialAngle(kph / kDialTop)));
+}
 }  // namespace
 
-void drawFleet(Frame& f, const Fleet& fl, const Pose& player, const std::vector<TrafficCar>& traffic, bool cockpit, const WheelGround* g = nullptr) {
+void drawVehicles(Frame& f, const Fleet& fl, const Pose& player, const std::vector<TrafficCar>& traffic, bool cockpit, const WheelGround& ground) {
   f.drivingLights={};
   if (!built(fl)) return;
   const Vec3 cam = f.camera.p;
@@ -691,7 +709,7 @@ void drawFleet(Frame& f, const Fleet& fl, const Pose& player, const std::vector<
   f.dynamic.reserve(f.dynamic.size() + 8 + traffic.size() * 8);
   const bool hidden = !(std::fabs(player.p.x) < 1e6f && std::fabs(player.p.z) < 1e6f);
   Nearby nearby;
-  if (g && !g->height) g = nullptr;
+  const WheelGround* g = ground.height ? &ground : nullptr;
   const float reach = g ? std::max(0.f, std::min(g->reach, g_state.lodStart)) : 0.f;
   std::vector<TrafficCar> graded;   // near traffic with its ground pitch; reserved so Nearby pointers stay valid
   if (g) graded.reserve(traffic.size());
@@ -702,6 +720,7 @@ void drawFleet(Frame& f, const Fleet& fl, const Pose& player, const std::vector<
       f.dynamic.push_back(inst(fl.cabin, player.p, player.yaw, g_state.paint, 0, 1e9f, player.pitch, player.roll));
       float wheelAngle = clampf(player.steer * 11.f, -3.2f, 3.2f);
       f.dynamic.push_back(inst(fl.steering, carToWorld(player, kHub), player.yaw, {1, 1, 1}, 0, 1e9f, player.pitch - kWheelTilt, player.roll + wheelAngle));
+      pushReadout(f.dynamic, fl, player);
     } else {
       float h[4], h0 = g ? g->height(g->ctx, player.p, player.p.y) : NAN;
       bool airborne = std::isfinite(h0) && player.p.y - h0 > kWheelAir;
@@ -738,13 +757,9 @@ void drawFleet(Frame& f, const Fleet& fl, const Pose& player, const std::vector<
   if (f.night) nearby.append(f);
   T.erase(std::remove_if(T.begin(), T.end(), [&](const State::Track& t) { return !t.used && f.time - t.seen > 1.0f; }), T.end());
 }
-void drawVehicles(Frame& fr, const Fleet& fl, const Pose& pl, const std::vector<TrafficCar>& t, bool cockpit, const WheelGround& g) {
-  drawFleet(fr, fl, pl, t, cockpit, &g);
-}
 }  // namespace pearl::vehicles
 
 namespace pearl {
 void buildVehicles(Scene& s, Fleet& f) { vehicles::buildFleet(s, f); }
 void buildParked(Scene& s, const Fleet& f, const std::vector<TrafficCar>& p) { vehicles::placeParked(s, f, p); }
-void drawVehicles(Frame& fr, const Fleet& fl, const Pose& pl, const std::vector<TrafficCar>& t, bool cockpit) { vehicles::drawFleet(fr, fl, pl, t, cockpit); }
 }

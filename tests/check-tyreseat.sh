@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tyre seat checks (docs/TyreGap.md): opt-in wheel contact in src/Vehicles.cpp. Portable C++20. Lane: test (Linux).
+# Tyre seat checks (docs/TyreGap.md): the wheel contact in src/Vehicles.cpp. Portable C++20. Lane: test (Linux).
 # Motion.cpp only for carDims (Vehicles.cpp already needs it); the test itself never builds a Motion.
 set -eu
 cd "$(dirname "$0")/.."

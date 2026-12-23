@@ -85,7 +85,8 @@ Frame cameraFrame(const Fleet &fleet, const MirrorLocal &mirror, float carX) {
   car.style = 1;
   car.pose.p = {carX, 0, 7};
   car.pose.yaw = 3.14159265f;
-  drawVehicles(f, fleet, player, {car}, true);
+  vehicles::drawVehicles(f, fleet, player, {car}, true,
+                         vehicles::WheelGround{});
   return f;
 }
 } // namespace
@@ -184,7 +185,8 @@ int main(int argc, char **argv) {
     straight.camera.pitch = -.0135f;
     straight.camera.fov = .94f;
     Pose driver;
-    drawVehicles(straight, fleet, driver, {}, true);
+    vehicles::drawVehicles(straight, fleet, driver, {}, true,
+                           vehicles::WheelGround{});
     std::vector<std::array<MirrorLocal, 3>> metadata(scene.meshes.size());
     metadata[fleet.cabin] = faces;
     std::vector<MirrorOcclusion> occlusion(scene.meshes.size());
@@ -229,7 +231,8 @@ int main(int argc, char **argv) {
     chase.camera.p = {0, 3, 8};
     chase.camera.fov = .94f;
     Pose chasePlayer;
-    drawVehicles(chase, fleet, chasePlayer, {}, false);
+    vehicles::drawVehicles(chase, fleet, chasePlayer, {}, false,
+                           vehicles::WheelGround{});
     draw(enabled, image, chase);
     auto chaseOn = pixels(image);
     draw(disabled, image, chase);

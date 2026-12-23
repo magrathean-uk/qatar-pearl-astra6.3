@@ -14,6 +14,6 @@ struct Fleet {
 };
 void buildVehicles(Scene&, Fleet&);
 void buildParked(Scene&,const Fleet&,const std::vector<TrafficCar>& parked);
-void drawVehicles(Frame&,const Fleet&,const Pose& player,const std::vector<TrafficCar>& traffic,bool cockpit);
+// Vehicles.hpp draws the player and the moving traffic each frame.
 void animateStreetLife(Frame&,const Camera&,float time);
 }

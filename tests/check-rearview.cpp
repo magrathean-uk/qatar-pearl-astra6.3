@@ -29,7 +29,8 @@ int main() {
   Pose player;
   Frame frame;
   frame.camera.p = {-.365f, 1.635f, .08f};
-  drawVehicles(frame, fleet, player, {}, true);
+  vehicles::drawVehicles(frame, fleet, player, {}, true,
+                         vehicles::WheelGround{});
   assert(frame.dynamic.size() >= 2 && frame.dynamic[0].mesh == fleet.cabin);
   for (int i = 0; i < 3; ++i) {
     Vec3 d = cabin[i].centre - frame.camera.p;
@@ -51,7 +52,8 @@ int main() {
   assert(hidden.instance == 0 && hidden.visible == 0);
   Frame chase;
   chase.camera.p = {0, 3, 8};
-  drawVehicles(chase, fleet, player, {}, false);
+  vehicles::drawVehicles(chase, fleet, player, {}, false,
+                         vehicles::WheelGround{});
   View chaseView(chase, 1280, 720);
   assert(findCabinMirrors(chase, chaseView, mirrors, occlusion).instance < 0);
   // Rear list excludes both player rig meshes while retaining a car behind.
@@ -62,6 +64,13 @@ int main() {
   back.p = {0, 0, 12};
   Instance front = back;
   front.p.z = -12;
+  // The readout faces the driver, in front of all three mirrors.
+  for (int i = 0; i < 3; ++i) {
+    Frame behind = rearFrame(frame, frame.dynamic[0], cabin[i], i);
+    DrawList none;
+    collectRear(View(behind, 384, 192), {}, frame.dynamic, models, 0, 1, none);
+    assert(none.instances.empty());
+  }
   frame.dynamic.push_back(back);
   frame.dynamic.push_back(front);
   Frame backFrame = rearFrame(frame, frame.dynamic[0], cabin[2], 2);

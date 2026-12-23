@@ -114,7 +114,8 @@ int main(int argc, char **argv) {
     car.pose = player;
     car.pose.p -= forward(player.yaw) * 12.f;
     traffic.push_back(car);
-    drawVehicles(f, fleet, player, traffic, true);
+    vehicles::drawVehicles(f, fleet, player, traffic, true,
+                           vehicles::groundOf(motion));
     animateStreetLife(f, f.camera, 0);
     auto td = [MTLTextureDescriptor
         texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB

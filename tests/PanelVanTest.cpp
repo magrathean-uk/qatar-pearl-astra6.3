@@ -135,7 +135,7 @@ int main() {
   scene.add({});  // the app builds the world before the fleet
   buildVehicles(scene,fleet);
   const size_t stock=scene.meshes.size();
-  require(stock==52 && fleet.extra.size()==kExtraCount,"stock fleet size");
+  require(stock==66 && fleet.extra.size()==kExtraCount,"stock fleet size");
   buildParked(scene,fleet,cars);
   const size_t once=scene.objects.size();
   require(scene.meshes.size()==stock+2,"one dedicated pair of parked meshes");
@@ -184,7 +184,7 @@ int main() {
     view(scene.meshes[stock],{-7.f,1.34f,.17f},"side",false);
   }
   Frame frame; frame.camera.p=panel.pose.p;
-  drawVehicles(frame,fleet,panel.pose,{panel,shuttle},false);
+  vehicles::drawVehicles(frame,fleet,panel.pose,{panel,shuttle},false,vehicles::WheelGround{});
   require(frame.dynamic.size()==18 && frame.dynamic.front().mesh==fleet.body[1],"player and moving cars keep stock wheels and body");
   for (auto& o:frame.dynamic) require(o.mesh<stock,"no moving panel vans");
 

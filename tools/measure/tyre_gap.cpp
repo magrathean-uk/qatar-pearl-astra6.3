@@ -1,4 +1,5 @@
-// Tyre gap: does the rendered tyre hover over or sink into the ground? Shipped rigid wheels vs the opt-in seated path.
+// Tyre gap: does the rendered tyre hover over or sink into the ground? The seated wheels the app draws,
+// beside wheels held rigid with the body as the comparison.
 // Real Motion at a fixed 120 Hz step, real drawVehicles wheel instances, real Terrain+Roads triangles.
 // Residual r = lowest wheel-mesh point minus ground under the wheel centre. r>0 hovers, r<0 sinks. Metres.
 //   motion: Motion::groundHeight (the C++ query physics uses)   mesh: topmost rendered triangle (vertical ray)
@@ -82,7 +83,7 @@ struct Series {  // per = samples per frame, so the longest run reads in seconds
                 100.f * over / a.size(), best / 120.f / per, bestEnd);
   }
 };
-// One draw's wheel residuals. "shipped" = pearl::drawVehicles, "seated" = vehicles::drawVehicles with groundOf(Motion).
+// One draw's wheel residuals. "shipped" = seated on groundOf(Motion), as App.mm draws. "rigid" = no ground callback.
 struct Stats { Series pm, pr, all, preHit, clean, tm, tr, tbody, first; Stats() { tbody.per = 1; } };
 int main() {
   auto map = loadMap("assets/pearl.map");
@@ -113,7 +114,7 @@ int main() {
       if (i == 1) for (auto& tc : m.traffic()) atStart.push_back(tc.id);  // cars already there are not "passing"
       for (int path = 0; path < 2; path++) {
         Stats& S = st[path]; Frame f; f.time = t; f.camera.p = P.p + Vec3{0, 2, 0};
-        if (path) vehicles::drawVehicles(f, fleet, P, m.traffic(), false, vehicles::groundOf(m)); else drawVehicles(f, fleet, P, m.traffic(), false);
+        vehicles::drawVehicles(f, fleet, P, m.traffic(), false, path ? vehicles::groundOf(m) : vehicles::WheelGround{});
         const TrafficCar* car = nullptr; bool player = false; uint32_t style = 0;
         for (const Instance& in : f.dynamic) {
           bool body = false;
@@ -143,7 +144,7 @@ int main() {
           if (!player && car->id == firstId) S.first.add(low - hm, t, in.p);
         }
       }
-      // Body pitch against the ground plane through the axles: the rigid-wheel pitch share of the shipped residual.
+      // Body pitch against the ground plane through the axles: the pitch share of the rigid residual.
       const auto& S = vehicles::spec(1); Vec3 fw = forward(P.yaw); float hb = .5f * S.wheelbase;
       float hf = m.groundHeight(P.p + fw * hb, P.p.y), hr = m.groundHeight(P.p - fw * hb, P.p.y), fit = std::atan2(hf - hr, S.wheelbase);
       pitchErr.add((P.pitch - fit) * hb, t, P.p); maxSlope = std::max(maxSlope, std::fabs(fit));
@@ -152,7 +153,7 @@ int main() {
                 R.name, R.x, R.z, R.yawDeg, R.seconds, 100 * std::tan(maxSlope), m.telemetry().speedKph, m.telemetry().hits, firstId, firstT);
     gdiff.print("mesh-motion"); pitchErr.print("pitch*hb");
     for (int path = 0; path < 2; path++) {
-      const Stats& S = st[path]; std::printf(" %s\n", path ? "seated" : "shipped");
+      const Stats& S = st[path]; std::printf(" %s\n", path ? "shipped (seated)" : "rigid (comparison)");
       S.pm.print("player motion"); S.clean.print("player clean"); S.pr.print("player mesh");
       S.all.print("mesh all LODs"); S.preHit.print("mesh pre-hit");
       S.tm.print("traffic motion"); S.tr.print("traffic mesh"); S.tbody.print("traffic p*hb"); S.first.print("first passing");
