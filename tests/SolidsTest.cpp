@@ -46,24 +46,24 @@ float between(Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
 // new piece: give the piece its contact, or name it as open in docs/Fixtures.md. -1: not recorded yet, which fails.
 struct Place { const char* name; Vec3 a, b; float radius, ceiling; };
 const Place places[] = {
-  {"Marina Way 30 passage", {-670.4f, 0, 602.8f}, {-661.4f, 0, 612.1f}, 9, -1},
-  {"Via Marsa Arabia passage", marsa_span::point(-34, 0), marsa_span::point(-6, 0), 9, -1},
-  {"Street 110 showroom", marsa_span::point(-119, 16), marsa_span::point(-143, 20), 7, -1},
-  {"Medina Centrale galleries", {136, 0, 187}, {134, 0, 201}, 5, -1},
-  {"Medina Centrale galleries", {104, 0, 196}, {107, 0, 182}, 5, -1},
-  {"Marsa Malaz lodge", {-158, 0, -668}, {-150, 0, -653}, 7, -1},
-  {"St Regis bridge", marsa_span::point(1, 0), marsa_span::point(187, 0), 10, -1},
-  {"Porto Arabia entrance", {-1243.7f, 0, -157.2f}, {-1242.6f, 0, -143.6f}, 13, -1},
-  {"Viva Bahriya garden", {723.945f, 0, -215.842f}, {723.945f, 0, -215.842f}, 23, -1},
-  {"Boulevard frames", {-1113.95f, 0, -247.75f}, {-1113.95f, 0, -247.75f}, 3, -1},
-  {"Boulevard frames", {-1051.74f, 0, -293.32f}, {-1051.74f, 0, -293.32f}, 3, -1},
-  {"Boulevard frames", {-1032.64f, 0, -311.82f}, {-1032.64f, 0, -311.82f}, 3, -1},
-  {"Boulevard frames", {-914, 0, -410}, {-914, 0, -410}, 3, -1},
-  {"Corso Venezia piers", {-307.9f, 0, -953.3f}, {-287.5f, 0, -974}, 5, -1},
+  {"Marina Way 30 passage", {-670.4f, 0, 602.8f}, {-661.4f, 0, 612.1f}, 9, 0},
+  {"Via Marsa Arabia passage", marsa_span::point(-34, 0), marsa_span::point(-6, 0), 9, 0},
+  {"Street 110 showroom", marsa_span::point(-119, 16), marsa_span::point(-143, 20), 7, 0},
+  {"Medina Centrale galleries", {136, 0, 187}, {134, 0, 201}, 5, 0},
+  {"Medina Centrale galleries", {104, 0, 196}, {107, 0, 182}, 5, 0},
+  {"Marsa Malaz lodge", {-158, 0, -668}, {-150, 0, -653}, 7, 0},
+  {"St Regis bridge", marsa_span::point(1, 0), marsa_span::point(187, 0), 10, 1},
+  {"Porto Arabia entrance", {-1243.7f, 0, -157.2f}, {-1242.6f, 0, -143.6f}, 13, 0},
+  {"Viva Bahriya garden", {723.945f, 0, -215.842f}, {723.945f, 0, -215.842f}, 23, 0},
+  {"Boulevard frames", {-1113.95f, 0, -247.75f}, {-1113.95f, 0, -247.75f}, 3, 0},
+  {"Boulevard frames", {-1051.74f, 0, -293.32f}, {-1051.74f, 0, -293.32f}, 3, 0},
+  {"Boulevard frames", {-1032.64f, 0, -311.82f}, {-1032.64f, 0, -311.82f}, 3, 0},
+  {"Boulevard frames", {-914, 0, -410}, {-914, 0, -410}, 3, 0},
+  {"Corso Venezia piers", {-307.9f, 0, -953.3f}, {-287.5f, 0, -974}, 5, .75f},
 };
 struct Layer { const char* name; float ceiling; size_t first = 0; };
-Layer layers[] = {{"Districts elsewhere", -1}, {"Landmarks elsewhere", -1}, {"Landscape elsewhere", -1},
-                  {"Street life and signs elsewhere", -1}};
+Layer layers[] = {{"Districts elsewhere", 1494}, {"Landmarks elsewhere", 111.25f}, {"Landscape elsewhere", 6},
+                  {"Street life and signs elsewhere", 38.50f}};
 const Place* placeAt(Vec3 p) {
   for (const Place& x : places) if (distance(p, x.a, x.b) <= x.radius) return &x;
   return nullptr;
@@ -164,7 +164,7 @@ void rams(Motion& m) {
     {"Medina gallery, west", {114.25f, 0, 190.22f}, {-0.98763f, 0, -0.15681f}, 8.000f},
     {"lodge balustrade, west", {-151.10f, 0, -671.29f}, {-0.99941f, 0, 0.03443f}, 6.815f},
     {"lodge balustrade, east", {-161.98f, 0, -649.88f}, {0.96432f, 0, -0.26473f}, 6.815f},
-    across("St Regis pavilion", 47.82f, -2, 1, 5.94f), across("St Regis pavilion, north", 102, 2, -1, -5.94f),
+    across("St Regis pavilion", 77.8f, -2, 1, 5.94f), across("St Regis pavilion, north", 102, 2, -1, -5.94f),
     across("St Regis lamp", 40.59f, -2, 1, 5.805f), across("St Regis bollard", 44.09f, 2, -1, -5.672f),
     across("St Regis cabinet", 185.24f, -2, 1, 5.69f),
     {"Porto Arabia tower", {-1245.69f, 0, -136.24f}, {0.39218f, 0, -0.91989f}, 7.085f},

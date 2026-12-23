@@ -141,7 +141,8 @@ void approach(const Scene& spanKit,const char* preview) {
 int main(int argc,char** argv) {
     Scene kit;
     span::build(kit,loadMap("assets/pearl.map"));
-    require(kit.barriers.empty(),"static kit emitted a road barrier");
+    // Eight faces round each of the fourteen pavilions. The lamps and bollards are round.
+    require(kit.barriers.size()==14*8 && !kit.rounds.empty(),"the contacts of the bridge kit");
     approach(kit,argc>1 ? argv[1] : nullptr);
     Scene s;
     island::build(s,span::kYaw);

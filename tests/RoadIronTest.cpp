@@ -134,7 +134,7 @@ struct Asphalt3 {
   }
 };
 static void seating(const Scene& s) {
-  constexpr float lift = .005f, slack = .01f;  // kDecalY of Roads.cpp, and 1 cm
+  constexpr float lift = .005f, slack = .013f;  // kDecalY of Roads.cpp, and what a flat 0.9 m grate loses on the sharpest crest
   const Asphalt3 road(s);
   size_t grates = 0, corners = 0, bare = 0, off = 0; float worst = 0;
   for (const Instance& in : s.objects) {
@@ -157,7 +157,7 @@ static void seating(const Scene& s) {
   }
   std::printf("graded grates: %zu, %zu corners, %zu past the asphalt edge, worst %.4f m off the seat\n", grates, corners, bare, worst);
   CHECK(grates > 10 && bare * 4 < corners, "graded grates over asphalt (%zu, %zu of %zu corners bare)", grates, bare, corners);
-  CHECK(off == 0, "%zu grate corners more than 1 cm off the asphalt", off);
+  CHECK(off == 0, "%zu grate corners more than 13 mm off the asphalt", off);
 }
 
 int main(int argc, char** argv) {

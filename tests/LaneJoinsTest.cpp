@@ -7,6 +7,7 @@
 #include "Motion.cpp"
 #include "Roads.hpp"
 #include "Geo.hpp"
+#include "MarsaGrade.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <map>
@@ -54,6 +55,9 @@ std::vector<Join> findJoins(const MapData& map) {
   for (auto& [at,n]:nodes) {
     if (n.branches!=2 || n.ends.size()!=2 || n.ends[0]==n.ends[1] ||
         std::abs(roadHalfWidth(*n.ends[0])-roadHalfWidth(*n.ends[1]))<.01f) continue;
+    // The two lanes over the St Regis bridge are one surveyed surface of its own (tests/check-marsaspan.sh).
+    auto span=[](const Way* w) { return w->id==marsa_span::inbound || w->id==marsa_span::outbound; };
+    if (span(n.ends[0]) || span(n.ends[1])) continue;
     Join j;
     j.p={at.first,0,at.second}; j.a=n.ends[0]; j.b=n.ends[1];
     j.along=-dot(leaving(*j.a,j.p),leaving(*j.b,j.p));
