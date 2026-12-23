@@ -7,7 +7,7 @@
 #include <numbers>
 #include <set>
 #include <stdexcept>
-#include <tuple>
+#include <unordered_map>
 
 namespace {
 using namespace pearl;
@@ -216,13 +216,170 @@ void checkPalazzi(const MapData& map) {
     }
 }
 
+// Every upright triangle that Districts draws at a distance, so the lasting shells and not the near fittings.
+struct Walls {
+    struct Face { Vec3 a,b,c,n; };
+    static constexpr float cell=8;
+    std::vector<Face> faces;
+    std::unordered_map<int64_t,std::vector<uint32_t>> grid;
+    static int64_t key(int x,int z) {return (int64_t(x)<<32)^uint32_t(z);}
+    template<class F> static void cells(Vec3 a,Vec3 b,F visit) {
+        for (int x=int(std::floor(std::min(a.x,b.x)/cell));x<=int(std::floor(std::max(a.x,b.x)/cell));++x)
+            for (int z=int(std::floor(std::min(a.z,b.z)/cell));z<=int(std::floor(std::max(a.z,b.z)/cell));++z) visit(key(x,z));
+    }
+    explicit Walls(const Scene& scene) {
+        for (const auto& o:scene.objects) if (o.farD>=15000) {
+            const Mesh& mesh=scene.meshes[o.mesh];
+            auto t=place(o,bounds(mesh)).data;
+            auto point=[&](uint32_t i) {Vec3 p=mesh.v[i].p; return Vec3{project(t.x,p),project(t.y,p),project(t.z,p)};};
+            for (size_t j=0;j<mesh.i.size();j+=3) {
+                Face f{point(mesh.i[j]),point(mesh.i[j+1]),point(mesh.i[j+2]),{}};
+                f.n=cross(f.b-f.a,f.c-f.a);
+                float area=length(f.n);
+                if (area<1e-6f || std::abs(f.n.y)>.5f*area) continue;
+                f.n=f.n/area;
+                Vec3 lo{std::min({f.a.x,f.b.x,f.c.x}),0,std::min({f.a.z,f.b.z,f.c.z})};
+                Vec3 hi{std::max({f.a.x,f.b.x,f.c.x}),0,std::max({f.a.z,f.b.z,f.c.z})};
+                cells(lo,hi,[&](int64_t k){grid[k].push_back(uint32_t(faces.size()));});
+                faces.push_back(f);
+            }
+        }
+    }
+    // Walls that face out along the level line through p, from `reach` inside p to `front` in front of it.
+    int count(Vec3 p,Vec3 out,float front,float reach) const {
+        Vec3 from=p+out*front, d=-out;
+        std::set<uint32_t> hit;
+        cells(from,p-out*reach,[&](int64_t k) {
+            auto it=grid.find(k);
+            if (it==grid.end()) return;
+            for (uint32_t i:it->second) {
+                const Face& f=faces[i];
+                float facing=-dot(f.n,d);
+                if (facing<.3f) continue;
+                float t=dot(from-f.a,f.n)/facing;
+                if (t<0 || t>front+reach) continue;
+                Vec3 q=from+d*t;
+                auto inside=[&](Vec3 a,Vec3 b){return dot(cross(b-a,q-a),f.n)>=-1e-3f*length(b-a);};
+                if (inside(f.a,f.b) && inside(f.b,f.c) && inside(f.c,f.a)) hit.insert(i);
+            }
+        });
+        return int(hit.size());
+    }
+};
+
+// Kits that leave a mapped edge open or move it further than the check below reaches. Everything else keeps a wall on
+// every edge. Add a site only when its own test covers the changed outline.
+struct Moved { int64_t id; const char* why; };
+constexpr Moved movedOutlines[]{
+    {771591890,"Medina gallery, an open shelter on columns"},
+    {771591891,"Medina gallery, an open shelter on columns"},
+    {489870262,"Marsa Arabia portal, the road passes through it"},
+};
+
+// Walk every mapped edge. Where no neighbouring volume stands against it, a wall must face out there.
+void checkEdges(const Scene& scene,const MapData& map) {
+    const Walls walls(scene);
+    struct Body { const Way* way; float base,top,x0,x1,z0,z1; };
+    std::vector<Body> bodies;
+    for (const auto& w:map.ways) {
+        auto kind=w.get("pearl");
+        if (!w.closed || w.pts.size()<3 || (kind!="building" && kind!="skyline" && kind!="buildingpart") || reserved(w.id)) continue;
+        Body b{&w,buildingMinHeight(w),buildingHeight(w),1e9f,-1e9f,1e9f,-1e9f};
+        for (Vec3 p:w.pts) {b.x0=std::min(b.x0,p.x); b.x1=std::max(b.x1,p.x); b.z0=std::min(b.z0,p.z); b.z1=std::max(b.z1,p.z);}
+        bodies.push_back(b);
+    }
+    size_t edges=0, open=0;
+    std::set<int64_t> used;
+    for (const Body& b:bodies) {
+        std::vector<const Body*> near;
+        for (const Body& o:bodies) if (&o!=&b && o.x0<b.x1+1 && o.x1>b.x0-1 && o.z0<b.z1+1 && o.z1>b.z0-1) near.push_back(&o);
+        const auto ring=Geo::cleanRing(b.way->pts);
+        const float span=b.top-b.base;
+        for (size_t j=0;j<ring.size();++j) {
+            Vec3 a=ring[j], line=ring[(j+1)%ring.size()]-a;
+            const float run=length(line);
+            if (run<.05f) continue;
+            ++edges;
+            const Vec3 out=cross(line/run,{0,1,0});
+            // The street level and the lower storeys, below the setbacks of the towers and the kits' own rooflines.
+            std::vector<float> levels{b.base+std::min(1.2f,span*.5f)};
+            if (span>52) levels.insert(levels.end(),{b.base+7,b.base+10.5f});
+            else if (span>3) levels.push_back(b.base+span*.4f);
+            // Just above a lower neighbour, where a wall hidden to the wrong height would leave a gap.
+            Vec3 beside=a+line*.5f+out*.25f;
+            for (const Body* o:near)
+                if (o->top+.4f<b.base+std::min(span*.6f,15.f) && pointInRing(o->way->pts,beside.x,beside.z)) levels.push_back(o->top+.4f);
+            for (float y:levels) {
+                int seen=0, closed=0;
+                for (float f:{.12f,.31f,.5f,.69f,.88f}) {
+                    Vec3 p=a+line*f+Vec3{0,y,0}, q=p+out*.25f;
+                    bool behind=false;
+                    for (const Body* o:near)
+                        behind|=o->base<=y && o->top>=y && pointInRing(o->way->pts,q.x,q.z);
+                    if (behind) continue;
+                    ++seen;
+                    closed+=walls.count(p,out,1.f,4.2f)>0;
+                }
+                // Arcades and covered drives open part of an edge, a dropped wall opens all of it.
+                if (closed*2>=seen) continue;
+                bool listed=false;
+                for (const Moved& m:movedOutlines) if (m.id==b.way->id) {listed=true; used.insert(m.id);}
+                if (listed) break;
+                ++open;
+                std::cout<<"open edge, way "<<b.way->id<<" edge "<<j<<" from "<<a.x<<","<<a.z<<", "<<run<<" m, at "<<y
+                         <<" m: wall at "<<closed<<" of "<<seen<<" points\n";
+                break;
+            }
+        }
+    }
+    for (const Moved& m:movedOutlines) if (!used.contains(m.id))
+        std::cout<<"note: "<<m.id<<" ("<<m.why<<") has a wall on every edge and can leave the list\n";
+    std::cout<<edges<<" mapped edges, "<<open<<" without a wall or a neighbour\n";
+    require(bodies.size()==1222,"building, part and skyline count");   // 1210 + 12 Isola Dana buildings (docs/Isola.md)
+    require(edges>bodies.size()*3 && open==0,"open building edges");
+}
+
+// The hotel around the Ritz-Carlton tower leaves the four shared stretches to the tower and keeps the rest.
+void checkHotelTower(const MapData& map) {
+    MapData hotel, tower, both;
+    for (const Way& w:map.ways) if (w.id==156190537 || w.id==156190539) {
+        (w.id==156190539?hotel:tower).ways.push_back(w);
+        both.ways.push_back(w);
+    }
+    require(hotel.ways.size()==1 && tower.ways.size()==1,"Ritz-Carlton hotel or tower missing");
+    Scene s[3];
+    buildDistricts(s[0],hotel);
+    buildDistricts(s[1],tower);
+    buildDistricts(s[2],both);
+    const Walls low(s[0]), high(s[1]), joined(s[2]);
+    const auto shaft=Geo::cleanRing(tower.ways[0].pts), ring=Geo::cleanRing(hotel.ways[0].pts);
+    int shared=0, own=0;
+    for (size_t j=0;j<ring.size();++j) {
+        Vec3 a=ring[j], line=ring[(j+1)%ring.size()]-a;
+        Vec3 out=unit(cross(line,{0,1,0}));
+        // A shared stretch lies on one side of the tower and faces the same way.
+        bool along=false;
+        for (size_t k=0;k<shaft.size();++k) {
+            Vec3 c=shaft[k], d=unit(shaft[(k+1)%shaft.size()]-c);
+            float u=dot(a+line*.5f-c,d);
+            along|=dot(unit(line),d)>.999f && u>0 && u<length(shaft[(k+1)%shaft.size()]-c) && length(a+line*.5f-c-d*u)<.05f;
+        }
+        shared+=along;
+        own+=!along;
+        for (float y:{1.2f,4.f,8.f}) {
+            Vec3 p=a+line*.47f+Vec3{0,y,0};
+            int alone=low.count(p,out,.05f,.05f), after=joined.count(p,out,.05f,.05f);
+            if (along) require(alone>0 && high.count(p,out,.05f,.05f)==after && after>0,"two facades in one plane at the hotel tower");
+            else require(after==alone,"hotel wall changed away from its tower");
+        }
+    }
+    require(shared==4 && own>60,"hotel edges along the tower");
+}
+
 struct City {
     std::vector<Bounds> models;
     std::vector<Placement> fixed;
     size_t bytes=0, bands=0;
-    using Corner=std::tuple<int,int,int>;
-    std::set<Corner> corners;
-    static Corner key(Vec3 p) {return {int(std::round(p.x*20)),int(std::round(p.y*20)),int(std::round(p.z*20))};}
     explicit City(const Scene& scene) {
         std::array<size_t,Count> materials{};
         std::set<int> panes;
@@ -263,29 +420,11 @@ struct City {
                         "LOD gap, overlap or change in centre");
                 ++bands;
             }
-            if (o.nearD==0 && o.farD>=15000)
-                for (auto& v:scene.meshes[o.mesh].v) corners.insert(key(v.p));
             fixed.push_back(p);
         }
         Visibility::sortByMesh(fixed);
     }
 
-    void checkFootprints(const MapData& map) const {
-        size_t count=0;
-        for (const auto& w:map.ways) {
-            auto kind=w.get("pearl");
-            if ((kind!="building" && kind!="skyline" && kind!="buildingpart") || reserved(w.id)) continue;
-            bool found=false;
-            for (Vec3 p:w.pts) {
-                p.y=buildingMinHeight(w);
-                if (p.y==0) p.y=-.25f;
-                if (corners.count(key(p))) {found=true; break;}
-            }
-            require(found,"missing mapped corner "+std::to_string(w.id));
-            ++count;
-        }
-        require(count==1222,"building, part and skyline count");   // 1210 + 12 Isola Dana buildings (docs/Isola.md)
-    }
     void budget(const Scene& scene,const MapData& map) const {
         std::ifstream input("assets/spawns.txt");
         std::string name;
@@ -361,7 +500,8 @@ int main() try {
     City city(scene);
     std::cout<<"Districts, "<<city.bytes<<" mesh bytes, "<<scene.meshes.size()<<" meshes, "
              <<scene.objects.size()<<" instances, "<<city.bands<<" LOD joins\n";
-    city.checkFootprints(map);
+    checkHotelTower(map);
+    checkEdges(scene,map);
     city.budget(scene,map);
     require(city.bytes<110000000 && scene.objects.size()<=140000,"static scene budget");
     return 0;

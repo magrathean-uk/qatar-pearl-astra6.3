@@ -37,7 +37,10 @@ inline float yawOf(Vec3 d) { return std::atan2(d.x, -d.z); }
 
 // ---------------------------------------------------------------- polygon index (land, inland water, buildings)
 struct PolyIndex {
-  struct Ring { std::vector<Vec3> p; float x0, z0, x1, z1; };
+  // Edge i runs from p[i - 1] to p[i]. The edges are filed in 4 m bands of z: band k holds edge[first[k]..first[k + 1]).
+  struct Ring { std::vector<Vec3> p; float x0, z0, x1, z1; std::vector<int> first{}, edge{}; };
+  static constexpr float kBand = 4;
+  static int band(const Ring& r, float z) { return int((z - r.z0) / kBand); }
   std::vector<Ring> rings;
   float cell = 64;
   std::unordered_map<int64_t, std::vector<int>> grid;
@@ -46,6 +49,18 @@ struct PolyIndex {
     if (p.size() < 3) return;
     Ring r{p, 1e9f, 1e9f, -1e9f, -1e9f};
     for (auto& q : p) { r.x0 = std::min(r.x0, q.x); r.x1 = std::max(r.x1, q.x); r.z0 = std::min(r.z0, q.z); r.z1 = std::max(r.z1, q.z); }
+    // Two passes over the edges: count per band, then file.
+    const size_t n = p.size();
+    r.first.assign(size_t(band(r, r.z1)) + 2, 0);
+    auto bands = [&](size_t i, auto visit) {
+      const float za = p[i].z, zb = p[i ? i - 1 : n - 1].z;
+      for (int k = band(r, std::min(za, zb)); k <= band(r, std::max(za, zb)); k++) visit(size_t(k));
+    };
+    for (size_t i = 0; i < n; i++) bands(i, [&](size_t k) { r.first[k + 1]++; });
+    for (size_t k = 1; k < r.first.size(); k++) r.first[k] += r.first[k - 1];
+    r.edge.resize(size_t(r.first.back()));
+    std::vector<int> next(r.first.begin(), r.first.end() - 1);
+    for (size_t i = 0; i < n; i++) bands(i, [&](size_t k) { r.edge[size_t(next[k]++)] = int(i); });
     int id = int(rings.size()); rings.push_back(std::move(r));
     const Ring& R = rings.back();
     for (int x = int(std::floor(R.x0 / cell)); x <= int(std::floor(R.x1 / cell)); x++)
@@ -57,8 +72,11 @@ struct PolyIndex {
     for (int id : it->second) {
       const Ring& r = rings[id];
       if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;
+      // Only edges that cross this z can change the answer, and all of them are in its band.
+      const size_t k = size_t(band(r, z));
       bool in = false;
-      for (size_t i = 0, j = r.p.size() - 1; i < r.p.size(); j = i++) {
+      for (int e = r.first[k]; e < r.first[k + 1]; e++) {
+        const size_t i = size_t(r.edge[size_t(e)]), j = i ? i - 1 : r.p.size() - 1;
         const Vec3 &a = r.p[i], &b = r.p[j];
         if ((a.z > z) != (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) in = !in;
       }
@@ -661,7 +679,7 @@ Stats buildStats(Scene& sc, const MapData& map) {
       else {
         const Route& R = w.routes[p.route];
         float T = 2 * R.L / p.v + p.chatDur + p.pa + p.pb;
-        // The sweep runs only at load. A 0.4 s stride missed a brief
+        // The sweep runs only at load, on the banded ring index. A 0.4 s stride missed a brief
         // carriageway crossing at the turn near (-1192.8, -42.0).
         for (float t = 0; t < T && ok; t += 0.05f) ok = walkable(schedule(w, p, t - p.t0).pos);
       }

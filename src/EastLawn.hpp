@@ -10,6 +10,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <iterator>
+#include <string>
 #include <utility>
 
 namespace pearl::eastlawn {
@@ -126,10 +127,11 @@ using Leg=std::vector<Row>;
 
 struct Surface {
     Leg west,east;
+    std::string why;  // set when the gardens or their eastern tail stand down
 
     template<class World> explicit Surface(const World& world) {
         Axis axis;
-        if (!axis.load(world.map)) return;
+        if (!axis.load(world.map)) { why="eastlawn: control roads changed"; return; }
         // Walk the actual footprint in the left normal (negative signed d).
         // Its first far hit follows the slip, then the three-lane westbound
         // kerb, and picks up both rounded junction returns beside the circle.
@@ -216,19 +218,21 @@ struct Surface {
             !span(east,2651,gravel,-1.95f,2.5f,.54f)) { // first survey ended mid-bay
             west.clear();
             east.clear();
+            why="eastlawn: a garden section is blocked";
             return;
         }
         // Q_9150..9208: the stone finishes the 2651 bay to the paired standard
         // at 2671.5, weaves once more to the pair at 2715, then plain mown turf
         // runs over the splitter to a nose short of the fountain junction.
         // Rows are appended to a copy so a blocked tail drops only the tail.
-        if (!axis.extend(world.map)) return;
+        if (!axis.extend(world.map)) { why="eastlawn: way 1293795419 changed, garden ends at s 2651"; return; }
         Leg tail=east;
         // Paved pads cover the measured spread of both paired standards.
         bool ok=span(tail,2669.74f,gravel,-1.95f,2.5f,1,.54f) && span(tail,2673.26f,spur) &&
                 span(tail,2713.74f,gravel,1.8f) && span(tail,2716.26f,spur) &&
                 span(tail,nose-2.6f,lawn) && span(tail,nose,lawn,0,.45f);
         if (ok) east=std::move(tail);
+        else why="eastlawn: garden beyond s 2651 is blocked";
     }
 
     // The probe uses the same four boundaries as the mesh. Both near

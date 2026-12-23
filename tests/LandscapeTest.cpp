@@ -1,9 +1,10 @@
 // Landscape layer checks: template validity and atlas UV rule, budgets, placement against the real map, Street 201 key 1.
-// Build: c++ -std=c++20 -O2 -Isrc tests/LandscapeTest.cpp src/Landscape*.cpp src/Map.cpp ; run from the repo root (tests/check-landscape.sh).
+// Build: c++ -std=c++20 -O2 -Isrc tests/LandscapeTest.cpp src/Landscape*.cpp src/{Map,Motion}.cpp ; run from the repo root (tests/check-landscape.sh).
 #include "FashtPalms.hpp"
 #include "Geo.hpp"
 #include "Landscape.hpp"
 #include "Map.hpp"
+#include "Motion.hpp"
 #include "MotionRoad.hpp"
 #include "World.hpp"
 #include "AbrajLandscape.hpp"
@@ -15,6 +16,8 @@
 using namespace pearl;
 using namespace pearl::landscape;
 static int fails = 0, checks = 0;
+// Smallest gap between a parked car body and a planted trunk, pole or bench on the shipped map, metres.
+constexpr float kParkedClearance = 0.f;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; std::printf("FAIL %s:%d %s : ", __FILE__, __LINE__, #c); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 
 // Finite, indexed, unit normals; Leaves: whole triangle either solid (u in [0,1]) or atlas (u in [2,3], v in [0,1]).
@@ -434,15 +437,24 @@ int main(int argc, char** argv) {
       CHECK(inZone < 2600, "Abraj full-detail instance cost %zu", inZone);
     }
   }
-  // --- parked cars: items keep clear of supplied car centres
+  // --- parked cars: the app builds the landscape before Motion parks its cars, so measure what the shipped map leaves
+  //     between every trunk, pole and bench and the nearest car body
   {
-    std::vector<Vec3> cars; for (const LandscapeSolid& s : landscapeSolids()) if (s.kind == LandscapeSolidKind::Lamp) cars.push_back(s.p + Vec3{1.0f, 0, 0.5f});
-    cars.resize(std::min<size_t>(cars.size(), 400));
-    Scene s3; landscapeAvoid(cars); buildLandscape(s3, map);
-    size_t hits = 0; for (const LandscapeSolid& q : landscapeSolids()) for (Vec3 c : cars) if (std::hypot(q.p.x - c.x, q.p.z - c.z) < 1.9f) { hits++; break; }
-    CHECK(hits == 0, "%zu solids within 1.9 m of supplied car centres", hits);
-    Scene s4; buildLandscape(s4, map);   // the avoid list is consumed by one build
-    CHECK(s4.objects.size() == scene.objects.size(), "avoid list must not leak into the next build");
+    Motion motion; motion.init(map);
+    float least = 1e9f; Vec3 at{};
+    for (const TrafficCar& car : motion.parked()) {
+      const CarDims size = carDims(car.style); const Vec3 r = right(car.pose.yaw), f = forward(car.pose.yaw);
+      for (const LandscapeSolid& q : landscapeSolids()) {
+        const Vec3 d = q.p - car.pose.p;
+        if (std::fabs(d.x) > 12 || std::fabs(d.z) > 12) continue;
+        const float x = std::max(0.f, std::fabs(dot(d, r)) - size.width * .5f), z = std::max(0.f, std::fabs(dot(d, f)) - size.length * .5f);
+        const float gap = std::hypot(x, z) - q.radius;
+        if (gap < least) { least = gap; at = q.p; }
+      }
+    }
+    std::printf("parked cars: %zu, nearest trunk, pole or bench %.3f m from a body, at %.2f, %.2f\n", motion.parked().size(), least, at.x, at.z);
+    CHECK(motion.parked().size() > 100, "only %zu parked cars", motion.parked().size());
+    CHECK(least >= kParkedClearance, "a trunk, pole or bench stands %.3f m from a parked car at %.2f, %.2f (floor %.3f)", least, at.x, at.z, kParkedClearance);
   }
   // --- determinism
   { Scene s2; buildLandscape(s2, map); CHECK(s2.objects.size() == scene.objects.size() && s2.meshes.size() == scene.meshes.size(), "second build differs");

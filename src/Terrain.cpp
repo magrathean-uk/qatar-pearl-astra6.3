@@ -16,12 +16,14 @@
 #include "QanatGardens.hpp"
 #include "ParkGrade.hpp"
 #include "ParkPool.hpp"
+#include "RegisDrive.hpp"
 #include "Roads.hpp"
 #include "TerrainPack.hpp"
 #include "VivaWall.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -33,7 +35,9 @@ namespace terrain_detail {
 constexpr float kPi = 3.14159265f;
 // Shared surfaces (docs/Direction.md)
 constexpr float kSea = -1.5f, kLand = -0.105f, kBeach = -0.075f, kGrass = -0.055f, kPlaza = -0.035f, kPath = -0.018f;
-constexpr float kLagoon = -0.32f, kPool = -0.02f, kFarDrop = 0.2f;
+constexpr float kLagoon = -0.32f, kPool = -0.02f, kFountain = 0.34f, kFarDrop = 0.2f;
+// Thinner steps between the ground layers. World::layer reports them in the order in which they cover each other.
+constexpr float kPathEdge = kPath + 0.006f, kBed = kGrass + 0.006f, kPitch = kGrass + 0.004f, kBareLawn = kGrass - 0.004f, kBareSand = kLand + 0.02f;
 constexpr float kClockWater = .245f;  // Pearl Boulevard roundabout grass is at +.20
 constexpr float kChunk = 200.f, kFarChunk = 800.f, kNearFar = 2000.f, kFarNear = 1200.f, kSeaBlock = 1000.f, kSeaCell = 100.f;
 constexpr float kBoxX0 = -4200, kBoxX1 = 3600, kBoxZ0 = -3300, kBoxZ1 = 2300;
@@ -309,6 +313,11 @@ static bool clockPond(const Way& w) {
   return std::abs(std::abs(area2(w.pts)) - 2169.5f) < 1.f && pointInRing(w.pts, -1322, -158);
 }
 
+// One footpath as it is drawn. A closed way has no repeated last point in the map (docs/map.md), so pts repeats the
+// first one here. No points: the graded garden carries the path.
+struct Ribbon { const Way* w = nullptr; std::vector<Vec3> pts; float half = 1; bool closed = false, edging = false, skipRoads = true; };
+constexpr float kEdging = 0.12f;
+
 struct World {
   const MapData& map;
   RoadFootprint roads;
@@ -322,11 +331,15 @@ struct World {
   EdgeGrid beachEdges, roadBridges, paths;   // paths: tag = ribbon half width with edging, cm
   std::vector<int> landMainland;
   explicit World(const MapData& m) : map(m), roads(m) {
+    std::vector<const Way*> bareWays;
     for (const Way& w : m.ways) {
       std::string k = w.get("pearl");
+      if (k == "path" && !isBridge(w)) {
+        int tag = int(50 * std::clamp(tagFloat(w, "pearl:width", 2.f), 1.2f, 8.f)) + 12;
+        for (size_t i = 1; i < w.pts.size(); i++) paths.add(w.pts[i - 1], w.pts[i], tag);
+        if (w.closed && w.pts.size() > 2) paths.add(w.pts.back(), w.pts.front(), tag);
+      }
       if (!w.closed || w.pts.size() < 3) {
-        if (k == "path" && !isBridge(w))
-          for (size_t i = 1; i < w.pts.size(); i++) paths.add(w.pts[i - 1], w.pts[i], int(50 * std::clamp(tagFloat(w, "pearl:width", 2.f), 1.2f, 8.f)) + 12);
         if (k == "road" && isBridge(w) && w.pts.size() >= 2)
           for (size_t i = 1; i < w.pts.size(); i++) roadBridges.add(w.pts[i - 1], w.pts[i], int(roadHalfWidth(w) * 10));
         continue;
@@ -346,10 +359,12 @@ struct World {
       } else if (k == "area" || k == "plaza") {
         int a = areaKind(w);
         if (a == 1) grass.add(w.pts); else if (a == 2 || a == 3) paved.add(w.pts);
-        else if (a == 5 || a == 6) beds.add(w.pts); else if (a == 4) bare.add(w.pts);
+        else if (a == 5 || a == 6) beds.add(w.pts, a == 6); else if (a == 4) bareWays.push_back(&w);
       }
     }
-    for (PolySet* s : {&land, &beach, &grass, &paved, &beds, &bare, &buildings, &waterA, &waterB, &waterC}) s->build();
+    for (PolySet* s : {&land, &beach, &grass, &paved, &beds, &buildings, &waterA, &waterB, &waterC}) s->build();
+    for (const Way* w : bareWays) bare.add(w->pts, bareLawn(*w));
+    bare.build();
     // sea-level canals mapped as water only matter where the coastline did not already cut them
     PolySet keepA, keepB;
     for (size_t i = 0; i < waterA.rings.size(); i++) if (mostlyLand(waterA.rings[i])) keepA.add(waterA.rings[i],waterA.tag[i]);
@@ -409,15 +424,92 @@ struct World {
     return 0;
   }
   bool isLand(float x, float z) const { return land.inside(x, z); }
+  // Construction and brownfield sites are lawn in the city and stay sand on the mainland. Playgrounds are sand.
+  bool bareLawn(const Way& w) const {
+    if (qanat::plot(w) || w.get("leisure") == "playground") return false;
+    Vec3 c{};
+    for (const Vec3& q : w.pts) c += q;
+    c = c / float(w.pts.size());
+    int li = land.which(c.x, c.z);
+    // Retain the existing lawn on the one unrelated mainland site whose
+    // classification would change with the corrected vertex mean.
+    return !(li >= 0 && land.tag[li] && w.id != 1033914365);
+  }
+  // The land-use layer that covers a point on land, without footpaths. Highest first, as buildLand stacks them.
+  struct Layer { Ground kind; float y; };
+  Layer layer(float x, float z) const {
+    if (paved.inside(x, z)) return {Ground::Paved, kPlaza};
+    if (int i = beds.which(x, z); i >= 0) return beds.tag[i] ? Layer{Ground::Grass, kPitch} : Layer{Ground::Land, kBed};
+    if (grass.inside(x, z)) return {Ground::Grass, kGrass};
+    int b = bare.which(x, z);
+    if (b >= 0 && bare.tag[b]) return {Ground::Grass, kBareLawn};
+    if (beach.inside(x, z)) return {Ground::Beach, kBeach};
+    return {Ground::Land, b >= 0 ? kBareSand : kLand};
+  }
   // highest ground layer Terrain lays at a point, footpath ribbons included
   float groundTop(float x, float z) const {
     if (!isLand(x, z)) return kSea;
-    int pw = 0; if (paths.nearest({x, 0, z}, 4.2f, &pw) < pw / 100.f) return kPath + 0.006f;
-    if (paved.inside(x, z)) return kPlaza;
-    if (beds.inside(x, z)) return kGrass + 0.006f;
-    if (grass.inside(x, z)) return kGrass;
-    if (beach.inside(x, z)) return kBeach;
-    return bare.inside(x, z) ? kLand + 0.02f : kLand;
+    int pw = 0; if (paths.nearest({x, 0, z}, 4.2f, &pw) < pw / 100.f) return kPathEdge;
+    return layer(x, z).y;
+  }
+  // Every footpath that Terrain draws, in map order. Crossings and sidewalks belong to Roads.
+  std::vector<Ribbon> ribbons() const {
+    std::vector<Ribbon> out;
+    for (const Way& w : map.ways) {
+      if (w.get("pearl") != "path" || w.pts.size() < 2) continue;
+      std::string hw = w.get("highway"), fw = w.get("footway"), tn = w.get("tunnel");
+      if (fw == "crossing" || fw == "sidewalk" || hw == "corridor" || (!tn.empty() && tn != "no") || w.get("indoor") == "yes" ||
+          motionTagNum(w, "layer", 0) < 0 || isBridge(w)) continue;
+      Ribbon r{&w, w.pts, 0.5f * std::clamp(tagFloat(w, "pearl:width", 2.f), 1.2f, 8.f)};
+      const bool walk = w.id == verge201::kWalk, crossing = w.id == verge201::kCross;
+      const Vec3 m = w.pts[w.pts.size() / 2];
+      r.closed = w.closed && w.pts.size() > 2;
+      r.edging = grass.inside(m.x, m.z) && !walk && !crossing && w.id != verge201::kWalkSpur;
+      if (r.closed) r.pts.push_back(w.pts.front());
+      if (park.ok && walk) {
+        // The preceding flat segment ends on the first transverse row.
+        r.pts.resize(w.pts.size() - 4);
+        r.pts.push_back(park.point(park.walk(park.start - 2), park.start - 2));
+      } else if (park.ok && crossing) r.pts.clear();
+      else if (crossing) {
+        // Roads lays the cross band over the kerb-top turf, so the ribbon starts where the road footprint ends
+        r.skipRoads = false;
+        Vec3 a = w.pts[0], b = w.pts[1]; float L = d2(a, b);
+        for (float t = 0; t < L; t += 0.1f) { Vec3 x = lerp(a, b, t / L); if (!roads.onPaved(x.x, x.z, 0.3f)) { r.pts.front() = x; break; } }
+      }
+      out.push_back(std::move(r));
+    }
+    return out;
+  }
+  // Joins the flat end of the Street 201 walk to the first row of its graded garden.
+  Poly parkStep(const Ribbon& R) const {
+    const Vec3 last = R.pts.back(), side = rightOf(unit(park.beacon - park.before)) * R.half;
+    const auto first = park.row(park.start);
+    return {last - side, first[2], first[3], last + side};
+  }
+  // The flat pieces of one ribbon: walk(poly), edge(poly) and length(metres of each drawn segment).
+  template <class Walk, class Edge, class Length>
+  void ribbonPieces(const Ribbon& R, Walk walk, Edge edge, Length length) const {
+    const std::vector<Vec3>& pts = R.pts; const float half = R.half;
+    for (size_t i = 1; i < pts.size(); i++) {
+      Vec3 a = pts[i - 1], b = pts[i]; float L = d2(a, b); if (L < 0.05f) continue;
+      Vec3 m = (a + b) * 0.5f;
+      if (R.skipRoads) {
+        if (roads.onCarriageway(m.x, m.z, 0)) continue;
+        if (roads.onPaved(a.x, a.z, -0.6f) && roads.onPaved(m.x, m.z, -0.6f) && roads.onPaved(b.x, b.z, -0.6f)) continue;
+      }
+      Vec3 d = flat(b - a) / L, r = rightOf(d);
+      walk(Poly{a - r * half, b - r * half, b + r * half, a + r * half});
+      if (R.edging) for (int s = -1; s <= 1; s += 2) {
+        Vec3 o0 = r * (s * half), o1 = r * (s * (half + kEdging));
+        edge(Poly{a + o0, b + o0, b + o1, a + o1});
+      }
+      length(L);
+    }
+    for (size_t i = R.closed ? 0 : 1; i + 1 < pts.size(); i++) {  // joints, the seam of a closed path included
+      Poly oct; for (int k = 0; k < 8; k++) { float t = k * kPi / 4; oct.push_back(pts[i] + Vec3{std::cos(t), 0, std::sin(t)} * half); }
+      walk(oct);
+    }
   }
   bool mostlyLand(const std::vector<Vec3>& r) const {
     std::vector<uint32_t> t = Geo::triangulate(r); int on = 0, n = 0;
@@ -522,10 +614,11 @@ struct Builder {
   std::vector<std::pair<Vec3, float>> bridgeEnds;   // footbridge landings (centre, radius) keep railings clear
   Builder(World& w, Scene& s) : W(w), scene(s) {}
 
+  // The far sheet has the same holes as the near one: it lies above lagoon and canal water, so it would fill them in.
   void ground(const Poly& P, float y, const Paint& pt, bool far = true) {
     std::vector<Poly> pieces; W.cut.apply(P, pieces);
     for (const Poly& q : pieces) emitChunked(near, q, y, pt);
-    if (far) emitChunked(farG, P, y - kFarDrop, pt);
+    if (far) for (const Poly& q : pieces) emitChunked(farG, q, y - kFarDrop, pt);
   }
   void groundRing(const std::vector<Vec3>& ring, float y, const Paint& pt, bool far = true, float subCell = 0,
                   const Cutter* inset = nullptr) {
@@ -549,7 +642,10 @@ struct Builder {
             }
           }
         }
-        if (far) emitChunked(farG, tri, y - kFarDrop, pt);
+        if (far) {
+          std::vector<Poly> pieces; W.cut.apply(tri, pieces);
+          for (const Poly& q : pieces) emitChunked(farG, q, y - kFarDrop, pt);
+        }
       } else ground(tri, y, pt, far);
     }
   }
@@ -616,26 +712,19 @@ struct Builder {
             else groundRing(w.pts, kGrass, lawn, true, 5.f);
           } else groundRing(w.pts, kGrass, Paint{{0.50f * v, 0.70f * v, 0.32f}, Grass, 0.5f, 0.14f, 31, 0.05f});
           break;
-        case 6: groundRing(w.pts, kGrass + 0.004f, Paint{{0.42f, 0.66f, 0.30f}, Grass, 0.5f, 0.05f, 32}); break;
+        case 6: groundRing(w.pts, kPitch, Paint{{0.42f, 0.66f, 0.30f}, Grass, 0.5f, 0.05f, 32}); break;
         case 2: groundRing(w.pts, kPlaza, Paint{{0.74f * v, 0.70f * v, 0.65f * v}, Pavers, 0.5f, 0.04f, 33}); break;
         case 3: groundRing(w.pts, kPlaza, Paint{{0.44f, 0.44f, 0.45f}, Asphalt, 0.25f, 0.05f, 34}); break;
         case 4: {
-          Vec3 c{};
-          for (const Vec3& q : w.pts) c += q;
-          c = c / float(w.pts.size());
-          int li = W.land.which(c.x, c.z);
-          // Retain the existing lawn on the one unrelated mainland site whose
-          // classification would change with the corrected vertex mean.
-          bool bare = li >= 0 && W.land.tag[li] && w.id != 1033914365;
           if (qanat::plot(w)) {
             Color fill = w.id == 1081750227 ? Color{.79f, .692f, .55f} : Color{.815f, .732f, .614f};
-            groundRing(w.pts, kLand + .02f, Paint{fill, Sand, .32f, .105f, 73, .053f}, true, 9.f);
-          } else if (bare || w.get("leisure") == "playground") {
-            groundRing(w.pts, kLand + 0.02f, Paint{{0.80f, 0.71f, 0.55f}, Sand, 0.25f, 0.1f, 35});
-          } else groundRing(w.pts, kGrass - 0.004f, Paint{{0.48f * v, 0.69f * v, 0.31f}, Grass, 0.5f, 0.16f, 37, 0.04f});
+            groundRing(w.pts, kBareSand, Paint{fill, Sand, .32f, .105f, 73, .053f}, true, 9.f);
+          } else if (!W.bareLawn(w)) {
+            groundRing(w.pts, kBareSand, Paint{{0.80f, 0.71f, 0.55f}, Sand, 0.25f, 0.1f, 35});
+          } else groundRing(w.pts, kBareLawn, Paint{{0.48f * v, 0.69f * v, 0.31f}, Grass, 0.5f, 0.16f, 37, 0.04f});
           break;
         }
-        case 5: groundRing(w.pts, kGrass + 0.006f, Paint{{0.36f, 0.27f, 0.20f}, Sand, 0.5f, 0.1f, 36}, false); break;
+        case 5: groundRing(w.pts, kBed, Paint{{0.36f, 0.27f, 0.20f}, Sand, 0.5f, 0.1f, 36}, false); break;
       }
     }
   }
@@ -894,7 +983,7 @@ struct Builder {
       if (fountain) st.inlandWater++; else st.pools++;
       if (fountain && W.fountains.build(scene, ri)) continue;
       if (!fountain && W.fasht.owns(ri)) { fashtbasin::build(scene, W.fasht); continue; }  // replaces the generic pool
-      float wy = fountain ? 0.34f : kPool, top = fountain ? 0.44f : 0.035f;
+      float wy = fountain ? kFountain : kPool, top = fountain ? 0.44f : 0.035f;
       std::vector<uint32_t> t = Geo::triangulate(r);
       for (size_t i = 0; i + 2 < t.size(); i += 3) emitChunked(water, {r[t[i]], r[t[i + 1]], r[t[i + 2]]}, wy, fountain ? lagoon : pool);
       float s = area2(r) > 0 ? 1.f : -1.f;
@@ -948,34 +1037,15 @@ struct Builder {
   }
 
   // ---------- explicit footpaths
-  void pathRibbon(const std::vector<Vec3>& pts, float half, const Paint& pt, bool edging, bool skipRoads) {
-    for (size_t i = 1; i < pts.size(); i++) {
-      Vec3 a = pts[i - 1], b = pts[i]; float L = d2(a, b); if (L < 0.05f) continue;
-      Vec3 m = (a + b) * 0.5f;
-      if (skipRoads) {
-        if (W.roads.onCarriageway(m.x, m.z, 0)) continue;
-        if (W.roads.onPaved(a.x, a.z, -0.6f) && W.roads.onPaved(m.x, m.z, -0.6f) && W.roads.onPaved(b.x, b.z, -0.6f)) continue;
-      }
-      Vec3 d = flat(b - a) / L, r = rightOf(d);
-      ground({a - r * half, b - r * half, b + r * half, a + r * half}, kPath, pt, false);
-      if (edging) for (int s = -1; s <= 1; s += 2) {
-        Vec3 o0 = r * (s * half), o1 = r * (s * (half + 0.12f));
-        ground({a + o0, b + o0, b + o1, a + o1}, kPath + 0.006f, Paint{{0.88f, 0.86f, 0.80f}, Concrete, 1.f}, false);
-      }
-      st.pathKm += L / 1000.f;
-    }
-    for (size_t i = 1; i + 1 < pts.size(); i++) {  // joints
-      Poly oct; for (int k = 0; k < 8; k++) { float t = k * kPi / 4; oct.push_back(pts[i] + Vec3{std::cos(t), 0, std::sin(t)} * half); }
-      ground(oct, kPath, pt, false);
-    }
+  void pathRibbon(const Ribbon& R, const Paint& pt) {
+    const Paint edging{{0.88f, 0.86f, 0.80f}, Concrete, 1.f};
+    W.ribbonPieces(R, [&](const Poly& q) { ground(q, kPath, pt, false); }, [&](const Poly& q) { ground(q, kPathEdge, edging, false); },
+                   [&](float L) { st.pathKm += L / 1000.f; });
   }
   void buildPaths() {
-    for (const Way& w : W.map.ways) {
-      if (w.get("pearl") != "path" || w.pts.size() < 2) continue;
-      std::string hw = w.get("highway"), fw = w.get("footway"), tn = w.get("tunnel");
-      if (fw == "crossing" || fw == "sidewalk" || hw == "corridor" || (!tn.empty() && tn != "no") || w.get("indoor") == "yes" ||
-          motionTagNum(w, "layer", 0) < 0 || isBridge(w)) continue;
-      float half = 0.5f * std::clamp(tagFloat(w, "pearl:width", 2.f), 1.2f, 8.f);
+    for (const Ribbon& R : W.ribbons()) {
+      const Way& w = *R.w;
+      std::string hw = w.get("highway");
       Vec3 m = w.pts[w.pts.size() / 2];
       bool mainland = W.land.which(m.x, m.z) >= 0 && W.land.tag[W.land.which(m.x, m.z)];
       bool green = W.grass.inside(m.x, m.z);
@@ -984,28 +1054,18 @@ struct Builder {
       else if (hw == "cycleway") p = Paint{{0.62f, 0.38f, 0.32f}, Asphalt, 0.25f, 0.05f, 52};
       else if (mainland && (hw == "path" || hw == "track")) p = Paint{{0.76f, 0.66f, 0.50f}, Sand, 0.3f, 0.1f, 53};
       else if (green || hw == "path") p = Paint{{0.86f, 0.60f, 0.53f}, Pavers, 0.6f, 0.06f, 54};
-      // Street 201 park (Q_0882, v02-1017): one continuous pale dusty walk and the narrow cross path from the beacon;
-      // Roads lays the cross band over the kerb-top turf, so the ribbon starts where the road footprint ends
+      // Street 201 park (Q_0882, v02-1017): one continuous pale dusty walk and the narrow cross path from the beacon
       const bool s201 = w.id == verge201::kWalk || w.id == verge201::kWalkSpur || w.id == verge201::kCross;
       if (s201) p = Paint{verge201::kDust, Pavers, 0.6f, 0.05f, 54};
-      if (W.park.ok && (w.id==verge201::kWalk || w.id==verge201::kCross)) {
+      if (!W.park.ok && w.id == verge201::kCross) p.mat = Sand;  // the same dusty crushed stone as the band Roads lays across the turf
+      if (R.pts.empty()) st.pathKm += wayLength(w)*.001f;
+      else pathRibbon(R, p);
+      if (W.park.ok && w.id==verge201::kWalk) {
         const auto& g = W.park;
-        if (w.id==verge201::kWalk) {
-          // The preceding flat segment ends on the first transverse row.
-          std::vector<Vec3> flatWalk(w.pts.begin(),w.pts.end()-4);
-          flatWalk.push_back(g.point(g.walk(g.start-2),g.start-2));
-          pathRibbon(flatWalk,half,p,false,true);
-          Vec3 side = rightOf(unit(g.beacon-g.before))*half;
-          const auto first = g.row(g.start);
-          ground({flatWalk.back()-side,first[2],first[3],flatWalk.back()+side},kPath,p,false);
-          st.pathKm += (d2(flatWalk.back(),g.beacon)+d2(g.beacon,g.centre)+d2(g.centre,g.bend)+d2(g.bend,g.landing))*.001f;
-        } else st.pathKm += wayLength(w)*.001f;
-      } else if (w.id == verge201::kCross) {
-        std::vector<Vec3> q = w.pts; Vec3 a = q.front(), b = q.size() > 1 ? q[1] : q.front(); float L = d2(a, b);
-        for (float t = 0; t < L; t += 0.1f) { Vec3 x = lerp(a, b, t / L); if (!W.roads.onPaved(x.x, x.z, 0.3f)) { q.front() = x; break; } }
-        p.mat = Sand;  // the same dusty crushed stone as the band Roads lays across the turf
-        pathRibbon(q, half, p, false, false);
-      } else pathRibbon(w.pts, half, p, green && !s201, true);
+        const Vec3 last = R.pts.back();
+        ground(W.parkStep(R),kPath,p,false);
+        st.pathKm += (d2(last,g.beacon)+d2(g.beacon,g.centre)+d2(g.centre,g.bend)+d2(g.bend,g.landing))*.001f;
+      }
       st.paths++;
     }
   }
@@ -1222,20 +1282,47 @@ TerrainStats buildTerrainStats(Scene& scene, const MapData& map) {
   b.buildInlandWater();
   b.buildBreakwaters();
   b.buildPaths();
-  qanat::build(scene, map);
-  medina_splash::build(scene, map);
-  marinacourt::build(scene, map);
-  eastlawn::build(scene, eastlawn::Surface(w));
-  eastwalk::build(scene, eastwalk::Surface(w));  // EastWalk hook: Street 100 right park edge
+  // The surveyed features build only on the map they were measured on. Each one that stands down leaves its reason.
+  std::vector<std::string>& rejected = b.st.rejected;
+  auto feature = [&](const char* why, auto&& build) {
+    const size_t before = scene.objects.size(); build();
+    if (scene.objects.size() == before) rejected.push_back(why);
+  };
+  if (!w.park.ok) rejected.push_back("parkgrade: Street 201 garden, walk or driveway changed");
+  if (w.fountains.main == w.fountains.absent || w.fountains.tower == w.fountains.absent || w.fountains.longPool == w.fountains.absent)
+    rejected.push_back("medina fountains: pool 10704110, 771591925 or 771591924 changed");
+  if (!regis::matches(map)) rejected.push_back("regisdrive: drop-off ring 1043268022 or its approaches changed, mapped outline kept");
+  feature("qanat gardens: lawn or plot changed", [&] { qanat::build(scene, map); });
+  feature("medina splash: court or gallery roofs changed", [&] { medina_splash::build(scene, map); });
+  feature("marinacourt: site map controls changed", [&] { marinacourt::build(scene, map); });
+  {
+    eastlawn::Surface lawns(w);
+    eastlawn::build(scene, lawns);
+    if (!lawns.why.empty()) rejected.push_back(lawns.why);
+  }
+  {  // EastWalk hook: Street 100 right park edge
+    eastwalk::Surface walk(w);
+    eastwalk::build(scene, walk);
+    for (const auto* list : {&walk.notes, &walk.skipped}) rejected.insert(rejected.end(), list->begin(), list->end());
+  }
   vivawall::build(scene, w);
-  lawnfringe::build(scene, map);  // LawnFringe hook: Street 201 kerbed grass tips
-  parkpool::build(scene, parkpool::Surface(map));  // ParkPool hook: Drive 23 pool in park 1033522181
-  if (!w.fasht.ok) b.st.notes.push_back(w.fasht.why);  // FashtBasin hook: generic pool kept
+  if (!vivawall::stats().why.empty()) rejected.push_back(vivawall::stats().why);
+  if (!lawnfringe::build(scene, map).meshes) rejected.push_back("lawnfringe: Street 201 or its east drives changed");  // Street 201 kerbed grass tips
+  {  // ParkPool hook: Drive 23 pool in park 1033522181
+    parkpool::Surface pool(map);
+    parkpool::build(scene, pool);
+    rejected.insert(rejected.end(), pool.notes.begin(), pool.notes.end());
+  }
+  if (!w.fasht.ok) rejected.push_back(w.fasht.why);  // FashtBasin hook: generic pool kept
+  b.st.notes.insert(b.st.notes.end(), rejected.begin(), rejected.end());
   b.finish(m0);
   b.st.instances = scene.objects.size() - o0;
   return b.st;
 }
-void buildTerrain(Scene& scene, const MapData& map) { (void)buildTerrainStats(scene, map); }
+void buildTerrain(Scene& scene, const MapData& map) {
+  // A refreshed map can drop a surveyed feature. Say so, since the scene only shows its generic version or nothing.
+  for (const std::string& why : buildTerrainStats(scene, map).rejected) std::fprintf(stderr, "terrain: %s\n", why.c_str());
+}
 
 // ---------------------------------------------------------------- probe
 struct TerrainField::Impl {
@@ -1244,53 +1331,49 @@ struct TerrainField::Impl {
   eastlawn::Surface boulevard;
   eastwalk::Surface walk;
   parkpool::Surface pool;
-  explicit Impl(const MapData& m) : w(m), court(m), boulevard(w), walk(w), pool(m) {}
+  Cutter ribbon, edging;  // the footpath polygons that Builder draws
+  explicit Impl(const MapData& m) : w(m), court(m), boulevard(w), walk(w), pool(m) {
+    for (const Ribbon& r : w.ribbons()) {
+      w.ribbonPieces(r, [&](const Poly& q) { ribbon.add(q); }, [&](const Poly& q) { edging.add(q); }, [](float) {});
+      if (w.park.ok && r.w->id == verge201::kWalk) ribbon.add(w.parkStep(r));
+    }
+  }
+  // Water and trenches are holes in the ground or lie over it, so they come first.
+  bool wet(float x, float z, World::Layer& at) const {
+    if (w.inTrench(x, z)) { at = {Ground::Trench, -6.1f}; return true; }
+    if (int i = w.waterC.which(x, z); i >= 0) {
+      float y = w.waterC.tag[i] == WFountain ? kFountain : kPool;
+      if (size_t(i) == w.fountains.main) y = medina_fountains::islandLevel;
+      else if (size_t(i) == w.fountains.tower) y = medina_fountains::columnLevel;
+      else if (size_t(i) == w.fountains.longPool) y = medina_fountains::channelLevel;
+      else if (w.fasht.owns(size_t(i))) w.fasht.sample(x, z, y);  // FashtBasin: rendered top
+      at = {Ground::Pool, y}; return true;
+    }
+    if (int i = w.waterB.which(x, z); i >= 0) { at = {Ground::Lagoon, w.waterB.tag[i] ? kClockWater : kLagoon}; return true; }
+    if (w.waterA.inside(x, z)) { at = {Ground::Canal, kSea}; return true; }
+    if (!w.isLand(x, z)) { at = {Ground::Sea, kSea}; return true; }
+    return false;
+  }
+  World::Layer sample(float x, float z) const {
+    Ground kind; float y;
+    if (pool.sample(x, z, kind, y) || walk.sample(x, z, kind, y) || boulevard.sample(x, z, kind, y) || court.sample(x, z, kind, y)) return {kind, y};
+    World::Layer at{};
+    if (wet(x, z, at)) return at;
+    if (const auto& g = w.park; g.garden({x, 0, z}) && w.grass.inside(x, z)) {
+      const Vec3 p{x, 0, z}; const float u = g.u(p), s = g.s(p);
+      const bool stone = s < 0 && (u <= g.walk(s, 1) && (u >= g.walk(s, -1) || std::abs(s - g.s(g.beacon)) < verge201::kCrossHalf));
+      return {stone ? Ground::Paved : Ground::Grass, g.surface(p)};
+    }
+    if (edging.covers(x, z)) return {Ground::Paved, kPathEdge};
+    if (ribbon.covers(x, z)) return {Ground::Paved, kPath};
+    return w.layer(x, z);
+  }
 };
 TerrainField::TerrainField(const MapData& m) : m(std::make_unique<Impl>(m)) {}
 TerrainField::~TerrainField() = default;
-static Ground groundKind(const World& w, float x, float z, float* lagoonLevel = nullptr) {
-  if (w.inTrench(x, z)) return Ground::Trench;
-  if (w.waterC.inside(x, z)) return Ground::Pool;
-  if (int i = w.waterB.which(x, z); i >= 0) {
-    if (lagoonLevel) *lagoonLevel = w.waterB.tag[i] ? kClockWater : kLagoon;
-    return Ground::Lagoon;
-  }
-  if (w.waterA.inside(x, z)) return Ground::Canal;
-  if (!w.isLand(x, z)) return Ground::Sea;
-  if (w.beach.inside(x, z)) return Ground::Beach;
-  if (w.grass.inside(x, z)) return Ground::Grass;
-  if (w.paved.inside(x, z)) return Ground::Paved;
-  return Ground::Land;
-}
-Ground TerrainField::kind(float x, float z) const {
-  Ground kind; float height;
-  if (m->pool.sample(x,z,kind,height)) return kind;
-  if (m->walk.sample(x,z,kind,height)) return kind;
-  if (m->boulevard.sample(x,z,kind,height)) return kind;
-  return m->court.sample(x,z,kind,height) ? kind : groundKind(m->w, x, z);
-}
-float TerrainField::height(float x, float z) const {
-  Ground kind; float height;
-  if (m->pool.sample(x,z,kind,height)) return height;
-  if (m->walk.sample(x,z,kind,height)) return height;
-  if (m->boulevard.sample(x,z,kind,height)) return height;
-  if (m->court.sample(x,z,kind,height)) return height;
-  float lagoonLevel = kLagoon;
-  switch (groundKind(m->w, x, z, &lagoonLevel)) {
-    case Ground::Sea: case Ground::Canal: return kSea;
-    case Ground::Lagoon: return lagoonLevel;
-    case Ground::Pool: { float y; return m->w.fasht.sample(x, z, y) ? y : kPool; }  // FashtBasin: rendered top
-    case Ground::Beach: return kBeach;
-    case Ground::Grass: {
-      const auto& park=m->w.park;
-      if (park.garden({x,0,z})) return park.surface({x,0,z});
-      return kGrass;
-    }
-    case Ground::Paved: return kPlaza;
-    case Ground::Trench: return -6.1f;
-    default: return kLand;
-  }
-}
+Ground TerrainField::kind(float x, float z) const { return m->sample(x, z).kind; }
+float TerrainField::height(float x, float z) const { return m->sample(x, z).y; }
 bool TerrainField::water(float x, float z) const { Ground g = kind(x, z); return g == Ground::Sea || g == Ground::Canal || g == Ground::Lagoon || g == Ground::Pool; }
 bool TerrainField::sea(float x, float z) const { Ground g = kind(x, z); return g == Ground::Sea || g == Ground::Canal; }
+bool TerrainField::beach(float x, float z) const { World::Layer at{}; return m->w.beach.inside(x, z) && !m->wet(x, z, at); }
 }  // namespace pearl

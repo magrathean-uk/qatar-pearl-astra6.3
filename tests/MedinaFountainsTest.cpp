@@ -297,9 +297,11 @@ void checkLandmark(const Scene& scene,const MapData& map) {
   std::printf("North axis: %zu meshes, %zu placements, %zu close and %zu distant triangles, 104 streams, %d breaks, tree %.2f m, path %.2f m\n",
               meshes.size(),fixed.size(),nearTris,farTris,streams.gaps,ground.treeGap,ground.pathGap);
   check(ground.treeGap>.62f && ground.pathGap>1.10f,"tree trunk or footway clearance");
-  for (Vec3 p:{mf::island,mf::court,Vec3{137.46f,0,98.1f}}) {
+  // The probe answers with the water that is drawn in each of the three basins.
+  for (Vec3 p:{Vec3{mf::island.x,mf::islandLevel,mf::island.z},Vec3{mf::court.x,mf::columnLevel,mf::court.z},
+               Vec3{137.46f,mf::channelLevel,98.1f}}) {
     check(field.kind(p.x,p.z)==Ground::Pool && field.water(p.x,p.z) &&
-          std::abs(field.height(p.x,p.z)+.02f)<.001f,"water topology changed",p);
+          std::abs(field.height(p.x,p.z)-p.y)<.001f,"water topology changed",p);
   }
   for (Vec3 p:{Vec3{144.28f,.505f,69.6f},Vec3{137.8f,.408f,87.3f},Vec3{136.9f,.30f,101.f}})
     check(Streams::touches(streams.water,p,.001f),"missing pool surface",p);

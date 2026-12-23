@@ -64,7 +64,7 @@ static void properties(const char* name, const Guide& g, const TerrainField& f) 
     auto landAt = [&](float px, float pz) { Ground q = f.kind(px, pz); return q == Ground::Beach || q == Ground::Land || q == Ground::Paved || q == Ground::Grass; };
     bool beachEdge = false;   // cheap: beach within 6 m
     for (int r = 0; r < 8 && !beachEdge; r++)
-      for (float t = 2; t <= 6; t += 2) { float a = r * .785398f; if (f.kind(cx + std::cos(a) * t, cz + std::sin(a) * t) == Ground::Beach) { beachEdge = true; break; } }
+      for (float t = 2; t <= 6; t += 2) { float a = r * .785398f; if (f.beach(cx + std::cos(a) * t, cz + std::sin(a) * t)) { beachEdge = true; break; } }
     if (beachEdge) { beachN++; beachShelf += v[0]; }
     if (++seaN > 5000 || v[1] > 60) continue;   // distance bands over open water, on a smaller sample
     float near = 1e9f;

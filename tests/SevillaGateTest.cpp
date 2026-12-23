@@ -44,10 +44,9 @@ int main(int argc, char** argv) {
   if (std::getenv("SEVILLAGATE_PROBE")) for (float z = -90; z <= -84; z += 1) { std::printf("z %.0f:", z); for (float x = 230; x <= 240; x += .25f) std::printf("%c", fp.onCarriageway(x, z, 0) ? '#' : fp.onPaved(x, z, 0) ? '+' : '.'); std::printf("\n"); }
   std::vector<const Way*> paths;
   for (const Way& w : map.ways) if (w.get("pearl") == "path") paths.push_back(&w);
-  // Parked cars, plants and lamps exactly as the app builds them.
+  // Parked cars, plants and lamps exactly as the app builds them: the landscape does not know the cars.
   Motion mo; mo.init(map);
   std::vector<Vec3> cars; for (auto& c : mo.parked()) cars.push_back(c.pose.p);
-  landscapeAvoid(cars);
   Scene land; buildLandscape(land, map);
   const auto& solids = landscapeSolids();
   Scene sc; const auto st = streetlife::buildStats(sc, map);

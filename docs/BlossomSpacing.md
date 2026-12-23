@@ -33,22 +33,16 @@ its kit bracts' ellipse (0.96 sx by 0.46 sz half axes); bracts/m2 sums 80 bracts
 
 Limit: with the same 47 mounds the total petal count is fixed, so density can only move to where it is seen (behind the
 edging) and out of the open patches. The film's fullness (yellow about 18k px against 11k in the native crops) needs
-more mounds: layouts 4 and 5 add instances of the same kit, no vertex memory. Each mound is two distance-band
-instances, so they exceed tests/BoulevardGardenTest.cpp's +420 site instance cap (default +404; layout 4 +432,
-layout 5 +462). Both pass check-boulevardbloom and check-landscape (layer 64575 and 64605 of 64700); the garden cap has
-to rise before either can ship.
+more mounds of the same kit. Each mound is two distance-band instances, and tests/BoulevardGardenTest.cpp caps the site
+at +420 instances (the default uses +404), so nine more mounds would already need a higher cap.
 
-## Variations for the native app
+## The earlier layout for comparison
 Compile with `-DPEARL_BLOSSOM_SPACING=<n>` (default 1). Numbers from the metric above.
 
 | n | what | mounds | front bracts/m2 (Q_8001 / Q_8022 / Q_8040) | yellow bare patch |
 |---|---|---|---|---|
 | 0 | earlier layout, exactly | 47 | 23.1 / 23.0 / 31.7 | 7.19 m2 |
 | 1 | default | 47 | 33.2 / 28.5 / 32.8 | 3.58 m2 |
-| 2 | front denser still, back thinner | 47 | 34.3 / 29.2 / 43.4 | 5.22 m2 |
-| 3 | milder, near the even split | 47 | 25.3 / 29.0 / 36.9 | 5.66 m2 |
-| 4 | +30% mounds (instances only) | 61 | 36.6 / 38.1 / 45.5 | 2.56 m2 |
-| 5 | +60% mounds (instances only) | 76 | 47.7 / 45.2 / 55.8 | 2.66 m2 |
 
 `tests/BlossomSpacingTest.cpp dump <s0> <s1> [n]` prints the mounds and keep-outs of a stretch.
 
@@ -58,5 +52,5 @@ yellow Q_8022: yellow 13.6 / 14.9%, soil 6.7 / 4.3%. red-white Q_8040: white 7.8
 stretch without planting across the bed 1.00 m at s 211.5 / 0.
 
 ## Checks
-`bash tests/check-blossomspacing.sh` on Linux: the metric for every layout, then check-boulevardbloom,
+`bash tests/check-blossomspacing.sh` on Linux: the metric for both layouts, then check-boulevardbloom,
 check-boulevardgarden and check-landscape with the default. `BLOSSOM_QUICK=1` runs the metric only.

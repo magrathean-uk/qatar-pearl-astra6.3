@@ -1,5 +1,5 @@
 // Flower divider spacing (docs/BlossomSpacing.md): a portable layout metric of the slip-side mounds of
-// src/BoulevardBloom.hpp for every layout preset, against layout 0 (the earlier spacing). Pure functions of the slip
+// src/BoulevardBloom.hpp for the default layout, against layout 0 (the earlier spacing). Pure functions of the slip
 // frame: no meshes, no renderer. Lane: test (Linux), tests/check-blossomspacing.sh.
 #include "BoulevardGarden.hpp"
 #include <algorithm>
@@ -129,18 +129,16 @@ int main(int argc, char** argv) {
   const Metric& o = M[0];
   CHECK(bb::legacyClumps().size() == o.mounds, "layout 0 is the earlier layout");
   for (size_t k = 1; k < M.size(); ++k) {
-    const Metric& m = M[k]; const bb::Spacing& L = bb::kSpacings[k]; const int id = L.id;
-    // Instances: the same count per run as layout 0 unless a preset asks for more (none of them adds a mesh).
-    const bool same = L.budget <= 1.f;
-    if (same) CHECK(m.mounds == o.mounds, "layout %d: %zu mounds vs %zu (no new instances)", id, m.mounds, o.mounds);
-    else CHECK(m.mounds <= size_t(std::ceil(L.budget * float(o.mounds))) + 3, "layout %d: %zu mounds", id, m.mounds);
+    const Metric& m = M[k]; const int id = bb::kSpacings[k].id;
+    // Instances: the same count per run as layout 0.
+    CHECK(m.mounds == o.mounds, "layout %d: %zu mounds vs %zu (no new instances)", id, m.mounds, o.mounds);
     CHECK(m.keepHits == 0 && m.outOfBed == 0, "layout %d: %d keep-out hits, %d out of the bed", id, m.keepHits, m.outOfBed);
     CHECK(m.maxSz <= 2.45 && m.maxSx <= 2.25, "layout %d: stretched petals sx %.2f sz %.2f", id, m.maxSx, m.maxSz);
     CHECK(m.red > .38 * (m.red + m.white) && m.white > .38 * (m.red + m.white), "layout %d: red %.0f white %.0f", id, m.red, m.white);
     CHECK(m.meanBunch <= 2.6 && m.maxBunch <= 4, "layout %d: bunches mean %.2f max %d", id, m.meanBunch, m.maxBunch);
-    // Behind the edging: denser petals overall (more so with more mounds), no zone thinner than layout 0.
+    // Behind the edging: denser petals overall, no zone thinner than layout 0.
     const double fd = (m.frontDensity[0] + m.frontDensity[1] + m.frontDensity[2]) / (o.frontDensity[0] + o.frontDensity[1] + o.frontDensity[2]);
-    CHECK(fd >= 1.08 + .6 * (L.budget - 1.f), "layout %d: front bracts/m2 only %.2f times layout 0", id, fd);
+    CHECK(fd >= 1.08, "layout %d: front bracts/m2 only %.2f times layout 0", id, fd);
     for (int z = 0; z < 3; ++z) {
       const char* zn = kZones[z].name;
       CHECK(m.front[z] >= std::max(.87, o.front[z] - .01), "layout %d %s: front cover %.2f (layout 0 %.2f)", id, zn, m.front[z], o.front[z]);

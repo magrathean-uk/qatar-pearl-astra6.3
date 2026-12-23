@@ -198,14 +198,6 @@ int main(int argc, char** argv) {
     float x = std::abs(dot(d, right(car.pose.yaw))) - carDims(car.style).width * .5f, z = std::abs(dot(d, forward(car.pose.yaw))) - carDims(car.style).length * .5f;
     CHECK(std::hypot(std::max(0.f, x), std::max(0.f, z)) > f.radius, "parked car on lamp (%.2f, %.2f)", f.p.x, f.p.z);
   }
-  // supplied parked cars win: a reserved car on head b leaves the seat empty
-  {
-    cl::Seat b = cl::seat(map, cl::kHeads[1]);
-    landscapeAvoid({b.foot});
-    Scene s2; buildLandscape(s2, map);
-    int n = 0; for (auto& s : landscapeSolids()) if (s.kind == Kind::Lamp && dist(s.p, b.foot) < 2.f) ++n;
-    CHECK(n == 0 && cl::stats().blocked == 1, "reserved car at head b: %d lamps, blocked %d", n, cl::stats().blocked);
-  }
   { Scene s3; buildLandscape(s3, map); CHECK(s3.objects.size() == scene.objects.size() && landscapeSolids().size() == solids.size(), "non-deterministic build"); }
   std::printf("canallamps: %d checks, %d failures\n", checks, fails);
   return fails ? 1 : 0;

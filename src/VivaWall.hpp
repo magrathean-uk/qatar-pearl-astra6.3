@@ -58,7 +58,7 @@ struct Stats {
     size_t firstMesh=0, meshes=0, firstObject=0, objects=0, bytes=0, triangles=0;
     size_t clumps=0, glyphs=0, plants=0;   // clumps: flower heads in all three beds
     uint32_t nearMesh=0, farMesh=0;
-    std::string text;
+    std::string text, why;               // why: set when the wall is not built
     std::vector<float> glyphX;           // local centre of each raised letter, left to right
 };
 inline Stats& stats() { static Stats s; return s; }
@@ -395,6 +395,7 @@ template<class World> inline void build(Scene& scene,const World& world) {
     Stats& st=stats();
     st=Stats{};
     st.registered=registered(world.map);
+    if (!st.registered) st.why="vivawall: a mapped neighbour of the wall changed";
     if (!st.registered || !enabled()) return;
     st.yaw=std::atan2(kUz,kUx);
     const Vec3 start{kStartX,0,kStartZ}, n{-kUz,0,kUx};
@@ -449,5 +450,6 @@ template<class World> inline void build(Scene& scene,const World& world) {
             st.triangles+=m.i.size()/3;
         }
     }
+    if (!st.placed) st.why="vivawall: no clear place beside the footway";
 }
 } // namespace pearl::vivawall

@@ -79,6 +79,17 @@ void pendant(Geo& g, Vec3 tip, int lod) {
   g.lathe(b, {0, 1, 0}, {{0, 0}, {0.07f, 0.005f}, {0.16f, 0.07f}, {0.205f, 0.17f}, {0, 0.17f}}, kGlass, Glass, sd, false, 40);
   g.sphere(b + Vec3{0, 0.10f, 0}, {0.07f, 0.06f, 0.07f}, kBulb, Lamp, lod == 0 ? 10 : 5, lod == 0 ? 6 : 3);
 }
+// The scroll and the spike of both swan-neck families. The scroll leaves the pole just under its top, runs level under the
+// neck and winds up into its curl. The spike stands on the pole top, because the neck has curved away before its foot.
+// `steps` + 1 path points, the first of them on the pole axis, keep the vertex count of the mesh budget.
+void swanScroll(Geo& g, float side, float centre, float rise, float rad0, float H, float radius, int steps) {
+  std::vector<Vec3> scr{{0, H + rise - rad0, 0}};
+  for (int i = 0; i < steps; i++) {
+    float t = float(i) / (steps - 1), a = -0.5f * PI + 2.4f * PI * t, rad = rad0 * (1 - 0.75f * t);
+    scr.push_back({side * (centre + rad * std::cos(a)), H + rise + rad * std::sin(a), 0});
+  }
+  g.pipe(scr, radius, kBlack, Metal, 5, false);
+}
 // Tall swan-neck lamp of the boulevards, corniche and gateway (03_3200, Q_12800): black base, tapered pole with two banner
 // brackets on local +x, arched neck(s) over towards local -x (kind 3) or both sides (kind 4), each with a pendant luminaire.
 Mesh swanLamp(int kind, int lod) {
@@ -90,7 +101,7 @@ Mesh swanLamp(int kind, int lod) {
     g.lathe({0, 0, 0}, {0, 1, 0}, {{0, -0.05f}, {0.23f, -0.05f}, {0.23f, 0.30f}, {0.19f, 0.36f}, {0.16f, 0.80f}, {0.125f, 0.92f}, {0, 0.92f}}, kBlack, Metal, 8, false, 40);
     for (float y : {0.98f, 2.4f}) g.lathe({0, y, 0}, {0, 1, 0}, {{0, 0}, {0.13f, 0}, {0.14f, 0.03f}, {0.12f, 0.06f}, {0, 0.06f}}, kBlack, Metal, 12, false, 40);
   } else g.box({0, 0.4f, 0}, {0.42f, 0.8f, 0.42f}, kBlack, Metal);
-  g.cone({0, 0.9f, 0}, {0, H, 0}, 0.105f, 0.058f, kBlack, Metal, sd);
+  g.cone({0, lod == 0 ? 0.9f : 0.79f, 0}, {0, H, 0}, 0.105f, 0.058f, kBlack, Metal, sd);
   // banner brackets (banners themselves are a later decoration layer): short arm with a finial at 4.6 m and 6.9 m
   for (float y : {4.6f, 6.9f}) {
     g.tube({0.05f, y, 0}, {0.72f, y, 0}, 0.018f, kBlack, Metal, lod == 0 ? 6 : 4);
@@ -107,14 +118,10 @@ Mesh swanLamp(int kind, int lod) {
     }
     neck.push_back({sg * 2 * R * 1.02f, H - 0.12f, 0});
     g.pipe(neck, 0.042f, kBlack, Metal, lod == 0 ? 8 : 5, false);
-    if (lod == 0) {   // inner scroll bracing the neck
-      std::vector<Vec3> scr;
-      for (int i = 0; i <= 16; i++) { float t = float(i) / 16, a = 2.6f * PI * t, rad = 0.2f * (1 - 0.8f * t); scr.push_back({sg * (0.36f + rad * std::cos(a)), H + 0.12f + rad * std::sin(a), 0}); }
-      g.pipe(scr, 0.013f, kBlack, Metal, 5, false);
-    }
+    if (lod == 0) swanScroll(g, sg, 0.36f, 0.12f, 0.2f, H, 0.013f, 16);
     pendant(g, {sg * 2 * R * 1.02f, H - 0.10f, 0}, lod);
   }
-  if (lod == 0) g.cone({0, H + 0.62f, 0}, {0, H + 0.95f, 0}, 0.03f, 0.f, kBlack, Metal, 8);
+  if (lod == 0) g.cone({0, H - 0.01f, 0}, {0, H + 0.95f, 0}, 0.03f, 0.f, kBlack, Metal, 8);
   return std::move(g.m);
 }
 }  // namespace
@@ -481,7 +488,7 @@ void swanPole(Geo& g, float H, float R, int lod) {
     g.lathe({0, 0, 0}, {0, 1, 0}, {{0, -0.05f}, {0.25f, -0.05f}, {0.25f, 0.28f}, {0.21f, 0.34f}, {0.175f, 0.85f}, {0.135f, 0.98f}, {0, 0.98f}}, kBlack, Metal, 8, false, 40);
     for (float y : {1.04f, 2.6f}) g.lathe({0, y, 0}, {0, 1, 0}, {{0, 0}, {0.135f, 0}, {0.148f, 0.03f}, {0.125f, 0.065f}, {0, 0.065f}}, kBlack, Metal, 12, false, 40);
   } else g.box({0, 0.45f, 0}, {0.46f, 0.9f, 0.46f}, kBlack, Metal);
-  g.cone({0, 0.95f, 0}, {0, H, 0}, 0.115f, 0.06f, kBlack, Metal, sd);
+  g.cone({0, lod == 0 ? 0.95f : 0.89f, 0}, {0, H, 0}, 0.115f, 0.06f, kBlack, Metal, sd);
   std::vector<Vec3> neck;
   int n = lod == 0 ? 22 : 8;
   for (int i = 0; i <= n; i++) {
@@ -490,12 +497,8 @@ void swanPole(Geo& g, float H, float R, int lod) {
   }
   neck.push_back({-2 * R * 1.02f, H - 0.12f, 0});
   g.pipe(neck, 0.045f, kBlack, Metal, lod == 0 ? 8 : 5, false);
-  if (lod == 0) {
-    std::vector<Vec3> scr;
-    for (int i = 0; i <= 18; i++) { float t = float(i) / 18, a = 2.6f * PI * t, rad = 0.24f * (1 - 0.8f * t); scr.push_back({-(0.42f + rad * std::cos(a)), H + 0.14f + rad * std::sin(a), 0}); }
-    g.pipe(scr, 0.014f, kBlack, Metal, 5, false);
-  }
-  g.cone({0, H + 0.70f, 0}, {0, H + 1.02f, 0}, 0.032f, 0.f, kBlack, Metal, lod == 0 ? 8 : 4);
+  if (lod == 0) swanScroll(g, -1.f, 0.42f, 0.14f, 0.24f, H, 0.014f, 18);
+  g.cone({0, H - 0.01f, 0}, {0, H + 1.02f, 0}, 0.032f, 0.f, kBlack, Metal, lod == 0 ? 8 : 4);
   pendant(g, {-2 * R * 1.02f, H - 0.10f, 0}, lod);
 }
 // Promenade lamp: pale stone plinth, black cast base, fluted post, capital and finial at 9 m; a scrolled single arm
@@ -509,8 +512,8 @@ void promenadeLamp(Geo& g, int lod) {
     fluted(g, {0, 0, 0}, 1.46f, top, 0.095f, 0.062f, 12, kBlack, 4);
     for (float y : {2.3f, 3.4f}) g.lathe({0, y, 0}, {0, 1, 0}, {{0, 0}, {0.12f, 0}, {0.13f, 0.025f}, {0.12f, 0.05f}, {0, 0.05f}}, kBlack, Metal, 14, false, 40);
     g.lathe({0, top - 0.04f, 0}, {0, 1, 0}, {{0, 0}, {0.075f, 0}, {0.12f, 0.06f}, {0.125f, 0.11f}, {0.085f, 0.16f}, {0.13f, 0.2f}, {0.13f, 0.24f}, {0.06f, 0.3f}, {0, 0.3f}}, kBlack, Metal, 16, false, 40);
-    g.sphere({0, top + 0.36f, 0}, {0.065f, 0.065f, 0.065f}, kBlack, Metal, 10, 6);
-    g.cone({0, top + 0.40f, 0}, {0, 9.0f, 0}, 0.028f, 0.f, kBlack, Metal, 8);
+    g.sphere({0, top + 0.32f, 0}, {0.065f, 0.065f, 0.065f}, kBlack, Metal, 10, 6);
+    g.cone({0, top + 0.36f, 0}, {0, 9.0f, 0}, 0.028f, 0.f, kBlack, Metal, 8);
   } else {
     g.box({0, 1.1f, 0}, {0.36f, 0.76f, 0.36f}, kBlack, Metal);
     g.cone({0, 1.46f, 0}, {0, 9.0f, 0}, 0.09f, 0.03f, kBlack, Metal, 6);
@@ -520,7 +523,7 @@ void promenadeLamp(Geo& g, int lod) {
   const float y0 = top - 0.25f;
   for (int i = 0; i <= (lod == 0 ? 20 : 8); i++) {
     float t = float(i) / (lod == 0 ? 20 : 8);
-    arm.push_back({-reach * t, y0 + 0.32f * std::sin(t * PI * 0.8f) - 0.10f * t * t, 0});
+    arm.push_back({-reach * t, y0 + 0.32f * std::sin(t * PI * 0.8f) - 0.24f * t * t, 0});
   }
   g.pipe(arm, 0.032f, kBlack, Metal, lod == 0 ? 8 : 5, false);
   if (lod == 0) {   // scroll bracket under the arm and a curl over the post
