@@ -23,7 +23,7 @@ fingerprint() {
 # The assets that tools/build.sh puts into the app, one path per line. A checkout
 # without Git has no tracked list, so there every file in assets/ counts.
 bundled_assets() {
-    if [[ -z $(git rev-parse --show-prefix 2>/dev/null || echo none) ]]; then
+    if [[ -z $(git rev-parse --show-prefix 2>/dev/null || echo none) ]] && git rev-parse -q --verify HEAD >/dev/null; then
         git ls-files -z -- assets ':(exclude)*.gz' | tr '\0' '\n' || return 1
     else
         find assets -type f ! -name '*.gz' ! -name .DS_Store || return 1
@@ -43,7 +43,9 @@ verify_build() {
     app="$out/The Pearl Qatar.app"
     res="$app/Contents/Resources"
     [[ -x $app/Contents/MacOS/Pearl ]] || die "no app executable in $out"
-    [[ -s $res/Pearl.metallib && -s $res/pearl.map ]] || die "no Pearl.metallib or pearl.map in $res"
+    for name in Pearl.metallib pearl.map ambient/recess.pao; do
+        [[ -s $res/$name ]] || die "missing or empty $name in $res"
+    done
     local artefacts=("$app/Contents/MacOS/Pearl" "$res/Pearl.metallib")
     for src in src/*.cpp src/*.mm; do
         [[ -f $src ]] || continue

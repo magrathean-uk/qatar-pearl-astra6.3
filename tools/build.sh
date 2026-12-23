@@ -3,10 +3,17 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=${PEARL_OUT:-"${CLEAN_DEV_BUILDS:-$root/build}/the-pearl-qatar"}
 app="$out/The Pearl Qatar.app"
-for name in ambient/groundlight.pgl sky/probes.prb; do
+for name in ambient/groundlight.pgl ambient/recess.pao sky/probes.prb; do
   [[ -s "$root/assets/$name" ]] || {
     echo "Missing or empty assets/$name. From the repository root, run:" >&2
     echo "  gzip -dk assets/ambient/groundlight.pgl.gz assets/sky/probes.prb.gz" >&2
+    echo "recess.pao is tracked; restore it with git checkout." >&2
+    exit 1
+  }
+  # The unpacked copies are ignored by Git, so a pull or a new bake can leave them behind their .gz files.
+  [[ ! -f "$root/assets/$name.gz" ]] || gzip -dc "$root/assets/$name.gz" | cmp -s - "$root/assets/$name" || {
+    echo "assets/$name differs from assets/$name.gz. Unpack it again with gzip -dkf assets/$name.gz," >&2
+    echo "or pack a new bake with gzip -kf assets/$name." >&2
     exit 1
   }
 done
@@ -25,14 +32,18 @@ fi
 [[ $min =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || { echo "PEARL_MACOS_MIN is not a macOS version: $min" >&2; exit 1; }
 target="-mmacosx-version-min=$min"
 
-# Version, build number and source commit. A source archive has no Git data and gets the fallbacks.
+# Version, build number and source commit. Without Git data or a first commit they keep the fallbacks.
 version=${PEARL_VERSION:-}
 build=1
 commit=unknown
 git=
-if [[ -z $(git -C "$root" rev-parse --show-prefix 2>/dev/null || echo none) ]]; then
+if [[ -z $(git -C "$root" rev-parse --show-prefix 2>/dev/null || echo none) ]] &&
+   git -C "$root" rev-parse -q --verify HEAD >/dev/null; then
   git=1
-  build=$(git -C "$root" rev-list --count HEAD)
+  # A shallow clone cannot count its commits, so it keeps build number 1.
+  if [[ $(git -C "$root" rev-parse --is-shallow-repository) == false ]]; then
+    build=$(git -C "$root" rev-list --count HEAD)
+  fi
   commit=$(git -C "$root" rev-parse --short HEAD)
   git -C "$root" --no-optional-locks diff --quiet HEAD || commit="$commit-dirty"
   if [[ -z $version ]]; then
@@ -45,7 +56,15 @@ version=${version:-0.0.0}
 # Assemble the app beside its final place and move it there only when it is signed.
 mkdir -p "$out/obj"
 stage=$(mktemp -d "$out/stage.XXXXXX")
-trap 'rm -rf "$stage"' EXIT
+# A failure while the new app moves into place puts the previous one back.
+finish() {
+  if [[ -e "$stage/old.app" && ! -e "$app" ]] && ! mv "$stage/old.app" "$app"; then
+    echo "The previous app is in $stage/old.app" >&2
+    return
+  fi
+  rm -rf "$stage"
+}
+trap finish EXIT
 new="$stage/The Pearl Qatar.app"
 mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources"
 objects=()
