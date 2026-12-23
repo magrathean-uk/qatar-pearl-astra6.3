@@ -19,6 +19,7 @@
 #include "ShoulderLock.hpp"
 #include "ForkHold.hpp"
 #include "TurnClash.hpp"
+#include "WheelRadius.hpp"
 #include <algorithm>
 #include <bit>
 #include <tuple>
@@ -3502,7 +3503,7 @@ struct Motion::Impl {
           c.prevConn = -1;
         }
         c.backLeft -= mv; c.path = l.path; c.s = l.s;
-        c.spin = std::fmod(c.spin - mv / RW, 2 * PI);
+        c.spin = std::fmod(c.spin - mv / wheelRadius(c.style), 2 * PI);
         if (c.backLeft <= 1e-4f) {
           c.backLeft = 0;
           // Allow the other driver time to use the space just made.
@@ -3541,7 +3542,7 @@ struct Motion::Impl {
       }
       float dy = wrap(c.yaw - yOld);
       if (ds > 1e-4f) c.kapF += (dy / ds - c.kapF) * std::min(1.0f, 8 * dt);
-      c.steer = std::atan(WB * c.kapF); c.spin = std::fmod(c.spin + ds / RW, 2 * PI);
+      c.steer = std::atan(WB * c.kapF); c.spin = std::fmod(c.spin + ds / wheelRadius(c.style), 2 * PI);
       c.pitch += (c.acc * 0.0045f - c.pitch) * std::min(1.0f, 6 * dt);
       c.roll += (-(c.speed * c.speed * c.kapF) * 0.0075f - c.roll) * std::min(1.0f, 6 * dt);
     }

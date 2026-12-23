@@ -303,14 +303,6 @@ int main() {
   planting(map, sc);
   drive(map);
   compare(map, sc);
-  Vec3 reserved = point(-78.3f, .28f);
-  landscapeAvoid({reserved});
-  Scene avoided;
-  buildLandscape(avoided, map);
-  for (auto& i : avoided.objects) if (!i.nearD) {
-    Vec3 p = i.p; p.y = 0;
-    check(length(p - reserved) > 2, "parked car exclusion");
-  }
   std::printf("check-marsapalms %d failures\n", failures);
   return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

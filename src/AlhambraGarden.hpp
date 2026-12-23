@@ -88,7 +88,7 @@ Mesh bracket() {
 }
 
 bool clear(const Ctx& c,V2 p) {
-  return !c.carNear(p) && c.groundOk(p,.8f,-1,2.f,.35f) && c.w.crossDist(p)>1.65f &&
+  return c.groundOk(p,.8f,-1,2.f,.35f) && c.w.crossDist(p)>1.65f &&
          std::none_of(c.solids.begin(),c.solids.end(),[&](const LandscapeSolid& s) {
            return len2(xz(s.p)-p)<1.4f;
          });

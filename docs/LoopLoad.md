@@ -62,8 +62,8 @@ The source of bad admissions is the approach meter itself: `loopFull` applies a 
 `loopSlots` only when the entrant's landing lane is shorter than two half-lengths and shared with a
 stays-on-loop connector. A long landing lane (2347, 53.7 m) is never metered. Candidate: apply the
 same count (cars on any lane of the way or turning into it, plus the pilot) to every non-player turn
-that enters a `loopSlots` way from outside it, next to the existing `loopFull` call, setting
-`meterDbg` the way loopFull does so the cycle checks still see the edge. Second question for the
+that enters a `loopSlots` way from outside it, next to the existing `loopFull` call, naming
+the car waited for the way loopFull does so the cycle checks still see the edge. Second question for the
 lead: why traffic on a split loop keeps choosing the go-round connector (10757) over the exit
 (10758); `chooseTrafficTurn` should prefer leaving a loop it has already circled.
 

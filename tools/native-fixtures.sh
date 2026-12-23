@@ -2,10 +2,11 @@
 # Release runner for every Mac native fixture (docs/NativeChecks.md).
 #   bash tools/native-fixtures.sh [name ...]   run tests/native-<name>.sh, or all of them
 #   bash tools/native-fixtures.sh --verify-build DIR   check a tools/build.sh output matches this checkout
-#   bash tools/native-fixtures.sh --fingerprint [--except PATH ...]   source fingerprint (src, assets, tools/build.sh)
+#   bash tools/native-fixtures.sh --fingerprint [--except PATH ...]   source fingerprint (src, assets, the build tools)
 # Do not run two gates at once: they share the GPU and some output folders.
 # One app build per run (PEARL_OUT): built fresh here, or a supplied build that must match the checkout.
 # Every fixture runs, each for at most PEARL_FIXTURE_LIMIT seconds (600); each failure is named and the run exits non-zero.
+# When everything passed, only the logs stay; PEARL_FIXTURE_KEEP=1 keeps the pictures and the build as well.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -16,7 +17,7 @@ die() { printf 'native-fixtures: FAIL %s\n' "$*" >&2; exit 1; }
 fingerprint() {
     local except=() name
     for name in "$@"; do except+=(! -path "$name"); done
-    find src assets tools/build.sh -type f ! -name .DS_Store ${except[@]+"${except[@]}"} -print0 |
+    find src assets tools/build.sh tools/normals.mm -type f ! -name .DS_Store ${except[@]+"${except[@]}"} -print0 |
         LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1
 }
 
@@ -31,10 +32,17 @@ bundled_assets() {
     printf '%s\n' assets/ambient/groundlight.pgl assets/sky/probes.prb
 }
 
+# The app carries an 8-bit copy of each 16-bit normal map (tools/build.sh). The build's own tool
+# reads both files the way the renderer does and compares what the renderer would keep.
+same_normals() {  # tool, original, copy
+    [[ $2 == assets/textures/*_n.png && -x $1 && -s $3 ]] || return 1
+    [[ $(od -An -j24 -N1 -tu1 "$2" | tr -d ' ') == 16 ]] && "$1" same "$2" "$3"
+}
+
 # A build is usable only if it is complete and provably from these sources:
 # its stamp matches the current fingerprint, or (an unstamped staged build)
 # every artefact is newer than every source file. Resources must equal the
-# bundled assets, with nothing else beside them but Pearl.metallib.
+# bundled assets, apart from the reduced normal maps, with nothing else beside them but Pearl.metallib.
 verify_build() {
     local out=$1 app res obj src name stale diffs wanted
     [[ -n $out ]] || die "empty build directory"
@@ -59,7 +67,7 @@ verify_build() {
             die "stale or mismatched build $out: sources differ from the ones it was built from"
     else
         for obj in "${artefacts[@]}"; do
-            stale=$(find src tools/build.sh -type f -newer "$obj" -print -quit)
+            stale=$(find src tools/build.sh tools/normals.mm -type f -newer "$obj" -print -quit)
             [[ -z $stale ]] || die "unstamped build $out is older than $stale ($obj); rebuild or unset PEARL_OUT"
         done
     fi
@@ -73,7 +81,7 @@ verify_build() {
             name=${src#assets/}
             # No case here: the bash 3.2 of macOS ends $( ) at the bracket of a case pattern.
             [[ $name != ambient/groundlight.pgl && $name != sky/probes.prb ]] || continue
-            cmp -s "$src" "$res/$name" || printf '  missing or different: %s\n' "$name"
+            cmp -s "$src" "$res/$name" || same_normals "$out/obj/normals" "$src" "$res/$name" || printf '  missing or different: %s\n' "$name"
         done <<< "$wanted"
         LC_ALL=C comm -13 <(printf '%s\n' "$wanted" | sed 's,^assets/,,' | LC_ALL=C sort) \
             <(cd "$res" && find . ! -type d ! -path ./Pearl.metallib | sed 's,^\./,,' | LC_ALL=C sort) |
@@ -97,7 +105,7 @@ case ${1:-} in
     verify_build "$2"
     exit 0 ;;
 -h|--help)
-    sed -n '2,8p' "$0"
+    sed -n '2,9p' "$0"
     exit 0 ;;
 -*) die "unknown option $1" ;;
 esac
@@ -122,7 +130,7 @@ fi
 [[ ${#fixtures[@]} -gt 0 ]] || die "no native fixtures found in tests/"
 
 run=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-native-fixtures.XXXXXX")
-mkdir "$run/logs"
+mkdir "$run/logs" "$run/work"
 say "run directory $run, ${#fixtures[@]} fixture(s)"
 before=$(fingerprint)
 
@@ -140,7 +148,6 @@ if grep -q PEARL_OUT "${fixtures[@]}"; then
             die "tools/build.sh failed"
         fi
         [[ $(fingerprint) == "$before" ]] || die "sources changed during the build"
-        printf '%s\n' "$before" > "$PEARL_OUT/pearl-source.sha256"
         verify_build "$PEARL_OUT"
     fi
     export PEARL_OUT
@@ -151,14 +158,15 @@ if [[ -n ${RECESS_VALIDATION:-} ]]; then
 fi
 
 passed=() failed=() skipped=0 fixture=
-# Each fixture has its own process group, so a timeout or an interrupt also ends what it started.
+# Every fixture makes its folders in CLEAN_DEV_BUILDS, which is $run/work here.
+# Each has its own process group, so a timeout or an interrupt also ends what it started.
 trap '[[ -z $fixture ]] || kill -TERM -- "-$fixture" 2>/dev/null || true; exit 130' INT TERM
 for f in "${fixtures[@]}"; do
     name=$(basename "$f" .sh)
     log="$run/logs/$name.log"
     started=$SECONDS
     status=0
-    perl -e 'setpgrp(0, 0); alarm shift; exec @ARGV or die "exec failed\n"' "$limit" bash "$f" > "$log" 2>&1 < /dev/null &
+    CLEAN_DEV_BUILDS="$run/work" perl -e 'setpgrp(0, 0); alarm shift; exec @ARGV or die "exec failed\n"' "$limit" bash "$f" > "$log" 2>&1 < /dev/null &
     fixture=$!
     wait "$fixture" || status=$?
     [[ $status -ne 142 ]] || kill -TERM -- "-$fixture" 2>/dev/null || true
@@ -186,6 +194,10 @@ if [[ $(fingerprint) != "$before" ]]; then
 fi
 say "${#passed[@]} passed, ${#failed[@]} failed of ${#fixtures[@]}, $skipped check(s) skipped; logs in $run/logs"
 if [[ ${#failed[@]} -gt 0 ]]; then
-    say "failed: ${failed[*]}" >&2
+    say "failed: ${failed[*]}; everything is kept in $run" >&2
     exit 1
+fi
+if [[ ${PEARL_FIXTURE_KEEP:-0} == 0 ]]; then
+    rm -rf "$run/work" "$run/build"
+    say "removed the pictures and the build of this run"
 fi

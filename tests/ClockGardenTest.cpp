@@ -298,7 +298,6 @@ void negatives(MapData& source, Vec3 foot) {
   reject("new water", [&](MapData& m) {
     m.ways.push_back({-1,true,{foot,foot+Vec3{1,0,0},foot+Vec3{0,0,1}},{{"pearl","water"}}});
   });
-  reject("parked car", [&](MapData&) { landscapeAvoid({foot}); });
   std::puts("Missing, displaced, reclassified and obstructed site controls passed.");
 }
 }

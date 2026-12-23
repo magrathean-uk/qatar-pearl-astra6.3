@@ -1,11 +1,15 @@
 #!/bin/bash
 # Software preview of the sign placements from a driver pose (no GPU, no game). Usage: tools/signs/preview.sh out.png x z yawDeg [eye] [pitch] [fov] [W] [H] [maxDist]
-# Writes only out.png and its cache under ${CLEAN_DEV_BUILDS:-$TMPDIR}/pearl-signs-preview; never the source tree.
+# Writes only out.png and its cache in pearl-signs-preview under $CLEAN_DEV_BUILDS, or else under the user's own cache folder; never the source tree.
 set -eu
 [ $# -ge 4 ] || { sed -n 2p "$0" >&2; exit 1; }
 case "$1" in /*) out="$1" ;; *) out="$PWD/$1" ;; esac; shift
 cd "$(dirname "$0")/../.."
-w="${CLEAN_DEV_BUILDS:-${TMPDIR:-/tmp}}/pearl-signs-preview"; mkdir -p "$w"
+w="${CLEAN_DEV_BUILDS:-${XDG_CACHE_HOME:-$HOME/.cache}}/pearl-signs-preview"
+mkdir -p "${w%/*}"; (umask 077; mkdir -p "$w")
+# The program in this folder is run again later, so nobody else may own it or write to it.
+[ -O "$w" ] && [ ! -L "$w" ] || { echo "$w belongs to another user or is a link. Remove it or set CLEAN_DEV_BUILDS." >&2; exit 1; }
+chmod 700 "$w"
 srcs=(tools/signs/preview.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Map.cpp)
 fresh=1; [ -x "$w/preview" ] || fresh=0
 for d in "${srcs[@]}" src/*.hpp; do [ "$fresh" = 1 ] && [ "$d" -nt "$w/preview" ] && fresh=0; done

@@ -138,7 +138,6 @@ struct Idx {
   bool inWater(V2 p) const { return water.containing(p) >= 0; }
 };
 
-const std::vector<Vec3> g_avoid;   // empty, for ClockGarden.hpp: the landscape is built before any car is parked
 vergeclear::Stats g_vc;      // lane clearance counters (VergeClear.hpp)
 struct Taken { V2 p; float r; uint8_t kind; };   // 0 tree 1 palm 2 lamp 3 bench 4 shrub-ish (low)
 
@@ -257,7 +256,6 @@ struct Ctx {
     for (float m : {0.85f, 0.7f}) if (turn(v, sc * m, sy * m) >= 0) { sc *= m; sy *= m; ++g_vc.trimmed; return true; }
     ++g_vc.canopy; return false;
   }
-  bool carNear(V2) const { return false; }   // for the site headers: the landscape is built before any car is parked
 
   bool inPortalZone(V2 p) const {
     if (portalA.size() < 2) return false;

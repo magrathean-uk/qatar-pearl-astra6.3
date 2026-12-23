@@ -27,9 +27,9 @@ Sun, overhead, waterfront, opaque, recess and cabin rear views share the same
 indexed draw code. Metal reconstructs a vertex before animation and shading.
 `baseVertex` still selects the original position in the vertex stream and the
 matching recess byte. Vertex slot 3 still carries the sun layer or recess data.
-The original five vertex functions and the Medina spray `scenePixel` overload
-remain available to independent 48-byte probes. Rebuild the metallib with the
-renderer. No baked file changes are needed.
+The library holds only the packed vertex functions. The `scenePixel` overload
+for 48-byte vertices remains for the Medina spray probe. Rebuild the metallib
+with the renderer. No baked file changes are needed.
 
 ## Measurement
 

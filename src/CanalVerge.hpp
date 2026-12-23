@@ -202,7 +202,6 @@ inline void placeHedge(Ctx& c) {
     uint32_t why = 0;   // the crest lift near the parapet is taken off below: the seat is absolute
     for (float u : {-.5f, -.25f, 0.f, .25f, .5f}) for (float v : {-.5f, .5f, 0.f}) {
       const V2 q = p + d * (u * b.len) + rightOf(d) * (v * b.width);
-      if (c.carNear(q)) why |= 1;
       if (!c.w.onLand(q) || c.w.inWater(q)) why |= 2;
       if (c.w.parking.containing(q) >= 0 || c.w.buildings.clear(q, 2.f) <= .45f) why |= 4;
       if (c.w.roadClearAny(q) <= 1.5f) why |= 8;   // the generic hedge rule (half width + 1.6 m from the centre)
@@ -271,7 +270,7 @@ inline void placeGarden(Ctx& c, Scene& sc) {
       const float r = kShrubR * s;
       if (edge < kEdgeM + r * .6f || c.w.water.clear(p, 6.f) < kWaterM + r * .5f || c.w.inWater(p)) { ++g_stats.rejected; continue; }
       if (c.w.roadClearAny(p) < kRoadM + r || c.w.pathClear(p) < kPathM + r || c.w.parking.containing(p) >= 0 ||
-          c.w.buildings.clear(p, 4.f) < 1.f || c.w.crossDist(p) < 5.f || c.carNear(p) || c.crestLift(p) != 0.f ||
+          c.w.buildings.clear(p, 4.f) < 1.f || c.w.crossDist(p) < 5.f || c.crestLift(p) != 0.f ||
           !c.w.onLand(p) || !solidsClear(c, p, r, kTrunkAir, kPoleAir)) { ++g_stats.rejected; continue; }
       bool spaced = c.spacingOk(p, r, 4);
       for (const auto& [q, qr] : mine) if (len2(p - q) < (r + qr) * .62f) spaced = false;

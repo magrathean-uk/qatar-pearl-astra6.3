@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
       float wx = shore::kX0 + (x + .5f) * C;
       Ground g = field.kind(wx, z);
       cls[size_t(y) * W + x] = g == Ground::Sea ? Sea : g == Ground::Canal ? Canal
-                              : (g == Ground::Lagoon || g == Ground::Pool) ? Inland : g == Ground::Beach ? Beach : Land;
+                              : (g == Ground::Lagoon || g == Ground::Pool) ? Inland : field.beach(wx, z) ? Beach : Land;
     }
   });
   std::vector<uint8_t> landSite(N), beachSite(N);

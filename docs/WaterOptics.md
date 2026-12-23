@@ -1,6 +1,6 @@
 # Water and reflected architecture
 
-The planar mirror still renders the visible waterfront at one third of each screen dimension with 12% overscan. Water stays at its authored height. The shader changes the local slope and the reflected ray. There are no new resources, render passes, controls or host layout changes.
+The planar mirror still renders the visible waterfront at one third of each screen dimension with 12% overscan. It is drawn about the sea at -1.50 m, so only water at that height samples it. Lagoons, pools and fountains stand higher and trace their reflection on screen, with the sky where the trace finds nothing. Water stays at its authored height. The shader changes the local slope and the reflected ray. There are no new resources, render passes, controls or host layout changes.
 
 ## Surface
 
@@ -24,7 +24,7 @@ The single planar view cannot recover geometry missing from the mirror or resolv
 
 Run `bash tests/native-wateroptics.sh` on a Mac. It enters the small hostload Xcode slot and prints the private output folder. For a validation run set `MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1`. For a paired comparison set `PEARL_WATER_REFERENCE` to the file name of an earlier compatible `Pearl.metallib`. The script links that library and the same read-only sky, street and shore assets into its own stage.
 
-The probe includes the production shader and checks 257 samples for Fresnel, slope encoding, directional filtering and bilinear coverage against clear and closer geometry. The production renderer then draws a synthetic quay at the supplied canal and Porto eye locations with a common level lens. At 1152 × 648, rows 386–424 and 485–547 sample different water distances. Each case includes eight still frames, fifteen successive 1/60 s steps and a fixed-time camera pan. The comparison reprojects the prior image through the known rotation. The night control removes lit panels. A low sun over clear water checks highlight position and clipping.
+The probe includes the production shader and checks 257 samples for Fresnel, slope encoding, directional filtering and bilinear coverage against clear and closer geometry. The production renderer then draws a synthetic quay at the supplied canal and Porto eye locations with a common level lens. At 1152 × 648, rows 386–424 and 485–547 sample different water distances. Each case includes eight still frames, fifteen successive 1/60 s steps and a fixed-time camera pan. The comparison reprojects the prior image through the known rotation. The night control removes lit panels. A low sun over clear water checks highlight position and clipping. A lagoon at -0.32 m must not mirror the underside of the land behind it, and must show its far bank.
 
 The optional timing run compares full 3840 × 2160 GPU frames with a quay, open sky over water and a dry control. Each measurement spans three queued frames. Three warm-up pairs precede nine measured pairs with alternating submission order. The reported difference is the median of paired differences. The chart does not load the island, traffic or app.
 

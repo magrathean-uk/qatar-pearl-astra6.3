@@ -20,14 +20,19 @@ case $(uname -m) in
         ;;
     *) exit 2 ;;
 esac
-[[ -x "$uv" ]] || python3 -m pip install --target bootstrap uv
+if [[ $(uname -m) == aarch64 && $("$uv" --version 2>/dev/null) != 'uv 0.11.32'* ]]; then
+    python3 -m pip install --target bootstrap --upgrade --no-deps --only-binary :all: --require-hashes -r /dev/stdin <<'PIN'
+uv==0.11.32 --hash=sha256:125c142363d0842c8506a057da56bae182e2aa3957344f57dd9ef20ea10f06b0 --hash=sha256:be0799f1ad70c755d10de5aaf46af94199d4f16a992f90278f2662350cd3f4fe
+PIN
+fi
 [[ -x env/bin/python ]] || "$uv" venv --python "$(command -v python3)" env
-install_args=(pip install --no-progress --python env/bin/python)
+# seg.txt and da3.txt list every package with its digest, also those the others need. A package that is missing there,
+# or a file with another digest, stops the installation.
+install_args=(pip install --no-progress --python env/bin/python --require-hashes --only-binary :all:)
 case ${1:-seg} in
     seg)
         python3 "$src/fetch.py" seg
-        "$uv" "${install_args[@]}" "$torch" "$vision" numpy==1.26.4 pillow==11.3.0 \
-            transformers==4.57.1 huggingface_hub==0.36.0 safetensors==0.6.2
+        "$uv" "${install_args[@]}" "torch @ $torch" "torchvision @ $vision" -r "$src/seg.txt"
         ;;
     da3|da3-memory)
         if [[ $1 == da3-memory ]]; then
@@ -44,7 +49,10 @@ case ${1:-seg} in
             git -C da3 checkout -q --detach "$revision"
         fi
         [[ $(git -C da3 rev-parse HEAD) == "$revision" ]]
-        "$uv" "${install_args[@]}" numpy==1.26.4 einops==0.8.1 omegaconf==2.3.0 addict==2.4.0
+        # antlr4 is published as source only. Build it with the setuptools from seg.txt, not with a fresh download.
+        "$uv" "${install_args[@]}" -r "$src/seg.txt"
+        "$uv" "${install_args[@]}" --no-binary antlr4-python3-runtime \
+            --no-build-isolation-package antlr4-python3-runtime -r "$src/da3.txt"
         ;;
     *) exit 2 ;;
 esac

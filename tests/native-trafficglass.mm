@@ -16,6 +16,8 @@ using namespace pearl;
 namespace {
 constexpr int width=960,height=400;
 constexpr auto format=MTLPixelFormatBGRA8Unorm_sRGB;
+constexpr float driverStep=3;        // levels by which the driver darkens the seat and the far windows behind him
+constexpr size_t cabinPixels=200;    // of 384,000; the smallest view of the openings covers several thousand
 struct Pixel { uint8_t b,g,r,a; };
 using Image=std::vector<Pixel>;
 int failures=0;
@@ -94,6 +96,15 @@ struct Fixture {
         for (int j=y-2;j<=y+2;++j) for (int i=x-2;i<=x+2;++i) sum+=image[j*width+i].g;
         return sum/25;
     }
+    // The largest darkening over the driver's head. A pillar or the cabin mirror can hide part of it from outside.
+    float driverIn(const Image& parked, const Image& moving, const Shot& shot, Vec3 head) const {
+        float most=-255;
+        for (float x:{-.05f,0.f,.05f}) for (float y:{-.06f,0.f,.06f}) {
+            Vec3 p=head+Vec3{x,y,0};
+            most=std::max(most,sample(parked,shot,p)-sample(moving,shot,p));
+        }
+        return most;
+    }
 };
 } // namespace
 
@@ -127,15 +138,26 @@ int main(int argc,char** argv) {
                 {"street",{-9.f,1.62f,-14.f},{0,belt,0},.26f},
             };
             std::string name=vehicles::spec(style).name;
+            const Vec3 driver={-xs,head+.035f,zF-.15f};
+            std::vector<Image> cabins;
             for (const Shot& s:shots) {
                 std::string where=name+"-"+s.name;
                 Image parked=fx.draw(s,false,where+"-parked"), moving=fx.draw(s,true,where+"-traffic");
                 auto at=[&](const Image& im,Vec3 p) { return fx.sample(im,s,p); };
-                if (std::string(s.name)=="side") {
-                    Vec3 driver={-xs,head+.035f,zF-.15f};
+                const std::string view=s.name;
+                if (view=="front" || view=="quarter") {
+                    float face=fx.driverIn(parked,moving,s,driver);
+                    std::printf("%s driver %.1f\n",where.c_str(),face);
+                    check(face>driverStep,"driver only in moving cars",where);
+                }
+                if (view=="front") {
+                    Vec3 rest={xs,head,zF+.012f};
+                    check(std::fabs(at(parked,rest)-at(moving,rest))<3,"passenger headrest changed with occupancy",where);
+                }
+                if (view=="side") {
                     float face=at(parked,driver)-at(moving,driver);
                     std::printf("%s driver %.1f\n",where.c_str(),face);
-                    check(face>3,"driver only in moving cars",where);
+                    check(face>driverStep,"driver only in moving cars",where);
                     Vec3 seat={xs,head-.30f,zF};
                     check(std::fabs(at(parked,seat)-at(moving,seat))<3,"far seat changed with occupancy",where);
                     // The near headrest stands against the far window: open glass above it is brighter.
@@ -144,13 +166,23 @@ int main(int argc,char** argv) {
                     std::printf("%s headrest contrast %.1f\n",where.c_str(),contrast);
                     check(contrast>3,"headrest readable against the far window",where);
                 }
+                cabins.push_back(std::move(parked));
             }
             // Untagged control: the same panes without the reserved UVs stay flat dark glass.
             Shot side=shots[0];
-            Image tagged=fx.draw(side,false,name+"-side-parked");
             for (auto& v:fx.scene.meshes[fx.trim.mesh].v)
                 if (v.mat==Glass && v.u>=traffic::kTagBase && v.u<=traffic::kTagEnd) v.u=.5f;
-            Image plain=fx.draw(side,false,name+"-side-untagged");
+            // From every direction a car with cabins must differ from one without.
+            std::vector<Image> flat;
+            for (size_t i=0;i<cabins.size();++i) {
+                const std::string where=name+"-"+shots[i].name;
+                flat.push_back(fx.draw(shots[i],false,where+"-untagged"));
+                size_t changed=0;
+                for (size_t k=0;k<flat[i].size();++k) changed+=std::abs(int(cabins[i][k].g)-int(flat[i][k].g))>4;
+                std::printf("%s cabin pixels %zu\n",where.c_str(),changed);
+                check(changed>=cabinPixels,"cabin missing behind the glass",where);
+            }
+            const Image &tagged=cabins[0], &plain=flat[0];
             Vec3 window={0,.5f*(belt+roof),.5f*(std::max(zH,zB-.5f)+zB)};
             if (style==2) window={0,.5f*(belt+roof),-1.0f};
             float gain=fx.sample(tagged,side,window)-fx.sample(plain,side,window);

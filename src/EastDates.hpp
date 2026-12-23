@@ -325,7 +325,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
     const Vec3 q = f.at(L.s, L.d, ed::kSeat);
     const V2 p = xz(q);
     if (!c.w.onLand(p) || c.w.inWater(p) || c.w.roadClearAny(p) < 1.0f || c.w.buildings.clear(p, 3.f) < 2.f ||
-        c.carNear(p) || !clearOfSolids(p, 1.2f)) { g_ed.vetoedLamps.push_back(int(i)); continue; }
+        !clearOfSolids(p, 1.2f)) { g_ed.vetoedLamps.push_back(int(i)); continue; }
     const float yaw = yawOf(xz(f.dirAt(L.s))), turn = yaw + (i % 2 ? PI : 0.f);
     const Vec3 sc{ed::kLampScale, ed::kLampScale, ed::kLampScale};
     const float hue = hf(uint64_t(L.s), 91);
@@ -349,7 +349,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
     if (t.s > ed::kEast1 && !f.last) { ++g_ed.unreached; continue; }
     const Vec3 q = f.at(t.s, t.d, ed::kStemSeat);
     const V2 p = xz(q);
-    if (!c.groundOk(p, 2.3f, -1, 2.f, .5f) || c.carNear(p) || c.w.crossDist(p) < 4.f || !clearOfSolids(p, .9f)) {
+    if (!c.groundOk(p, 2.3f, -1, 2.f, .5f) || c.w.crossDist(p) < 4.f || !clearOfSolids(p, .9f)) {
       g_ed.vetoedPalms.push_back(int(i)); continue;
     }
     const auto& ids = k.palm[t.stock];

@@ -85,7 +85,6 @@ void place(Ctx& c, Scene& scene, size_t o0) {
   g_sl.mappedClear = c.w.roadClearAny(p);
   if (g_sl.mappedClear < 0.f) { g_sl.veto = "road"; return; }
   if (c.w.buildings.clear(p, 3.f) < 2.f) { g_sl.veto = "building"; return; }
-  if (c.carNear(p)) { g_sl.veto = "car"; return; }
   const float yaw = yawOf(xz(sl::along())) + sl::kTurn;
   const float hue = hf(uint64_t(sl::kS), 91);
   const Color bloom{1.f, .94f + .1f * hue, .97f + .05f * hue};   // the east row's per-pole shift between pinks

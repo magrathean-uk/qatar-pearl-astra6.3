@@ -59,7 +59,7 @@ enum class Row { Palm, Verge, Grove };
 bool plant(Ctx& c, const Scene& sc, const Plant& t, Row row) {
   const bool palm=row==Row::Palm;
   V2 p=xz(t.base);
-  if (c.carNear(p) || c.zoneBlocked(p) || !c.groundOk(p,.6f,-1,2.5f,.5f) || c.w.crossDist(p)<3.2f) return false;
+  if (c.zoneBlocked(p) || !c.groundOk(p,.6f,-1,2.5f,.5f) || c.w.crossDist(p)<3.2f) return false;
   Vec3 lo, hi;
   Geo::bounds(sc.meshes[palm ? c.kit.palm[t.stock][0] : c.kit.tree[t.stock][0]],lo,hi);
   float sy=(t.peak-t.base.y)/hi.y;
@@ -117,7 +117,7 @@ bool place(Ctx& c, const Scene& sc) {
   };
   for (auto t : lamps) {
     V2 p=xz(t.base);
-    if (c.carNear(p) || !c.groundOk(p,.9f,-1,.5f,.3f)) continue;
+    if (!c.groundOk(p,.9f,-1,.5f,.3f)) continue;
     bool duplicate=std::any_of(c.solids.begin(),c.solids.end(),[&](const LandscapeSolid& a) {
       return a.kind==LandscapeSolidKind::Lamp && len2(xz(a.p)-p)<5.f;
     });

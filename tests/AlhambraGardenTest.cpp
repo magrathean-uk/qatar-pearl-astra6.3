@@ -317,15 +317,6 @@ void sightlines(const Scene& scene,const Changes& delta) {
 }
 
 void fallback(MapData map,const Changes& added) {
-  std::vector<Vec3> parked;
-  for (auto s:added.solids) if (s.kind==Kind::Lamp || dist(s.p,oldDate)<.05f) parked.push_back(s.p);
-  landscapeAvoid(parked);
-  Scene masked;
-  buildLandscape(masked,map);
-  for (auto p:parked) {
-    for (auto& i:masked.objects) check(dist(p,i.p)>1.9f,"parked spot geometry",p);
-    for (auto& s:landscapeSolids()) check(dist(p,s.p)>1.9f,"parked spot fixture",p);
-  }
   for (auto& w:map.ways) if (w.id==771833691) w.pts.resize(1);
   Scene cropped;
   buildLandscape(cropped,map);

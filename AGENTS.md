@@ -5,7 +5,7 @@ A native macOS driving simulator for Apple silicon. A C++20 engine with a Metal 
 ## Layout
 
 - `src/`: the engine. `Pearl.hpp` declares the shared types, `World.hpp` the build order of the layers, `App.mm` the app, input and captures, `Renderer.mm` and `Pearl.metal` the renderer, `Motion.cpp` with its `.inl` files the car and the traffic.
-- `tests/`: `check-*.sh` are portable checks. Most need only a C++20 compiler, some also need `python3`, and a few assume Linux (`timeout` and `ulimit -v`). `native-*.sh` need a Mac with Metal.
+- `tests/`: `check-*.sh` are portable checks. Most need only a C++20 compiler, some also need `python3`, and a few assume Linux (`timeout` and `ulimit -v`). `run-*.sh` repeat a group of checks or trace a drive by hand, and `run.sh` does not pick them up. `native-*.sh` need a Mac with Metal.
 - `tools/`: the app build, the native test runner, measurement drives, films, and the bakers for the lighting files.
 - `assets/`: the map, textures, sky, lighting, start positions, driving guide and credits.
 - `docs/`: notes on single features, plus the documents named below.
@@ -38,13 +38,14 @@ Run commands from the repository root and choose the smallest check that covers 
 - Motion, first step: `bash tests/check-motion.sh`. It drives a synthetic city, so it cannot show a fault at a real junction.
 - Traffic or driving rules: also the check named after the rule, and a drive on the real map, such as `bash tests/check-drive.sh 75` or `bash tests/check-meet.sh`.
 - A layer or feature: `bash tests/check-<name>.sh`. Its note in `docs/` usually names the check.
-- Everything portable: `bash tests/run.sh`, on Linux. It is long, because most scripts compile their own copies. It carries on after a failure, names what failed at the end and exits 1, which it always does because of the two known failures below. Any other name in that list is new.
+- Everything portable: `bash tests/run.sh`, on Linux. It is long. It compiles each engine file once per set of flags (`tests/cxx-shared.sh`), so do not edit `src/` while it runs. `-j 3` runs three checks at once, and names such as `motion map` run only those. It carries on after a failure, names what failed at the end and exits 1, which it always does because of the two known failures below. Any other name in that list is new.
 - Shell scripts: `bash -n <script>`, one file at a time, because `bash -n` reads only its first argument. There is no other linter or formatter. The Mac runs `tools/` and `tests/native-*.sh` with its own bash 3.2, which rejects some things that pass on Linux, such as a `case` inside `$( )`, `mapfile` and associative arrays.
+- GitHub: `.github/workflows/checks.yml` runs the script syntax check and a small part of the suite on every pull request and on `main`. A green result says nothing about the rest of the suite or the Mac.
 - Mac: `bash tools/native-test.sh` is the quick lane, and `--all` is the release gate with every native fixture. Both need `CLEAN_DEV_BUILDS` set to a folder outside the repository. Do not run two at once: they share the GPU and some output folders. `docs/NativeChecks.md` has the details.
 
 `check-exitproof` and `check-exitrelease` are known to fail: the car covers 834 m of the required 900 m on a modified junction layout. Keep the limit. It records a real shortfall, and a looser one would hide the next.
 
-`bash tests/check-drive.sh 75` fails too. It stops at start 7, with 430 m of the required 450 m, and never reaches starts 8 to 0. Compare its figures with those of main, not its exit code. The suite runs it for 6 seconds, where the distance limits do not apply.
+`bash tests/check-drive.sh 75` fails too, at start 7, with 430 m of the required 450 m. It still drives and reports every start. Compare its figures with those of main, not its exit code. The suite runs it for 6 seconds, where the distance limits do not apply. The minimum distances of the suite are in `check-junctions` and `check-crossflow`.
 
 ## What must stay true
 

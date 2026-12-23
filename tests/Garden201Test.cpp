@@ -344,13 +344,6 @@ int main() {
   for (auto& w:map.ways) if (w.id==256499042) approach(scene,w);
   auto solids=landscapeSolids();
   compare(map,scene,solids);
-  Scene avoided;
-  landscapeAvoid({seats[0].p,seats[5].p,seats[6].p});
-  buildLandscape(avoided,map);
-  for (auto p:{seats[0].p,seats[5].p,seats[6].p}) {
-    for (const auto& s:landscapeSolids()) check(dist(p,s.p)>2,"reserved parking spot",p);
-    for (const auto& i:avoided.objects) check(dist(p,i.p)>.01f,"orphaned geometry at reserved spot",p);
-  }
   std::printf("%d failures\n",failures);
   return failures?1:0;
 }

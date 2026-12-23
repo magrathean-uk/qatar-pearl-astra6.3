@@ -16,14 +16,21 @@ The Mac lane has two entry points. Both need `CLEAN_DEV_BUILDS`; every build out
 - Each fixture may take `PEARL_FIXTURE_LIMIT` seconds, 600 by default. One that takes longer is stopped and reported as `FAIL name timed out`.
 - A fixture that leaves out a check prints a line that starts with `SKIPPED`, for example when `ffprobe` is not installed. The runner repeats these lines and counts them in the summary. A run with skipped checks is not a full pass.
 - `RECESS_VALIDATION` is cleared so Metal validation stays on.
-- The source fingerprint (SHA-256 over `src/`, `assets/`, `tools/build.sh`) is taken at the start and again at the end; a change in between fails the run.
+- Everything the fixtures write goes into the run folder, `pearl-native-fixtures.*`. When all of them passed, the runner deletes their folders and its app build and keeps the logs. After a failure it keeps everything and prints the path. `PEARL_FIXTURE_KEEP=1` keeps the pictures of a good run too. A fixture script that is started on its own keeps its folder.
+- The source fingerprint (SHA-256 over `src/`, `assets/`, `tools/build.sh`, `tools/normals.mm`) is taken at the start and again at the end; a change in between fails the run.
+
+## Building the app
+
+`tools/build.sh` compiles only what changed since the last build in the same `PEARL_OUT`. Beside each object is a list with the SHA-256 of the object, its source and every header in the compiler's dependency file. An object is used again only if all of them are unchanged. Different flags, another macOS target, compiler, SDK or macOS version, and an added or removed header start from nothing, and so does `PEARL_FULL=1`. The shader library is made again after a change to the shader or any header. `PEARL_JOBS` sets how many compilers run at once, two by default. A release build uses a new folder or `PEARL_FULL=1`. The runner below always builds into a new folder.
+
+Seven normal maps are 16-bit PNG files, but the renderer keeps 8 bits per channel. The build puts 8-bit copies of them into the app; the files in `assets/textures/` stay as they are. `tools/normals.mm` writes a copy with the renderer's own `readTile` and accepts it only if `readTile` gives the same bytes for the copy as for the original. Otherwise the original goes into the app and the build says so.
 
 ## One app build (PEARL_OUT)
 
-Fixtures that read `PEARL_OUT` (today `native-driverinput.sh`) share one `tools/build.sh` output.
+Fixtures that read `PEARL_OUT` (`native-driverinput.sh`, `native-rearview-city.sh`, `native-recessfile.sh`) share one `tools/build.sh` output.
 
-- No `PEARL_OUT`: the runner builds once into its run directory, refuses if sources changed during the build, and stamps `pearl-source.sha256` in the output.
-- Supplied `PEARL_OUT` (a staged build): `tools/native-fixtures.sh --verify-build DIR` must pass first. It requires the executable, `Pearl.metallib`, `pearl.map`, `recess.pao` and an object for every `src/*.cpp` and `src/*.mm`. A stamped build must match the current fingerprint exactly. An unstamped build must have every artefact newer than every file in `src/` and `tools/build.sh` (fails safe: rebuild or unset `PEARL_OUT`). In both cases the bundle resources must equal the tracked files in `assets/` byte for byte, without the `.gz` files, which the app does not carry. `groundlight.pgl` and `probes.prb` must be there and match their unpacked `.gz` files. Any other file fails the check, except `Pearl.metallib`. A checkout without Git has no tracked list, so there every file in `assets/` counts. A new asset reaches the app only after `git add`.
+- No `PEARL_OUT`: the runner builds once into its run directory, and refuses if sources changed during the build. `tools/build.sh` stamps a complete build with the fingerprint in `pearl-source.sha256`.
+- Supplied `PEARL_OUT` (a staged build): `tools/native-fixtures.sh --verify-build DIR` must pass first. It requires the executable, `Pearl.metallib`, `pearl.map`, `recess.pao` and an object for every `src/*.cpp` and `src/*.mm`. A stamped build must match the current fingerprint exactly. An unstamped build must have every artefact newer than every file in `src/`, `tools/build.sh` and `tools/normals.mm` (fails safe: rebuild or unset `PEARL_OUT`). In both cases the bundle resources must equal the tracked files in `assets/` byte for byte, without the `.gz` files, which the app does not carry. For a 16-bit normal map the 8-bit copy counts as well, if the build's own `obj/normals` finds that both give the renderer the same bytes. `groundlight.pgl` and `probes.prb` must be there and match their unpacked `.gz` files. Any other file fails the check, except `Pearl.metallib`. A checkout without Git has no tracked list, so there every file in `assets/` counts. A new asset reaches the app only after `git add`.
 - `tests/native-driverinput.sh` run alone applies the same check to a supplied `PEARL_OUT`. Its own cached build is reused only while the content fingerprint (except `src/App.mm`, which the test compiles itself) is unchanged; file times no longer decide.
 
 ## Driver input (J and N)

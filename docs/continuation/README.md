@@ -39,7 +39,7 @@ checks="$root/docs/continuation"
 )
 ```
 
-An independent GitHub clone rebuilt on an M3 Pro with macOS 27.2 and Xcode 27.2 reproduced all six PNGs byte for byte. Other GPU or SDK versions may encode the files differently. If a checksum differs, compare decoded images, camera settings, lighting files and build version before changing the scene.
+An independent GitHub clone rebuilt on an M3 Pro with macOS 27.2 and Xcode 27.2 reproduced all six PNGs byte for byte. That was the `bahriya` renderer. The temporal samples are now centred vertically as well, which moves accumulated surfaces by about 0.06 pixels, and raised water, distant small shadows and blue-sky reflections changed too. A current build will not match these checksums. Compare the pictures by eye until they are recorded again. Other GPU or SDK versions may encode the files differently. If a checksum differs, compare decoded images, camera settings, lighting files and build version before changing the scene.
 
 ## First work after recovery
 

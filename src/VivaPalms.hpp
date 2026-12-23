@@ -148,7 +148,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
     Vec3 lo, hi; Geo::bounds(scene.meshes[ids[0]], lo, hi);
     const float sy = (t.peak - q.y) / hi.y, yaw = t.yawDeg * PI / 180.f;
     if (!clear || !c.w.onLand(p) || c.w.inWater(p) || c.w.roadClearAny(p) < 6.f || c.w.buildings.clear(p, 3.f) < 2.f ||
-        c.carNear(p) || !c.canopyClear(c.palmReach[size_t(t.stock)], p, yaw, t.width, sy)) { g_vp.vetoed.push_back(int(i)); continue; }
+        !c.canopyClear(c.palmReach[size_t(t.stock)], p, yaw, t.width, sy)) { g_vp.vetoed.push_back(int(i)); continue; }
     const Vec3 scale{t.width, sy, t.width};
     const Color tint{.98f + .04f * hf(uint64_t(t.cell), 5), .97f + .03f * hf(uint64_t(t.cell), 6), .93f};
     scene.objects.push_back({ids[0], q, yaw, scale, tint, 0, 52});

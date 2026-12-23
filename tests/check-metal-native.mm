@@ -1,9 +1,12 @@
-// Standalone Metal smoke check. Arguments: resourceDir [road.png [water.png]].
+// Standalone Metal smoke check. Arguments: resourceDir [road.png [water.png]],
+// or resourceDir and one of the modes in main. tests/native-metal.sh runs all
+// of them, each with its own resource folder.
 // Link with Renderer.mm, the frameworks in Renderer.hpp and -Isrc.
 // This deliberately has no dependency on the Cocoa app or world generator.
 #include "Renderer.hpp"
 #include "Probes.hpp"
 #import <ImageIO/ImageIO.h>
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdio>
@@ -50,6 +53,13 @@ void save(id<MTLTexture> t, const char* path) {
     CGImageRelease(image);
     CGContextRelease(c);
     CGColorSpaceRelease(rgb);
+}
+
+// One colour everywhere: nothing was drawn.
+bool blank(id<MTLTexture> t) {
+    std::vector<Pixel> pixels(t.width*t.height);
+    [t getBytes:pixels.data() bytesPerRow:4*t.width fromRegion:MTLRegionMake2D(0,0,t.width,t.height) mipmapLevel:0];
+    return std::all_of(pixels.begin(),pixels.end(),[&](Pixel p) { return p==pixels[0]; });
 }
 
 void complete(id<MTLCommandBuffer> cmd) {
@@ -229,21 +239,6 @@ int mirrorProbe(id<MTLDevice> device, const char* resources, const char* image) 
     std::printf("water lower-frame cutout_vs_solid=%u\n",changed);
     return changed>100 ? 0 : 8;
 }
-int signProbe(id<MTLDevice> device, const char* resources, const char* image) {
-    Renderer renderer;
-    if (!renderer.init(device,format,resources)) return 4;
-    Scene scene;
-    auto meshId=scene.add(quad(Sign,{-1,1,-2},{1,1,-2},{1,-1,-2},{-1,-1,-2},{0,0,1},2,3,0,1));
-    scene.objects.push_back({meshId,{},0,{1,1,1},{1,1,1}});
-    renderer.upload(scene);
-    Frame f; f.camera={{0,0,2},0,0,0,1.05f};
-    id<MTLTexture> canvas=target(device,640,360);
-    complete(renderer.draw(canvas,f));
-    if(image)save(canvas,image);
-    Pixel top=pixel(canvas,320,130),bottom=pixel(canvas,320,230);
-    std::printf("sign top RGB %u %u %u bottom RGB %u %u %u\n",top[2],top[1],top[0],bottom[2],bottom[1],bottom[0]);
-    return top[2]>top[0]+40 && bottom[0]>bottom[2]+40 ? 0 : 7;
-}
 int fieldProbe(id<MTLDevice> device, const char* withField, const char* noField, const char* image) {
     std::array<std::vector<uint8_t>,2> images;
     for(int i=0;i<2;++i) {
@@ -272,7 +267,7 @@ int fallbackProbe(id<MTLDevice> device, const char* resources, const char* image
     if (image) save(canvas,image);
     Pixel centre=pixel(canvas,160,90);
     std::printf("no-asset fixture centre RGB %u %u %u\n",centre[2],centre[1],centre[0]);
-    return 0;
+    return blank(canvas) ? 19 : 0;
 }
 int skyProbe(id<MTLDevice> device, const char* resources, const char* image) {
     Renderer renderer;
@@ -283,7 +278,7 @@ int skyProbe(id<MTLDevice> device, const char* resources, const char* image) {
     if(image)save(canvas,image);
     Pixel centre=pixel(canvas,320,180);
     std::printf("sky RGB %u %u %u\n",centre[2],centre[1],centre[0]);
-    return 0;
+    return blank(canvas) ? 19 : 0;
 }
 // A complete, deliberately artificial 5-probe field with the current sun.
 // All output is written to the caller's isolated build directory.
@@ -307,6 +302,51 @@ bool makeProbeFixture(const std::string& root, const std::string& library, int v
         std::memcpy(&pixels[(size_t(y)*h.width+tile*h.tileWidth+x)*4],colours[tile],4);
     f.write(reinterpret_cast<const char*>(&h),sizeof(h));f.write(reinterpret_cast<const char*>(points),sizeof(points));
     f.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());return bool(f);
+}
+// A sign sheet with red above blue in its own resource directory.
+bool makeSignFixture(const std::string& root, const std::string& library) {
+    std::error_code ec;
+    std::filesystem::create_directories(root+"/textures",ec);
+    if (ec || !makeProbeFixture(root,library,0)) return false;
+    constexpr size_t side = 1024;
+    CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(nullptr,side,side,8,4*side,rgb,uint32_t(kCGImageAlphaNoneSkipLast));
+    CGColorSpaceRelease(rgb);
+    if (!c) return false;
+    // The CoreGraphics origin is at the bottom left.
+    CGContextSetRGBFillColor(c,.1,.1,.9,1);
+    CGContextFillRect(c,CGRectMake(0,0,side,side/2));
+    CGContextSetRGBFillColor(c,.9,.1,.1,1);
+    CGContextFillRect(c,CGRectMake(0,side/2,side,side/2));
+    CGImageRef image = CGBitmapContextCreateImage(c);
+    CGContextRelease(c);
+    if (!image) return false;
+    NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:(root+"/textures/Sign.png").c_str()]];
+    CGImageDestinationRef file = CGImageDestinationCreateWithURL((__bridge CFURLRef)url,CFSTR("public.png"),1,nullptr);
+    bool saved = false;
+    if (file) {
+        CGImageDestinationAddImage(file,image,nullptr);
+        saved = CGImageDestinationFinalize(file);
+        CFRelease(file);
+    }
+    CGImageRelease(image);
+    return saved;
+}
+int signProbe(id<MTLDevice> device, const char* resources, const std::string& root, const char* image) {
+    if (!makeSignFixture(root,std::string(resources)+"/Pearl.metallib")) return 10;
+    Renderer renderer;
+    if (!renderer.init(device,format,root)) return 4;
+    Scene scene;
+    auto meshId=scene.add(quad(Sign,{-1,1,-2},{1,1,-2},{1,-1,-2},{-1,-1,-2},{0,0,1},2,3,0,1));
+    scene.objects.push_back({meshId,{},0,{1,1,1},{1,1,1}});
+    renderer.upload(scene);
+    Frame f; f.camera={{0,0,2},0,0,0,1.05f};
+    id<MTLTexture> canvas=target(device,640,360);
+    complete(renderer.draw(canvas,f));
+    if(image)save(canvas,image);
+    Pixel top=pixel(canvas,320,130),bottom=pixel(canvas,320,230);
+    std::printf("sign top RGB %u %u %u bottom RGB %u %u %u\n",top[2],top[1],top[0],bottom[2],bottom[1],bottom[0]);
+    return top[2]>top[0]+40 && bottom[0]>bottom[2]+40 ? 0 : 7;
 }
 Scene probeScene(Material material,float z,float cameraX,float cameraY=1.65f) {
     Scene scene; auto mesh=scene.add(cube(material));
@@ -412,14 +452,15 @@ int main(int argc, char** argv) {
             return fieldProbe(device,argv[1],argv[3],argc>=5 ? argv[4] : nullptr);
         if (argc>=3 && std::string(argv[2])=="--mirror-test")
             return mirrorProbe(device,argv[1],argc>=4 ? argv[3] : nullptr);
-        if (argc>=3 && std::string(argv[2])=="--sign-test")
-            return signProbe(device,argv[1],argc>=4 ? argv[3] : nullptr);
+        if (argc>=4 && std::string(argv[2])=="--sign-test")
+            return signProbe(device,argv[1],argv[3],argc>=5 ? argv[4] : nullptr);
         if (argc>=3 && std::string(argv[2])=="--fallback")
             return fallbackProbe(device,argv[1],argc>=4 ? argv[3] : nullptr);
         if (argc>=3 && std::string(argv[2])=="--sky")
             return skyProbe(device,argv[1],argc>=4 ? argv[3] : nullptr);
         if (argc>=3 && std::string(argv[2])=="--illumination")
             return illumination(device,argv[1],argc>=4 ? argv[3] : nullptr);
+        if (argc>=3 && std::string(argv[2]).starts_with("--")) return 2; // unknown, or an argument is missing
         Renderer renderer;
         if (!renderer.init(device,format,argv[1])) return 4;
         Frame f;

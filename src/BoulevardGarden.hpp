@@ -287,10 +287,10 @@ std::vector<Instance> place(Ctx& c, const Scene& sc) {
     }
     drop(c, p); return true;
   });
-  // Ground clear of carriageways, paths, buildings, parked cars and kept trunks or poles.
+  // Ground clear of carriageways, paths, buildings, mapped parking and kept trunks or poles.
   auto clear = [&](Vec3 q, float road, float stem) {
     const V2 p = xz(q);
-    if (q.x >= bg::kBridgeX - 1 || c.carNear(p) || c.w.roadClearAny(p) < road || c.w.pathClear(p) < .4f ||
+    if (q.x >= bg::kBridgeX - 1 || c.w.roadClearAny(p) < road || c.w.pathClear(p) < .4f ||
         c.w.buildings.clear(p, 3.f) < 2.f || c.w.parking.containing(p) >= 0) return false;
     for (const LandscapeSolid& s : c.solids) if (len2(p - xz(s.p)) < stem + s.radius) return false;
     return true;

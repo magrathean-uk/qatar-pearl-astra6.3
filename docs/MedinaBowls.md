@@ -23,7 +23,7 @@ The centres come from the planter frame itself, `origin + rotate(bed.local(pocke
 
 ## Guard
 
-`medina_bowls::bowls` repeats the Terrain chain exactly: `medina_splash::locate`, both gallery roofs and `medina_planters::registeredReturns`. A missing, reshaped or obstructed site, or a synthetic map, has no bowls and so no trees. In `placeMedinaBowls` a bowl already holding a plant, pole, bench, solid or parked car keeps it and gets no tree. The call runs after `clockgarden::place` and appends instances, trunk solids and spacing reservations only. Every other instance is unchanged and in order.
+`medina_bowls::bowls` repeats the Terrain chain exactly: `medina_splash::locate`, both gallery roofs and `medina_planters::registeredReturns`. A missing, reshaped or obstructed site, or a synthetic map, has no bowls and so no trees. In `placeMedinaBowls` a bowl already holding a plant, pole, bench or solid keeps it and gets no tree. The call runs after `clockgarden::place` and appends instances, trunk solids and spacing reservations only. Every other instance is unchanged and in order.
 
 ## Clearance
 

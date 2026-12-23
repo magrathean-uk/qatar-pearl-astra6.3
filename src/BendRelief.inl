@@ -70,7 +70,7 @@ template <class Grid> bool bendReliefStep(int self, float dt, const std::vector<
   }
   c.creepLeft -= mv; c.s += mv;
   if (c.creepLeft <= 1e-4f) c.creepLeft = 0;
-  c.spin = std::fmod(c.spin + mv / RW, 2 * PI);
+  c.spin = std::fmod(c.spin + mv / wheelRadius(c.style), 2 * PI);
   c.p = next; c.h = h; c.yaw = yaw;
   return true;
 }

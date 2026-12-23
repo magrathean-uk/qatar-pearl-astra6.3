@@ -11,6 +11,6 @@ printf '%s\n' tests/WestGardenTest.cpp src/{Map,Motion,Roads,Terrain,Landscape,L
 "${CXX:-c++}" "$out"/*.o -o "$out/check"
 "$out/check"
 if [[ "${1:-}" == --landscape ]]; then
-  "${CXX:-c++}" -Isrc -std=c++20 -O1 -Wall -Wextra tests/LandscapeTest.cpp "$out"/{Map,Landscape,LandscapeFurniture,LandscapePlants,LandscapeSmall}.cpp.o -o "$out/landscape"
+  "${CXX:-c++}" -Isrc -std=c++20 -O1 -Wall -Wextra tests/LandscapeTest.cpp "$out"/{Map,Motion,Landscape,LandscapeFurniture,LandscapePlants,LandscapeSmall}.cpp.o -o "$out/landscape"
   "$out/landscape" assets/pearl.map
 fi

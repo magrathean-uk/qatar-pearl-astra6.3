@@ -1,7 +1,9 @@
 // Compare final world-space surfaces, including the actual road walk, paint
-// and parked rectangles. Keep the survey independent of WestGarden.hpp.
+// and parked rectangles. The survey is independent of WestGarden.hpp, which
+// only the lamp check at the end builds on its own.
 #include "Geo.hpp"
 #include "StreetLife.hpp"
+#include "WestGarden.hpp"
 #include "WorldObstacles.hpp"
 #include <array>
 #include <cstdio>
@@ -179,10 +181,8 @@ int main() {
   auto map=loadMap("assets/pearl.map");
   Motion motion; motion.init(map);
   std::vector<Body> cars;
-  std::vector<Vec3> centres;
   int known=0;
   for (auto& car:motion.parked()) {
-    centres.push_back(car.pose.p);
     if (car.id==20100 || car.id==20101 || car.id==20102 || car.id==20108) ++known;
     if (std::abs(u(car.pose.p))<10 && s(car.pose.p)>-26 && s(car.pose.p)<31) cars.emplace_back(car);
   }
@@ -398,27 +398,23 @@ int main() {
     }
   }
   check(crossingSamples>=303,"crossing traces missing");
-  {
-    Scene withCars;
-    landscapeAvoid(centres);
-    buildLandscape(withCars,map);
-    for (const Fixture& f:fixtures) {
-      auto& kept=landscapeSolids();
-      check(std::any_of(kept.begin(),kept.end(),[&](auto& q){return length(q.p-f.p)<.001f;}),"avoid list removed surveyed fixture",f.p);
-    }
-  }
-  // Independently suppress each post via the normal placement veto.
+  // Build the bank on its own, once complete and once without each post.
   // Both must contribute local incident light without emissive geometry.
-  const Mesh& lit=sc.meshes[ground.mesh];
+  struct Stock {
+    uint32_t tree[12][3]{}, hedge[2][2]{}, tuft[5]{};
+    landscape::TreeSpec treeSpec[12];
+  } stock;
+  auto bank=[&](Vec3 without) {
+    Scene own;
+    std::vector<LandscapeSolid> posts;
+    LandscapeStats counts;
+    westgarden::build(own,stock,posts,counts,[&](Vec3 p) { return dist(p,without)<.5f; });
+    return own.meshes.back();
+  };
+  const Mesh lit=bank({});
   for (int k=0;k<2;++k) {
-    Scene partial;
     Vec3 lamp=fixtures[k].p;
-    landscapeAvoid({lamp});
-    buildLandscape(partial,map);
-    const size_t kept=tailOf(partial);
-    check(kept==tailObjects && kept<partial.objects.size(),"lamp veto moved shared suffix",lamp,float(kept));
-    if (kept!=tailObjects || kept>=partial.objects.size()) return 1;
-    const Mesh& dark=partial.meshes.at(partial.objects[partial.objects.size()-1-kept].mesh);
+    const Mesh dark=bank(lamp);
     check(lit.v.size()==dark.v.size(),"light changed garden geometry");
     if (lit.v.size()!=dark.v.size()) return 1;
     float here=0,far=0;

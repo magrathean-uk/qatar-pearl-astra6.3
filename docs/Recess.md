@@ -43,7 +43,7 @@ mkdir -p assets/ambient
 cp "$job/hostman-results/the-pearl-qatar/recess.pao" assets/ambient/recess.pao
 ```
 
-Then package normally so the resource is included before signing. The exporter links `Map.o`, `Terrain.o`, `Roads.o`, `Districts.o` and `Landmarks.o`. It calls the first four scene builders in app order and stops before Landscape. The baker accepts 1 to 64 threads and an even 8 to 512 rays per probe. Defaults are up to 20 hardware threads and 64 rays. Run the bake on Linux.
+Then package normally so the resource is included before signing. The exporter links `Map.o`, `Terrain.o`, `Roads.o`, `Districts.o` and `Landmarks.o`. `tools/recess/scene.hpp` calls the first four scene builders in app order, selects the meshes and stops before Landscape. The baker accepts 1 to 64 threads and an even 8 to 512 rays per probe. Defaults are up to 20 hardware threads and 64 rays. Run the bake on Linux.
 
 ## What contributes
 
@@ -64,6 +64,8 @@ Both files use little-endian integers and IEEE binary32. Keys are sorted by vert
 ## Focused checks
 
 `tests/run.sh` discovers `tests/check-recess.sh` on the Linux test lane. For the focused check alone, use `~/dev/records/hostman/bin/hostman-run the-pearl-qatar -- bash tests/check-recess.sh`. It compares single-thread and multithread outputs, checks flat, tilted, enclosed and oversized faces, seams, excluded materials, range and geometry changes, then tries damaged files.
+
+`bash tests/native-recessfile.sh` compares the shipped `assets/ambient/recess.pao` with the buildings. It runs on the Mac only, as part of the release gate, because the keys need the app's own objects. It prints the selected and matched meshes for the canal crossings, the districts and the landmarks, names the first meshes without an entry, and counts the entries that no mesh uses. A mesh without an entry fails it, and so does an unused entry, apart from the numbers accepted at the top of `tests/native-recessfile.cpp`. Those stay at zero until the first run on the Mac shows how many differences the present file has. After a change to a building, bake again or accept the loss there on purpose.
 
 For a Linux map smoke test with the five prebuilt Linux world objects in `$obj` and an empty output directory `$d`, run the following on the same host.
 

@@ -125,8 +125,7 @@ the fork, docs/RampSurvey.md). Sites, kinds and template facts: `src/GatewayPole
 - Flags are Qatar maroon (0.54, 0.08, 0.22) and white, hung by the hoist: white band, nine white serration points into
   the maroon, soft vertical folds with darker valleys. The film's visiting-team flags are not reproduced. The panel and
   pennant carry no lettering.
-- Collision: one Lamp solid per pole (0.30 m promenade plinth, 0.24 m cast base). Poles skip a site within 2.2 m of a
-  supplied parked car, as the rest of the layer does.
+- Collision: one Lamp solid per pole (0.30 m promenade plinth, 0.24 m cast base).
 
 Checks: `bash tests/check-gatewaypoles.sh` (lane test, Linux; add `probe` for the Roads cross-section through each
 site): template validity, plain Cloth/Sign UVs, measured heights and sides, luminaire towards the road; every base on

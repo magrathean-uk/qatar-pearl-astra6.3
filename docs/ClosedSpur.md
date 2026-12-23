@@ -34,7 +34,7 @@ apply because the car in the way stands on 4153, which has ways on.
 
 1. the waiter's next lane is outside mainNet and has ways on, and every one
    ends in a dead end (outside mainNet, no way on);
-2. the car in the way (roomDbg) stands on that spur lane;
+2. the car in the way (the decision's `reason.car`) stands on that spur lane;
 3. for every car on the spur lane, each dead end is full both by nominal
    storage (`deadEndFull`) and by the space actually left between the dead
    end's entry and its rearmost body (`closedSpurSpace` < 2 hl + 2.5 m);
@@ -57,8 +57,9 @@ Hook (`hook.patch` in the job dir, Motion.cpp):
 ```
 #include "ClosedSpur.inl"            // after BrakeWatch.inl
 ...
+const int room = ...;               // the car in the way, -1 without one
 bool terminal = ...;               // existing
-if (!terminal && o.yielding && whyDbg == 2) terminal = closedSpurStalled(c, roomDbg);
+if (!terminal) terminal = closedSpurStalled(c, room);
 ```
 
 ## Checks
