@@ -22,8 +22,9 @@
 #include <unordered_map>
 #include <unordered_set>
 namespace pearl::signs {
-const SpawnPose kSpawns[9] = {{-386.56f, -753.32f, 13.31f}, {-2316.39f, -381.94f, 94.57f}, {-1010.15f, -323.66f, 229.10f}, {108.12f, 130.61f, 207.00f},
-  {755.87f, -103.55f, 76.89f}, {-658.12f, -804.43f, 334.21f}, {-284.11f, -631.53f, 77.48f}, {1645.92f, 1004.67f, 137.87f}, {-545.84f, -516.93f, 94.89f}};
+const SpawnPose kSpawns[10] = {{-386.56f, -753.32f, 13.31f}, {-2316.39f, -381.94f, 94.57f}, {-1010.15f, -323.66f, 229.10f}, {108.12f, 130.61f, 207.00f},
+  {755.87f, -103.55f, 76.89f}, {-658.12f, -804.43f, 334.21f}, {-284.11f, -631.53f, 77.48f}, {1645.92f, 1004.67f, 137.87f}, {-545.84f, -516.93f, 94.89f},
+  {-2110.00f, -310.00f, 106.00f}};
 namespace {
 struct RoadRef { const Way* w = nullptr; float L = 0, hw = 0; std::vector<float> cum; int rank = 7; bool oneway = false, service = false, round = false; };
 struct Hit { int road = -1; float s = 0, dist = 1e30f; Vec3 p{}, t{}; float side = 0; };   // side > 0: query point is right of t
@@ -447,7 +448,7 @@ struct Planner {
       Vec3 d = r.oneway ? h.t : (h.side >= 0 ? h.t : -h.t);
       Vec3 p = h.p + rightOf(d) * verge(r, cam ? 0.9f : 0.65f); p.y = deckY(r, h.s) + 0.11f;
       if (cam) add("camera", p, yawOf(d), r.w->id, w.id, "speed camera");
-      else add((hash32(uint64_t(w.id)) & 1) ? "signal_r" : "signal_g", p, yawOf(d), r.w->id, w.id, "traffic signal");
+      else add("signal_off", p, yawOf(d), r.w->id, w.id, "traffic signal");
     }
     for (const auto& e : medinaheads::plan(map)) add(e.key, e.p, e.yaw, 0, e.node, e.why, true);
   }
@@ -505,7 +506,8 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
     else if (p.key == "gewan_end") at(0, 0, .36f, .84f);
     else if (p.key == "shelter") at(0, 0, 1.7f, 2.6f);
     else if (p.key.rfind("booth_", 0) == 0) at(0, 0, 1.5f, 3.0f);
-    else if (p.key.rfind("gate_", 0) == 0) { float hx = std::atof(p.key.c_str() + (p.key[5] == 'c' ? 12 : 10)) / 20.f + 0.95f; at(hx, 0.1f, 0.5f, 1.2f); }
+    else if (p.key.rfind("gate_", 0) == 0) { float hx = std::atof(p.key.c_str() + (p.key[5] == 'c' ? 12 : 10)) / 20.f + 0.95f; at(hx, 0.1f, 0.5f, 1.2f);
+      if (p.key.starts_with("gate_closed_")) at(-hx, 0.1f, 0.5f, 1.2f); }   // paired cabinets, both solid
     else if (p.key == "flagpole" || p.key == "pennant" || p.key == "camera") at(0, 0, 0.3f, 6.f);
     else at(0, 0, 0.15f, 2.6f);
   }

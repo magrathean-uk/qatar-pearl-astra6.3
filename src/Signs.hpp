@@ -15,7 +15,7 @@ namespace pearl::signs {
 
 struct Placement {
   std::string key;      // template: ped_post, ped_plain, round_post, yield, speed_NN, blade_xxx, arrow_left, arrow_right, gantry_SPAN,
-                        // shelter, signal_r, signal_g, gate_closed_W, gate_open_W, booth_L, booth_R, flagpole, pennant, camera
+                        // shelter, signal_off, signal_r, signal_g, gate_closed_W, gate_open_W, booth_L, booth_R, flagpole, pennant, camera
   Vec3 p{};             // base on the ground (y includes the surveyed deck grade)
   float yaw = 0;        // heading of the traffic the front faces (radians, contract yaw)
   int64_t way = 0;      // road way the placement hangs off (0 = none)
@@ -29,9 +29,9 @@ struct Stats {
   std::vector<std::pair<std::string, size_t>> byKey;
 };
 
-// The nine reference starts (same values as assets/spawns.txt; tests compare). The plan guarantees signage ahead of each.
+// The ten reference starts (same values as assets/spawns.txt; tests compare). The plan guarantees signage ahead of each.
 struct SpawnPose { float x, z, yawDeg; };
-extern const SpawnPose kSpawns[9];
+extern const SpawnPose kSpawns[10];
 
 std::vector<Placement> planSigns(const MapData&);
 Mesh makeTemplate(const std::string& key);

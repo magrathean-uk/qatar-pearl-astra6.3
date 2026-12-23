@@ -107,10 +107,12 @@ int main() {
   check(length(gate.p-Vec3{-280.66f,.11f,-967.92f})<.001f && std::abs(dot(axis,d))<.0001f &&
         dot(axis,unit(Vec3{7.78f,0,6.43f}))>.999f,"gate centre, heading or survey axis");
   auto contacts=obstacles({gate,kit});
-  check(contacts.size()==2 && length(contacts[0].p-world(gate,{4.05f,0,.1f}))<.001f &&
+  check(contacts.size()==3 && length(contacts[0].p-world(gate,{4.05f,0,.1f}))<.001f &&
         contacts[0].radius==.5f && contacts[0].height==1.2f &&
-        length(contacts[1].p-world(gate,{4.34f,0,5}))<.001f &&
-        contacts[1].radius==.15f && contacts[1].height==2.6f,"changed roadside contacts");
+        length(contacts[1].p-world(gate,{-4.05f,0,.1f}))<.001f &&
+        contacts[1].radius==.5f && contacts[1].height==1.2f &&
+        length(contacts[2].p-world(gate,{4.34f,0,5}))<.001f &&
+        contacts[2].radius==.15f && contacts[2].height==2.6f,"changed roadside contacts");
   check(makeTemplate("stopgo").i.empty(),"obsolete standalone paddle mesh");
   Mesh booms=makeTemplate(gate.key), garden=makeTemplate(kit.key);
   for (auto m:{&booms,&garden}) {

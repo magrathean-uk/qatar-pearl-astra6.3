@@ -37,7 +37,7 @@ If any check fails, Terrain notes the reason in `TerrainStats::notes` and keeps 
 
 The columns use the MedinaSpray encoding and time model (Jet, Drop, Foam, Fleck and Ripple), shifted onto the Boulevard clock lane as ClockBasin does. Every spray time is within 2.25 s and each jet's elapsed time is proportional to its flight progress. A vertical column cannot carry a single filament over its apex, so each column rises to just short of the crest, breaks into aerated lengths, and falls back as short separate lengths and drops. A boil of foam cones, beads and broken ripple arcs sits at the foot. Colours stay below 0.95 so no stream reads as solid white.
 
-**Caveat:** `MedinaSpray.metal.h` only animates the sites it lists. This site is not listed, so the spray renders static until the renderer admits it. `fashtbasin::admits(x, y, z)` is the predicate it would need, and every spray vertex passes it.
+`MedinaSpray.metal.h` only animates the sites it lists. `medinaSpray::floresta` lists this one: the jet ring at r 15.3 within 0.6 m, y 0.43 to 1.756, and the central disc of r 1.3, y 1.18 to 2.38. **Caveat:** it repeats the bounds of `fashtbasin::admits(x, y, z)` as plain numbers, so a change to the jets or the water levels must be made in both. Every spray vertex passes `admits`.
 
 ## Meshes and LOD
 

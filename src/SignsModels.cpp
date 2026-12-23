@@ -708,14 +708,14 @@ void shelter(Geo& g) {   // bus shelter, open front towards +z (the carriageway)
   g.box({x, 2.4f, 0.075f}, {w + 0.03f, h + 0.03f, 0.025f}, kBack, Metal);
   texQuad(g, {x, 2.4f, 0.0885f}, {1, 0, 0}, {0, 1, 0}, w, h, bs);
 }
-void signal(Geo& g, bool red) {
+void signal(Geo& g, int on) {   // lens on: 0 red, 1 amber, 2 green, -1 none
   post(g, 0, -0.05f, 3.35f, 0.06f, kBlackPaint);
   struct L { float y; Color on, off; };
   const L lens[3] = {{2.99f, {0.85f, 0.08f, 0.06f}, {0.20f, 0.03f, 0.03f}}, {2.74f, {0.95f, 0.58f, 0.05f}, {0.22f, 0.13f, 0.02f}}, {2.49f, {0.1f, 0.85f, 0.35f}, {0.03f, 0.16f, 0.07f}}};
   g.box({0, 2.74f, 0.02f}, {0.34f, 0.96f, 0.26f}, kBlackPaint, Paint);
   g.box({0, 2.74f, -0.1f}, {0.5f, 1.1f, 0.03f}, kBlackPaint, Paint);                          // backing board
   for (int i = 0; i < 3; i++) {
-    bool lit = red ? i == 0 : i == 2;
+    bool lit = i == on;
     g.disc({0, lens[i].y, 0.1505f}, 0.095f, {0, 0, 1}, lit ? lens[i].on : lens[i].off, lit ? Lamp : Paint, 16);
     g.box({0, lens[i].y + 0.105f, 0.19f}, {0.22f, 0.025f, 0.12f}, kBlackPaint, Paint);        // visor
   }
@@ -990,8 +990,9 @@ Mesh makeTemplate(const std::string& key) {
   else if (key == "arrow_left" || key == "arrow_right") arrowPost(g, key);
   else if (has("gantry_")) gantry(g, num(key, 7) / 10.f);
   else if (key == "shelter") shelter(g);
-  else if (key == "signal_r") signal(g, true);
-  else if (key == "signal_g") signal(g, false);
+  else if (key == "signal_off") signal(g, -1);
+  else if (key == "signal_r") signal(g, 0);
+  else if (key == "signal_g") signal(g, 2);
   else if (has("gate_closed_")) marinaGate(g, num(key, 12) / 10.f);
   else if (has("gate_open_")) raisedGate(g, num(key, 10) / 10.f);
   else if (key == "booth_L") booth(g, true);

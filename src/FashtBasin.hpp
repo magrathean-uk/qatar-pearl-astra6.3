@@ -121,8 +121,8 @@ struct Site {
   }
 };
 
-// Shader admission the renderer would need to animate these sprays (not wired:
-// no shader change in this part). Every spray vertex passes; nothing else here is Paint.
+// Where the renderer animates these sprays. medinaSpray::floresta repeats these bounds as
+// plain numbers, so change both together. Every spray vertex passes; nothing else here is Paint.
 inline bool admits(float x, float y, float z) {
   float r = std::hypot(x - cx, z - cz);
   if (std::abs(r - jetRing) <= .6f) return y >= waterY - .05f && y <= waterY + jetHeight * 1.12f + .1f;
