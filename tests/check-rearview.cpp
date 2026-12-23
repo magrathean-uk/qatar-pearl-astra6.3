@@ -68,9 +68,13 @@ int main() {
   // The readout faces the driver, in front of all three mirrors.
   for (int i = 0; i < 3; ++i) {
     Frame behind = rearFrame(frame, frame.dynamic[0], cabin[i], i);
-    DrawList none;
-    collectRear(View(behind, 384, 192), {}, frame.dynamic, models, 0, 1, none);
-    assert(none.instances.empty());
+    const View seen(behind, 384, 192);
+    std::array<const View *, 3> only{};
+    only[i] = &seen;
+    std::vector<Placement> sorted;
+    std::array<DrawList, 3> none;
+    collectRear(only, {}, frame.dynamic, models, 0, 1, sorted, none);
+    assert(none[i].instances.empty());
   }
   frame.dynamic.push_back(back);
   frame.dynamic.push_back(front);

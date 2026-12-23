@@ -95,8 +95,4 @@ inline void loft(std::vector<Geo*> targets, const std::vector<Station>& st, cons
   if (capFront) cap(0, -1.f);
   if (capBack) cap(n - 1, 1.f);
 }
-
-// Mesh helpers
-inline void bakeTranslate(Mesh& m, Vec3 t) { for (auto& v : m.v) v.p += t; }
-inline void appendMesh(Mesh& dst, const Mesh& src) { Geo g; g.m = std::move(dst); g.append(src); dst = std::move(g.m); }
 }

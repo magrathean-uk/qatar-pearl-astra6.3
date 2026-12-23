@@ -383,7 +383,7 @@ void bodyParts(const Spec& S, bool lod, Geo& P, Geo& T, Geo& B) {
           return Seg{0, Paint, kWhite};
       }
     };
-    if (!(van && false)) loft({&P, &TT}, st, fn, false, false);
+    loft({&P, &TT}, st, fn, false, false);
     // van: flat rear window panel
     if (van) TT.box({0, H - 0.55f, Z(L) + 0.003f}, {W * 0.72f, 0.62f, 0.01f}, kGlass, Glass);
   }

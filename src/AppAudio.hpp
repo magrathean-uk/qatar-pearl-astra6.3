@@ -86,7 +86,6 @@ struct Svf {
   float band(float x) { run(x); return bp * k; }  // unity gain at the centre
 };
 
-inline float onePole(float hz) { return 1.f - std::exp(-kTau * hz / kRate); }
 inline float approach(float cur, float target, float seconds) {
   return cur + (target - cur) * (1.f - std::exp(-float(kBlock) / (kRate * seconds)));
 }

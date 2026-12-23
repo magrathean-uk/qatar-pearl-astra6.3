@@ -38,7 +38,7 @@ Fixtures that read `PEARL_OUT` (`native-driverinput.sh`, `native-rearview-city.s
 `tests/native-driverinput.mm` sends real `NSEvent` key events through `PearlView keyDown`, as for H and L, and reads Engine state:
 
 - J (kVK 38): Command-J ignored; first press starts the St Regis route on Street 110 (about -1134.6, -93.1) with the glance on, held repeat ignored at the start and mid-drive, the route drives itself, a second J restarts at the identical pose.
-- Transfer to manual: W between ticks ends J in place (no reset), the next tick drives on manual throttle with the glance off; a brief S tap also takes over in place; J after manual restarts the route.
-- Selection: P during J stops hands-free in place; P, T and I each replace J and J replaces each of them; Delete ends J at the default start and clears the glance.
+- Transfer to manual: W between ticks ends J in place (no reset), the next tick drives on manual throttle with the glance off; a brief S tap also takes over in place; Shift-J after manual restarts the route.
+- Selection: P during J stops hands-free in place; P, T and I each replace J and J replaces each of them; Shift-Delete ends J at the default start and clears the glance.
 - N (kVK 45): Command-N ignored; one toggle per fresh press (repeat ignored), the drive, pose, haze, sun slot, camera and mute stay as they were, night persists while J drives and across a J restart; a second N restores day and keeps the L sun; L after N selects daylight.
 - The block ends parked at the default start with haze, sun slot, camera and mute as found, so later checks are unaffected.

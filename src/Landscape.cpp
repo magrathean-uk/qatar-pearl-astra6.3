@@ -1147,7 +1147,6 @@ void placeAreas(Ctx& c) {
     const Way& way = *as[ai].w; int type = as[ai].type; const Poly& poly = green.polys[ai];
     float area = poly.area; if (area < 25 || area > 90000) continue;
     uint64_t id = uint64_t(way.id);
-    bool k1near = false; for (const V2& v : poly.p) if (inKey1Window(c, v)) { k1near = true; break; }
     if (type == 4) {
       for (float x = poly.x0 + 0.8f; x < poly.x1; x += 2.1f) for (float z = poly.z0 + 0.6f; z < poly.z1; z += 1.1f) {
         V2 p{x + 0.3f * (hf(id, uq(x * 7 + z)) - 0.5f), z}; if (inRing(poly.p, p) && green.edgeDist(p, 1.0f) > 0.5f) c.tryBed(p, -0.02f, 0.f, int(hash32(id) & 3), id + uq(x * 3 + z));
@@ -1164,7 +1163,7 @@ void placeAreas(Ctx& c) {
       if (!inRing(poly.p, p) || green.edgeDist(p, 1.4f) < 1.2f) continue;
       float r = hf(pid, 4);
       if (r < (type == 1 ? 0.34f : 0.28f)) c.tryPalm(p, -0.04f, int(hash32(pid) % 6), 0.9f + 0.3f * hf(pid, 5), pid, false, -1);
-      else if (!k1near || true) c.tryTree(p, -0.04f, pickTreeFamily(hf(pid, 6)), 0.85f + 0.35f * hf(pid, 7), pid, false, -1);
+      else c.tryTree(p, -0.04f, pickTreeFamily(hf(pid, 6)), 0.85f + 0.35f * hf(pid, 7), pid, false, -1);
       if (hf(pid, 8) < 0.35f) c.tryTuft(p + V2{1.4f, 0.8f}, -0.04f, 1, pid, -1);
     }
     // foundation planting and clipped edge hedges

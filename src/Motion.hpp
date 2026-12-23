@@ -18,7 +18,7 @@ constexpr uint32_t kCarStyles = 8;
 
 // Round roadside fixtures the player's Land Cruiser hits: tree and palm trunks, lamp and sign posts, gantry legs, benches,
 // shelters, booths. p is the base on its own ground or deck (y includes the grade). Traffic ignores them. docs/Fixtures.md;
-// src/WorldObstacles.hpp builds the set from the Landscape and Signs layers.
+// src/WorldObstacles.hpp builds the set from the Landscape and Signs layers and Scene::rounds.
 enum class FixtureKind : uint8_t { Trunk, Palm, Lamp, Bench, Post, Pole, Gantry, Shelter, Booth, Gate };
 struct Fixture { Vec3 p{}; float radius = 0.2f, height = 2.5f; FixtureKind kind = FixtureKind::Post; };
 struct FixtureStats {

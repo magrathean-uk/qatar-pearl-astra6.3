@@ -102,7 +102,6 @@ struct Planner {
     out.push_back({key, p, yaw, way, node, why}); return true;
   }
   static bool near(const std::vector<Vec3>& v, Vec3 p, float r) { for (const Vec3& q : v) if (std::hypot(q.x - p.x, q.z - p.z) < r) return true; return false; }
-  Vec3 onVerge(const RoadRef& r, Vec3 c, Vec3 d, float lateral) const { (void)r; return c + rightOf(d) * lateral; }
   float verge(const RoadRef& r, float extra) const { return r.hw + 0.24f + extra; }
   void groundAt(Vec3& p, const RoadRef& r, float s) const { p.y = deckY(r, s) + 0.11f; }
 

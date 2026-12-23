@@ -9,6 +9,7 @@
 #include "RubbiPlots.hpp"
 #include "BarrierContact.hpp"
 #include "ArrivalParking.hpp"
+#include "GarageDoors.hpp"
 #include "MarsaForecourt.hpp"
 #include "MarinaParking.hpp"
 #include "ParkingSupport.hpp"
@@ -952,10 +953,16 @@ struct Motion::Impl {
     for (int i : q) if (edges[rsegs[i].edge].bridge && segDist(p, rsegs[i].a, rsegs[i].b) < rsegs[i].half + margin) return true;
     return false;
   }
+  // Doorways of the car parks at the end of a drive that stops short of the wall (src/GarageDoors.hpp).
+  std::vector<garagedoors::Door> doors;
+  bool inDoor(V2 p) const {
+    for (const auto& d : doors) if (segDist(p, xz(d.a), xz(d.b)) < 0.05f) return true;
+    return false;
+  }
   void addSolidEdge(V2 a, V2 b, V2 n, bool two, bool water = false) {
     float L = len(b - a); if (L < 1e-3f) return;
     int k = std::max(1, int(std::ceil(L / 1.0f)));
-    auto cut = [&](float t, float shrink = 0.3f) { V2 m = a + (b - a) * t; return insideRoad(m, shrink) || (water && nearBridge(m, 1.5f)); };
+    auto cut = [&](float t, float shrink = 0.3f) { V2 m = a + (b - a) * t; return insideRoad(m, shrink) || (water && nearBridge(m, 1.5f)) || inDoor(m); };
     // Pieces are judged at their midpoints; a run's open ends are then trimmed back to the carriageway edge, so a kept
     // piece cannot reach half a piece further into the carriageway (the old stub went up to 0.8 m in).
     auto edgeT = [&](float in, float out) { if (!cut(out, 0)) return out; for (int j = 0; j < 10; j++) { float h = 0.5f * (in + out); (cut(h, 0) ? out : in) = h; } return in; };
@@ -1013,6 +1020,7 @@ struct Motion::Impl {
   }
   void buildSolids(const MapData& map) {
     tower = {};
+    doors = garagedoors::stubs(map);
     const Way* teatro = teatrofront::fit(map);
     const Way* court = nobilicourt::fit(map);
     for (const Way& w : map.ways) {

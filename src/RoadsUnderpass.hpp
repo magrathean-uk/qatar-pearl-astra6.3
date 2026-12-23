@@ -143,13 +143,6 @@ template <class SinkT> struct Out {
     m.v.push_back(vx(c, n, u1, v1, col, mt)); m.v.push_back(vx(d, n, u0, v1, col, mt));
     tri(m, k, k + 1, k + 2); tri(m, k, k + 2, k + 3);
   }
-  // quad with per-edge colours (row A colour ca, row B colour cb) for soft gradients
-  void quad2(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 n, Color ca, Color cb, Material mt, float u0, float u1, float v0, float v1) {
-    Mesh& m = s.at((a + c) * 0.5f); uint32_t k = uint32_t(m.v.size());
-    m.v.push_back(vx(a, n, u0, v0, ca, mt)); m.v.push_back(vx(b, n, u1, v0, ca, mt));
-    m.v.push_back(vx(c, n, u1, v1, cb, mt)); m.v.push_back(vx(d, n, u0, v1, cb, mt));
-    tri(m, k, k + 1, k + 2); tri(m, k, k + 2, k + 3);
-  }
   void box(Vec3 c, Vec3 X, Vec3 Y, Vec3 Z, Vec3 h, Color col, Material mt, bool skipBack = false) {  // X along, Y up-ish, Z out of wall
     Vec3 ax[3] = {X, Y, Z}; float hh[3] = {h.x, h.y, h.z};
     for (int f = 0; f < 3; f++) for (int sg = -1; sg <= 1; sg += 2) {

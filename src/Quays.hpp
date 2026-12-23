@@ -294,7 +294,7 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
   Stats st;
   auto& items = itemsRef(); auto& venues = venuesRef(); items.clear(); venues.clear(); blockGridRef().clear();
   const size_t m0 = sc.meshes.size(), o0 = sc.objects.size();
-  Rings canals, land, inland, buildings, plazas;
+  Rings canals, land, inland, buildings;
   std::vector<const Way*> canalWays;
   std::vector<std::pair<Vec3, Vec3>> crossPaths; std::vector<Vec3> bridgeEnds; std::vector<Vec3> pois;
   for (const Way& w : map.ways) {

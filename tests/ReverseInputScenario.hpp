@@ -3,7 +3,7 @@
 // by the Linux replay on Motion (ReverseInputTest.cpp) and the real App driven
 // by Cocoa key events (native-driverinput.mm). Ticks are 120 Hz physics steps.
 // D provides key(code, down), step(), pose(), controls(), gear(), held() (the
-// parked start hold), restart() (Delete) and blur() (focus lost and regained).
+// parked start hold), restart() (Shift-Delete) and blur() (focus lost and regained).
 #include "Pearl.hpp"
 #include <cmath>
 #include <cstdio>
@@ -60,7 +60,7 @@ template <class D, class Check> void run(D &d, Check check) {
 
   d.restart();
   d.step();
-  check(d.held() && speed() == 0 && !d.controls().reverse, "Delete parks with the start hold");
+  check(d.held() && speed() == 0 && !d.controls().reverse, "Shift-Delete parks with the start hold");
   // Fresh launch: S alone backs up at once and releases the start hold.
   Pose a = d.pose();
   d.key(S, true);
@@ -187,16 +187,16 @@ template <class D, class Check> void run(D &d, Check check) {
   d.key(S, false);
   rest("parked after refocus");
 
-  // Delete during reverse: parked start, no stale reverse.
+  // Shift-Delete during reverse: parked start, no stale reverse.
   d.key(S, true);
   ticks(30);
   d.key(S, false);
   d.restart();
   ticks(120);
-  check(d.held() && speed() == 0 && !d.controls().reverse && !d.controls().throttle, "Delete clears reverse");
+  check(d.held() && speed() == 0 && !d.controls().reverse && !d.controls().throttle, "Shift-Delete clears reverse");
   a = d.pose();
   d.key(Down, true);
-  backs(a, 60, "Down after Delete backs up");
+  backs(a, 60, "Down after Shift-Delete backs up");
   d.key(Down, false);
   rest("parked at the end");
 }

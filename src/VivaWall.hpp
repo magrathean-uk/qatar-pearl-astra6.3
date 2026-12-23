@@ -114,7 +114,6 @@ struct Relief {
 };
 
 // Roman capitals in em units (height 1). Serifs are short cross strokes.
-struct Glyph { char c; float width; };
 inline float glyphWidth(char c) {
     switch (c) { case 'V': case 'Y': return .78f; case 'A': return .80f; case 'I': return .30f;
                  case 'B': return .62f; case 'H': return .74f; case 'R': return .66f; default: return 0; }

@@ -124,7 +124,6 @@ void archTrim(Geo& P, Geo& T, const Shape& s, float sx, float tc, float clipY) {
 }
 
 // A strip on the side glass plane of the greenhouse between heights given as offsets from y2 and y3 of each station.
-struct GlassBand { float t0, t1; };
 void sideBand(Geo& g, const Shape& s, const std::vector<float>& ts, float sx, float t0, float t1, float lo2, float lo3, float hi2, float hi3, float off,
               Color col, Material mat, float minH = 0.0f) {
   // Each edge is y = y2 + a or y = y3 + b, picked by the weights: lo = lerp(y2 + lo2, y3 + lo3) ... encoded as (a2, a3) pairs.

@@ -100,7 +100,7 @@ The current file has 6,712 ways and 56,637 points in 1,689,226 bytes. The island
 
 ## Driving chart
 
-The offline [PDF](../assets/guide/Map.pdf) uses the same map and start positions as the simulator. To regenerate it on the design machine, run the following from the source root with Avenir Next, Baskerville and librsvg available.
+The offline [PDF](../assets/guide/Map.pdf) uses the same map and start positions as the simulator. To regenerate it on the design machine, run the following from the source root with Avenir Next, Baskerville and librsvg available. The texts changed on 23 December 2026 were set directly in the PDF with its embedded letters.
 
 ```sh
 python3 -B tools/measure/driving_chart.py | rsvg-convert -f pdf -o assets/guide/Map.pdf

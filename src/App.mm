@@ -201,7 +201,7 @@ struct Engine {
     motion.init(map);
     const size_t walls = motion.setRoadBarriers(scene.barriers);
     fprintf(stderr, "Road wall faces %zu\n", walls);
-    const size_t fixtures = applyWorldFixtures(motion, map);
+    const size_t fixtures = applyWorldFixtures(motion, map, scene);
     fprintf(stderr, "Roadside fixtures %zu\n", fixtures);
     buildParked(scene, fleet, motion.parked());
     locations = spawns(res + "/spawns.txt");

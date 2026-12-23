@@ -66,9 +66,9 @@ int main(int argc, char **argv) {
     CHECK(ds::byFlag("--venezia") == &ds::all[0] && ds::byFlag("--gateway") == &ds::all[1]);
     CHECK(!ds::byFlag("--Venezia") && !ds::byFlag("venezia") && !ds::byFlag(""));
     CHECK(ds::byKey(9) == &ds::all[0] && ds::byKey(5) == &ds::all[1] && !ds::byKey(38));
-    // Keys already taken by App.mm: driving, C, P, T, I, J, N, L, H, B, M,
+    // Keys already taken in AppCommands.hpp: driving, X, C, P, T, I, J, N, L, H, B, M,
     // Delete, forward delete and the ten number keys.
-    const unsigned taken[] = {13, 126, 1, 125, 2, 124, 0, 123, 49, 15, 8, 35, 17, 34, 38, 45,
+    const unsigned taken[] = {7, 13, 126, 1, 125, 2, 124, 0, 123, 49, 15, 8, 35, 17, 34, 38, 45,
                               37, 4, 11, 46, 51, 117, 18, 19, 20, 21, 23, 22, 26, 28, 25, 29};
     for (unsigned k : taken)
       CHECK(!ds::byKey(k));
