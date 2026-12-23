@@ -13,8 +13,9 @@ by stable vehicle ID. Every traffic car on the chain must have been
 waiting at less than 0.1 m/s for at least 1.5 seconds of physics time.
 The older idle counter runs at 0.55 to 0.86 of real time, depending on the
 decision interval. The recoveries that start on it were tuned that way:
-with real seconds, 100 drives of 300 s came out no better and three
-recorded replays stopped working. `Car::stood` is the same wait in
+with real seconds, 100 drives of 300 s came out no better and four
+recorded replays stopped working (`check-backingpeer`,
+`check-arrivalqueue`, `check-opposingturns` and `check-meet`). `Car::stood` is the same wait in
 physics time, for comparing two cars. A missing, moving or reversing vehicle breaks the chain.
 If the chain repeats upstream, only the repeated part may use the new
 cycle decisions. If it returns to the pilot, the pilot is in the cycle.
