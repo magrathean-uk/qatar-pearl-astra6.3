@@ -32,6 +32,10 @@ verify_build() {
     res="$app/Contents/Resources"
     [[ -x $app/Contents/MacOS/Pearl ]] || die "no app executable in $out"
     [[ -s $res/Pearl.metallib && -s $res/pearl.map ]] || die "no Pearl.metallib or pearl.map in $res"
+    # Unpacked locally and ignored by git, so assets/ can lack them too and still equal the bundle.
+    for name in ambient/groundlight.pgl sky/probes.prb; do
+        [[ -s $res/$name ]] || die "no $name in $res; run gzip -dk assets/$name.gz and rebuild"
+    done
     local artefacts=("$app/Contents/MacOS/Pearl" "$res/Pearl.metallib")
     for src in src/*.cpp src/*.mm; do
         [[ -f $src ]] || continue
