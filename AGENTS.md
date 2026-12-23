@@ -20,7 +20,7 @@ A native macOS driving simulator for Apple silicon. A C++20 engine with a Metal 
 
 ## Build
 
-Unpack the two compressed lighting files once in each clone or worktree. The renderer only degrades when they are missing, so a build without them looks like a rendering fault.
+Unpack the two compressed lighting files in each clone or worktree, and again with `gzip -dkf` when a pull changes them. The build stops if one is missing or out of date.
 
 ```sh
 gzip -dk assets/ambient/groundlight.pgl.gz assets/sky/probes.prb.gz
@@ -29,7 +29,7 @@ xcrun -find metal
 PEARL_OUT=/path/outside/this/repository bash tools/build.sh
 ```
 
-Use a fresh `PEARL_OUT` folder, so that nothing left from another build is signed into the app. The last line of output is the path of the app, which is signed for local use only. A successful build proves neither frame quality nor driving behaviour.
+The build takes only tracked assets, so a new one needs `git add` first. The last line of output is the path of the app, which is signed for local use only. A successful build proves neither frame quality nor driving behaviour.
 
 ## Check
 
@@ -38,9 +38,9 @@ Run commands from the repository root and choose the smallest check that covers 
 - Motion, first step: `bash tests/check-motion.sh`. It drives a synthetic city, so it cannot show a fault at a real junction.
 - Traffic or driving rules: also the check named after the rule, and a drive on the real map, such as `bash tests/check-drive.sh 75` or `bash tests/check-meet.sh`.
 - A layer or feature: `bash tests/check-<name>.sh`. Its note in `docs/` usually names the check.
-- Everything portable: `for t in tests/check-*.sh; do bash "$t" || echo "FAILED $t"; done`, on Linux. It is long, because most of the 370 scripts compile their own copies. The loop carries on after a failure, which it needs to do because of the two known failures below. Read its output: its exit status does not report them.
+- Everything portable: `bash tests/run.sh`, on Linux. It is long, because most scripts compile their own copies. It carries on after a failure, names what failed at the end and exits 1, which it always does because of the two known failures below. Any other name in that list is new.
 - Shell scripts: `bash -n <script>`, one file at a time, because `bash -n` reads only its first argument. There is no other linter or formatter.
-- Mac: `bash tools/native-test.sh` is the quick lane, and `--all` is the release gate with every native fixture. Both need `CLEAN_DEV_BUILDS` set to a folder outside the repository. If a script stops because a launcher command is missing, set `PLAN_XCODE_HELD=1` and run it again. `docs/NativeChecks.md` has the details.
+- Mac: `bash tools/native-test.sh` is the quick lane, and `--all` is the release gate with every native fixture. Both need `CLEAN_DEV_BUILDS` set to a folder outside the repository. Do not run two at once: they share the GPU and some output folders. `docs/NativeChecks.md` has the details.
 
 `check-exitproof` and `check-exitrelease` are known to fail: the car covers 834 m of the required 900 m on a modified junction layout. Keep the limit. It records a real shortfall, and a looser one would hide the next.
 

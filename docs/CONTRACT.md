@@ -39,6 +39,6 @@ The shader treats these ranges as special. A new range is added here before it i
 | Chrome | [2048, 2049], [2050, 2051], [2052, 2053] | [0, 1] | Left, right and centre cabin mirrors | `src/RenderScene.hpp`, test in `src/Pearl.metal` |
 | Paint | [3296, 3297.5] | (−3492, −3300] | Medina pool spray | `src/MedinaSpray.metal.h` |
 | Paint | [3298, 3299.5] | (−3492, −3300] | Medina Centrale splash court | `src/MedinaSpray.metal.h` |
-| Paint | [3300, 3302.25] | (−3492, −3300] | Clock basin, Porto Arabia entrance and Viva Bahriya spray | `src/MedinaSpray.metal.h` |
+| Paint | [3300, 3302.25] | (−3492, −3300] | Clock basin, Porto Arabia entrance, Viva Bahriya and Floresta spray | `src/MedinaSpray.metal.h` |
 | Paint | [3304, 3309) | (−3492, −3300] | Drive 23 pool slides | `src/MedinaSpray.metal.h` |
 | Water | [−20480.25, −20476] | [20479.75, 20488.25] | Beach Centrale pool: depth in U, distance to the wall in V | `src/PoolLight.metal.h` |

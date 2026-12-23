@@ -95,4 +95,8 @@ int main(int argc, char **argv) {
   }
   assert(!manifest(argv[1], o, shots, error) && shots.size() == 2 &&
          error.find("invalid manifest line 2") == 0);
+  // Two names for one output, before either file exists. The folder decides, not the spelling.
+  assert(sameOutput("out.mp4", "./out.mp4") && sameOutput("out.mp4", "OUT.mp4"));
+  assert(!sameOutput("out.mp4", "out.wav") && !sameOutput("out.mp4", "") && !sameOutput("", ""));
+  assert(!sameOutput("out.mp4", "../out.mp4") && !sameOutput("no-such-folder/a", "a"));
 }

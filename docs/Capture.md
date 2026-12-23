@@ -28,6 +28,6 @@ The native test uses a small synthetic map and renderer, exercises repeated and 
 
 ## Film master
 
-Video and audio never replace a file. Before the world is built, the run checks that neither output exists yet and that each folder exists and is writable. If not, it names the path and stops with exit code 1. When a run fails later, the unfinished video is removed, unless the video encoder itself failed. An unfinished WAV file stays. Delete what is left before you repeat the run.
+Video and audio never replace a file. Before the world is built, the run checks that neither output exists yet, that the two are not one file, and that each folder exists and is writable. If not, it names the path and stops with exit code 1. When a run fails later, the unfinished video is removed, unless the video encoder itself failed. An unfinished WAV file stays. Delete what is left before you repeat the run.
 
 The first frame receives the same frozen temporal warm-up as a still, before the simulation clock advances. At 3,840 × 2,160 and 30 fps, the H.264 High encoder targets 82,944,000 bits/s, with an upper bound of 125,000,000 bits/s for larger formats. Rec. 709 primaries, matrix and transfer are explicit. The encoded average varies with the scene. An indexed two-second keyframe interval and the fast-start MP4 option support seeking. When muxing, copy the picture stream, convert the stereo 48 kHz WAV to AAC, and use fast start again. The graphics benchmark omits this warm-up and the encoder.

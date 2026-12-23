@@ -6,14 +6,35 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
 namespace pearl::capture {
 constexpr float pi = 3.14159265358979323846f;
+// True if two output names lead to one file, also before it exists: same folder and same name. Mac volumes usually ignore
+// case, so the name does too.
+inline bool sameOutput(const std::string &a, const std::string &b) {
+  if (a.empty() || b.empty())
+    return false;
+  const auto split = [](const std::string &name) {
+    const auto slash = name.rfind('/');
+    return slash == std::string::npos
+               ? std::pair<std::string, std::string>{".", name}
+               : std::pair{name.substr(0, slash + 1), name.substr(slash + 1)};
+  };
+  const auto x = split(a), y = split(b);
+  std::error_code failed;
+  if (!std::filesystem::equivalent(x.first, y.first, failed) || failed)
+    return false;
+  const auto lower = [](unsigned char c) { return c >= 'A' && c <= 'Z' ? c + 32 : int(c); };
+  return std::equal(x.second.begin(), x.second.end(), y.second.begin(), y.second.end(),
+                    [&](char p, char q) { return lower(p) == lower(q); });
+}
 struct Options {
   int width = 1280, height = 720, frames = 0, fps = 30, seconds = 10,
       liveFps = 60, camera = 0;

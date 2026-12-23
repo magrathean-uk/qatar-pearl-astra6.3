@@ -10,15 +10,15 @@ for t in tests/check-*.sh; do
   ran=$((ran + 1))
   if bash "$t"; then
     passed=$((passed + 1))
-    # Known failures (docs/build-and-capture.md). They still count as failures.
+    # Known failures (docs/build-and-capture.md) end with status 1, a missed limit. They still count as failures.
     case $name in check-exitproof|check-exitrelease) known="$known  $name is listed as a known failure but passed"$'\n' ;; esac
   else
     rc=$?
     failed=$((failed + 1))
     echo "FAILED $t (exit $rc)"
-    case $name in
-      check-exitproof|check-exitrelease) failures="$failures  $name (known failure)"$'\n' ;;
-      *) failures="$failures  $name"$'\n' ;;
+    case $name:$rc in
+      check-exitproof:1|check-exitrelease:1) failures="$failures  $name (exit 1, a known failure: compare its distance)"$'\n' ;;
+      *) failures="$failures  $name (exit $rc)"$'\n' ;;
     esac
   fi
 done

@@ -1260,6 +1260,10 @@ int main(int argc, const char **argv) {
     }
     if (!outputReady("video", o.video) || !outputReady("audio", o.audio))
       return 1;
+    if (capture::sameOutput(o.video, o.audio)) {
+      fprintf(stderr, "Video and audio name the same file: %s\n", o.audio.c_str());
+      return 1;
+    }
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     if (!device) {
       fprintf(stderr, "Metal unavailable\n");
