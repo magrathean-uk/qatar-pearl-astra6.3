@@ -30,10 +30,14 @@ struct Instance {uint32_t mesh=0;Vec3 p{};float yaw=0;Vec3 scale{1,1,1};Color ti
 // Vertical face of a built road wall in world metres. The top edge runs from
 // a to b. The lower edge shares their x,z and runs from lowA to lowB in y.
 struct RoadBarrier {Vec3 a,b; float lowA=0,lowB=0;};
+// Round solid piece the player's car can hit. p is the base on its own ground
+// or deck. Pushed where the mesh is placed, see src/SolidShapes.hpp.
+struct RoundSolid {Vec3 p; float radius=.2f,height=2.5f;};
 struct Scene {
  std::vector<Mesh> meshes;
  std::vector<Instance> objects;
  std::vector<RoadBarrier> barriers;
+ std::vector<RoundSolid> rounds;
  uint32_t add(Mesh m){meshes.emplace_back(std::move(m));return uint32_t(meshes.size()-1);}
 };
 struct Camera {Vec3 p{};float yaw=0,pitch=0,roll=0,fov=1.02f;};

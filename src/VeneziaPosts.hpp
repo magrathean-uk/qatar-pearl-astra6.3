@@ -102,6 +102,9 @@ template<class Add> inline void contacts(Add add) {
     Vec3 p=leaf::start+(leaf::end()-leaf::start)*t;
     add(seat(1,-p.z,p.x),.21f,leaf::rail(t));
   }
+  // The near leaf stands .30 m to the gatehouse side of the post line, from
+  // .86 to 3.70 m outboard. Overlap the tall pier and the low one.
+  for (int i=0;i<7;++i) add(seat(0,.30f,1.07f+.4033f*i),.21f,2.08f);
 }
 } // namespace houses
 

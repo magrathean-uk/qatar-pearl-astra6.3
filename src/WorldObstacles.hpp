@@ -1,7 +1,9 @@
 #pragma once
-// Adapter: roadside fixtures placed by the Landscape and Signs layers -> Motion player contact. Header-only, portable.
+// Adapter: round solid pieces placed by the world layers -> Motion player contact. Header-only, portable.
 // Call after buildLandscape and buildStreetLife (which runs buildSigns) and after Motion::init:
-//   applyWorldFixtures(motion, map);
+//   applyWorldFixtures(motion, map, scene);
+// Landscape and Signs keep their own lists. Every other feature pushes its posts to Scene::rounds with the mesh
+// (SolidShapes.hpp), so nothing has to be named here. Without a scene only the first two and the two named sites apply.
 // Positions, radii and heights come straight from the layers (the visuals never move). Motion drops any fixture that
 // reaches into a lane or junction connector at its own deck as a phantom blocker; see docs/Fixtures.md.
 #include "Landscape.hpp"
@@ -52,5 +54,15 @@ inline std::vector<Fixture> worldFixtures(const MapData& map) {
   return out;
 }
 
+inline std::vector<Fixture> worldFixtures(const MapData& map, const Scene& scene) {
+  std::vector<Fixture> out = worldFixtures(map);
+  out.reserve(out.size() + scene.rounds.size());
+  for (const RoundSolid& r : scene.rounds) out.push_back({r.p, r.radius, r.height, FixtureKind::Post});
+  return out;
+}
+
 inline size_t applyWorldFixtures(Motion& motion, const MapData& map) { return motion.setFixtures(worldFixtures(map)); }
+inline size_t applyWorldFixtures(Motion& motion, const MapData& map, const Scene& scene) {
+  return motion.setFixtures(worldFixtures(map, scene));
+}
 }  // namespace pearl

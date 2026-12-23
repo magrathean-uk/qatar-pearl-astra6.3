@@ -23,6 +23,8 @@ I used the local Street 110 aerial, P_0826 to P_0847, the Q_4971 to Q_5074 appro
 
 The two archivolts, timber balconies, side loggias, quay doors and forged panels share meshes across placements. The main variants use the district builder's common bounds and change at 112 and 319 m. The forged panels, ceiling detail and fine tower work drop out at 87, 144 and 180 m. The roof, opening, piers and screen backing remain at distance. No shared API, road, driving, graphics or map changes are required.
 
+The mapped outline runs up to 7 m behind the shops on the north side. The builder supplies contact for both railings, the shop fronts and the five plinths on each side. The railings are 0.58 m or more from the edge of the mapped lanes. The gap at the crosswalk stays open.
+
 ## Camera checks
 
 These are world metres and degrees in the native capture convention. The survey poses use `--haze --sun -.68 .268 .69`. The last two rows look back from the bridge.

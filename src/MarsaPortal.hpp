@@ -4,6 +4,7 @@
 #include "DistrictsRoofs.hpp"
 #include "MarsaShopfront.hpp"
 #include "PortalFurniture.hpp"
+#include "SolidShapes.hpp"
 
 namespace pearl::districts::marsa {
 constexpr Vec3 bridge=marsa_span::origin;
@@ -1011,10 +1012,24 @@ void build(Library& lib,const Site& site,const Plan& plan,Store store) {
             auto p=marsa_span::point(from+(i+.5f)*pitch,driveX+side*6.21f);
             scene.objects.push_back({panel,p,plan.yaw+side*pi*.5f,{pitch/4,1,1},{1,1,1},0,87});
         }
+        // One plain face per run, on the rail line, for the car.
+        for (float side:{-1.f,1.f})
+            solid::walls(scene,{marsa_span::point(from,driveX+side*6.21f),
+                                marsa_span::point(to,driveX+side*6.21f)},1.24f,false);
     };
     // Leave the opposing pedestrian repeaters and the crosswalk unobstructed.
     run(-34.86f,-19.61f,4);
     run(-13.21f,-6.65f,2);
+    // Behind the rails the shop glass and the five plinths on each side. The
+    // mapped outline runs up to 7 m further back on the north side.
+    for (float s:{-1.f,1.f}) {
+        constexpr float shopfront=8.05f, plinth=6.41f, deep=.71f;
+        Ring wall;
+        for (float v:{.246f-z,3.96f-z,0.f,z-3.96f,z-.246f})
+            for (Vec3 p:{Vec3{shopfront,0,v-deep},{plinth,0,v-deep},{plinth,0,v+deep},{shopfront,0,v+deep}})
+                wall.push_back(plan.at(driveX+s*p.x,centreZ+p.z));
+        solid::walls(scene,wall,1.37f,false);
+    }
     furniture::place(scene,plan.yaw);
     arcades::install(scene,plan,variants,place);
 }

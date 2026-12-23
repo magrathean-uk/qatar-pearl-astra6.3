@@ -3,6 +3,7 @@
 #include "Map.hpp"
 #include "MotionRoad.hpp"
 #include "MedinaFountains.hpp"
+#include "SolidShapes.hpp"
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -350,9 +351,11 @@ struct Arc {
     }
 };
 
+inline Arc treads(bool near) {return {-5.2f,.881f,near?44:16};}
+inline Arc signWall(bool near) {return {backZ,.451f,near?40:16};}
 inline Geo pool(bool near) {
     Geo g;
-    Arc step{-5.2f,.881f,near?44:16}, wall{backZ,.451f,near?40:16}, lip{lipZ,.55f,near?30:12};
+    Arc step=treads(near), wall=signWall(near), lip{lipZ,.55f,near?30:12};
     auto stone=[&](Arc arc,float outer,float inner,float lo,float hi,Color c) {
         g.extrude(arc.strip(outer,inner),lo,hi-lo,c,Stone);
     };
@@ -668,6 +671,15 @@ inline Geo lights() {
     return g;
 }
 
+// What the car meets of the basin: the foot of the lowest tread in front and
+// the back of the name wall behind. The channel outside is only 20 cm high.
+inline Line basin() {
+    Line plan=treads(false).line(9.606f), back=signWall(false).line(-16.35f);
+    plan.insert(plan.end(),back.rbegin(),back.rend());
+    for(auto& p:plan) p=station(p.x,p.z);
+    return plan;
+}
+
 inline void build(Scene& scene,const MapData& map) {
     if(!registered(map)) return;
     constexpr Vec3 one{1,1,1};
@@ -679,6 +691,8 @@ inline void build(Scene& scene,const MapData& map) {
     put(title().finish(scene),centre,bearing,350);
     put(nameplate().finish(scene),centre,bearing,168);
     put(lights().finish(scene),centre,bearing,105);
+    solid::walls(scene,basin(),.561f);
+    solid::post(scene,station(-3.92f,4.728f),.05f,1.28f);
     auto outer=plume(1.047f,9).finish(scene), inner=plume(.977f,18).finish(scene);
     for(float s:{-1.f,1.f}) {
         put(outer,station(s*2.525f-.154f,-1.38f,upper),bearing+.28f*s,145);
@@ -692,6 +706,8 @@ inline void build(Scene& scene,const MapData& map) {
     auto pavilion=[&](Vec3 base,float yaw,bool tall) {
         Vec3 size=tall?Vec3{1.22f,1.01f,.90f}:one;
         put(foot,base,yaw,520,size);
+        // The arches between the four piers are 1 m wide. No car fits.
+        solid::box(scene,base,yaw,1.017f*size.x,1.017f*size.z,2.3f);
         put(tall?high:low,base,yaw,520,size);
         float top=tall?5.535f*size.y:3.642f;
         put(bowl,base+up*top,yaw,520,tall?Vec3{1.06f,(6.06f-top)/.454f,1.06f}:one);

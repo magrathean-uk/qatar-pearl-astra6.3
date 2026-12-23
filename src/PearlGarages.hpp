@@ -2,6 +2,7 @@
 // Private to Districts.cpp. All dimensions in metres. The local +Z side
 // of a bay is the street. Nothing is placed in the parking grid.
 #include "StreetSetbacks.hpp"
+#include "GarageDoors.hpp"
 #include "GarageRoofs.hpp"
 #include <map>
 
@@ -144,7 +145,7 @@ inline Geo jamb(float side) {
     return g;
 }
 
-struct Drive {Vec3 a,b; float half; bool first,last; int64_t id;};
+using garagedoors::Drive;
 struct Opening {float left,right,axis=-1,gap=0;};
 
 // Work in wall coordinates. Intersect the driving strip, not a radial
@@ -153,19 +154,10 @@ struct Opening {float left,right,axis=-1,gap=0;};
 inline std::vector<Opening> openings(const Wall& wall,const std::vector<Drive>& drives) {
     std::vector<Opening> spans;
     for (const Drive& lane:drives) {
-        Vec3 d=lane.b-lane.a;
-        float da=dot(lane.a-wall.a,wall.out),db=dot(lane.b-wall.a,wall.out);
-        float span=std::abs(da-db);
-        if (span<.01f || span<.52f*length(d)) continue;
-        // Some surveyed service stubs end at the footway, up to 3.28 m
-        // before the garage. Only extend a terminal approach from outside.
-        if (std::max(da,db)<-.08f || (da>.12f && db>.12f &&
-            (std::min(da,db)>3.4f || !(da<db?lane.first:lane.last)))) continue;
-        float x=dot(lane.a+d*(da/(da-db))-wall.a,wall.along);
-        float half=(lane.half+.29f)*length(d)/span;
-        if (x<-.3f || x>wall.width+.3f) continue;
-        spans.push_back({std::max(0.f,x-half),std::min(wall.width,x+half),
-                         std::clamp(x,0.f,wall.width),std::min(da,db)});
+        garagedoors::Meeting m;
+        if (!garagedoors::meets(lane,wall.a,wall.along,wall.out,wall.width,m)) continue;
+        spans.push_back({std::max(0.f,m.x-m.half),std::min(wall.width,m.x+m.half),
+                         std::clamp(m.x,0.f,wall.width),m.gap});
     }
     std::sort(spans.begin(),spans.end(),[](Opening a,Opening b){return a.left<b.left;});
     std::vector<Opening> result;
@@ -255,26 +247,6 @@ struct Kit {
         solid(from,face.width);
     }
 
-    std::vector<Drive> nearby(const Ring& ring) const {
-        std::vector<Drive> result;
-        Vec3 lo=ring[0],hi=lo;
-        for (auto p:ring) {
-            lo.x=std::min(lo.x,p.x); lo.z=std::min(lo.z,p.z);
-            hi.x=std::max(hi.x,p.x); hi.z=std::max(hi.z,p.z);
-        }
-        for (const auto& r:map.ways) {
-            if (r.get("pearl")!="road" || r.get("highway")!="service" ||
-                r.get("area")=="yes" || r.get("tunnel")=="yes" || r.get("bridge")=="yes") continue;
-            for (size_t j=1;j<r.pts.size();++j) {
-                Vec3 a=r.pts[j-1],b=r.pts[j];
-                if (std::max(a.x,b.x)<lo.x-4 || std::min(a.x,b.x)>hi.x+4 ||
-                    std::max(a.z,b.z)<lo.z-4 || std::min(a.z,b.z)>hi.z+4) continue;
-                result.push_back({a,b,surveyedRoadWidth(r)*.5f,j==1,j+1==r.pts.size(),r.id});
-            }
-        }
-        return result;
-    }
-
     // Align crossbeams with the parking grid. Keep the entire cassette
     // inside the footprint even at the notches of a concave plan.
     void lighting(const Ring& ring) {
@@ -349,11 +321,10 @@ struct Kit {
     }
 
     bool build(const Way& parcel,const Ring& ring) {
-        if (parcel.get("pearl")!="building" || parcel.get("amenity")!="parking" ||
-            parcel.get("parking")!="multi-storey" || buildingMinHeight(parcel)!=0 || buildingHeight(parcel)<7) return false;
+        if (!garagedoors::garage(parcel)) return false;
         float height=buildingHeight(parcel);
         bool tall=tagFloat(parcel,"building:levels",3)==5;
-        auto drives=nearby(ring);
+        auto drives=garagedoors::nearby(map,ring);
         plates.clear();
         Geo shell;
         roofSlab(shell,ring,floorY,{.372f,.363f,.343f},Concrete);

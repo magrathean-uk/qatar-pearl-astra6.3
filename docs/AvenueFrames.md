@@ -30,7 +30,7 @@ Minimum clearances below are conservative horizontal distances in metres from a 
 | 8 | 2.435 | 0.195 | 4.893 | 1.071 | 25.822 |
 | 10 | 5.001 | 2.761 | 4.444 | 3.776 | 23.983 |
 
-Landmarks calls the builder once after PortoWelcome. The two tall frames share one mesh. The wide and final frames each have their own proportions. The exact slip, boulevard, garden, service road and nearest building traces plus the containing island identify the site. The existing Stone and Paint materials provide the limestone and glossy panel. No collision, texture or shader changes.
+Landmarks calls the builder once after PortoWelcome. The two tall frames share one mesh. The wide and final frames each have their own proportions. The exact slip, boulevard, garden, service road and nearest building traces plus the containing island identify the site. The existing Stone and Paint materials provide the limestone and glossy panel. Each frame is solid to the car: a closed slab as wide as the stone and as deep as its rim. No texture or shader changes.
 
 Run `bash tests/check-avenueframes.sh` on Linux. It probes 63 points per footprint against Terrain triangles, checks closed geometry, registration, approach, clearance and Landmarks cost. Set `AVENUE_VIEW_DIR` for optional CPU crops with the Terrain, Roads and Landscape layers. The test rasteriser draws whole leaf cards and uses approximate light.
 

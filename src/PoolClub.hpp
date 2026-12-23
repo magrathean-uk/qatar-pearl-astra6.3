@@ -1,9 +1,9 @@
 #pragma once
 // Drive 23 Beach Centrale pool club behind the green fence in OSM park
-// 1033522181: the two ochre pavilions with their tiled over-roofs, the closed
-// front gate by the entrance hut, the red and cream shade fan round the round
-// annexe and the loungers and parasols on the deck. Original geometry from the
-// survey in PoolSite.hpp; no lettering, logos, mascots or people.
+// 1033522181: the two ochre pavilions with their tiled over-roofs, the red and
+// cream shade fan round the round annexe and the loungers and parasols on the
+// deck. Original geometry from the survey in PoolSite.hpp; no lettering, logos,
+// mascots or people.
 // Venue frame: u down the Boulevard, v into the park, heights in world y.
 #include "Geo.hpp"
 #include "PoolSite.hpp"
@@ -28,7 +28,6 @@ struct Box2 { float u0, u1, v0, v1; };
 inline constexpr Box2 hall{38, 50, -10.5f, 18}, hut{-37, -27, -10.5f, -5.4f};
 inline constexpr float hallRidge = 6.8f, hallEave = 3.9f, hallOver = .5f;
 inline constexpr float hutPeak = 4.4f, hutEave = 2.85f, hutOver = .35f;
-inline constexpr float gateU0 = -32, gateU1 = -28, gateV = -11.9f;
 // Shade fan round the annexe: inner arch ring, outer post ring limit, heights.
 inline constexpr float fanInner = 8.7f, fanOuter = 13.f, fanLow = 2.9f, fanHigh = 3.55f;
 
@@ -149,7 +148,7 @@ inline Layout layout() {
 namespace detail {
 inline const Color ochre{.86f, .63f, .30f}, hutOchre{.88f, .58f, .30f}, cream{.93f, .88f, .76f},
     terracotta{.66f, .29f, .17f}, ridgeTile{.56f, .23f, .14f}, shadow{.20f, .15f, .11f}, glass{.18f, .24f, .27f},
-    frame{.90f, .89f, .85f}, fence{.30f, .60f, .24f}, sailRed{.72f, .17f, .13f}, sailCream{.94f, .89f, .78f},
+    frame{.90f, .89f, .85f}, sailRed{.72f, .17f, .13f}, sailCream{.94f, .89f, .78f},
     white{.93f, .93f, .91f}, cushion{.87f, .85f, .80f}, steel{.86f, .86f, .84f};
 inline const Vec3 up{0, 1, 0};
 
@@ -290,7 +289,7 @@ inline Mesh hallMesh(bool near) {
   return std::move(g.m);
 }
 
-// Entrance hut with its awning, plus the closed front gate in the fence line.
+// Entrance hut with its awning. The front gate beside it belongs to PoolFence.hpp.
 inline Mesh hutMesh(bool near) {
   Geo g;
   Box2 w{hut.u0 + hutOver, hut.u1 - hutOver, hut.v0 + hutOver, hut.v1 - hutOver};
@@ -315,20 +314,10 @@ inline Mesh hutMesh(bool near) {
     // shading hood over the door
     float du = w.u1 - 2.65f;
     g.box({du, 2.5f, w.v0 - .25f}, {1.6f, .1f, .5f}, cream, Stucco);
-    // closed gate: two green posts and two framed mesh leaves
-    for (float u : {gateU0 + .07f, gateU1 - .07f}) g.box({u, 1.06f, gateV}, {.12f, 1.9f, .12f}, fence * .85f, Metal);
-    for (int k = 0; k < 2; ++k) {
-      float u0 = k ? (gateU0 + gateU1) * .5f + .01f : gateU0 + .14f, u1 = k ? gateU1 - .14f : (gateU0 + gateU1) * .5f - .01f;
-      g.box({(u0 + u1) * .5f, 1.86f, gateV}, {u1 - u0, .06f, .06f}, fence * .85f, Metal);
-      g.box({(u0 + u1) * .5f, .2f, gateV}, {u1 - u0, .06f, .06f}, fence * .85f, Metal);
-      for (float u : {u0 + .03f, u1 - .03f}) g.box({u, 1.03f, gateV}, {.06f, 1.6f, .06f}, fence * .85f, Metal);
-      face4(g, {u0, .23f, gateV}, {u1, .23f, gateV}, {u1, 1.83f, gateV}, {u0, 1.83f, gateV}, {0, 0, -1}, fence, Paint);
-    }
     hipRoof(g, hut, w, hutEave, hutPeak, true);
   } else {
     g.extrude({{w.u0, 0, w.v0}, {w.u1, 0, w.v0}, {w.u1, 0, w.v1}, {w.u0, 0, w.v1}}, base, top - base, hutOchre, Stucco);
     hipRoof(g, hut, w, hutEave, hutPeak, false);
-    face4(g, {gateU0, .11f, gateV}, {gateU1, .11f, gateV}, {gateU1, 1.95f, gateV}, {gateU0, 1.95f, gateV}, {0, 0, -1}, fence, Paint);
   }
   finishLocal(g, (hut.u0 + hut.u1) * .5f, (hut.v0 + hut.v1) * .5f);
   return std::move(g.m);

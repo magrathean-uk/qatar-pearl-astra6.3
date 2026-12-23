@@ -27,6 +27,8 @@ The camera fit fixes the spacing more reliably than the absolute ground height o
 
 The close and distant basins switch at 96 m, retaining the five treads. The rosette panels switch to pale stone insets at 56 m. Their bounding centres match across each switch. Four sides share each arch, and the pavilions share their piers, screens and turned bowls. The pavilion silhouettes extend to 520 m. The bilingual title extends to 350 m.
 
+The three pavilions, the foot of the lowest tread, the back of the name wall and the garden light are solid to the car. The arches are 1 m wide, so each pavilion is one box. The outer channel is 20 cm high and is driven over.
+
 ### Moving spray
 
 Each outlet has a ballistic rising core, folded drops, impact foam and spreading rings. The exposed wet folds and pools use Water for time-varying reflections. The aerated vertices carry the existing Medina Boulevard flight clock. The [Metal flight clock](../src/MedinaSpray.metal.h) registers these four nozzles in the pavilion frame. The pair midpoints are 154 mm to the left of the centre line. The accepted radius is 400 mm and the height window is 0.74 to 1.96 m. The 16 outlets at the clock use the original, separate guard.

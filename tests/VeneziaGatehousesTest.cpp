@@ -199,6 +199,13 @@ void contact(const MapData& map) {
   // lantern. Use surveyed face points independent of the contact loop.
   dir=unit(cross(h::up,b-a));
   drive(a+(b-a)*.40f,dir);
+  // The near leaf closes the gap between its tall pier and the lantern.
+  // Its ironwork stands .30 m behind the line through both.
+  Vec3 tall=h::seat(0,.30f,.86f),low=h::seat(0,.30f,3.70f);
+  worst=-10;
+  for (int i=0;i<=100;++i) worst=std::max(worst,wallGap(tall+(low-tall)*(i*.01f)));
+  check(worst<.08f,"no open section along the near leaf");
+  drive(h::seat(0,.30f,2.09f),h::inward());
 }
 
 // Rasterise the near geometry with the renderer's basis, opaque on both

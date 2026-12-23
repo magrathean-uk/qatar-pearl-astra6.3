@@ -1,6 +1,6 @@
 # The Pearl car parks
 
-The 14 single-outline buildings tagged `amenity=parking` and `parking=multi-storey` now have a continuous ground floor and openings at surveyed service drives. The private kit runs in `buildDistricts` after the original shared-edge inventory. The map, other building kits, parked poses and collision model are unchanged.
+The 14 single-outline buildings tagged `amenity=parking` and `parking=multi-storey` now have a continuous ground floor and openings at surveyed service drives. The private kit runs in `buildDistricts` after the original shared-edge inventory. The map, other building kits and parked poses are unchanged.
 
 ## Driving level
 
@@ -10,7 +10,7 @@ The builder intersects each wall with the width of the service road projected al
 
 - At 1053408772 the northern edge follows aisle 1054586899. A narrow soffit and floor extension take the screen out to the kerb. Both ends are open.
 - At 155286893 the western grille follows aisle 155286887 into the through passage. The return flares away from driveway 1053404363. The existing Neewat Al Hawli frontage keeps its backed Venetian lights under the vents.
-- At 917712254 the end of 1307642130 is 3.28 m short of the building. Its visual apron reaches the opening. That distance exceeds Motion's existing road cut, so a clear view there does not establish driveable collision clearance.
+- At 917712254 the end of 1307642130 is 3.28 m short of the building. Its visual apron reaches the opening. That is further than the carriageway cuts the mapped wall in Motion. [GarageDoors.hpp](../src/GarageDoors.hpp) decides which stubs open a wall. The kit draws from it and Motion cuts the same doorway, so all four drives that end short of a garage lead in.
 
 ## Roof survey
 
@@ -28,7 +28,7 @@ The parapet follows the mapped top of wall. A deck 0.62 m below it carries eithe
 
 Run `bash tests/check-garagekit.sh` on Linux with `assets/pearl.map`. It links Map, Districts, Motion and Vehicles. The last two supply real parked poses and wheel centres. The test builds each garage with the road network, transforms the triangles independently, checks slab area and casts through the openings. It also checks the five fitted pool meshes in the complete district build.
 
-The 25 supplied cab approaches and four through-aisle segments each have five tracks at six heights from 0.26 to 2.85 m. Outer tracks lie 0.46 m inside the surveyed carriageway edge. The rays follow the bend on 155286887. All 870 clear the garage geometry. All 8,972 tyre contacts on 2,243 cars meet the floor within 1 mm, with clear headroom and no obstruction across the bumper outlines.
+The 25 supplied cab approaches and four through-aisle segments each have five tracks at six heights from 0.26 to 2.85 m. Outer tracks lie 0.46 m inside the surveyed carriageway edge. The rays follow the bend on 155286887. All 870 clear the garage geometry. The car then follows each of the 25 approaches through Motion until its bumper is 1 m inside the wall. All 8,972 tyre contacts on 2,243 cars meet the floor within 1 mm, with clear headroom and no obstruction across the bumper outlines.
 
 ## Integration observations
 

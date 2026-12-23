@@ -23,6 +23,10 @@ Terrain triangulates each original nine-point outline at 0.340 m. The gallery us
 
 The streams are static parabolas with broken ripple rings. Their impact caps use the existing animated `Water` material. No new time input, dynamic instance, texture or shader is required. Small mosaic faces and streams end at 44 and 45 m. The shaft changes at 81 m. Beyond 172 m the canopy retains its full cross-section with the sag between bows removed. The wall and outer mouldings end at 640 m. The posts, girders, landing, cover and blue surface persist to the district horizon.
 
+## Contact
+
+The mapped ways are roofs, which the car passes under. The edge of each 0.42 m deck is solid and keeps it off the columns, benches and planters. The lower treads are not. Each of the four handrails has a post at its foot. The basins behind are solid on the mapped line.
+
 ## Portable checks
 
 Run `bash tests/check-medinagalleries.sh` on Linux with the real map. A directory argument saves CPU projections as PPMs. The script compiles at most four files at a time.

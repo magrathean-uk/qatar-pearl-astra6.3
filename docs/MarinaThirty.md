@@ -14,7 +14,7 @@ The aerial supports the red-brown circular drive, pale border, darker centre, co
 
 `src/MarinaThirty.hpp` is private to Districts. Registration checks the way, height, vertex count and six surveyed points relative to a fixed corner. A changed footprint falls back to the usual Districts path. Near and far instances share bounds. Bay trim changes at 116 m, hanging fittings end at 143 m, portal detail changes at 183 m and fine paving at 231 m. The arch openings, gallery floors, shop backs, soffits and roof survive those changes.
 
-The map, traffic, fixture generation and motion walls are unchanged. Both lanes and an 11.9 m radius lap clear the original collision edges. Wider turns can meet the footprint inside the outer paving. Its nearest two tips flank the court opening at (−670.013, 598.825) and (−674.332, 603.240). The source Landscape layer places a tree at (−680.903, 601.259), 10.0 m from the centre. It occupies the inner turning aisle and needs a separate Landscape adjustment.
+The map and traffic are unchanged. The mapped outline is solid across the two mouths only, so the builder also supplies the shop fronts, the portal returns and every pier as contact. The nearest is 2.44 m from the carriageway. Both lanes and an 11.9 m radius lap clear the original collision edges. Wider turns can meet the footprint inside the outer paving. Its nearest two tips flank the court opening at (−670.013, 598.825) and (−674.332, 603.240). The source Landscape layer places a tree at (−680.903, 601.259), 10.0 m from the centre. It occupies the inner turning aisle and needs a separate Landscape adjustment.
 
 ## Portable checks
 

@@ -2,6 +2,7 @@
 // Four freestanding stone surrounds on Pearl Boulevard. Private to Landmarks.
 #include "BoulevardGarden.hpp"
 #include "MotionRoad.hpp"
+#include "SolidShapes.hpp"
 #include <numbers>
 
 namespace pearl::landmarks::avenue {
@@ -207,14 +208,16 @@ inline void build(Scene& scene,const MapData& map) {
     constexpr Shape wide{4.05f,2.55f,2.97f,2.175f,1.085f,.085f};
     constexpr Shape last{3.30f,3.45f,2.40f,3.135f,.878f,.076f};
     const auto first=scene.add(tall.model());
-    auto put=[&](uint32_t id,float x,float z,float yaw,float sx=1) {
+    auto put=[&](uint32_t id,const Shape& shape,float x,float z,float yaw,float sx=1) {
         scene.objects.push_back({id,{x,bg::kLawnY,z},yaw,{sx,1,1},{1,1,1},0,360});
+        // The panel is closed. One slab as deep as the raised rim.
+        solid::box(scene,{x,bg::kLawnY,z},yaw,shape.width*.5f*sx,.171f,shape.height);
     };
     // +X follows the fitted L-to-R chord, +Z faces approaching traffic.
     // Offsets to clear the service walk and a tree crown: docs/AvenueFrames.md.
-    put(first,-1113.95f,-247.75f,std::atan2(1.30f,1.44f),1.94f/tall.width);
-    put(first,-1051.74f,-293.32f,std::atan2(1.75f,1.34f));
-    put(scene.add(wide.model()),-1032.64f,-311.82f,std::atan2(2.93f,2.80f));
-    put(scene.add(last.model()),-914.f,-410.f,.78f);
+    put(first,tall,-1113.95f,-247.75f,std::atan2(1.30f,1.44f),1.94f/tall.width);
+    put(first,tall,-1051.74f,-293.32f,std::atan2(1.75f,1.34f));
+    put(scene.add(wide.model()),wide,-1032.64f,-311.82f,std::atan2(2.93f,2.80f));
+    put(scene.add(last.model()),last,-914.f,-410.f,.78f);
 }
 } // namespace pearl::landmarks::avenue

@@ -14,6 +14,18 @@ Textures at assets/textures/. Albedo+normals for Stucco, Concrete, Pavers, Stone
 * Sign is normally an untextured surface. Signs using the legible artwork have U in [2,3], V in [0,1], top left at (2,0), like the leaf atlas. File assets/textures/Sign.png. Keep untextured Sign U in [0,1] or >=4 for the whole primitive to prevent incorrect mapping. Geo.box UVs can exceed these ranges, use Metal, Paint, Interior, etc. where appropriate.
 * Metal with both UVs fixed at (1784, −1784) selects aged bronze. Reserve the pair for the two levels of the St Regis falcon. Its polished eye is selected by the casting colour. Other metal keeps its usual finish.
 
+## Solid pieces
+The layer that places a solid piece within reach of a car also supplies its contact, in the same function that places the mesh, or names the piece as open to the car in its own note. Nothing else in the engine knows that a piece is there. Within reach means less than about 6 m from a carriageway edge, or anywhere on a forecourt, court or island that a car can drive on.
+
+* Walls, plinths and anything longer than about 2 m: vertical faces in `Scene::barriers`.
+* Posts, bollards, urns and slender piers: a base point, radius and height in `Scene::rounds`.
+* [SolidShapes.hpp](../src/SolidShapes.hpp) writes both. Landscape and Signs publish their own lists. A mapped building, wall, shore, tree, lamp or bollard is solid already, on the mapped line and not on the drawn one.
+* The car steps over a top lower than 0.25 m and passes under a lower edge above 1.95 m.
+* Keep contact at least 0.5 m clear of every mapped lane and junction connector. Motion drops a round that reaches into one. It does not check a face.
+* Traffic ignores all of it. Contact never changes what is drawn.
+
+`tests/check-solids.sh` holds these rules and lists the near-road pieces that still have no contact, by feature. See [Fixtures.md](Fixtures.md).
+
 Cabin and body work share the vehicle coordinate frame. The cockpit and steering wheel are defined in src/VehiclesCockpit.inl, included within the vehicles namespace in Vehicles.cpp. The origin of the view and vehicle dynamics stays fixed. Reserve only the actual reflective face triangles of the cockpit's three mirrors as Chrome with V in [0,1] from top to bottom. Assign U from left to right as viewed from the seat. Use [2048,2049] on the left door, [2050,2051] on the right door, [2052,2053] on the centre rear view. Ordinary continental chrome, exterior mirrors, lamps, frames and backs keep regular UVs. A renderer without cabin reflection support treats the surfaces as chrome.
 
 ## Reserved UV ranges
