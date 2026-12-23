@@ -24,6 +24,8 @@ struct Stats {
 };
 // Same as buildStreetLife (including the trailing buildSigns call); returns counts.
 Stats buildStats(Scene&, const MapData&);
+// The layer alone, on a road footprint that already exists.
+Stats buildLayer(Scene&, const MapData&, const RoadFootprint&);
 const std::vector<Prop>& props();
 const std::vector<Boat>& boats();
 std::vector<Body> people(float time);           // every pedestrian at time t (no distance culling)

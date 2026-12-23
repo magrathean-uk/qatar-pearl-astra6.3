@@ -12,7 +12,7 @@ The lead's integration patch adds four lines to `Pearl.metal`.
 
 1. Include `"PassengerGlass.metal.h"` directly after `struct Pixel`.
 2. Call `passenger::encode(o,v,m,s);` immediately before the return in
-   `sceneVertex`, after projection, classification and jitter.
+   `scenePixel`, the shared vertex body, after projection, classification and jitter.
 3. Place `if (i.mat==passenger::marked) passenger::decode(i,view);` first in
    both `material` and `rearMaterial`, before reading any interpolants.
 
@@ -48,7 +48,7 @@ The existing coating response still depends on the resulting green channel.
   restraints, instrument hood, mirror and occupant. Coverage softens with
   projected pixel size. There is no ray marching.
 * `RenderScene.hpp` supplies `tint.w = 0` for dynamic instances and 1 for
-  static trim. With `Glass`, `sceneVertex` maps these to `dynamicObject` 1
+  static trim. With `Glass`, `scenePixel` maps these to `dynamicObject` 1
   and 2 respectively. Only class 1 gets a driver. Traffic stopped at a light
   stays occupied and `placeParked` stays empty. There is no speed input.
 * The cabin fades towards the distant mesh colours before the default

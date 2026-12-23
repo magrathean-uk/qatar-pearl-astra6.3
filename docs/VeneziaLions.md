@@ -65,7 +65,8 @@ with small folded leaves in relief. Landscape still draws the separate rear bed 
   inboard than the filmed lamp. The front walk stays clear.
 - `WorldObstacles.hpp` gives both low seats a 0.65 m radius and the original 2.46 m nominal height.
   The inner round covers the step on the driving plane. `houses::contacts` adds the middle of the step,
-  the surveyed end shaft and eight touching rounds along the exposed iron. There is no solid curtain
+  the surveyed end shaft and eight touching rounds along the exposed iron. Seven more follow the near
+  leaf, 0.30 m to the gatehouse side of the post line, from 0.86 to 3.70 m outboard. There is no solid curtain
   across the Corso or in the planting.
 
 ## Caveats

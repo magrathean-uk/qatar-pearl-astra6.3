@@ -3,6 +3,7 @@
 // stone. Local +z looks back down the bridge at the approaching driver.
 #include "LandmarksKit.hpp"
 #include "MarsaGrade.hpp"
+#include "SolidShapes.hpp"
 
 namespace pearl::landmarks::regislanding {
 constexpr float tubStation = 182.43f;
@@ -162,18 +163,23 @@ inline Lod planters(Scene& scene) {
 inline void build(Scene& scene,float yaw) {
     auto stone=[](float s,float d) { return marsa_span::point(s,d,marsa_span::walkY); };
     put(scene,median().finish(scene),stone(182.92f,-.045f),yaw,145);
+    // The two flexible posts at the tip bend, so they stay open to the car.
+    solid::post(scene,stone(182.92f,-.045f),.08f,1.76f);
     uint32_t cabinet=terminal().finish(scene);
     Lod tub=planters(scene);
     for (float side:{1.f,-1.f}) {
         bool rightSide=side>0;
         float facing=rightSide ? yaw : yaw+pi;
         // Fit the diagonal corner of the last pavilion, including its eaves.
-        put(scene,cabinet,stone(rightSide ? 185.24f : 185.30f,side*5.91f),facing,260);
+        Vec3 box=stone(rightSide ? 185.24f : 185.30f,side*5.91f);
+        put(scene,cabinet,box,facing,260);
+        solid::post(scene,box,.22f,1.04f);
         Vec3 p=stone(tubStation,side*5.93f);
         Vec3 scale{1,rightSide ? 1.f : .79f,1};
         Color tint=rightSide ? white : Color{.69f,.90f,.71f};
         put(scene,tub.nearId,p,facing,48,scale,tint);
         scene.objects.push_back({tub.farId,p,facing,scale,tint,48,130});
+        solid::post(scene,p,.22f,.39f*scale.y);
     }
 }
 } // namespace pearl::landmarks::regislanding

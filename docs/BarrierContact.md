@@ -26,6 +26,8 @@ motion.setRoadBarriers(scene.barriers);   // returns the number of faces kept; r
   a wall made of many short pieces slides like one long face (no snag on the joints). A free wall end (one not shared
   with another face within 5 cm at an overlapping height) inside the body pushes the body off along its own axes
   when that is shallower.
+- An end shared at a sharp corner is not a free end, so the face round the corner can push the car sideways by most of
+  its width. `solid::walls` (src/SolidShapes.hpp) leaves 6 cm open there. Use it for closed outlines.
 - Height test at every touching point, using the car's own ground there (deck, grade and body pitch): the face
   blocks when its local top is more than 0.25 m above that ground (lower: kerb, tapered end, driven over) and its local
   lower edge is under 1.95 m above it (higher: a raised deck or overhead face, driven under), and it is at least

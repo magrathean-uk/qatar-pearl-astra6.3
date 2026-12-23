@@ -117,7 +117,6 @@ bool clear(const Ctx& c, const Bank& bank) {
   // implicit boulevard pavement, explicit walks and crossing markings.
   if (!c.groundOk(p, radius + 3.25f, -1, radius, 0) || c.w.pathClear(p, radius + 1) < radius ||
       c.w.parking.clear(p, radius + 1) < radius || c.w.crossDist(p) < radius + 3.f) return false;
-  for (Vec3 car : g_avoid) if (len2(xz(car)-p) < radius + 2.2f) return false;
   // The surveyed pond wraps three sides. A second water ring anywhere
   // between the corners would invalidate the dry footprint.
   bool dry = true;

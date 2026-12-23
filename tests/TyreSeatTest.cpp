@@ -1,4 +1,5 @@
-// Tyre seat (docs/TyreGap.md): opt-in per-draw wheel contact in vehicles::drawVehicles. Portable C++20, no Motion.
+// Tyre seat (docs/TyreGap.md): the wheel contact the app passes to vehicles::drawVehicles, against rigid wheels from a
+// null callback. Portable C++20, no Motion.
 #include "Vehicles.hpp"
 #include "World.hpp"
 #include <cmath>
@@ -31,16 +32,18 @@ int main() {
   auto draw = [&](const Pose& pl, const std::vector<TrafficCar>& tr, const vehicles::WheelGround* g, bool cockpit = false) {
     Frame f; f.time = 1; f.camera.p = pl.p + Vec3{0, 2, 6};
     if (std::fabs(pl.p.x) > 1e6f) f.camera.p = tr.empty() ? Vec3{} : tr[0].pose.p + Vec3{0, 2, 6};
-    if (g) vehicles::drawVehicles(f, fl, pl, tr, cockpit, *g); else drawVehicles(f, fl, pl, tr, cockpit);
+    vehicles::drawVehicles(f, fl, pl, tr, cockpit, g ? *g : vehicles::WheelGround{});
     return f;
   };
   // Braking Cruiser on the flat: nose down 0.061 rad.
   Pose brake; brake.p = {10, 0, 20}; brake.yaw = 0.4f; brake.pitch = -0.061f; brake.speed = 12; brake.steer = 0.1f; brake.spin = 2.3f;
   TrafficCar tc; tc.pose.p = {12, 0, 8}; tc.pose.yaw = 0; tc.pose.pitch = 0.01f; tc.pose.speed = 8; tc.style = 0; tc.id = 7;
 
-  // 1. Absent or null callback: shipped output, byte for byte.
-  { vehicles::WheelGround none; Frame a = draw(brake, {tc}, nullptr), b = draw(brake, {tc}, &none);
-    CHECK(sameFrame(a, b), "null height changes output"); }
+  // 1. Null callback: the comparison really is rigid, every wheel at its sprung place on the pitched body.
+  { Frame a = draw(brake, {}, nullptr); int w = 0; Pose lean = brake;
+    for (const Instance& x : a.dynamic) { if (isBody(fl, x.mesh)) lean.roll = x.roll;
+      if (isWheel(fl, x.mesh)) { CHECK(length(x.p - vehicles::carToWorld(lean, vehicles::wheelCentre(vehicles::spec(1), w))) < 1e-5f, "rigid wheel %d", w); w++; } }
+    CHECK(w == 4, "rigid wheels %d", w); }
   // 2. Flat ground, level poses: identical within float noise.
   { Pose lv = brake; lv.pitch = 0; lv.steer = 0; TrafficCar t0 = tc; t0.pose.pitch = 0; Ground G;
     auto g = vehicles::groundOf(G); Frame a = draw(lv, {t0}, nullptr), b = draw(lv, {t0}, &g); bool ok = a.dynamic.size() == b.dynamic.size();

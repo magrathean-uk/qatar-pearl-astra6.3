@@ -1,5 +1,5 @@
 #!/bin/bash
-# Flower divider spacing (docs/BlossomSpacing.md): layout metric of every preset in src/BoulevardBloom.hpp.
+# Flower divider spacing (docs/BlossomSpacing.md): layout metric of the default and the earlier layout in src/BoulevardBloom.hpp.
 # --adjacent also runs the divider bed's own checks. Portable C++20; lane: test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."

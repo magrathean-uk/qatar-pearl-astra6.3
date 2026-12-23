@@ -3,6 +3,7 @@
 // not the slightly displaced satellite image or the mean of the road nodes.
 #include "MedinaFountains.hpp"
 #include "MotionRoad.hpp"
+#include "SolidShapes.hpp"
 
 namespace pearl::landmarks::viva_basin {
 namespace water = medina_fountains;
@@ -144,9 +145,10 @@ inline void clock(Vertex& v,spray::Kind kind,float seconds,int seed,float weight
 
 // Like Medina Centrale, the raised pool uses wet reflective Paint, so it
 // never asks the renderer for a reflection about the sea at -1.50 m.
+constexpr float plinth=3.39f; // half width
 inline Geo pool(bool close) {
     Geo g;
-    constexpr float outer=3.39f, rim=2.56f, inner=2.435f;
+    constexpr float outer=plinth, rim=2.56f, inner=2.435f;
     for(int side=0;side<4;++side) {
         auto start=g.mark();
         auto band=[&](float r,float y,float s,float h,Color c,Material m) {
@@ -278,6 +280,7 @@ inline void build(Scene& scene,const MapData& map) {
             put(box,p,bearing+(i%4)*water::pi/2,420);
             continue;
         }
+        solid::box(scene,p,bearing,plinth,plinth,deck);
         put(nearPool,p,bearing,68);
         put(farPool,p,bearing,420,68);
         put(jets[(i/2)%2],p+up*level,.32f*std::sin(i*1.83f),132);

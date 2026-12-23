@@ -14,12 +14,6 @@ namespace pearl::signtex {
 // 4096^2 RGBA8 with a full mip chain is 85.3 MiB. Larger sheets are reduced.
 constexpr size_t maxSide = 4096;
 
-inline size_t mipBytes(size_t side) {
-    size_t total = 0;
-    for (size_t s = side; s; s >>= 1) total += s*s*4;
-    return total;
-}
-
 // Returns a private, mipmapped RGBA8Unorm_sRGB 2D texture holding the sRGB
 // encoded sheet unchanged, or nil when the file is missing or undecodable
 // (the renderer then samples the 1024 px array slice as before). Blocks on

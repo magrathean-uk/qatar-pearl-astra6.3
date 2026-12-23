@@ -31,7 +31,6 @@ inline Vec3 axisU() { return unit(Vec3{1, 0, .365f}); }
 inline Vec3 axisV() { return unit(Vec3{-.365f, 0, 1}); }
 inline Vec3 world(float u, float v, float y = 0) { return origin + axisU() * u + axisV() * v + Vec3{0, y, 0}; }
 inline float localU(Vec3 p) { return dot(p - origin, axisU()); }
-inline float localV(Vec3 p) { return dot(p - origin, axisV()); }
 inline Vec3 travel(Dir d) { return d == Dir::East ? axisU() : d == Dir::West ? -axisU() : d == Dir::North ? -axisV() : axisV(); }
 inline float headingOf(Dir d) { Vec3 t = travel(d); return std::atan2(t.x, -t.z); }   // contract yaw of that traffic
 inline Group groupOf(Dir d) { return d == Dir::East || d == Dir::West ? Group::Boulevard : Group::Crossing; }

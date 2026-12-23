@@ -34,6 +34,10 @@ The blue disc above the west divider measures 0.70 m across using the filmed foc
 
 The lamp rhythm continues the measured pattern: each pavilion is flanked by a lamp about 7.3 m either side, giving 11 to 15 m spacing. East and west sets use the same unscaled meshes, rotated 180 degrees for the -d side so the outward faces and the rail belly face away from the road.
 
+## Contact
+
+Each pavilion is solid on its eight wall faces, since the passage through it is narrower than a car. Lamps, bollards and the keep-right post carry round contacts of their own foot radius on the graded walk. The balustrade stands 16 cm in front of the solid coping. `tests/check-marsaspan.sh` loads the roads alone and still meets that coping first. `tests/check-solids.sh` drives into a pavilion on both sides, a lamp, a bollard and a cabinet.
+
 ## Efficiency
 
 All repeated items are instanced. Near and far bands: pavilions 150 m then far to 6000 m, lamps 95 then 1600 m, bollards 55 then 260 m, rail bays and posts 60 then 420 m, floors 90 m, discs 700 m. Far meshes are fitted to the near bounds by the existing `Lod` helper. Near triangle counts: pavilion 796, lamp 1740, bollard 672, rail bay 3024, post 252, disc 271. If every near instance were visible the kit would draw about 733k triangles in 12 batches; in practice the bands cut this to a fraction.

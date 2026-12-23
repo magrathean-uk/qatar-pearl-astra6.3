@@ -22,7 +22,7 @@ Kerb slot grates, lane manholes and footway hatches were plain `Metal` decals. M
 - No textures, pipelines or draw calls added.
 
 ## Checks
-- `tests/check-roadiron.sh` (Linux): builds the road layer untagged and tagged, requires bit-identical geometry, counts and indices apart from cover UVs; 3694 grates, 757 manholes, 1575 hatches (graded up to 5.2%), exact outlines, metre UVs, no stray tags, ordinary Metal intact; runs the shader pattern for near contrast, far flattening and box-filter agreement.
+- `tests/check-roadiron.sh` (Linux): builds the road layer untagged and tagged, requires bit-identical geometry, counts and indices apart from cover UVs; 3694 grates, 757 manholes, 1575 hatches (graded up to 5.2%), exact outlines, metre UVs, no stray tags, ordinary Metal intact; requires every corner of a grate on a graded road within 1 cm of its seat on the asphalt; runs the shader pattern for near contrast, far flattening and box-filter agreement.
 - `tests/native-roadiron.sh` (Mac): compiles Pearl.metal, GPU pattern equals the portable arithmetic, tag and band decoding through a real RGB10A2 store, and a rendered road (day, low sun ahead, haze, night) with old and new covers side by side: iron about 0.35-0.45 of the asphalt, neutral hue, no sky mirror.
 
 ## Limits

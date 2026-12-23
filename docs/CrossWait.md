@@ -2,7 +2,7 @@
 
 Traffic rule in `src/CrossWait.inl`, included inside `Motion::Impl`. Two hooks in
 `src/Motion.cpp`: the include after `PlayerInterlock.inl`, and one line in
-`mustYield` after `ringFull` (`whyDbg = 9`). Patch: job `hook.patch` against
+`mustYield` after `ringFull` (`Hold::Oncoming`, `why=9`). Patch: job `hook.patch` against
 1ef2825.
 
 ## Measured starvation
@@ -51,7 +51,8 @@ with ordinary braking to the line), a driver holds if an oncoming car q:
   scan, same deck within 2.5 m), nose within about 65 degrees of straight at us;
 - is not giving way (`yielding`), not waiting on us, not backing, passing or
   stunned, and not on our connector or its two lanes;
-- either has stood at least 2 s, at least as long as we have (ties by id), and
+- either has stood at least 2 s, at least as long as we have (ties by id; the two
+  times compared are physics time, `Car::stood`, whatever the cars' decision intervals), and
   waits for the car crossing our connector or for nothing; or is already
   rolling through at up to 6 m/s (so the hold does not lapse on the tick q
   starts to move).

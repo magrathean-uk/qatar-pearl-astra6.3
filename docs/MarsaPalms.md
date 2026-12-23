@@ -22,7 +22,7 @@ The survey's y intervals are the visible points on the plants. Their lower limit
 
 ## Integration
 
-`buildLandscape` applies the replacement after ordinary reservations and thinning. Only generic plants and the five double-armed divider lamps in this stretch are retired, together with their matching collision discs. All 13 single verge lamps stay. The new trunk fixtures use the existing `landscapeSolids` and `fixtureOf` path. The pass respects `landscapeAvoid`. It adds no actor, sign, paving or road geometry.
+`buildLandscape` applies the replacement after ordinary reservations and thinning. Only generic plants and the five double-armed divider lamps in this stretch are retired, together with their matching collision discs. All 13 single verge lamps stay. The new trunk fixtures use the existing `landscapeSolids` and `fixtureOf` path. It adds no actor, sign, paving or road geometry.
 
 The near plant count is 12 fans, four dates, four shade trees, 66 clipped box segments, eight flowering shrubs, 14 clipped balls and 14 bedding strips. Twenty groups of slender dark uprights use one small rigid mesh within the hedge. The palms and trees keep their stock leaf geometry, wind response, three overlapping distance bands and far chunks. The shorter plants hand over earlier. The clipped hedge uses the existing world-space tile. The new mesh is appended last to retain the existing mesh indices.
 

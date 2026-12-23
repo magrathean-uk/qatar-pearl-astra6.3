@@ -1,4 +1,4 @@
-// Terrain layer checks on the real map: budgets, water grouping, coverage, trench, roads, key 1 park, railings, footbridges.
+// Terrain layer checks on the real map: budgets, surveyed features, water grouping, far sheet, coverage, ground probe, trench, roads, key 1 park, railings, footbridges.
 #include "Terrain.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
@@ -8,8 +8,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <unordered_map>
 #include <cstdlib>
+#include <string>
+#include <unordered_map>
 #include <vector>
 using namespace pearl;
 static int fails = 0;
@@ -101,6 +102,66 @@ static void checkClockPond(const MapData& map, const TerrainField& field, const 
         "unrelated or relocated pond received the clock datum");
 }
 
+// A closed path way keeps its last edge: the walk, its joint at the seam and the probe all cover it.
+static void checkClosedPath() {
+  auto ring = [](int64_t id, bool closed, std::vector<Vec3> pts, std::unordered_map<std::string, std::string> tags) {
+    Way w; w.id = id; w.closed = closed; w.pts = std::move(pts);
+    for (auto& [k, v] : tags) w.tags[k] = v;
+    return w;
+  };
+  MapData map;
+  map.ways.push_back(ring(1, true, {{-60, 0, -60}, {60, 0, -60}, {60, 0, 60}, {-60, 0, 60}}, {{"pearl", "land"}}));
+  map.ways.push_back(ring(2, true, {{-20, 0, -20}, {20, 0, -20}, {20, 0, 20}, {-20, 0, 20}},
+                          {{"pearl", "path"}, {"highway", "footway"}, {"pearl:width", "2.0"}}));
+  Scene s; buildTerrainStats(s, map);
+  TriIndex ti; for (size_t i = 0; i < s.meshes.size(); i++) ti.add(s.meshes[i], uint32_t(i));
+  TerrainField field(map);
+  int covered = 0, probed = 0, samples = 0;
+  for (float z = -20.9f; z <= 20.9f; z += .55f) for (float x : {-20.9f, -20.f, -19.1f}) {  // the edge from the last point to the first
+    if (std::fabs(z) > 20 && std::hypot(x + 20, std::fabs(z) - 20) > .9f) continue;         // round corner joints
+    samples++;
+    ti.at(x, z, [&, hit = false](float y, uint32_t m, uint32_t) mutable { if (!hit && m == Pavers && std::fabs(y + .018f) < .001f) { hit = true; covered++; } });
+    probed += field.kind(x, z) == Ground::Paved && std::fabs(field.height(x, z) + .018f) < .001f;
+  }
+  CHECK(samples > 200 && covered == samples && probed == samples, "closed path: %d drawn and %d probed of %d points on its last edge", covered, probed, samples);
+  CHECK(field.kind(0, 0) == Ground::Land && field.kind(-23, 0) == Ground::Land, "closed path spills over the land beside it");
+}
+// The far sheet has the holes of the near one: a pond and a canal stay open beyond the range of the near ground.
+static void checkFarSheet(const Scene& s, size_t first) {
+  std::vector<char> distant(s.meshes.size(), 0);
+  for (auto& o : s.objects) if (o.mesh >= first && o.nearD == 1200.f && length(o.p) < 1e-3f) distant[o.mesh] = 1;
+  TriIndex ti; for (size_t i = first; i < s.meshes.size(); i++) if (distant[i]) ti.add(s.meshes[i], uint32_t(i));
+  auto top = [&](float x, float z) { float y = -99; ti.at(x, z, [&](float h, uint32_t, uint32_t) { y = std::max(y, h); }); return y; };
+  float pond = top(-1192, -183), canal = top(-411, -942), bank = top(-1192, -230);
+  CHECK(pond < -.33f, "far ground over the pond at -1192,-183 (y %.3f)", pond);
+  CHECK(canal < -1.51f, "far ground over the canal at -411,-942 (y %.3f)", canal);
+  CHECK(bank > -.32f && bank < 0, "no far ground beside the pond (y %.3f)", bank);
+}
+// The probe against the ground that is drawn: at random points on land its height is the topmost ground or water
+// triangle, or the surface of a surveyed garden above that, and lawn and water are told from paving.
+static void checkProbe(const Scene& s, size_t first, const TerrainField& field, const RoadFootprint& roads, const TriIndex& all) {
+  std::vector<char> sheet(s.meshes.size(), 0);
+  for (auto& o : s.objects) if (o.mesh >= first && o.nearD == 0 && (o.farD == 2000.f || o.farD == 24000.f) && length(o.p) < 1e-3f) sheet[o.mesh] = 1;
+  TriIndex ground; for (size_t i = first; i < s.meshes.size(); i++) if (sheet[i]) ground.add(s.meshes[i], uint32_t(i));
+  size_t n = 0, miss = 0; uint32_t r = 777;
+  auto rnd = [&]() { r = r * 1664525u + 1013904223u; return float(r >> 8) / 16777216.f; };
+  for (int k = 0; k < 30000; k++) {
+    float x = -2600; x += 3800 * rnd(); float z = -1600; z += 2400 * rnd();
+    Ground g = field.kind(x, z); float h = field.height(x, z), top = -99, near = 1; uint32_t mat = 0;
+    if (g == Ground::Sea || g == Ground::Canal || g == Ground::Trench || roads.onCarriageway(x, z, 0)) continue;
+    ground.at(x, z, [&](float y, uint32_t m, uint32_t) { if (y > top) { top = y; mat = m; } });
+    all.at(x, z, [&](float y, uint32_t, uint32_t) { near = std::min(near, std::fabs(y - h)); });
+    bool drawn = std::fabs(top - h) < .0015f && (mat == Water) == field.water(x, z) && (mat == Grass) == (g == Ground::Grass);
+    bool garden = h > top && near < .0015f;
+    n++;
+    if (!drawn && !garden) { if (miss < 5) std::printf("  probe %.1f,%.1f kind %d y %.3f, drawn %.3f mat %u\n", x, z, int(g), h, top, mat); miss++; }
+  }
+  std::printf("probe: %zu of %zu points match the drawn ground\n", n - miss, n);
+  CHECK(n > 10000 && miss * 200 < n, "probe differs from the drawn ground at %zu of %zu points", miss, n);
+  CHECK(field.kind(-1320, -263) == Ground::Paved && std::fabs(field.height(-1320, -263) + .035f) < 1e-4f, "parking area under the garden it overlaps");
+  CHECK(field.kind(-387, -613) == Ground::Pool && std::fabs(field.height(-387, -613) - .34f) < 1e-4f, "fountain water height %.3f", field.height(-387, -613));
+}
+
 int main(int argc, char** argv) {
   MapData map = loadMap(argc > 1 ? argv[1] : "assets/pearl.map");
   Scene s; s.meshes.push_back({}); size_t m0 = s.meshes.size();
@@ -114,6 +175,7 @@ int main(int argc, char** argv) {
   std::printf("paths %zu (%.1f km), areas %zu, inland water %zu, pools %zu, footbridges %zu, rail panels %zu (%.1f km), piers %zu, balusters %zu, rocks %zu\n",
               st.paths, st.pathKm, st.areas, st.inlandWater, st.pools, st.footbridges, st.railPanels, st.railKm, st.piers, st.balusters, st.rocks);
   for (auto& n : st.notes) std::printf("note: %s\n", n.c_str());
+  for (auto& n : st.rejected) CHECK(false, "surveyed feature missing from the tracked map: %s", n.c_str());
   CHECK(st.bytes < 55u * 1048576u, "terrain %.1f MB over 55 MB", st.bytes / 1048576.0);
   CHECK(st.footbridges >= 20, "only %zu footbridges", st.footbridges);
   CHECK(st.railPanels >= 300, "only %zu rail panels", st.railPanels);
@@ -152,6 +214,9 @@ int main(int argc, char** argv) {
   }
   RoadFootprint fp(map); TerrainField tf(map);
   checkClockPond(map, tf, ti);
+  checkClosedPath();
+  checkFarSheet(s, m0);
+  checkProbe(s, m0, tf, fp, ti);
   CHECK(tf.kind(-1309.4f, -195.9f) == Ground::Trench, "field: Abraj point not trench");
   // no terrain above any at-grade carriageway
   size_t roadPts = 0, poke = 0;

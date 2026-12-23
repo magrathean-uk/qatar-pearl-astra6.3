@@ -17,9 +17,10 @@ Dragging to look, using the right stick, centring the
 view or changing camera cancels that glance for the rest of the drive.
 Looking around leaves the car under guidance.
 
-**P** returns to manual driving. Press it again for ordinary hands-free
-driving. **I** starts the Isola Dana crossing and **T** starts the Qanat tour.
-**Delete** recovers to the usual start and **0–9** select the numbered starts.
+**P** ends the drive: the car brakes to a stop in its lane and waits for
+you. Press it again for ordinary hands-free driving. **I** starts the Isola Dana crossing and **T** starts the Qanat tour.
+**Delete** puts the car on the nearest lane, **Shift-Delete** returns to the last
+numbered start or the launch start and **0–9** select the numbered starts.
 
 ## Capture
 

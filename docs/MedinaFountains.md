@@ -12,7 +12,7 @@ The aerial and mapped rings set the plan. Heights, stone profiles, outlet counts
 
 ## Placement
 
-Terrain records the ring indices of closed, labelled fountains as it classifies inland water. Only the three IDs above with matching local bounds and area replace the generic geometry. Other rings retain the original terrain path, including 771591889 and 771591892. If the obelisk is missing the channel has its own north wall. The original rings, water queries and pool heights in `TerrainField` remain unchanged.
+Terrain records the ring indices of closed, labelled fountains as it classifies inland water. Only the three IDs above with matching local bounds and area replace the generic geometry. Other rings retain the original terrain path, including 771591889 and 771591892. If the obelisk is missing the channel has its own north wall. The original rings and water queries in `TerrainField` remain unchanged. Its height is the drawn water level of each basin: 0.505, 0.408 and 0.30 m.
 
 The local bearing is 0.166 radians. The island origin is (141.06, 69.14) in world x,z. Its water ellipse has radii 5.28 and 2.99 m at y 0.505 m. The upper point of the casting is at y 3.866 m. The round pool and runnel share (139.24, 87.36). The round pool has radius 2.05 m at y 0.408 m. The channel is 2.05 m across at y 0.30 m with its terminal circle centred 17.8 m down the axis.
 

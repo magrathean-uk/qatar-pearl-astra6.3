@@ -21,12 +21,9 @@ bool weaveShort(const Car& c, int f, int L, int x) const {
 }
 // Index of the car occupying a connector that conflicts with exit x (-2 for a non-traffic body, -1 for none).
 int weaveOccupant(int self, int x, const std::vector<Body>& B) const {
-  const int keep = roomDbg;
-  int who = -1;
   for (int c2 : paths[x].conflicts)
-    if (occupiedConn(c2, B, self)) { who = roomDbg >= 0 ? roomDbg : -2; break; }
-  roomDbg = keep;
-  return who;
+    if (const Reason r = occupiedConn(c2, B, self)) return r.car >= 0 ? r.car : -2;
+  return -1;
 }
 void exitWeaveHold(int self, DrvOut& o, const std::vector<Body>& B) const {
   const Car& c = cars[self];

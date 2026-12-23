@@ -8,7 +8,7 @@ Six Washingtonias sit 8.23 to 8.89 m behind the centre, rooted at the actual gra
 
 ## Integration
 
-The private Landscape pass checks every point of lagoon 151543355, lawn 1036003536, both carriageways 120453640 and 120453641 and roundabout arc 1028125465. The map classification, road widths and dry planting sites must also match. A failed check leaves the ordinary scene intact. A parked vehicle supplied through `landscapeAvoid` suppresses individual plants within the existing exclusion distance.
+The private Landscape pass checks every point of lagoon 151543355, lawn 1036003536, both carriageways 120453640 and 120453641 and roundabout arc 1028125465. The map classification, road widths and dry planting sites must also match. A failed check leaves the ordinary scene intact.
 
 The replacement runs after spacing and thinning. It removes seven shade trees, a date palm, one tuft and the lamp at (−1256.382, −149.479). Nine old contacts and one night emitter go with them. Each new palm contributes one `PalmTrunk` at its rendered foot. The three palm bands and two shrub bands use shared meshes. The palms end at 680 m. The old crowns are omitted from two skyline meshes, retaining the original cell insertion order so other mesh indices stay stable.
 

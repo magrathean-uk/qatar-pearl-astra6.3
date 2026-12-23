@@ -359,8 +359,7 @@ void controls(const MapData& map, const Scene& current, size_t start) {
     m.ways.push_back({-1,false,{foot(9),foot(9)+Vec3{1,0,0}},{{"pearl","path"},{"highway","footway"}}});
     m.ways.push_back({-2,false,{foot(14)},{{"pearl","point"},{"highway","crossing"}}});
     m.ways.push_back({-3,false,{foot(18)},{{"pearl","lamp"}}});
-    landscapeAvoid({foot(24)});
-  }, count-4);
+  }, count-3);
   test("rebuild after obstructions", [](MapData&) {}, count);
 }
 }  // namespace

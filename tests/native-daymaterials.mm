@@ -1,9 +1,11 @@
 // Clear-day material response tone17e (src/DayMaterials.metal.h,
 // docs/DayMaterials.md) on the GPU: matches the selected prototype across
-// materials, sun heights, dust and shadow; bit-exact passthrough in full dust,
-// at a low sun and on every other material; bounded gains; continuous in sun
-// height; and the canopy keeps a plausible lit-to-shade separation. Built and
-// run by tests/native-daymaterials.sh.
+// materials, sun heights, dust and shadow; bit-exact passthrough at dust 1,
+// below sun.y .04 and on every other material; the documented share in real
+// haze and under each sun preset; bounded gains; continuous in sun height; and
+// the canopy keeps a plausible lit-to-shade separation. Built and run by
+// tests/native-daymaterials.sh.
+#include "CameraTrack.hpp"
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #include <algorithm>
@@ -94,7 +96,7 @@ int main(int argc, char** argv) {
         check(worst < 2e-6f, "helper matches tone17e prototype (rounding only)");
         check(fin, "all outputs finite");
 
-        // 2. Exact passthrough: full dust, low sun, untouched materials, steep asphalt.
+        // 2. Exact passthrough: dust 1, sun.y <= .04, untouched materials, steep asphalt.
         size_t moved = 0, n = 0;
         auto untouched = [&](const Case& c, const Result& x) { ++n; moved += !(same(x.albedo, c.albedo) && same(x.direct, c.direct) && same(x.indirect, c.indirect)); };
         for (size_t i = 0; i < sweep.size(); ++i) {
@@ -115,7 +117,43 @@ int main(int argc, char** argv) {
         std::printf("     passthrough cases %zu, changed %zu\n", n, moved);
         check(n > 40000 && moved == 0, "bit-exact passthrough for dust 1, lowSun 1, other materials and walls of asphalt");
 
-        // 3. Normal range at a clear midday (sun.y .9, no dust) on unit inputs.
+        // 3. The four sun presets, clear and in haze, with the shader's own dust.
+        // Neither look reaches the passthrough above. Hold the share it does get
+        // to the table in docs/DayMaterials.md: a new gate, preset or dust level
+        // changes approved pictures and has to be a decision.
+        struct Look { float midday, clear, hazeMidday, hazeClear; };
+        const Look documented[pearl::film::sunPresets] = {
+            {.150f, 1.f, .047f, .310f}, {0, .259f, 0, .144f}, {0, .148f, 0, .088f}, {.242f, 1.f, .075f, .310f}};
+        id<MTLBuffer> suns = [g.device newBufferWithLength:sizeof(F4) * 2 * pearl::film::sunPresets options:MTLResourceStorageModeShared];
+        id<MTLBuffer> looks = [g.device newBufferWithLength:suns.length options:MTLResourceStorageModeShared];
+        for (int i = 0; i < 2 * pearl::film::sunPresets; ++i) {
+            auto s = pearl::unit(pearl::film::sunPreset(i / 2));
+            static_cast<F4*>(suns.contents)[i] = {s.x, s.y, s.z, float(i % 2)};
+        }
+        id<MTLComputePipelineState> look = [g.device newComputePipelineStateWithFunction:[lib newFunctionWithName:@"looks"] error:&error];
+        if (!look) { NSLog(@"%@", error); return 1; }
+        id<MTLCommandBuffer> lookCommand = [g.queue commandBuffer];
+        id<MTLComputeCommandEncoder> lookEncoder = [lookCommand computeCommandEncoder];
+        [lookEncoder setComputePipelineState:look];
+        [lookEncoder setBuffer:suns offset:0 atIndex:0];
+        [lookEncoder setBuffer:looks offset:0 atIndex:1];
+        [lookEncoder dispatchThreads:MTLSizeMake(2 * pearl::film::sunPresets, 1, 1) threadsPerThreadgroup:MTLSizeMake(1, 1, 1)];
+        [lookEncoder endEncoding];
+        [lookCommand commit];
+        [lookCommand waitUntilCompleted];
+        bool held = lookCommand.status == MTLCommandBufferStatusCompleted;
+        for (int i = 0; i < pearl::film::sunPresets; ++i) {
+            const F4 *w = static_cast<const F4*>(looks.contents) + 2 * i;
+            const Look& d = documented[i];
+            std::printf("     preset %d midday %.4f clear %.4f; haze (dust %.3f) %.4f %.4f; golden %.2f\n",
+                        i, w[0].x, w[0].y, w[1].z, w[1].x, w[1].y, w[0].w);
+            auto close = [](float a, float b) { return std::fabs(a - b) < .001f; };
+            held = held && w[0].z == 0 && w[1].z > 0 && w[1].z < .6901f && close(w[0].x, d.midday) && close(w[0].y, d.clear)
+                   && close(w[1].x, d.hazeMidday) && close(w[1].y, d.hazeClear) && (w[0].w == 1.f) == (i == 1 || i == 2);
+        }
+        check(held, "haze and low-sun presets get the documented share of the response");
+
+        // 4. Normal range at a clear midday (sun.y .9, no dust) on unit inputs.
         const F4 one{1, 1, 1, 0}, zero{0, 0, 0, 0};
         std::vector<Case> unit;
         for (unsigned m : {Leaves, Asphalt, Stucco, Pavers}) {
@@ -148,7 +186,7 @@ int main(int argc, char** argv) {
         }
         check(bounded, "albedo in [0,1.38], direct never darkened (at most x2.49 + 1), indirect in [x0.75, +0.057]");
 
-        // 4. Continuity in sun height: no step anywhere from horizon to zenith.
+        // 5. Continuity in sun height: no step anywhere from horizon to zenith.
         std::vector<Case> ramp;
         for (unsigned m : {Leaves, Asphalt, Stucco, Pavers})
             for (int i = 0; i <= 2000; ++i) {
@@ -162,7 +200,7 @@ int main(int argc, char** argv) {
         std::printf("     largest step per 0.000525 of sun.y: %.4f\n", jump);
         check(jump < .004f, "continuous in sun height");
 
-        // 5. Canopy against its own shade and against dark ground at a midday
+        // 6. Canopy against its own shade and against dark ground at a midday
         // sun (sun.y .9): shader-shaped solar and a half-open canopy sky.
         const F4 leafAlb{.22f, .34f, .12f, 0}, solar{1.64f * 1.86f, 1.416f * 1.86f, 1.04f * 1.86f, 0};
         F4 lit{solar.x * .7f, solar.y * .7f, solar.z * .7f, 0}, shade{lit.x * .024f, lit.y * .024f, lit.z * .024f, 0};

@@ -194,7 +194,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
       if (s <= pd::kStart || s >= pd::kEnd) bad |= 1;
       if (!c.w.onLand(q) || c.w.inWater(q)) bad |= 2;
       if (c.w.pathClear(q, 8.f) <= .5f) bad |= 4;
-      if (c.w.buildings.clear(q, 3.f) <= 1.f || c.w.roadClearAny(q) <= 3.f || c.carNear(q)) bad |= 8;
+      if (c.w.buildings.clear(q, 3.f) <= 1.f || c.w.roadClearAny(q) <= 3.f) bad |= 8;
       for (const LandscapeSolid& o : c.solids)
         if (len2(q - xz(o.p)) < (o.radius + .22f + .5f) * (o.radius + .22f + .5f) && len2(xz(in.p) - xz(o.p)) > 1e-6f) bad |= 16;
       for (const auto& t : pd::kPalms) if (len2(q - xz(f.at(t.s, t.d))) < 2.5f * 2.5f) bad |= 32;
@@ -271,7 +271,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
     Vec3 lo, hi; Geo::bounds(scene.meshes[ids[0]], lo, hi);
     const float sy = (t.peak - q.y) / hi.y, yaw = t.yawDeg * PI / 180.f;
     if (!clear || !c.w.onLand(p) || c.w.inWater(p) || c.w.pathClear(p, 8.f) < r + .4f || c.w.roadClearAny(p) < 6.f ||
-        c.w.buildings.clear(p, 3.f) < 2.f || c.carNear(p) || !c.canopyClear(c.palmReach[size_t(t.stock)], p, yaw, t.width, sy)) {
+        c.w.buildings.clear(p, 3.f) < 2.f || !c.canopyClear(c.palmReach[size_t(t.stock)], p, yaw, t.width, sy)) {
       g_pd.vetoed.push_back(int(i)); continue;
     }
     const Vec3 scale{t.width, sy, t.width};

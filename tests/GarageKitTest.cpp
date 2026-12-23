@@ -1,3 +1,4 @@
+#include "GarageDoors.hpp"
 #include "Geo.hpp"
 #include "Map.hpp"
 #include "Motion.hpp"
@@ -165,6 +166,42 @@ struct Survey {
     }
 };
 
+// Follow every approach with the car. Four stubs end short of the wall, so
+// the carriageway does not cut it and only the shared doorway can.
+void drive(Motion& motion,const MapData& map) {
+    auto doors=garagedoors::stubs(map);
+    require(doors.size()==4,"stubs that end short of a garage");
+    motion.setTrafficDensity(0);
+    int blocked=0;
+    float furthest=0;
+    for (auto& a:approaches) {
+        float gap=0;
+        for (auto& d:doors) if (d.plot==a.plot && d.road==a.road) gap=d.gap;
+        furthest=std::max(furthest,gap);
+        const float yaw=a.degrees*std::numbers::pi_v<float>/180;
+        const Vec3 start{a.x,0,a.z},ahead=forward(yaw);
+        // The mapped end is 10.5 m on. Take the bumper 0.75 m through the wall. Two approaches enter beside a corner,
+        // where the wall round it stops the car a little farther in.
+        const float goal=10.5f+gap+.75f-2.475f;
+        motion.reset(start,yaw);
+        float gone=0;
+        for (int i=0;i<10*120 && gone<goal && !motion.telemetry().hits;++i) {
+            Controls c;
+            c.throttle=motion.player().speed<4 ? .4f : 0;
+            motion.step(1.f/120,c);
+            Vec3 d=motion.player().p-start;
+            d.y=0;
+            gone=dot(d,ahead);
+        }
+        if (gone>=goal && !motion.telemetry().hits) continue;
+        std::cerr<<"  approach "<<a.road<<" into "<<a.plot<<" stopped after "<<gone<<" of "<<goal<<" m\n";
+        ++blocked;
+    }
+    std::cout<<std::size(approaches)<<" approaches driven, "<<doors.size()<<" short stubs up to "<<furthest
+             <<" m from the wall, "<<blocked<<" blocked\n";
+    require(!blocked && furthest>3.2f,"an open doorway stops the car");
+}
+
 // Check the five rooftop fits in the presence of the neighbouring towers.
 // Leave water belonging to other district kits outside this survey.
 void roofs(const MapData& map) {
@@ -247,6 +284,7 @@ int main() try {
              <<s.parked<<" parked, "<<s.tyres<<" contacts, "<<s.missing<<" unsupported, "<<s.bodies<<" obstructed\n";
     require(plots==14 && s.approachCount==25 && s.rays==870 && s.parked>2200 && s.tyres==s.parked*4,"garage coverage");
     require(!s.hits && !s.missing && !s.bodies,"obstruction or missing tyre support");
+    drive(motion,map);
     roofs(map);
     std::cout<<"Five surveyed pool decks in full Districts\n";
 } catch (const std::exception& e) {

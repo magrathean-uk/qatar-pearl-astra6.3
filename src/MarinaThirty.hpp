@@ -2,6 +2,7 @@
 // Private to Districts.cpp. The two mouths of the porte-cochère and the
 // stepped shop line behind the arcades share the inbound driver's frame.
 #include "DistrictsRoofs.hpp"
+#include "SolidShapes.hpp"
 
 namespace pearl::districts::thirty {
 
@@ -416,6 +417,12 @@ struct Assembly {
         scene.objects.push_back({ids[0],axes.world(p),axes.yaw+angle,scale,white,0,range});
         scene.objects.push_back({ids[1],axes.world(p),axes.yaw+angle,scale,white,range,16000});
     }
+    // The model stands with its front on the wall line. The plinth is
+    // centred 32 cm behind it and carries the contact at bumper height.
+    void column(Vec3 p,float angle) {
+        put(pier,p,angle);
+        solid::post(scene,axes.world(p+forward(angle)*.32f),.55f,5.f);
+    }
     void bay(Pair ids,Vec3 a,Vec3 b,float span) {
         Vec3 d=b-a;
         put(ids,(a+b)*.5f,std::atan2(d.z,d.x),length(d)/span);
@@ -458,7 +465,7 @@ inline Ring promenade(Assembly& kit,Geo& shell,float side,Vec3 end) {
         front.push_back(p);
         back.push_back(q);
         walk.push_back(dir*15.52f);
-        kit.put(kit.pier,p,pi-side*a);
+        kit.column(p,pi-side*a);
         if (i) {
             facing(kit.archway,front[i-1],p,5);
             facing(kit.windows,front[i-1],p,5);
@@ -509,8 +516,16 @@ inline void passage(Assembly& kit,Geo& shell) {
             float z=a+step*i;
             sideBay(kit.archway,5.86f,z,5);
             sideBay(i==1?kit.cafe:kit.shopfront,half,z,6);
-            if (i) kit.put(kit.pier,{s*5.86f,0,z},s*pi*.5f);
+            if (i) kit.column({s*5.86f,0,z},s*pi*.5f);
         }
+        // The mapped outline is solid across the two mouths only. Follow
+        // the shop fronts and the returns of both portals inside it.
+        constexpr float jamb=5.54f, plinth=.5f;
+        Ring wall;
+        for (Vec3 p:{Vec3{half,0,throat-plinth},{jamb,0,throat-plinth},{jamb,0,a},{half,0,a},
+                     {half,0,b},{jamb,0,b},{jamb,0,street+plinth},{half,0,street+plinth}})
+            wall.push_back(kit.axes.world({s*p.x,0,p.z}));
+        solid::walls(kit.scene,wall,gallery,false);
         // Stone haunch above the side arches, soffit beneath the gallery.
         Vec3 l{s*5.86f,0,a},r{s*5.86f,0,b};
         if (s<0) std::swap(l,r);

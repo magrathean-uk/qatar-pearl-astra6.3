@@ -85,8 +85,15 @@ texture reads. Only tagged near trim pays.
   meshes and the LC300 carry none; table planes and seats are ordered.
 * Metal fixture, Mac only, no app:
   `hostload run --pool xcode --wait 300 --strict --label pearl-trafficglass -- bash tests/native-trafficglass.sh`.
-  Renders every style parked and moving from five views, checks the driver
-  appears only when moving, the far seat does not change with occupancy,
-  headrests read against the far window, the cabin is brighter than the same
-  panes untagged, and that the LC300 frames are bit-identical with and
-  without the traffic hooks. It prints the frame directory.
+  Renders every style parked and moving from five views (side, quarter, rear,
+  front and street). In every view the parked car must differ from the same
+  car with untagged panes, so a missing cabin fails from any direction. The
+  driver must appear only when moving in the side, quarter and front views.
+  The far seat (side) and the passenger headrest (front) must not change with
+  occupancy. From the side the headrests must read against the far window and
+  the cabin must be brighter than the untagged panes. The moving cars in the
+  rear and street views are pictures for inspection only: the headrest hides
+  most of the driver from behind, and in the street view the A pillar of
+  several styles stands in front of him.
+  The LC300 frames must be bit-identical with and without the traffic hooks.
+  The fixture prints the frame directory.

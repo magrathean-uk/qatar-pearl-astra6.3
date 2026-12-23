@@ -234,9 +234,7 @@ void clearances(const Scene& scene,const MapData& map) {
     Motion motion;
     motion.init(map);
     check(motion.setRoadBarriers(scene.barriers)==scene.barriers.size(),"all planter and cascade contacts accepted");
-    std::vector<Vec3> cars;
     for(auto& car:motion.parked()) {
-        cars.push_back(car.pose.p);
         if(length(car.pose.p-mz::island)>53) continue;
         auto dim=carDims(car.style);
         Box b;
@@ -245,7 +243,6 @@ void clearances(const Scene& scene,const MapData& map) {
         b.hi.y+=3;
         parked.push_back(b);
     }
-    landscapeAvoid(cars);
     Scene site;
     buildLandscape(site,map);
     for(auto& f:worldFixtures(map)) if(length(f.p-mz::island)<53)

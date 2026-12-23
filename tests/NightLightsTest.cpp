@@ -11,6 +11,7 @@
 #ifdef NIGHT_TEST_SCENE
 #include "Map.hpp"
 #include "Motion.hpp"
+#include "Vehicles.hpp"
 #include "World.hpp"
 #endif
 
@@ -259,7 +260,7 @@ void realScene() {
     std::vector<TrafficCar> cars;
     for (uint32_t k=0; k<kCarStyles; ++k) cars.push_back({{{float(k),5,1}},k,true,k+1});
     Frame frame;
-    drawVehicles(frame,fleet,{},cars,true);
+    vehicles::drawVehicles(frame,fleet,{},cars,true,vehicles::WheelGround{});
     CHECK(frame.dynamic.size()>cars.size());
     s.objects.insert(s.objects.end(),frame.dynamic.begin(),frame.dynamic.end());
     identical(lights,collectNightLights(s));

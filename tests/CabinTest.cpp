@@ -76,6 +76,29 @@ static void sightLines(const Scene& sc, const Fleet& fl) {
   }
 }
 
+// Speed readout in the ordinary forward view: every digit and the letter whole, inside the picture, hidden by nothing.
+static void readout(const Scene& sc, const Fleet& fl) {
+  Pose p; p.speed = 128 / 3.6f;
+  for (float fov : {54.f, 50.f}) {
+    const int W = 1280, H = 720; Frame f; f.camera.p = kEye; f.camera.fov = fov * PI / 180.f;
+    drawVehicles(f, fl, p, {}, true, WheelGround{});
+    vehview::Image all(W, H);
+    for (size_t k = 0; k < f.dynamic.size(); k++) vehview::draw(all, sc.meshes[f.dynamic[k].mesh], f.dynamic[k], f.camera, float(W) / H, int(k));
+    int cells = 0;
+    for (size_t k = 0; k < f.dynamic.size(); k++) {
+      const uint32_t m = f.dynamic[k].mesh; if (m < fl.extra[kDigit] || m >= fl.extra[kGear] + 3) continue;
+      vehview::Image one(W, H); vehview::draw(one, sc.meshes[m], f.dynamic[k], f.camera, float(W) / H, int(k));
+      int alone = 0, seen = 0, y0 = H, y1 = -1;
+      for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { size_t i = size_t(y) * W + x; if (one.obj[i] != int(k)) continue; alone++; seen += all.obj[i] == int(k); y0 = std::min(y0, y); y1 = std::max(y1, y); }
+      cells++;
+      CHECK(alone > 40 && seen == alone, "%.0f deg: readout cell %d shows %d of %d px", fov, cells, seen, alone);
+      CHECK(y1 < H - 4 && float(y1 - y0 + 1) / H > 0.032f, "%.0f deg: readout cell %d rows %d-%d of %d", fov, cells, y0, y1, H);
+      CHECK(y0 > int(0.89f * H), "%.0f deg: readout cell %d rises to row %d, into the road view", fov, cells, y0);
+    }
+    CHECK(cells == 4, "%.0f deg: three digits and the letter (%d)", fov, cells);
+  }
+}
+
 static void pillarsMeetRoof(const Mesh& m) {
   for (float sx : {-1.f, 1.f}) {
     Vec3 top{sx * 0.82f, 1.915f, -0.14f}, foot{sx * 0.95f, 1.335f, -0.69f}; float dRoof = 1e9f, dFoot = 1e9f;
@@ -143,7 +166,7 @@ int main(int argc, char** argv) {
   validMesh(cab, "cabin", 45000); validMesh(wheel, "steering wheel", 9000);
   for (const Vertex& v : wheel.v) if (v.u >= 2.f && v.u < 3.f && (v.mat == Leaves || v.mat == Sign)) { CHECK(false, "atlas UV on the wheel"); break; }
   for (const Vertex& v : cab.v) if ((v.mat == Leaves || v.mat == Sign || v.mat == Facade)) { CHECK(false, "atlas material in the cabin"); break; }
-  sightLines(sc, fl); pillarsMeetRoof(cab); mirrorTags(cab);
+  sightLines(sc, fl); readout(sc, fl); pillarsMeetRoof(cab); mirrorTags(cab);
   if (argc > 1) {
     std::string dir = argv[1];
     struct Shot { const char* name; float fov, yaw, pitch; } shots[] = {{"front54", 54, 0, 0}, {"front50", 50, 0, 0}, {"down", 54, 0, -0.45f},

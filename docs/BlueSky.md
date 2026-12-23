@@ -11,7 +11,7 @@ Press B in bright daylight for a cloudless Gulf sky. The standard sky is the def
   `--benchmark` and `--shots` runs. A manifest line inherits it from the
   command line or sets it for itself; a later line without it (and without a
   command-line `--blue-sky`) starts on the normal sky.
-- B is remembered through H, N, L and the Delete restart. It shows only on a
+- B is remembered through H, N, L, Delete and Shift-Delete. It shows only on a
   clear day: marine haze (H) hides it, night (N) hides it, and the low L
   presets hide it through the existing clear-day gate
   (`smoothstep(.19, .36, sun.y)`). The sun, haze and night stay independent;
@@ -56,5 +56,5 @@ A separate native check paired five views per condition with the option on and o
   removed).
 - tests/native-driverinput.mm (full gate): B toggles once, ignores repeats and
   Command-B, keeps haze, night, sun, camera and drive, survives H, N, every L
-  preset and Delete; `--blue-sky` runs start blue and the next run without
+  preset and Shift-Delete; `--blue-sky` runs start blue and the next run without
   it resets.

@@ -15,7 +15,7 @@ namespace pearl::drivelamp {
 constexpr int64_t kWay = 1258955844;
 // The seat the generic rule gives on the current survey, and how far a recomputed seat may differ and still be it.
 constexpr float kSeatX = -2036.763f, kSeatZ = 436.032f, kMatch = 0.25f;
-// Roads cross-section beside a plain service way (Roads.cpp kKerbW and paveFor): kerb 0.24 m, then 1.5 m paving.
+// Roads cross-section beside a plain service way (Roads.cpp kKerbW and pavementOf): kerb 0.24 m, then 1.5 m paving.
 constexpr float kKerbW = 0.24f, kPave = 1.5f;
 // Pole foot radius (tryLamp solid) and the paving kept behind it.
 constexpr float kFoot = 0.22f, kInset = 0.07f;

@@ -11,7 +11,7 @@
 //    standing wait cycle, and that driver's sweep is blocked by the car now (the 0.35 m test easeBack uses);
 //  - at the end pose that driver's sweep clears the car with the 0.4 m withdrawal margin;
 //  - every pose up to the end keeps the full 0.3 m planning cushion from every other car and the Cruiser, stays
-//    short of the lane's end trim and at the car's height.
+//    at the car's height and its nose short of the give-way line (the lane's end without a turn ahead).
 // bendReliefStep moves it at 1 m/s like a withdrawal, with the same per-step 0.1 m box and sweptBlocker check; any
 // refusal ends the crawl where it is. No ids, places or seeds appear in the rule.
 static constexpr float kReliefMax = 1.5f;    // m: longest crawl forward
@@ -20,6 +20,16 @@ static constexpr float kReliefStep = 0.25f;  // m between planned poses
 std::tuple<V2, float, float> reliefPose(const Car& c, float x) const {
   Smp sm = sampleAt(paths[c.path], c.s + x);
   return {sm.p + perp(sm.t) * c.lat, yawOf(sm.t), sm.h};
+}
+
+// Furthest place of the car's centre. outTrim belongs to connectors, so the lane's line comes from the turn ahead: the
+// nose stays behind the give-way line and the centre short of the turn. On a link shorter than a car the nose is past
+// the line already. There it may use the whole link, because that crawl is what opens the junction it stands in.
+float reliefLimit(const Car& c) const {
+  const Path& lane = paths[c.path];
+  if (c.nextConn < 0) return lane.len - c.hl;
+  const float line = lane.len - lane.stopTrim - c.hl;
+  return c.s < line + 0.05f ? std::min(line, lane.len - paths[c.nextConn].inTrim) : lane.len;
 }
 
 void bendReliefPlan(int self) {
@@ -39,7 +49,7 @@ void bendReliefPlan(int self) {
   if (partner < 0) return;
   const float step = meetingStep(cars[partner], c);
   for (float x = kReliefStep; x <= kReliefMax + 1e-4f; x += kReliefStep) {
-    if (c.s + x > lane.len - lane.outTrim) return;
+    if (c.s + x > reliefLimit(c)) return;
     auto [p, yaw, h] = reliefPose(c, x);
     if (std::fabs(groundAt(p) - h) > 1.3f || std::fabs(h - c.h) > 1.3f) return;
     if (!reverseClear(self, mkObb(p, yaw, c.hl + 0.3f, c.hw + 0.3f), h)) return;
@@ -57,14 +67,14 @@ template <class Grid> bool bendReliefStep(int self, float dt, const std::vector<
   c.speed = 0; c.acc = 0; c.braking = false;
   const float mv = std::min(c.creepLeft, 1.0f * dt);
   auto [next, yaw, h] = reliefPose(c, mv);
-  if (c.s + mv > paths[c.path].len - paths[c.path].outTrim ||
+  if (c.s + mv > reliefLimit(c) ||
       !reverseClear(self, mkObb(next, yaw, c.hl + 0.1f, c.hw + 0.1f), h) || sweptBlocker(self, next, yaw, h, B, grid) >= 0) {
     c.creepLeft = 0; c.braking = true; c.decT = 0;
     return true;
   }
   c.creepLeft -= mv; c.s += mv;
   if (c.creepLeft <= 1e-4f) c.creepLeft = 0;
-  c.spin = std::fmod(c.spin + mv / RW, 2 * PI);
+  c.spin = std::fmod(c.spin + mv / wheelRadius(c.style), 2 * PI);
   c.p = next; c.h = h; c.yaw = yaw;
   return true;
 }

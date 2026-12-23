@@ -30,7 +30,7 @@ The road half-widths include the eastbound shoulder on 151542337 (3.85 m) and th
 
 ## Integration
 
-`src/BoulevardMedian.hpp` is private to Landscape.cpp. It matches the four road traces, including the slip survey datum, and checks their lane and surface tags. The two slip controls change the speed limit or the spelling of a numeric width. Both keep the median. Ground, road, walk, crossing, building, water, parking, parked car, nearby fixture and low canopy checks can veto individual palms.
+`src/BoulevardMedian.hpp` is private to Landscape.cpp. It matches the four road traces, including the slip survey datum, and checks their lane and surface tags. The two slip controls change the speed limit or the spelling of a numeric width. Both keep the median. Ground, road, walk, crossing, building, water, parking, nearby fixture and low canopy checks can veto individual palms.
 
 The pass runs after thinning and skyline emission. It instances date stocks 4 and 1 and fan stocks 2 and 3 with the opposite lawn's overlapping distance bands of 0–26, 23–88 and 82–680 m. It adds one `PalmTrunk` solid per palm. No renderer, public interface, runtime file or additional mesh is required.
 

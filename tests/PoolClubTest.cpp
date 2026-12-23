@@ -89,9 +89,14 @@ int main(int argc, char** argv) {
     float a = p.a0 + (p.a1 - p.a0) * t;
     check(deck(roundU + r * std::cos(a), roundV + r * std::sin(a), .3f), "sail over the deck");
   }
-  // Pavilion footprints and gate as briefed.
+  // Pavilion footprints as briefed.
   check(hall.u0 == 38 && hall.u1 == 50 && hall.v0 == -10.5f && hall.v1 == 18 && hut.u0 == -37 && hut.u1 == -27, "footprints");
-  check(ps::contains(gateU0, gateV - .06f) && ps::contains(gateU1, gateV - .06f), "gate inside the fence line");
+  // PoolFence draws the gate at v -12. Nothing of the hut may stand in front of its awning.
+  { float front = 0;
+    for (auto& o : scene.objects) if (o.mesh == 2 || o.mesh == 3)
+      for (auto& v : scene.meshes[o.mesh].v) front = std::min(front, ps::local(place(o, v.p)).z);
+    std::printf("hut front at v %.2f\n", front);
+    check(front < -10.5f && front > -11.4f, "one gate only, the one in the fence"); }
   std::printf(failures ? "poolclub FAILED %d\n" : "poolclub ok\n", failures);
   return failures ? 1 : 0;
 }

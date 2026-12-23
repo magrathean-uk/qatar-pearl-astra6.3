@@ -31,6 +31,5 @@ bool circleMeter(const Drv& d, int conn, float brake, float& stop) const {
   float earlier = stop - HL - kStandstillGap;
   if (earlier - d.hl < brake) return false;
   stop = earlier;
-  whyDbg = 3;  // ring metered, so existing checks can drain it via a free exit
   return true;
 }

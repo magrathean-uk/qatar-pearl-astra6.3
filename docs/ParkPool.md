@@ -23,5 +23,5 @@ Inside the site the probe answers before the other layers: Pool +.045 on the wat
 
 ## Caveats
 - The water is its own mesh with Water material, outside Terrain's lagoon/sea water meshes and their stats.
-- The renderer's planar mirror uses a single plane height (`sun.w`); this pool, like the existing pools and lagoons, reflects against that plane.
+- The renderer's planar mirror uses a single plane height (`sun.w`), the sea at -1.50. This pool, like the other pools, fountains and lagoons, stands above it and traces its reflection on screen instead. Anything outside the frame is replaced by the sky.
 - The base park grass still runs under the site; the deck sits 16.5 cm above it and the water 10 cm, so there is no depth fight.

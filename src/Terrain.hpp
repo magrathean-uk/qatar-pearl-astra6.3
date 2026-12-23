@@ -2,7 +2,7 @@
 // Terrain layer (docs/Terrain.md): base land, sea, canal cuts, shore walls, rock armour, beaches, breakwaters, landuse
 // ground, explicit footpaths, path-only footbridges and canal railings. Portable C++20.
 // buildTerrain(Scene&, const MapData&) is declared in World.hpp. This header adds a stats variant, a ground probe for
-// other layers (StreetLife boats, Landscape planting) and the instanced templates for tests.
+// tests and the coast bake (tools/coast), and the instanced templates for tests. No layer of the app reads the probe.
 #include "World.hpp"
 #include <memory>
 #include <string>
@@ -17,20 +17,25 @@ struct TerrainStats {
   size_t paths = 0, areas = 0, footbridges = 0, railPanels = 0, piers = 0, rocks = 0, balusters = 0;
   float coastKm = 0, quayKm = 0, railKm = 0, pathKm = 0;
   std::vector<std::string> notes;
+  std::vector<std::string> rejected;  // surveyed features that do not match this map, with the reason; also in notes
 };
 // Same as buildTerrain, returns counts. Appends meshes and instances, never touches existing entries.
-TerrainStats buildTerrainStats(Scene&, const MapData&);
+TerrainStats buildTerrainStats(Scene&, const MapData&, const RoadFootprint* roads = nullptr);  // without roads it makes its own
+void buildTerrainOn(Scene&, const MapData&, const RoadFootprint&);  // buildTerrain on a road footprint that already exists
 
-// What the terrain puts at a point (no roads or buildings). Built once from the map, immutable, thread-safe to query.
+// The topmost ground that the terrain draws at a point: water and trenches first, then the surveyed gardens, footpaths
+// and land use from the highest layer down. No roads, buildings, copings, railings, bridges or planting. Off the land it
+// answers Sea even where a path or a lawn is drawn past the coastline. Built once from the map, immutable, thread-safe.
 enum class Ground : uint8_t { Sea, Canal, Lagoon, Pool, Land, Paved, Grass, Beach, Trench };
 class TerrainField {
  public:
   explicit TerrainField(const MapData&);
   ~TerrainField();
   Ground kind(float x, float z) const;
-  float height(float x, float z) const;        // surface height of kind() (sea and canals -1.5)
+  float height(float x, float z) const;        // surface height of kind() (sea and canals -1.5, a trench -6.1)
   bool water(float x, float z) const;          // Sea, Canal, Lagoon or Pool
   bool sea(float x, float z) const;            // sea-level water (Sea or Canal): boats, pontoons
+  bool beach(float x, float z) const;          // mapped beach on dry land, whatever is laid over it
  private:
   struct Impl;
   std::unique_ptr<Impl> m;

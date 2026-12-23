@@ -215,6 +215,10 @@ void sceneChecks(id<MTLDevice> gpu,id<MTLTexture> target,const std::string& out)
         check(r.init(gpu,format,out+"/"+pack),"renderer init");
         return (gpu.currentAllocatedSize-before)/1048576.0;
     };
+    // The first renderer of a process also pays for what Metal allocates once, some
+    // 5 MiB of pipelines and heaps. Pay that before the first pack is measured.
+    Renderer first;
+    make(first,"none");
     Renderer native,legacy,none;
     double mNative=make(native,"native"),mLegacy=make(legacy,"legacy"),mNone=make(none,"none");
     check(mNative-mNone<95,"native pack adds under 95 MiB");

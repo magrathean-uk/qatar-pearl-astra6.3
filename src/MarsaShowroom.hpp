@@ -2,6 +2,7 @@
 // The projecting motor gallery on Street 110. Private to Districts.cpp.
 // Looking from the carriageway, local +x runs to the right (west), +z out.
 #include "MarsaShopfront.hpp"
+#include "SolidShapes.hpp"
 #include "Street110.hpp"
 
 namespace pearl::districts::showroom {
@@ -404,6 +405,10 @@ void build(Scene& scene,const MapData& map,const Way& w,const Ring& ring,Store s
     Geo main;
     shell(main);
     scene.objects.push_back({main.finish(scene),p,yaw,{1,1,1},{1,1,1},0,16000});
+    // The mapped arcade wall lies behind the glass and ends 13.6 m short of
+    // the west return. The wing needs an outline of its own, on the nosing.
+    constexpr float nosing=.124f;
+    solid::walls(scene,{p+z*nosing,p+x*end+z*nosing,p+x*end+z*rear,p+z*rear},low);
     auto parts=store(scene,{detail(true),detail(false)});
     scene.objects.push_back({parts[0],p,yaw,{1,1,1},{1,1,1},0,112});
     scene.objects.push_back({parts[1],p,yaw,{1,1,1},{1,1,1},112,305});

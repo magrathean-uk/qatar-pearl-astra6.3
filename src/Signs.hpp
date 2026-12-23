@@ -33,10 +33,11 @@ struct Stats {
 struct SpawnPose { float x, z, yawDeg; };
 extern const SpawnPose kSpawns[10];
 
-std::vector<Placement> planSigns(const MapData&);
+std::vector<Placement> planSigns(const MapData&, const RoadFootprint* roads = nullptr);  // without roads it makes its own
 Mesh makeTemplate(const std::string& key);
 std::vector<Obstacle> obstacles(const std::vector<Placement>&);
 Stats buildSignsStats(Scene&, const MapData&);
+Stats buildSignsStats(Scene&, const std::vector<Placement>& plan);
 
 // Atlas helpers (UV rect of a named panel, inset by the bleed margin). Returns false if the panel is missing.
 bool panelUV(const std::string& name, float& u0, float& v0, float& u1, float& v1, float insetPx = 4.f);

@@ -25,7 +25,9 @@ whose end pose clears the waiting driver's sweep with the 0.4 m withdrawal margi
 on a lane (not a connector), not backing, crawling, passing or giving way; a standing driver (idle >= 1 s, not on
 this lane or entering/leaving it) waits on it inside a standing wait cycle and its sweep is blocked by the car now
 (the 0.35 m test easeBack uses to pick a partner); every planned pose keeps the full 0.3 m cushion from every other
-car and the Cruiser (reverseClear with no exemptions), stays short of the lane's end trim and at the car's height.
+car and the Cruiser (reverseClear with no exemptions), stays at the car's height and keeps the nose short of the
+give-way line (`reliefLimit`; the lane's end when no turn is chosen), so a crawl never enters a junction without the
+yield check. On a link shorter than a car the nose is past the line already; there the crawl may use the whole link, as `check-bridgewait` needs.
 `bendReliefStep` moves it at 1 m/s like a withdrawal with the same per-step 0.1 m box and sweptBlocker; any refusal
 ends the crawl where it stands. No ids, lanes, places, seeds, timeouts or player special cases.
 
@@ -37,7 +39,7 @@ Replay of the recorded 953.025 s snapshot (10 cars placed within 0.000 m of the 
 - Remedy: 1173 backs 11.00 m, 1161 crawls 0.75 m (from 3.49 s), 1162 leaves 5032 at 13.10 s, queue does not
   reform, Cruiser moves 12.0 m, 0 hits, minimum car gap 0.398 m, Cruiser gap 0.661 m.
 - Unit cases on the post-withdrawal arrangement: plan 0.75 m; refused when the leader ahead is inside the cushion,
-  the car rolls, has stood under 4 s or backs, the partner rolls, there is no wait cycle, nobody waits on the car,
+  the car stands at its give-way line, rolls, has stood under 4 s or backs, the partner rolls, there is no wait cycle, nobody waits on the car,
   or the Cruiser stands in the cushion ahead.
 
 ## Not covered

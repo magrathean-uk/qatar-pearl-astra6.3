@@ -55,6 +55,7 @@ Emulates `collect` exactly on the built road layer (render::place, render::bound
 
 ## Caveats
 * Points with no far surface at all (junction aprons, islands and other detail-only pieces, 4341 samples) still end at
-  their own detail range; that is not a handoff and is reported, not asserted.
+  their own detail range; that is not a handoff, and the cameras skip them. The count is a ceiling (`kFarless`), so a
+  street or chunk that loses its far mesh fails, with the emptiest 60 m cells listed.
 * Markings (650 m) and decals (260 m) keep their fixed ranges.
 * Visual check here was a software render only; the native comparison is the lead's.

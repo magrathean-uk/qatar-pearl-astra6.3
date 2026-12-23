@@ -12,14 +12,15 @@ The street field was baked to a flat datum. The current frame contract has no lo
 
 ## Small native probes
 
-Build a test resource directory containing `Pearl.metallib`, `textures/`, and optionally `sky/`, then compile `tests/check-metal-native.mm` with `src/Renderer.mm` and the frameworks listed in `Renderer.hpp`. Under the Mac Xcode gate, run the resulting binary with a resource path followed by:
+`tests/native-metal.sh` builds `tests/check-metal-native.mm` with `src/Renderer.mm` and runs every mode below, each with its own resource folder. It is part of the release gate ([NativeChecks.md](NativeChecks.md)); `bash tools/native-fixtures.sh metal` runs it alone. Without a mode the binary is a general smoke check of the renderer: sky, a red box, a crowd of boxes, 720p and 4K frames, moving water and a drawable. For a single mode, pass a resource folder with `Pearl.metallib` and, where the mode needs them, `textures/` and `sky/`, followed by:
 
 - `--illumination output.png`: real-material canopy, cast-shadow, interior pane, glass, asphalt and grass; compares cutout, solid and absent foliage.
 - `--mirror-test output.png`: cutout and solid canopy reflection comparison.
-- `--sky output.png`: looks towards the current sun.
-- `--fallback output.png`: renders the fixture without optional assets.
+- `--sky output.png`: looks towards the current sun and fails only if the frame has a single colour.
+- `--fallback output.png`: renders the fixture without optional assets and fails if the renderer does not start or the frame has a single colour.
 - `--field-test resource-dir-without-streets output.png`: compares the actual field with its missing-file fallback.
-- `--sign-test output.png`: expects a test `Sign.png` with red above blue and verifies orientation and colour. It is not a test of the eventual production artwork.
+- `--sign-test build-dir output.png`: writes a test `Sign.png` with red above blue into `build-dir` and verifies orientation and colour. It is not a test of the production artwork.
+- `--probe-field-test build-dir`: see [Street reflection field](#street-reflection-field).
 
 The fixture tests are focused images and pixel-difference checks, not a full-scene art review, a proof of reflection quality at all distances, or a GPU performance benchmark. A 960×540 Mac probe of the supplied textures measured 9,267 changed canopy pixels for cutout and 18,559 for solid, with 17,824 and 43,268 changed ground pixels respectively. The 320×180 field on/off probe measured 24,253 changed pixels and a mean absolute RGB delta of 0.841/255. The synthetic sign read RGB 230/26/23 above and 27/26/222 below. Real-world visual review remains necessary.
 
@@ -29,7 +30,7 @@ A complete `sky/probes.prb` is optional. Invalid, missing and partial fields use
 
 The field is an approximate, static panorama, not parallax-correct geometry. It cannot represent moving vehicles by itself and is deliberately faded off distant windows, which would otherwise reflect the camera's street location. The field is anchored to road positions and only contributes where its recorded coverage is nonzero. Use the final, complete, sun-matched bake for visual validation; the partial trial must not be shipped.
 
-`--probe-field-test build-dir` on the native Metal fixture writes a synthetic full, partial and invalid field in an isolated build directory and checks matched-sun material changes, no-file fallbacks, distant/raised surfaces, handover continuity, and a moving object. It exercises overhead and screen-space paths together; it does not independently prove that the moving change came from an SSR hit. The solid-colour test atlas is deliberately artificial and is not a substitute for reviewing the final scene.
+`--probe-field-test build-dir`, also run by `tests/native-metal.sh`, writes a synthetic full, partial and invalid field in an isolated build directory and checks matched-sun material changes, no-file fallbacks, distant/raised surfaces, handover continuity, and a moving object. It exercises overhead and screen-space paths together; it does not independently prove that the moving change came from an SSR hit. The solid-colour test atlas is deliberately artificial and is not a substitute for reviewing the final scene.
 
 Screen-space occlusion uses screen-position-based jitter and nearest-depth samples, and the existing LOD visibility bands switch at hard distance thresholds. Both are plausible sources of motion shimmer or popping; this is an inspection finding, not a measured attribution. No temporal filter is added here.
 

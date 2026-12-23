@@ -90,7 +90,7 @@ std::vector<Instance> place(Ctx& c, Scene& sc) {
     return s < -90 ? .085f : .21f;
   };
   auto free = [&](V2 p, float margin) {
-    return !c.carNear(p) && c.groundOk(p, margin, -1, .45f, .2f, true) && c.w.crossDist(p) > 3;
+    return c.groundOk(p, margin, -1, .45f, .2f, true) && c.w.crossDist(p) > 3;
   };
 
   // Crown top in world metres (leaf tips above the last tracked points),

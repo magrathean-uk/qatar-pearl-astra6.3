@@ -17,6 +17,8 @@ The approved native views (k1034262493A to F), `hayrLane22.jpg` and the north-up
 * The generic build restarted both kerbs after the false opening. Rows from the node on keep that restart's wear phase, so the kerbs beyond the site keep their exact tint.
 * Travel left (median): the widened walk would have crossed the southbound carriageway's walk by up to 0.23 m. Each straight walk panel between sections is held under that walk's rear line, 2 mm clear. The walk narrows to 1.77 m at the node and is back to 2.0 m by 5.7 m on. The two walks meet with a joint of 3 cm or less at the node. Past the node the planted joint widens with the receiving kerb, as it does further along.
 
+Other joins of two widths use [LaneJoins](LaneJoins.md), which leaves this one alone.
+
 No map, Motion, traffic, lane count or public API changes. The two LaneFlare sites are unaffected.
 
 ## Linux measurements

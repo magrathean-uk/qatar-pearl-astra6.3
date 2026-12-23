@@ -1,7 +1,7 @@
 #pragma once
 // Five measured hands-free starts (docs/DriveStarts.md): the single source of
 // their keys, flags and points. CaptureOptions.hpp turns a start into exactly
-// the Options of "--pose x z yaw --demo"; App.mm binds the keys.
+// the Options of "--pose x z yaw --demo"; AppCommands.hpp gives them their letters.
 #include <string_view>
 
 namespace pearl::drivestarts {

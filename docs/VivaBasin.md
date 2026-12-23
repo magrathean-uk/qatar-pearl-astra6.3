@@ -19,6 +19,8 @@ The surveyed roundabout has turf at +0.17 m, flush with the back of the apron. T
 
 The 6.78 m square plinth rises to +0.57 m. The 5.12 m blue upstand reaches +0.73 m. A 4.87 m square pool sits 30 mm below its coping. Both distance bands have matching bounds and the same recess. The reflective Paint surface follows the Medina Centrale convention. Its rippled normals, changing depth tint, animated centre and impact rings avoid requesting a sea-level reflection pass for an inland pool.
 
+Each plinth is solid to the car on its four sides. The hedges are open. The palms inside them have their own contact.
+
 ## Spray and draw distance
 
 Two shared plume variants use the Medina ballistic flight at 9.81 m/s². Each of eight rising filaments breaks into velocity-aligned beads near the crest. The lower fringe lands slightly downwind. A finer outer spray adds broken strands, foam and flecks. The shader passes the highlights along these paths and moves the drops and foam locally. It does not integrate particles each frame.

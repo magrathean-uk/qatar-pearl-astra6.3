@@ -53,7 +53,7 @@ bool crossWaitHold(const Drv& d, int conn) const {
   if (!C.conn || C.ring || (C.from >= 0 && paths[C.from].ring) || (C.to >= 0 && paths[C.to].ring)) return false;
   const int n = int(cars.size());
   const int me = d.self < n ? d.self : -1;  // how the fleet names us as a leader (-1 the Cruiser)
-  const float myIdle = d.self < n ? cars[d.self].idle : 0.0f;
+  const float stood = d.self < n ? cars[d.self].stood : 0.0f;
   for (int j = 0; j < n; ++j) {
     if (j == d.self) continue;
     const Car& q = cars[j];
@@ -63,7 +63,7 @@ bool crossWaitHold(const Drv& d, int conn) const {
     if (q.speed < 0.3f) {
       // Standing: it reached the narrow part first and waits only for
       // the car crossing our connector now (or for nothing any more).
-      if (q.idle < kCrossWaitIdle || q.idle < myIdle || (q.idle == myIdle && q.id > d.id)) continue;
+      if (q.idle < kCrossWaitIdle || q.stood < stood || (q.stood == stood && q.id > d.id)) continue;
       if (q.leaderDbg == -1) continue;
       if (q.leaderDbg >= 0 && (q.leaderDbg >= n || cars[q.leaderDbg].path != conn)) continue;
     }

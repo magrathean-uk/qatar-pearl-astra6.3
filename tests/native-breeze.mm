@@ -85,18 +85,18 @@ static void atlasUV(int q, float along, float c, float& u, float& v) {
 
 int main(int argc, char** argv) {
   @autoreleasepool {
-    if (argc < 3) { std::fprintf(stderr, "usage: native-breeze <repo> <metallib>\n"); return 2; }
+    if (argc < 4) { std::fprintf(stderr, "usage: native-breeze <repo> <metallib> <vertex function>...\n"); return 2; }
     std::string root = argv[1];
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     if (!device) { std::printf("no Metal device\n"); return 1; }
 
-    // Renderer vertex paths still exported with the breeze compiled in.
+    // Every vertex function named in Renderer.mm is in the library.
     NSError* e = nil;
     id<MTLLibrary> pearl = [device newLibraryWithURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[2]]] error:&e];
     CHECK(pearl != nil, "Pearl.metallib did not load");
-    for (NSString* n in @[@"sceneVertex", @"sunVertex", @"topVertex", @"mirrorVertex"]) {
-      id<MTLFunction> f = [pearl newFunctionWithName:n];
-      CHECK(f && f.functionType == MTLFunctionTypeVertex, "%s missing or not a vertex function", n.UTF8String);
+    for (int k = 3; k < argc; k++) {
+      id<MTLFunction> f = [pearl newFunctionWithName:@(argv[k])];
+      CHECK(f && f.functionType == MTLFunctionTypeVertex, "%s missing or not a vertex function", argv[k]);
     }
 
     NSString* header = [NSString stringWithContentsOfFile:[NSString stringWithUTF8String:(root + "/src/Breeze.metal.h").c_str()]

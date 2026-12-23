@@ -4,6 +4,7 @@
 #include "Geo.hpp"
 #include "Map.hpp"
 #include "MedinaSpray.metal.h"
+#include "SolidShapes.hpp"
 #include <array>
 #include <numbers>
 
@@ -498,6 +499,10 @@ inline void podium(const Site& s,const Kit& kit,Geo& shell,Geo& trim) {
     for (int i=2;i>0;--i) slab.push_back(s.rim[i]+unit(cross(s.rim[i+1]-s.rim[i-1],up))*.285f);
     slab.push_back(a.foot); slab.push_back(a.at(2.194f,0));
     shell.extrude(slab,-.137f,deck+.137f,cream,Stone);
+    // The mapped way is a roof, which the car passes under. The deck below it
+    // is higher than a kerb. Its edge keeps the car off the columns, benches
+    // and planters, all of which stand on the slab.
+    solid::walls(kit.scene,slab,deck);
     // Q_0191. Two short treads along the seating edge, the third rise
     // landing on the gallery itself. Keep the centre of the court clear.
     shell.sweep(lip,{{-.026f,-.132f},{.562f,-.132f},{.562f,.069f},{.588f,.081f},{.588f,.114f},
@@ -506,7 +511,10 @@ inline void podium(const Site& s,const Kit& kit,Geo& shell,Geo& trim) {
     trim.sweep(lip,{{-.021f,.286f},{.024f,.311f},{.024f,.344f},{.052f,.375f},{.052f,.407f},{-.012f,.415f}},
                cream*.959f,Stone,false,true,true);
     for (auto& end:{a,b}) {
-        for (float x:{.756f,2.054f}) kit.put(kit.handrail,end.at(x,0),end.yaw,145);
+        for (float x:{.756f,2.054f}) {
+            kit.put(kit.handrail,end.at(x,0),end.yaw,145);
+            solid::post(kit.scene,end.at(x,-.905f),.067f,.85f);
+        }
         for (int j=0;j<2;++j) {
             float top=.117f+j*.152f;
             Vec3 p=end.at(1.405f,-.585f+.39f*j);

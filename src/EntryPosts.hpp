@@ -16,7 +16,6 @@ inline constexpr char weightTile[] = "entry_weight", bikeTile[] = "entry_bike", 
 inline bool owns(std::string_view k) { return k == weightKey || k == bikeKey; }
 // Station s (m along travel from node 3), offset d (m right of travel), centre height over the walk, size (m). The bike post
 // is solved at d -6.20; it stands 0.60 m nearer the kerb so its foot keeps 0.1 m from the kit hedge run on d -6.45 (leaves to d -5.71) (docs/EntryPosts.md).
-inline constexpr float bikeSolvedD = -6.20f;
 inline constexpr float weightS = -48.49f, weightD = -5.21f, weightY = 2.46f, weightW = .87f, weightH = 1.44f;
 inline constexpr float bikeS = -50.52f, bikeD = -5.60f, bikeY = 3.32f, bikeR = .365f;
 inline constexpr float hoursW = .74f, hoursH = .37f, hoursGap = .03f;                 // hours top 3 cm under the disc

@@ -167,7 +167,6 @@ bool place(Ctx& c, Scene& sc) {
   // Three shared Washingtonia bands, with no additional skyline geometry.
   for (const auto& t : palms) {
     V2 q = t.point();
-    if (c.carNear(q)) continue;
     const auto& ids = c.kit.palm[t.stock];
     Vec3 lo, hi;
     Geo::bounds(sc.meshes[ids[0]],lo,hi);
@@ -179,7 +178,7 @@ bool place(Ctx& c, Scene& sc) {
     c.solids.push_back({foot,c.kit.palmSpec[t.stock].baseR*t.spread,LandscapeSolidKind::PalmTrunk});
     ++c.st.palms;
   }
-  for (const Plc& a : shrubs) if (!c.carNear(xz(a.p))) {
+  for (const Plc& a : shrubs) {
     c.out.push_back(a);
     ++c.st.shrubs;
   }

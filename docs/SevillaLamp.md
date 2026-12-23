@@ -30,7 +30,7 @@ The paver strip here is only about 2.5 m between asphalt edges, so 1.22 to 1.30 
 
 ## Guards
 
-The pass places nothing unless the east median pass registered (chain 151530856, 1028088163, 151530016 and opposite ways 151530020, 151530018, with ids, node counts, end nodes and tags) and approach 1083260460 matches: 2 nodes at the surveyed node and joint to 5 cm at height 0, road, secondary, one-way, 2 lanes, 6.8 m, asphalt, no bridge, tunnel, junction or layer. It also stops if the dressing meshes cannot be found, if any Landscape solid lies within 1.2 m of the seat plus its radius, or if the seat is off land, in water, inside a mapped carriageway, within 2 m of a building or beside a parked car.
+The pass places nothing unless the east median pass registered (chain 151530856, 1028088163, 151530016 and opposite ways 151530020, 151530018, with ids, node counts, end nodes and tags) and approach 1083260460 matches: 2 nodes at the surveyed node and joint to 5 cm at height 0, road, secondary, one-way, 2 lanes, 6.8 m, asphalt, no bridge, tunnel, junction or layer. It also stops if the dressing meshes cannot be found, if any Landscape solid lies within 1.2 m of the seat plus its radius, or if the seat is off land, in water, inside a mapped carriageway or within 2 m of a building.
 
 ## Linux check (`bash tests/check-sevillalamp.sh`)
 

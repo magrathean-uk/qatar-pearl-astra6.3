@@ -213,10 +213,5 @@ int main() {
   require(current.size() == original.size(), "decorative budget outside corridor");
   for (size_t i = 0; i < current.size(); ++i)
     require(length(current[i]-original[i]) == 0, "placement changed outside corridor");
-  baseline = {};
-  scene = {};
-  landscapeAvoid({row.front().p});
-  buildLandscape(scene, map);
-  for (auto s : landscapeSolids()) require(distance(s.p,row.front().p) >= 2, "parked car mask");
   std::puts("17 surveyed lamps OK");
 }

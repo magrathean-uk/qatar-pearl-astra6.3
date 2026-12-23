@@ -2,6 +2,7 @@
 // Private to Districts.cpp. Film 01, 2158–2182. See docs/MalazLodge.md.
 #include "Geo.hpp"
 #include "Map.hpp"
+#include "SolidShapes.hpp"
 #include <array>
 #include <numbers>
 
@@ -204,7 +205,12 @@ void build(Scene& scene,Geo& wall,Geo& trim,const std::vector<Vec3>& ring,Store 
     auto rails=store(scene,{balustrade(true),balustrade(false)});
     // The surveyed tips fall in the coastal walks. Stand on their inland
     // margins, parallel to ways 771916808 and 1040937441. Keep the quay clear.
-    put(rails,{-157.98f,0,-667.75f},std::atan2(-19.16f,-.66f),118);
-    put(rails,{-156.10f,0,-654.92f},std::atan2(11.62f,3.19f),118);
+    auto run=[&](Vec3 p,float yaw) {
+        put(rails,p,yaw,118);
+        // Outside faces of the two square piers, 6.6 m apart on centres.
+        solid::box(scene,p+right(yaw)*3.3f,yaw,3.485f,.185f,1.3f);
+    };
+    run({-157.98f,0,-667.75f},std::atan2(-19.16f,-.66f));
+    run({-156.10f,0,-654.92f},std::atan2(11.62f,3.19f));
 }
 } // namespace pearl::districts::lodge

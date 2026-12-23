@@ -204,7 +204,7 @@ int main() {
     check(it!=map.ways.end() && it->pts.size()==5 && buildingHeight(*it)==10,"mapped site");
     Scene one;
     buildDistricts(one,MapData{{*it}});
-    check(!one.objects.empty() && one.barriers.empty(),"missing lodge or added contact");
+    check(!one.objects.empty() && one.barriers.size()==8 && one.rounds.empty(),"missing lodge, or contact other than the two balustrades");
     size_t bytes=0,tris=0;
     for (auto& m:one.meshes) {
         auto err=Geo::validate(m);

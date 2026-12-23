@@ -141,7 +141,7 @@ void place(Ctx& c, Scene& scene, size_t o0) {
       if (pc::touches(to, r)) bad |= 1;
       if (!c.w.onLand(q) || c.w.inWater(q)) bad |= 2;
       if (c.w.pathClear(q, 8.f) <= trunk + .5f) bad |= 4;
-      if (c.w.buildings.clear(q, 3.f) <= 1.f || c.w.roadClearAny(q) <= 3.f || c.carNear(q)) bad |= 8;
+      if (c.w.buildings.clear(q, 3.f) <= 1.f || c.w.roadClearAny(q) <= 3.f) bad |= 8;
       for (const LandscapeSolid& o : c.solids)
         if (!sameFoot(o.p, in.p) && len2(q - xz(o.p)) < (o.radius + trunk + .5f) * (o.radius + trunk + .5f)) bad |= 16;
       if (pdf.clearance(to, trunk + .5f)) bad |= 32;

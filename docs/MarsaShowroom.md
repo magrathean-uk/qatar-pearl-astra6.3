@@ -18,7 +18,7 @@ I used the Q_4969, 4974, 4976, 4980, 4984 and 4987 frames, the supplied façade 
 
 The long wall follows the line from the east corner to the last glass jamb. The shallow projecting heads accommodate the measured differences in offset. The rear wall runs parallel to the front, 5.81 m behind it. This embeds the join in the arcade by about 35 cm and leaves the free end fully enclosed. Both roofs have returned coping. A 124 mm limestone nosing meets the ground. The sign stands in front of it and continues below paving level.
 
-[The private builder](../src/MarsaShowroom.hpp) checks the unique retail footprint, its height and three consecutive mapped corners, the local Street 110 geometry and the three-point service road. It adds the wing without cutting or substituting the original building. The road, pedestrian space, arcade, portal, parking and collision data are unchanged.
+[The private builder](../src/MarsaShowroom.hpp) checks the unique retail footprint, its height and three consecutive mapped corners, the local Street 110 geometry and the three-point service road. It adds the wing without cutting or substituting the original building. The road, pedestrian space, arcade, portal and parking are unchanged. The mapped arcade wall is 5.5 m behind the glass and ends 13.6 m short of the west return, so the wing carries contact faces on its nosing, both ends and the rear.
 
 ## Construction and distance
 

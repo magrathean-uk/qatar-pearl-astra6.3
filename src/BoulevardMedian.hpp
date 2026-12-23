@@ -70,7 +70,7 @@ void place(Ctx& c, Scene& scene) {
     const V2 p = xz(q);
     // Landscape indexes both open ramps with a further 25 cm beyond the
     // shoulders. Leave at least 2.80 m, including the 1.74 m kerb and walk.
-    if (!c.groundOk(p, 2.55f, -1, 2.f, .6f) || c.carNear(p) || c.w.crossDist(p) < 6.f) continue;
+    if (!c.groundOk(p, 2.55f, -1, 2.f, .6f) || c.w.crossDist(p) < 6.f) continue;
     if (std::any_of(c.solids.begin(), c.solids.end(), [&](const LandscapeSolid& o) {
           const V2 d = p - xz(o.p);
           const float clearance = 4.8f + o.radius;  // widest date including breeze

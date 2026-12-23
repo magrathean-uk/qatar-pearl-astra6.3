@@ -18,7 +18,7 @@ Three lines in `src/Districts.cpp`, each tagged `// DistrictPack hook`: the incl
 
 - DistrictReuse: merges the same 191 meshes on the city as without packing; every placement keeps its expanded geometry.
 - Shop banks: `shopLayout` reads triangle corners, which are byte-identical.
-- Recess light: `Recess::lookup` keys on vertex count and content. A `recess.pao` baked before this change misses on the 355 welded district meshes (they fall back to neutral 255) until it is baked again from the current scene.
+- Recess light: `Recess::lookup` keys on vertex count and content. A `recess.pao` baked before this change misses on the 355 welded district meshes (they fall back to neutral 255) until it is baked again from the current scene. `tests/native-recessfile.sh` counts such meshes for the shipped file.
 
 ## Measurements (Linux, Hostman, -O1, 13 December 2026, base 76399d2)
 

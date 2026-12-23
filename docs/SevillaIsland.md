@@ -19,6 +19,9 @@ t 19 and t 21.5. The two walks also overlapped coplanar (80 z-fighting samples) 
   and separate slip chains. The measured gore must be 20-45 m long and 2.2-8 m wide, the island at least 6 m long and
   0.5 m clear of the carriageway cover. Any miss adds the note `sevilla island anchors changed: <why>` and leaves
   the generic road untouched.
+- Late check: the slip side kerb face must also be 0.5 m from the rendered asphalt. That is only known after the
+  generic kerbs in the zone have gone, so a miss leaves the gore unfilled and adds the note `sevilla island: rendered
+  asphalt within <n> m of the kerb`. The build note gives the least distance on the shipped map, about 0.6 m.
 - Gore: measured every 0.25 m of boulevard station from the edge to the first other carriageway in the cover grid
   (x 217.4..239.3, 22.0 m, widest 3.74 m). Suppression zone: the gore grown 0.35 m outwards, 9 m along each taper and
   1.6 m into the lane, where the trimmed slip edges and their kerb ends sit. Kerbs and walks of chain edge rows in the
@@ -44,6 +47,8 @@ carriageway in 16 directions, the boulevard edge band 2.9..3.6 m (x 208..248) ho
 asphalt or paint, one island piece, no holes, no coplanar overlaps), the E pilot t 17..24 with a 4.99 x 1.98 m body
 grown 0.25 m against raised geometry in both LODs, both slips driven with the body grown 0.3 m against the island in
 both LODs, gore paint present, and a shifted-map fallback (note present, generic walk back, barrier count unchanged).
+`tests/check-roadguards.sh` lays asphalt at set distances from the kerb face and requires the late check to refuse
+anything inside the margin.
 
 | check | before | after |
 |---|---|---|

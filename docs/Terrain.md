@@ -8,7 +8,8 @@ Linux (gcc 13) and macOS (clang 21) differ by under 1% in vertex count (sliver c
 ## What it builds
 - Land: every `pearl=land` ring triangulated once, then clipped into 200 m chunks (near, 0..2000 m) and 800 m chunks (far,
   1200..16000 m, 0.2 m lower so the overlap band never z-fights). City land is warm paver infill at -0.105 (no brown under
-  building lines, no developer flats); mainland is desert sand. Mainland frame edges extend 6 km outward as far ground.
+  building lines, no developer flats); mainland is desert sand. The far chunks have the same canal, pond and tunnel holes
+  as the near ones, because their ground at -0.305 lies above pond (-0.32) and canal (-1.5) water. Mainland frame edges extend 6 km outward as far ground.
 - Sea at -1.50: 100 m cells that touch a coastline or canal cut or are not land, merged into 1 km water meshes, plus four
   horizon quads to 16 km. Water meshes hold only `Water` vertices (reflection pass skips them).
 - Canals mapped as `water=canal|basin` that still sit on land are cut out of every ground surface and get sea-level water.
@@ -21,7 +22,8 @@ Linux (gcc 13) and macOS (clang 21) differ by under 1% in vertex count (sliver c
 - Railings: cast iron, coffee colour, 2.4 m oval-loop panels with stone piers every fourth panel, on city quays and canal cuts.
   Never on carriageways (probed at five deck heights), near pavement, in trenches, inside buildings or at footbridge landings.
 - Footpaths at -0.018 (rose pavers in green areas with cream edging, beige elsewhere, stone steps, red cycleways). Crossings and
-  sidewalks are left to Roads; segments wholly under Roads' pavement are skipped.
+  sidewalks are left to Roads; segments wholly under Roads' pavement are skipped. A closed path way gets its last edge and a
+  joint at the seam, although the map does not repeat the first vertex.
 - Footbridges: `bridge=yes` paths only. Venetian hump, terracotta spandrels, cream voussoir band, stone soffit, low cream wall
   with posts and iron panels (pitched instances); end piers with ball finials. Parallel bridge ways closer than 11 m merge into
   one; `772099154` with its two flanking footways becomes the 18 m grand crossing with turned balusters and a carved handrail.
@@ -38,9 +40,23 @@ Every tunnel way (MotionRoad `isTunnel`, including the Abraj underpass) is sampl
 below -0.2 m a corridor of roadHalfWidth + 0.05 m is cut out of all ground, paths, grass and the sea. The test asserts no terrain
 over (-1309.4, -195.9) above -6.2 m.
 
-## Probe for other layers
+## Surveyed features on another map
+The surveyed features (Street 201 garden, Qanat gardens, Medina fountains and splash court, Marina court, EastLawn, EastWalk,
+VivaWall, LawnFringe, ParkPool, FashtBasin and the St Regis drop-off ring that `loadMap` moves) compare the map with the one
+they were measured on. A feature that does not match builds nothing or falls back to a smaller or generic version, and its
+reason goes into `TerrainStats::rejected` (and `notes`). `buildTerrain` prints each reason to stderr as `terrain: ...`.
+`TerrainTest` fails when `assets/pearl.map` produces one. Small synthetic maps produce them all; that is harmless.
+
+## Probe for tests and the coast bake
 `TerrainField f(map); f.kind(x,z)` returns Sea, Canal, Lagoon, Pool, Land, Paved, Grass, Beach or Trench; `height`, `water`,
-`sea` (boats and pontoons). Roads and buildings are not part of it.
+`sea` (boats and pontoons). It answers with the topmost ground that Terrain draws there: trenches and water first (fountains at
+their drawn level), then the surveyed gardens, footpath ribbons, paving, flower beds (Land), pitches (Grass), lawn, city
+construction lawn (Grass), beach, playground and mainland site sand, and bare land. `World::layer` holds this order for the
+probe and for `groundTop`, and `World::ribbons` gives the builder and the probe the same path polygons. Roads, buildings,
+copings, railings, footbridges and planting are not part of it, and off the land it answers Sea even where a path or lawn is
+drawn past the coastline. No layer of the app reads the probe. `beach(x,z)` is the mapped beach on dry land whatever is laid
+over it; `tools/coast/bake.cpp` uses it, so that a site drawn over the sand does not change the water beside it.
+`TerrainTest` compares the probe with the topmost drawn triangle at random points.
 
 ## Instanced templates
 `terrain::makeRailPanel(lod)` (0..140 m near, 140..700 m far), `makeQuayPier`, `makeBaluster`, `makeRock(0..2)`. Instances are

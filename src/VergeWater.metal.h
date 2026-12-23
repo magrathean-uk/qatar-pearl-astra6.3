@@ -147,7 +147,7 @@ inline void apply(Pixel i,constant ViewData& v,float3 p,float4 fine,
 
 inline void reflectFilm(thread float3& scene,float3 p,float z,uint2 px,constant ViewData& v,
                         depth2d<float> depth,texture2d<float> light,texture2d<float> surface,
-                        texture2d<float> skySpec,texture2d<float> golden) {
+                        texture2d<float> skySpec,texture2d<float> golden,float gain) {
     float3 world=p+v.eyeTime.xyz;
     if (!bounds(world.x,world.z) || abs(world.y)>.007f) return;
     float rough=surface.read(px).z;
@@ -168,10 +168,11 @@ inline void reflectFilm(thread float3& scene,float3 p,float z,uint2 px,constant 
     float3 reflected=hit.rgb;
     if (hit.w<1.f) {
         float3 sky=sceneSky(skySpec,golden,r,v.sun.xyz,v.pad0,rough);
-        reflected=mix(min(sky,float3(1.18f))*.73f,hit.rgb,hit.w);
+        // The traced hit already carries the street exposure (Pearl.metal).
+        reflected=mix(min(sky,float3(1.18f))*(.73f*gain),hit.rgb,hit.w);
     }
     float f=water::fresnel(dot(-ray,n));
-    scene=mix(scene,min(reflected,float3(2.f)),.76f*weight*f);
+    scene=mix(scene,min(reflected,float3(2.f*gain)),.76f*weight*f);
 }
 } // namespace vergeWater
 #endif

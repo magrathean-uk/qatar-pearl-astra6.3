@@ -138,7 +138,6 @@ struct Idx {
   bool inWater(V2 p) const { return water.containing(p) >= 0; }
 };
 
-std::vector<Vec3> g_avoid;   // parked car centres supplied by landscapeAvoid
 vergeclear::Stats g_vc;      // lane clearance counters (VergeClear.hpp)
 struct Taken { V2 p; float r; uint8_t kind; };   // 0 tree 1 palm 2 lamp 3 bench 4 shrub-ish (low)
 
@@ -257,8 +256,6 @@ struct Ctx {
     for (float m : {0.85f, 0.7f}) if (turn(v, sc * m, sy * m) >= 0) { sc *= m; sy *= m; ++g_vc.trimmed; return true; }
     ++g_vc.canopy; return false;
   }
-  void loadAvoid() { for (Vec3 v : g_avoid) take(xz(v), 0.f, 5); }
-  bool carNear(V2 p) const { bool hit = false; takenGrid.query(p, 3.f, [&](int i) { const Taken& t = taken[size_t(i)]; if (t.kind == 5 && len2(p - t.p) < 2.2f) hit = true; }); return hit; }
 
   bool inPortalZone(V2 p) const {
     if (portalA.size() < 2) return false;
@@ -287,7 +284,6 @@ struct Ctx {
     bool ok = true;
     takenGrid.query(p, 9, [&](int i) {
       const Taken& t = taken[size_t(i)];
-      if (t.kind == 5) { if (len2(p - t.p) < 2.0f) ok = false; return; }
       float need = (t.kind == 2 || kind == 2) ? (r + t.r) * 0.9f + 0.6f : (t.kind == 4 || kind == 4) ? (r + t.r) * 0.5f : (r + t.r) * 0.62f;
       if (len2(p - t.p) < need) ok = false;
     });
@@ -423,7 +419,7 @@ struct Ctx {
       float s = carry;
       while (s + 1.0f <= L) {
         V2 c = pts[i] + d * (s + 1.0f);
-        bool ok = !carNear(c) && !zoneBlocked(c) && w.onLand(c) && !w.inWater(c) && w.parking.containing(c) < 0 && w.roadClear(c, exclWay) > width * 0.5f + 1.6f && ownOk(c, exclWay, width * 0.5f + 0.6f) && w.buildings.clear(c, 2.f) > 0.45f && w.pathClear(c) > width * 0.5f + 0.1f && w.crossDist(c) > 6.5f;
+        bool ok = !zoneBlocked(c) && w.onLand(c) && !w.inWater(c) && w.parking.containing(c) < 0 && w.roadClear(c, exclWay) > width * 0.5f + 1.6f && ownOk(c, exclWay, width * 0.5f + 0.6f) && w.buildings.clear(c, 2.f) > 0.45f && w.pathClear(c) > width * 0.5f + 0.1f && w.crossDist(c) > 6.5f;
         if (ok) {
           int v = (hv & ~1) + int(hash32(id, uint64_t(acc * 3)) & 1);
           float sy = ys;
@@ -541,7 +537,6 @@ void placeKey1(Ctx& c) {
   auto palmTop = [&](int v) { Mesh m = makePalm(palmSpecOf(v), 0); float t = 0; for (const Vertex& q : m.v) t = std::max(t, q.p.y); return t; };
   for (const verge::Stem& m : verge::kStems) {
     V2 p{m.x, m.z};
-    if (c.carNear(p)) continue;   // supplied parked cars win (none park on this verge)
     // foot on the raised verge or pavement top, graded with the Qanat crest like the Roads pavement (VergeSurvey fitted feet 0.15..1.08 m)
     float y = verge::kKerbTop + qanatCrest(p.z) - 0.03f, sy = m.top / palmTop(m.var), sx = sy * m.widen; uint64_t pid = id++;
     Color tint{0.95f + 0.08f * hf(pid, 5), 0.96f + 0.06f * hf(pid, 6), 0.94f + 0.08f * hf(pid, 7)};
@@ -552,7 +547,6 @@ void placeKey1(Ctx& c) {
   }
   c.tryTree({verge::kSapling[0], verge::kSapling[1]}, 0.06f, 13, 0.62f, id++, true, -1, true);
   auto fixedLamp = [&](V2 p, int kind, float y) {
-    if (c.carNear(p)) return;
     float s, lat; V2 q, d{0, -1}; if (c.k1Local(p, s, lat)) pos(s, lat, q, d);
     c.add(KLamp, uint8_t(kind), p, y, yawOf(d), {1, 1, 1}, {1, 1, 1}); c.take(p, 0.25f, 2);
     c.solids.push_back({{p.x, y, p.z}, 0.22f, LandscapeSolidKind::Lamp}); c.st.lamps++;
@@ -670,7 +664,7 @@ bool placeVenezia(Ctx& c, const Way* driveA, const Way* driveB, const Way* garde
     for (float x : {-1.05f, 0.f, 1.05f}) for (float z : {-.55f, .55f}) {
       V2 p = mid + dir * (x * half) + rightOf(dir) * (z * width);
       if (lawn && !pointInRing(lawn->pts, p.x, p.z)) return;
-      if (!c.groundOk(p, 1.f, -1, .2f, .2f) || c.carNear(p) || c.w.crossDist(p) < 6.5f) return;
+      if (!c.groundOk(p, 1.f, -1, .2f, .2f) || c.w.crossDist(p) < 6.5f) return;
     }
     for (int j : {0, 1}) {
       V2 p = mid + dir * (half * (j - .5f));
@@ -848,7 +842,7 @@ void placeAbraj(Ctx& c) {
     Vec3 p0 = kerbAt(mp.x, 0), p1 = kerbAt(mp.x, 1);
     medD = (mp.z - p0.z) / (p1.z - p0.z);
     size_t i = size_t(std::lower_bound(xs.begin(), xs.end(), mp.x) - xs.begin());
-    if (i > 0 && i < xs.size() && medD > .5f && !c.carNear(V2{mp.x, mp.z})) {
+    if (i > 0 && i < xs.size() && medD > .5f) {
       medS = arc[i - 1] + (arc[i] - arc[i - 1]) * (mp.x - xs[i - 1]) / (xs[i] - xs[i - 1]);
     }
   }
@@ -958,7 +952,7 @@ void placeGatewayPoles(Ctx& c) {
   };
   for (size_t k = 0; k < gatewaypoles::count; k++) {
     const gatewaypoles::Pole& pole = gatewaypoles::poles[k];
-    if (pole.kind == gatewaypoles::Median || c.carNear(V2{pole.x + pole.dx, pole.z + pole.dz})) continue;
+    if (pole.kind == gatewaypoles::Median) continue;
     V2 p{pole.x + pole.dx, pole.z + pole.dz}, n{};
     const Way& side = p.x < -1892.37f ? *saf : *s100;
     float o = offsetOf(side, p, &n), edge = abraj::seawardEdge(side.id, p.x), y = 0;
@@ -1153,7 +1147,6 @@ void placeAreas(Ctx& c) {
     const Way& way = *as[ai].w; int type = as[ai].type; const Poly& poly = green.polys[ai];
     float area = poly.area; if (area < 25 || area > 90000) continue;
     uint64_t id = uint64_t(way.id);
-    bool k1near = false; for (const V2& v : poly.p) if (inKey1Window(c, v)) { k1near = true; break; }
     if (type == 4) {
       for (float x = poly.x0 + 0.8f; x < poly.x1; x += 2.1f) for (float z = poly.z0 + 0.6f; z < poly.z1; z += 1.1f) {
         V2 p{x + 0.3f * (hf(id, uq(x * 7 + z)) - 0.5f), z}; if (inRing(poly.p, p) && green.edgeDist(p, 1.0f) > 0.5f) c.tryBed(p, -0.02f, 0.f, int(hash32(id) & 3), id + uq(x * 3 + z));
@@ -1170,7 +1163,7 @@ void placeAreas(Ctx& c) {
       if (!inRing(poly.p, p) || green.edgeDist(p, 1.4f) < 1.2f) continue;
       float r = hf(pid, 4);
       if (r < (type == 1 ? 0.34f : 0.28f)) c.tryPalm(p, -0.04f, int(hash32(pid) % 6), 0.9f + 0.3f * hf(pid, 5), pid, false, -1);
-      else if (!k1near || true) c.tryTree(p, -0.04f, pickTreeFamily(hf(pid, 6)), 0.85f + 0.35f * hf(pid, 7), pid, false, -1);
+      else c.tryTree(p, -0.04f, pickTreeFamily(hf(pid, 6)), 0.85f + 0.35f * hf(pid, 7), pid, false, -1);
       if (hf(pid, 8) < 0.35f) c.tryTuft(p + V2{1.4f, 0.8f}, -0.04f, 1, pid, -1);
     }
     // foundation planting and clipped edge hedges
@@ -1328,17 +1321,17 @@ void seatGarden(Ctx& c, const Scene& sc, const verge201::Grade& g) {
 
 // Medina Centrale: the six open root bowls of the dry beds (MedinaBowls.hpp).
 // Shared tree meshes only, no skyline chunk vertices. A bowl already holding
-// another plant, pole, bench or parked car keeps it and gets no tree.
+// another plant, pole or bench keeps it and gets no tree.
 void placeMedinaBowls(Ctx& c, Scene& sc) {
   std::array<medina_bowls::Tree, 6> trees;
   if (!medina_bowls::bowls(c.w.map, trees)) return;
   for (const auto& t : trees) {
     V2 p = xz(t.foot);
     const TreeSpec& s = c.kit.treeSpec[t.variant];
-    bool held = c.carNear(p);
+    bool held = false;
     c.takenGrid.query(p, 4.f, [&](int i) {
       const Taken& o = c.taken[size_t(i)];
-      if (o.kind != 5 && len2(p - o.p) < std::max(1.2f, o.kind <= 1 ? o.r : o.r + .5f)) held = true;
+      if (len2(p - o.p) < std::max(1.2f, o.kind <= 1 ? o.r : o.r + .5f)) held = true;
     });
     for (const LandscapeSolid& o : c.solids) if (len2(p - xz(o.p)) < 1.2f) held = true;
     if (held) continue;
@@ -1501,8 +1494,6 @@ LandscapeStats g_stats;
 std::vector<LandscapeSolid> g_solids;
 }  // namespace
 
-void landscapeAvoid(const std::vector<Vec3>& carCentres) { g_avoid = carCentres; }
-
 const std::vector<LandscapeSolid>& landscapeSolids() { return g_solids; }
 const LandscapeStats& landscapeStats() { return g_stats; }
 const AbrajLandscapeStats& abrajLandscapeStats() { return g_abraj; }
@@ -1515,7 +1506,6 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   size_t m0 = scene.meshes.size(), o0 = scene.objects.size();
   g_vc = {};
   indexWorld(c, map);
-  c.loadAvoid();
   buildKit(scene, c.kit);
   fillReach(c, scene);
   placeKey1(c);
@@ -1570,7 +1560,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   if (gardenFork) garden201::limb(scene);
   // The garden appends its private meshes after the shared kit and all other sites.
   if (westGarden)
-    westgarden::build(scene, c.kit, c.solids, c.st, [&](Vec3 p) { return c.carNear(xz(p)); });
+    westgarden::build(scene, c.kit, c.solids, c.st, [](Vec3) { return false; });
   boulevard_site::finish(scene, boulevardBeds);   // after every other mesh
   boulevard_median::place(c, scene);
   eastdates_place::place(c, scene, o0);   // last: replaces only the generic median kit on its measured stretch
@@ -1582,7 +1572,7 @@ landscape::pack::Layer landscape::pack::populate(Scene& scene, const MapData& ma
   signverge_place::place(c, scene, o0);   // then the Floresta approach right verge: walk and lane clear, fringe palms out
   abrajapron_place::place(c, scene, o0);   // then Al Safliya Street at the Abraj towers: open walk round booths, arch, board, kiosks
   for (LandscapeSolid& s : c.solids) s.p.y += c.crestLift(xz(s.p));   // solids report the same graded base as their instances
-  g_solids = std::move(c.solids); g_avoid.clear();
+  g_solids = std::move(c.solids);
   Layer layer{m0, c.st, {}};
   layer.stats.meshes = scene.meshes.size() - m0;
   layer.stats.instances = scene.objects.size() - o0;

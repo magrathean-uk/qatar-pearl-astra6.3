@@ -255,21 +255,30 @@ void coverage(id<MTLDevice> gpu,const std::string& out) {
         MTLPixelFormatRGBA8Unorm width:1 height:1 mipmapped:NO]];
     uint32_t neutral=0x80808080;
     [zero replaceRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0 withBytes:&neutral bytesPerRow:4];
-    id<MTLRenderPipelineState> state[2];
+    // Before, after, then the variant for meshes without leaf cards.
+    id<MTLRenderPipelineState> state[3];
     for (int k:{0,1}) {
         auto file=out+(k?"/after":"/before")+"/Pearl.metallib";
         NSError* error=nil;
         auto lib=[gpu newLibraryWithURL:[NSURL fileURLWithPath:@(file.c_str())] error:&error];
         if (!lib) NSLog(@"%@",error);
-        state[k]=pipeline(gpu,lib,@"sceneVertex",@"material",albedoFormat,MTLPixelFormatInvalid,surfaceFormat);
+        state[k]=pipeline(gpu,lib,@"packedSceneVertex",@"material",albedoFormat,MTLPixelFormatInvalid,surfaceFormat);
         check(state[k]!=nil,"material pipeline");
+        if (!k) continue;
+        const bool on=true;
+        auto values=[MTLFunctionConstantValues new];
+        [values setConstantValue:&on type:MTLDataTypeBool withName:@"solidMesh"];
+        state[2]=pipeline(gpu,lib,@"packedSceneVertex",@"material",albedoFormat,MTLPixelFormatInvalid,surfaceFormat,values);
+        check(state[2]!=nil,"solid material pipeline");
     }
-    std::vector<Vertex> vertices;
+    std::vector<geometry::PackedVertex> vertices;
+    std::vector<geometry::Attribute> attributes;
     Scene pair=sprays(false);
     for (int k:{0,1}) for (auto index:pair.meshes[k].i) {
         Vertex v=pair.meshes[k].v[index];
         v.p.x+=k-.5f;
-        vertices.push_back(v);
+        vertices.push_back({v.p,v.u,v.v,uint32_t(attributes.size())});
+        attributes.push_back({v.n,v.c,v.mat});
     }
     std::vector<render::ObjectData> objects;
     float size=2*view.up.w*6*cell/h;
@@ -287,9 +296,10 @@ void coverage(id<MTLDevice> gpu,const std::string& out) {
             for (int j:{0,1}) pass.colorAttachments[j].loadAction=MTLLoadActionClear;
             auto e=[cmd renderCommandEncoderWithDescriptor:pass];
             [e setRenderPipelineState:state[k]];
-            [e setVertexBytes:vertices.data() length:vertices.size()*sizeof(Vertex) atIndex:0];
+            [e setVertexBytes:vertices.data() length:vertices.size()*sizeof(vertices[0]) atIndex:0];
             [e setVertexBuffer:instances offset:0 atIndex:1];
             [e setVertexBytes:&view length:sizeof(view) atIndex:2];
+            [e setVertexBytes:attributes.data() length:attributes.size()*sizeof(attributes[0]) atIndex:4];
             [e setFragmentBytes:&view length:sizeof(view) atIndex:0];
             [e setFragmentBytes:&stats length:sizeof(stats) atIndex:1];
             for (int j:{0,4,5,6}) [e setFragmentTexture:zero atIndex:j];
@@ -320,6 +330,13 @@ void coverage(id<MTLDevice> gpu,const std::string& out) {
         }
         std::printf("  4K frame %d, %zu covered, %zu changed colours\n",frame,covered,changed);
         check(covered>a.size()/4 && covered<a.size()*3/4 && changed>covered/2,"invalid cutout fixture");
+        // The solid variant cannot discard, so the same cards lose their holes.
+        draw(2);
+        Image filled=readback(colour);
+        size_t whole=0;
+        for (auto p:filled) whole+=p.a==Leaves;
+        std::printf("  solid variant covers %zu\n",whole);
+        check(whole>covered+a.size()/8,"solid variant still discards");
     }
     // Warm the GPU again after CPU readback. Counterbalance draw order and
     // use paired changes to limit the effect of clock and background load.

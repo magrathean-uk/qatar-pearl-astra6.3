@@ -19,7 +19,7 @@ inline constexpr Head kHeads[5] = {
     {'a', 256499053, 178.57f, true}, {'b', 256498981, 6.97f, true}, {'c', 256498981, 33.98f, true},
     {'d', 256499042, 16.14f, true},  {'e', 256499042, 38.37f, false}};
 inline constexpr int64_t kChain[3] = {256499053, 256498981, 256499042};
-inline constexpr float kKerbW = 0.24f, kPave = 2.4f;       // Roads: kerb width, residential pavement (paveFor)
+inline constexpr float kKerbW = 0.24f, kPave = 2.4f;       // Roads: kerb width, residential pavement (pavementOf)
 inline constexpr float kKerbTop = 0.124f, kFall = 0.015f;  // Roads: pavement top over the edge, crossfall per metre
 inline constexpr float kGlass = 7.48f;                     // lantern glass centre above the pavement (film 01)
 inline constexpr float kMalazGlass = 7.625f;               // glass centre of the causeway standard template
@@ -148,7 +148,7 @@ inline void place(Ctx& c) {
     V2 p = xz(st.foot);
     if (lampNear(p, kShared)) { ++g_stats.shared; continue; }
     if (!h.own) { ++g_stats.absent; continue; }
-    if (c.carNear(p) || c.w.roadClearAny(p) < 1.f || c.w.crossDist(p) < 1.4f || c.w.buildings.clear(p, 2.f) < .5f ||
+    if (c.w.roadClearAny(p) < 1.f || c.w.crossDist(p) < 1.4f || c.w.buildings.clear(p, 2.f) < .5f ||
         c.w.parking.containing(p) >= 0) { ++g_stats.blocked; continue; }
     float y = st.foot.y - c.crestLift(p);   // add() and the final solid pass restore the crest lift
     Vec3 sc = tall ? Vec3{1, kGlass / kMalazGlass, 1} : Vec3{.8f, kGlass / kStreetGlass, .8f};
@@ -160,7 +160,7 @@ inline void place(Ctx& c) {
   // 3. the low path lantern beyond the east rail
   Seat ps = pathSeat(c.w.map);
   V2 q = xz(ps.foot);
-  if (ps.ok && !lampNear(q, kShared) && !c.carNear(q) && c.w.onLand(q) && !c.w.inWater(q) && c.w.parking.containing(q) < 0 &&
+  if (ps.ok && !lampNear(q, kShared) && c.w.onLand(q) && !c.w.inWater(q) && c.w.parking.containing(q) < 0 &&
       c.w.roadClearAny(q) >= .9f && c.w.pathClear(q) >= .3f && c.w.buildings.clear(q, 2.f) >= .5f && c.crestLift(q) == 0.f) {
     c.add(KLamp, 0, q, kLawnY, yawOf(xz(ps.dir)), {1, 1, 1}, {1, 1, 1});
     c.take(q, .25f, 2);

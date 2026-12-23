@@ -276,17 +276,21 @@ struct Cover {
   }
   // signed clearance: how far inside a carriageway (positive) the point is, ignoring deck levels more than 2 m away
   bool covered(Vec3 p, float inset = 0.05f, float extra = 0) const {
-    int cx = int(std::floor(p.x / cell)), cz = int(std::floor(p.z / cell));
-    auto it = segGrid.find(ck(cx, cz));
-    if (it != segGrid.end()) for (int id : it->second) {
-      const Seg& s = segs[id];
-      Vec3 d = flat(s.b - s.a); float L2 = dot(d, d);
-      float t = L2 > 1e-9f ? std::clamp(dot(flat(p - s.a), d) / L2, 0.f, 1.f) : 0;
-      Vec3 q = s.a + (s.b - s.a) * t;
-      if (std::fabs(q.y - p.y) > 2.0f) continue;
-      if (dist2d(p, q) < s.hw - inset + extra) return true;
+    // Segments are indexed 1 m past their edge. A longer reach can start in a neighbouring cell.
+    const float more = std::max(0.f, extra - inset - 1);
+    const int x1 = int(std::floor((p.x + more) / cell)), z1 = int(std::floor((p.z + more) / cell));
+    for (int x = int(std::floor((p.x - more) / cell)); x <= x1; x++) for (int z = int(std::floor((p.z - more) / cell)); z <= z1; z++) {
+      auto it = segGrid.find(ck(x, z));
+      if (it != segGrid.end()) for (int id : it->second) {
+        const Seg& s = segs[id];
+        Vec3 d = flat(s.b - s.a); float L2 = dot(d, d);
+        float t = L2 > 1e-9f ? std::clamp(dot(flat(p - s.a), d) / L2, 0.f, 1.f) : 0;
+        Vec3 q = s.a + (s.b - s.a) * t;
+        if (std::fabs(q.y - p.y) > 2.0f) continue;
+        if (dist2d(p, q) < s.hw - inset + extra) return true;
+      }
     }
-    auto jt = polyGrid.find(ck(cx, cz));
+    auto jt = polyGrid.find(ck(int(std::floor(p.x / cell)), int(std::floor(p.z / cell))));
     if (jt != polyGrid.end()) for (int id : jt->second) {
       const Poly& P = polys[id];
       if (std::fabs(P.y - p.y) > 2.0f || p.x < P.x0 || p.x > P.x1 || p.z < P.z0 || p.z > P.z1) continue;
@@ -304,6 +308,7 @@ struct Cover {
 #include "SlipReturns.hpp"
 #include "LaneFlare.hpp"
 #include "HayrTaper.hpp"
+#include "LaneJoins.hpp"
 #include "BoulevardShoulder.hpp"
 #include "SlipLawn.hpp"
 #include "SlipParapet.hpp"
@@ -323,6 +328,7 @@ struct Builder {
   SlipReturns slipReturns;
   LaneFlare laneFlare;
   HayrTaper hayrTaper;
+  LaneJoins laneJoins;
   BoulevardMerge boulevardMerge;
   sevillaisland::Island sevillaIsland;
   SlipParapet slipParapet;
@@ -364,13 +370,6 @@ struct Builder {
 
   explicit Builder(const MapData& m) : map(m) {}
 
-  static float paveFor(const Way& w, int rank) {
-    std::string h = w.get("highway");
-    if (h == "motorway" || h == "motorway_link" || h == "trunk" || h == "trunk_link") return 0.f;
-    if (h == "service") { std::string sv = w.get("service"); return (sv == "parking_aisle" || sv == "drive-through" || sv == "driveway") ? 0.f : 1.5f; }
-    if (rank <= 3) return 1.6f;  // boulevard verges: kerb, narrow paved strip, then Terrain's planted median
-    return 2.4f;
-  }
   void collectRoads() {
     for (const Way& w : map.ways) {
       if (w.get("pearl") != "road" || w.pts.size() < 2 || w.get("area") == "yes") continue;
@@ -378,14 +377,11 @@ struct Builder {
       r.rank = roadRank(w); r.one = isOneway(w); r.bridge = isBridge(w); r.tunnel = isTunnel(w); r.round = isRoundabout(w);
       r.service = w.get("highway") == "service";
       r.fans = fanStone(w);
-      r.pave = paveFor(w, r.rank);
-      std::string sw = w.get("sidewalk");
-      if (sw == "no" || sw == "none" || sw == "separate") r.paveL = r.paveR = false;
-      else if (sw == "left") r.paveR = false; else if (sw == "right") r.paveL = false;
+      const Pavement walk = pavementOf(w);
+      r.pave = walk.width; r.paveL = walk.left; r.paveR = walk.right;
       if (street110On && street110::approach(w.id)) r.paveL=false;
       // Only the outside has room for a walk beside the northbound slip.
       if (w.id == lusail::northLocal) r.paveL = false;
-      if (r.round) r.pave = std::min(r.pave, 2.0f);
       r.cum.assign(w.pts.size(), 0.f);
       for (size_t i = 1; i < w.pts.size(); i++) r.cum[i] = r.cum[i - 1] + dist2d(w.pts[i], w.pts[i - 1]);
       roads.push_back(std::move(r));
@@ -508,7 +504,34 @@ struct Builder {
       if (closed) raw.pop_back(), raw.push_back(raw.front()), raw.back() = CV{raw.front().p, raw[raw.size() - 2].r, raw[raw.size() - 2].s, raw[raw.size() - 2].fwd};
       finishChain(raw, closed, -1, -1);
     }
+    splitFolds();
     st.chains = chains.size();
+  }
+  // Two ways of different widths that double back on each other at a shared
+  // point are two roads, usually cut there by the edge of the map. One ribbon
+  // round the fold would turn its section sideways across the start of both.
+  // The first keeps the chain number, the second goes to the end of the list.
+  void splitFolds() {
+    for (int ci = 0, n = int(chains.size()); ci < n; ci++) {
+      if (chains[ci].closed || ci == span.in.chain || ci == span.back.chain) continue;
+      for (size_t k = chains[ci].v.size() - 2; k > 0; k--) {
+        Chain& c = chains[ci];
+        const CV& last = c.v[k - 1];
+        const Road &a = roads[last.r], &b = roads[c.v[k].r];
+        if (&a == &b || !LaneJoins::differ(a, b) || dot(unit2(c.v[k].p - last.p), unit2(c.v[k + 1].p - c.v[k].p)) > -0.5f) continue;
+        Chain rest;
+        rest.v.assign(c.v.begin() + long(k), c.v.end());
+        rest.a.assign(rest.v.size(), 0.f);
+        for (size_t i = 1; i < rest.v.size(); i++) rest.a[i] = rest.a[i - 1] + dist2d(rest.v[i].p, rest.v[i - 1].p);
+        rest.len = rest.a.back(); rest.nodeB = c.nodeB;
+        CV end = c.v[k]; end.r = last.r; end.fwd = last.fwd;
+        end.s = last.s + (last.fwd ? 1.f : -1.f) * dist2d(end.p, last.p);
+        end.p.y = heightOf(roads[end.r], end.s);
+        c.v.resize(k + 1); c.v.back() = end;
+        c.a.resize(k + 1); c.len = c.a.back(); c.nodeB = -1;
+        chains.push_back(std::move(rest));
+      }
+    }
   }
 
   // ---------- junctions ----------
@@ -738,6 +761,7 @@ struct Builder {
     slipReturns.fit(*this);
     laneFlare.fit(*this);
     hayrTaper.fit(*this);
+    laneJoins.fit(*this);
     boulevardMerge.fit(*this);
     for (const Junction& J : junctions) cover.addPoly(J.ring, J.y);
     gate.addCover(cover);
@@ -2221,6 +2245,7 @@ struct Builder {
     if (tv.size() < 2) return;
     laneFlare.shape(ci,tv);
     hayrTaper.shape(ci,tv);
+    laneJoins.shape(ci,tv);
     boulevardMerge.shape(*this,ci,tv);
     if (regisDrive) for (auto& tie:regis::detail::ties) {
       for (TV* v:{&tv.front(),&tv.back()}) if (dist2d(v->p,tie.p)<.002f) {
@@ -2283,7 +2308,7 @@ struct Builder {
       bool elbow = (ci==abrajSlip.exitChain && i && v.a-tv.front().a<=14.f) || slipReturns.bend(ci);
       bool regular = i == 0 || i + 1 == tv.size() || v.a - lastFar > 14.f || std::fabs(v.g) > 0.01f ||
                      avenue || (court && std::abs(v.a-10.06f)<.05f) || (regisDrive && regis::graded(road.w->id));
-      if (regular || elbow || laneFlare.keep(ci,v.a,6.5f) || hayrTaper.keep(ci,v.a) || boulevardMerge.farRow(road.w->id) ||
+      if (regular || elbow || laneFlare.keep(ci,v.a,6.5f) || hayrTaper.keep(ci,v.a) || laneJoins.keep(ci,v.a) || boulevardMerge.farRow(road.w->id) ||
           boulevardMerge.shoulder.contains(ci,v.a)) {
         farRows.push_back({row[0], row[3], row[6]});
         if (!court || v.a>=11) for (auto& q : farRows.back()) q.c = asphaltTint(q.p.x, q.p.z, 1.0f, road.fans);
@@ -2488,8 +2513,9 @@ struct Builder {
         for (float g = std::ceil((a0 + side * 7) / spacing) * spacing - side * 7; g < a1; g += spacing) {
           if (teatroApron.open(ci, side, tv[i - 1].a + (g - a0), 1.f) || teatroApron.open(ci, side, tv[i - 1].a + (g + 6 - a0), 1.f)) continue;  // garage apron
           Frame f = frameAt(c, roads, tv[i - 1].a + (g - a0));
-          f.r = f.r * float(side); f.t = f.t * float(side);
-          bool flare=laneFlare.keep(ci,tv.front().a+g) || hayrTaper.keep(ci,tv.front().a+g);
+          f.r = f.r * float(side); f.t = f.t * float(side); f.g *= float(side);  // the grade is along f.t
+          bool flare=laneFlare.keep(ci,tv.front().a+g) || hayrTaper.keep(ci,tv.front().a+g) ||
+                     laneJoins.tapered(ci,tv.front().a+g);
           if (flare) f=laneFlare.kerbFrame(er,g,side);
           const auto& shoulder=boulevardMerge.shoulder;
           if (shoulder.contains(ci,tv.front().a+g)) {
@@ -2498,7 +2524,6 @@ struct Builder {
             f=laneFlare.kerbFrame(er,g,side);
             f.hw=-shoulder.inset(side,shoulder.amount(tv.front().a+g))-.10f;
           }
-          if (abraj::onBed(r.w->id)) f.g *= side;
           decalPoly(f, {{f.hw - 0.48f, -0.45f}, {f.hw - 0.06f, -0.45f}, {f.hw - 0.06f, 0.45f}, {f.hw - 0.48f, 0.45f}}, {0.10f, 0.10f, 0.105f}, Metal, decals, kDecalY, roadiron::Grate);
           // service cover sits 6 m on: take the footway there, not at this row, so it never hangs past a narrowing or a junction
           float gc = g + 6, pc = gc + 0.4f <= er.back().along ? 1e9f : 0.f;
@@ -2508,6 +2533,7 @@ struct Builder {
           if (pc > 1.3f && pc < 1e8f && hashf(int(g), ci, side) < 0.5f) {
             float d=6;
             if (flare || laneFlare.keep(ci,tv.front().a+gc) || hayrTaper.keep(ci,tv.front().a+gc) ||
+                laneJoins.tapered(ci,tv.front().a+gc) ||
                 shoulder.contains(ci,tv.front().a+gc)) {
               f=laneFlare.kerbFrame(er,gc,side,pc); d=0;
             }
@@ -2647,6 +2673,7 @@ struct Builder {
     float s0 = tv.front().a + 0.8f, s1 = tv.back().a - 0.8f;
     if (s1 <= s0) return;
     laneFlare.paint(ci,tv,marks,W);
+    laneJoins.paint(ci,tv,marks,W);
     boulevardMerge.shoulder.paint(ci,tv,boulevardMerge,marks);
     // runs of the same road
     size_t i = 0;
@@ -2679,6 +2706,7 @@ struct Builder {
       auto withGaps = [&](float b0, float b1, auto&& fn) {  // split [b0,b1] by zigzag and crossing ranges
         laneFlare.clip(ci,b0,b1);
         hayrTaper.clip(ci,b0,b1);
+        laneJoins.clip(ci,b0,b1);
         if (b1<=b0) return;
         std::vector<float> cuts{b0, b1};
         if (v1 > v0) { cuts.push_back(v0); cuts.push_back(v1); }
@@ -2716,7 +2744,7 @@ struct Builder {
       if (r.rank <= 3 && !r.round) {
         for (int sd = -1; sd <= 1; sd += 2) {
           bool travelRight = r.one && ((sd > 0) == runFwd);
-          withGaps(a0, a1, [&](float u0, float u1, bool zz) {
+          withGaps(laneJoins.edgeStart(ci,a0), a1, [&](float u0, float u1, bool zz) {
             auto generic = [&](float x0, float x1) {
               if (travelRight) dashed(c, x0, x1, sd * (hw - 0.4f), 0.15f, 0.3f, 0.9f, W, marks,
                                       ci==laneFlare.abraj.chain ? a0 : u0);  // dotted, 03_3200
@@ -3892,7 +3920,8 @@ struct Builder {
     abrajSlip.emit(*this);
     slipReturns.emit(*this);
     quartier.emit(detail,far);
-    if (opening.ok) opening.emit(detail.at(opening.origin),grade);
+    if (opening.ok && !opening.emit(detail.at(opening.origin),grade))
+      st.notes.push_back("driveway turf 771916793 and 771916794 not built: an edge row is short, the verge there left open");
     if (grade.ok) {
       gardenBank(southBank,false);
       gardenBank(northBank,true);
@@ -3929,19 +3958,26 @@ void buildRoads(Scene& scene, const MapData& map) { (void)buildRoadsStats(scene,
 struct RoadFootprint::Impl {
   roads_detail::Builder b;
   std::vector<Vec3> trench;
+  // Trench points by cell of the 8 m reach, each cell in the order of the list.
+  std::unordered_map<uint64_t, std::vector<int>> trenchGrid;
+  static int trenchCell(float x) { return int(std::floor(x / 8)); }
   Vec3 malazOrigin,malazAxis;
   float malazLength=0;
   explicit Impl(const MapData& m) : b(m) {}
 };
-RoadFootprint::RoadFootprint(const MapData& map) : m(std::make_unique<Impl>(map)) {
-  auto& b = m->b; b.collectRoads(); b.buildChains(); b.groupRoundabouts(); b.buildCover(); b.buildJunctions(); b.prepareSplitter(); b.headPrepare();
+RoadFootprint::RoadFootprint(const MapData& map) {
+  auto made = std::make_shared<Impl>(map);
+  auto& b = made->b; b.collectRoads(); b.buildChains(); b.groupRoundabouts(); b.buildCover(); b.buildJunctions(); b.prepareSplitter(); b.headPrepare();
   b.entranceAprons(false);
   if (auto r=b.byId(roads_detail::kMarsaCauseway); r && roads_detail::malazProfile(*r)) {
-    m->malazOrigin=r->w->pts.front();
-    m->malazAxis=roads_detail::unit2(r->w->pts.back()-m->malazOrigin);
-    m->malazLength=r->L;
+    made->malazOrigin=r->w->pts.front();
+    made->malazAxis=roads_detail::unit2(r->w->pts.back()-made->malazOrigin);
+    made->malazLength=r->L;
   }
-  for (const auto& c : b.chains) for (const auto& v : c.v) if (b.roads[v.r].tunnel && v.p.y < -0.2f) m->trench.push_back(v.p);
+  for (const auto& c : b.chains) for (const auto& v : c.v) if (b.roads[v.r].tunnel && v.p.y < -0.2f) made->trench.push_back(v.p);
+  for (size_t i = 0; i < made->trench.size(); i++)
+    made->trenchGrid[roads_detail::Cover::ck(Impl::trenchCell(made->trench[i].x), Impl::trenchCell(made->trench[i].z))].push_back(int(i));
+  m = std::move(made);
 }
 RoadFootprint::~RoadFootprint() = default;
 bool RoadFootprint::onCarriageway(float x, float z, float y) const {
@@ -3957,6 +3993,7 @@ bool RoadFootprint::onPaved(float x, float z, float margin) const {
   if (m->b.cover.covered({x,0,z},0.f,extra)) return true;
   if (m->b.laneFlare.walks.covered({x,0,z},0.f,margin)) return true;
   if (m->b.hayrTaper.walks.covered({x,0,z},0.f,margin)) return true;
+  if (m->b.laneJoins.walks.covered({x,0,z},0.f,margin)) return true;
   // onPaved has no height hint. With covered()'s 2 m tolerance these
   // two probes also include the raised approaches up to the 9.5 m deck.
   if (x > -3300 && x < -2670 && z > -1420 && z < -670)
@@ -3976,7 +4013,15 @@ bool RoadFootprint::onPaved(float x, float z, float margin) const {
          m->b.cover.covered({x,abraj::bed(x),z},0.f,extra);
 }
 bool RoadFootprint::inTrench(float x, float z) const {
-  for (const Vec3& p : m->trench) if (std::hypot(p.x - x, p.z - z) < 8.f) {
+  // Most queries are far from any tunnel. The first point in list order still decides.
+  std::vector<int> near;
+  const int cx = Impl::trenchCell(x), cz = Impl::trenchCell(z);
+  for (int i = cx - 1; i <= cx + 1; i++) for (int j = cz - 1; j <= cz + 1; j++)
+    if (auto it = m->trenchGrid.find(roads_detail::Cover::ck(i, j)); it != m->trenchGrid.end())
+      for (int id : it->second) if (std::hypot(m->trench[id].x - x, m->trench[id].z - z) < 8.f) near.push_back(id);
+  std::sort(near.begin(), near.end());
+  for (int id : near) {
+    const Vec3& p = m->trench[id];
     float s = 0; int ci = m->b.nearestChain({x, p.y, z}, s, 30.f);
     if (ci >= 0) { auto f = roads_detail::frameAt(m->b.chains[ci], m->b.roads, s); return f.p.y < -0.2f && std::hypot(f.p.x - x, f.p.z - z) < f.hw + 0.4f; }
   }

@@ -18,6 +18,8 @@ I used the supplied DrainSight18 sheet and Q_5174, 5178, 5182, 5184, 5186, 5188,
 
 The right tip post follows the survey. The second post, detector, arm dimensions, flower shapes and tub positions are estimates from the stills. The tubs stand on the approach side of the last pavilions. The existing cast rows retain their spacing and stop at 180.13 m. The three following positions on each side would put posts in the tubs, beside the cabinets and beyond the drain. No road geometry, contact surfaces, routing, map data or simulation state changes.
 
+The cabinets, tubs and signal post have round contacts. The two flexible posts at the tip bend, so the car passes them.
+
 ## Drawing and checks
 
 The kit adds four meshes and seven static placements including the two distant planter instances. The median parts share one mesh and the two cabinets share another. Each planter uses the same square pot in both bands. Individual leaves and bracts give way at 48 m to small solids fitted to each spray. The planters drop out at 130 m, the median at 145 m and the terminals at 260 m. All colour and shape data comes from C++.

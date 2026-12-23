@@ -152,6 +152,7 @@ txt(a, 208, "Drive a large four-by-four", 26, aqua, w=450)
 line(a, 250, e, 250, "#427078", 1.5)
 txt(a, 300, "STARTING POINTS", 16, amber, w=650, space=3)
 txt(e, 300, "PRESS 1–9 OR 0", 14, aqua, w=500, space=2, anchor="end")
+txt(e, 319, "with Shift while driving", 14, aqua, w=450, anchor="end")
 for n, row in enumerate(starts, 1):
     y = 307 + 40 * n
     txt(a, y, str(n % 10), 22, amber if n == 1 else aqua, w=650)
@@ -165,19 +166,20 @@ for n, (k, v) in enumerate(
         ("S or ↓", "Brake, then hold to reverse"),
         ("Space", "Handbrake"),
         ("C / drag", "Switch view / look around"),
-        ("P", "Hands-free driving"),
+        ("P", "Hands-free driving on or off"),
         ("T / I", "Canal tour / Isola Dana"),
         ("J / K", "St Regis arrival / Al Safliya"),
         ("V / G", "Venezia / Porto gateway"),
         ("E / F", "Viva Bahriya / Floresta Gardens"),
-        ("Delete", "Reset car"),
+        ("Delete", "Back on the nearest lane"),
+        ("X", "Hold to look behind"),
         ("L", "Cycle four daylight settings"),
         ("N", "Switch night on or off"),
         ("H / B", "Marine haze / blue sky"),
         ("M", "Mute sound"),
     ]
 ):
-    y = 823 + n * 22.3
+    y = 820 + n * 21
     txt(a, y, k, 20, aqua, w=650)
     txt(a + 154, y, v, 20, white, w=450)
 out.append("</svg>")

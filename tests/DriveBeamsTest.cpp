@@ -48,7 +48,7 @@ Frame draw(Pose p, const std::vector<TrafficCar>& traffic={},bool cabin=false,Ca
     Frame f;
     f.camera=camera;
     f.night=true;
-    drawVehicles(f,fleet,p,traffic,cabin);
+    vehicles::drawVehicles(f,fleet,p,traffic,cabin,vehicles::WheelGround{});
     return f;
 }
 void models(const Scene& scene) {
@@ -110,9 +110,9 @@ void cameras() {
     check(!driveLightBuffer(day).lights.count,"no daytime upload");
     cabin.night=false;
     check(!driveLightBuffer(cabin).lights.count,"renderer ignores stale daylight input");
-    drawVehicles(cabin,fleet,player,{{}},true);
+    vehicles::drawVehicles(cabin,fleet,player,{{}},true,vehicles::WheelGround{});
     check(!cabin.drivingLights.count,"day clears reused frame");
-    drawVehicles(chase,Fleet{},player,{},false);
+    vehicles::drawVehicles(chase,Fleet{},player,{},false,vehicles::WheelGround{});
     check(!chase.drivingLights.count,"unbuilt fleet clears stale lamps");
 }
 void selection() {

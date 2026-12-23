@@ -1,6 +1,6 @@
 # Breeze
 
-Subtle onshore sea breeze for living foliage, applied in the vertex stage only. Source: `src/Breeze.metal.h`, wired into every vertex path of `src/Pearl.metal` through `breezed()`: `sceneVertex` (main view and the rear-view/cabin mirror render, which reuse it), `mirrorVertex` (water reflection), `sunVertex` (sun cascades) and `topVertex` (local overhead map). No static world, mesh, asset format or renderer change.
+Subtle onshore sea breeze for living foliage, applied in the vertex stage only. Source: `src/Breeze.metal.h`, wired into every vertex path of `src/Pearl.metal` through `breezed()`: `packedSceneVertex` and `packedRecessVertex` (main view, the first also for the rear-view/cabin mirror render), `packedMirrorVertex` (water reflection), `packedSunVertex` (sun cascades) and `packedTopVertex` (local overhead map). No static world, mesh, asset format or renderer change.
 
 ## A/B switch
 First line of `src/Breeze.metal.h`: `#define PEARL_BREEZE 1`. Set it to 0 and rebuild the shader library; `pearlBreeze` then returns zero for every vertex and the arithmetic compiles out.
@@ -22,7 +22,7 @@ Motion is a pure function of absolute world position, instance anchor and absolu
 ## Measured (tests/native-breeze.sh, Metal, M3 Pro)
 Date palm frond tip at 9 m: peak 50 mm, mean 19 mm over a minute; mid-frond 18 mm; ficus tip 40 mm; sidra at 1 m 8 mm; hedge sprig at 1 m 3.5 mm; fan blade tip at 12 m 27 mm, its petiole end 0.07 mm. Largest frame step 2.7 mm at 60 fps, 6.7 mm at 24 fps; vertices 5 cm apart separate by at most 1.1 mm; 40,000 random leaf vertices over two hours stay under the 80 mm cap; CPU and GPU agree within 0.001 mm.
 
-Run: `hostload run --pool xcode --wait 180 --strict --label pearl-native-breeze -- bash tests/native-breeze.sh`.
+Run: `hostload run --pool xcode --wait 180 --strict --label pearl-native-breeze -- bash tests/native-breeze.sh`. The script reads the vertex function names from `Renderer.mm`, looks each one up in the compiled library and checks that all four vertex bodies still call `breezed()`.
 
 ## Known approximations
 - Normals are not rotated with the displacement (at most 8 cm on multi-metre leaves).

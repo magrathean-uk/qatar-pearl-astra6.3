@@ -30,6 +30,9 @@ edges, interior, inset 4%) against the closest detail asphalt within 0.3 m:
 - zero samples floating above 30 mm or sunk below 4 mm citywide;
 - the two Street 201 main-approach zebras (crossings 2621574361 at -378.0,-793.1 and 7213686202 at -315.4,-920.5),
   every sample within 3 m, zero off;
+- samples with no asphalt within 0.3 m of their height: at most 3,027 (`kOffAsphalt`), so a marking left in the air or
+  behind a removed road fails; those of them with asphalt 0.3 to 2 m above or below: at most `kDetached`. When either
+  ceiling is passed the check lists the places by 5 m cell;
 - road geometry under 98 MB.
 
 The remaining defects are listed by 5 m cell when any appear. Results on 13 December 2026 (hostman):
@@ -43,6 +46,6 @@ The remaining defects are listed by 5 m cell when any appear. Results on 13 Dece
 | road geometry | 96.77 MB | 96.82 MB (+1046 vertices) |
 | drape cost in build | - | about 210 ms |
 
-Paint with no detail asphalt within 2 m under it (3027 samples, mostly paint lapping past the asphalt edge; locations
-not yet listed) is left as is apart from following its neighbours; the check reports it as "off". Surface gaps and
+Paint with no detail asphalt within 0.3 m of its height (3027 samples, mostly paint lapping past the asphalt edge) is
+left as is apart from following its neighbours; the check holds it to that count. Surface gaps and
 grade faults are a separate job.

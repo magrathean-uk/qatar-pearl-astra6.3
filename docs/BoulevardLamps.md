@@ -55,6 +55,8 @@ Run `bash tests/check-boulevardlamps.sh` on Linux. It builds Map, Terrain, Roads
 
 `tests/check-boulevardlamps.sh`, `tests/check-boulevardgarden.sh`, `tests/check-portogarden.sh` and `tests/check-landscape.sh` pass unchanged. `tests/check-clockgarden.sh` fails its "clock and eight near jets" check at HEAD as well. `tests/check-boulevardbloom.sh` fails one far-band share (boulevard 30 to 90 m, red-white Q_8040: 1.4 % against 2 %) because its classifier counts only Metal, Lamp and Bark as pole pixels, so the painted post dilutes the bed; with Paint added to that test's pole classes it passes with the HEAD numbers (1.8 % red, 1.5 % white).
 
+The black swan-neck lamps of the kit and the gateway poles have their own check: `bash tests/check-swanlamps.sh` fails when any part of a template stands more than 3 cm away from the rest. The spike of the swan-neck stands on the pole top and its scroll grows out of the pole under the neck, with the vertex counts of the earlier detached parts, so the mesh ceiling above is not touched.
+
 ## Caveats
 
 - The arm reaches 1.59 m. From the bed the pendant hangs over the paver strip rather than the lane; the stills suggest a slightly longer reach. A longer reach needs a non-uniform scale that would also thicken the pole.

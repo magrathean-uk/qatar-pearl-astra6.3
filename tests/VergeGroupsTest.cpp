@@ -120,17 +120,16 @@ void compare(std::vector<Crown>& crowns) {
 
 // No mapped footpath cuts the surveyed groups. Exercise the local vetoes with the same registered garden.
 void blocked(MapData map) {
-  const Vec3 walk = bg::point(439.2f, 6.6f), crossing = bg::point(154.6f, 8), car = bg::point(402, 5.4f);
+  const Vec3 walk = bg::point(439.2f, 6.6f), crossing = bg::point(154.6f, 8);
   map.ways.push_back({-1, false, {bg::point(436, 6.6f), bg::point(442, 6.6f)},
                       {{"pearl","path"}, {"highway","footway"}}});
   map.ways.push_back({-2, false, {crossing}, {{"pearl","point"}, {"highway","crossing"}}});
-  landscapeAvoid({car});
   Scene scene;
   buildLandscape(scene, map);
   int kept = 0;
   for (const auto& s : landscapeSolids()) {
     if (s.kind != LandscapeSolidKind::PalmTrunk && s.kind != LandscapeSolidKind::Trunk) continue;
-    CHECK(length(s.p - walk) > 1.4f && length(s.p - crossing) > 6 && length(s.p - car) > 2.2f,
+    CHECK(length(s.p - walk) > 1.4f && length(s.p - crossing) > 6,
           "stem by an obstruction at %.2f/%.2f", s.p.x, s.p.z);
     if (length(s.p - bg::point(439, 10.9f)) < .5f) ++kept;
   }

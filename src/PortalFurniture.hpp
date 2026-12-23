@@ -3,6 +3,7 @@
 // Each active head is a shared model, including the mast and its rear feed.
 #include "DistrictsRoofs.hpp"
 #include "MarsaGrade.hpp"
+#include "SolidShapes.hpp"
 #include <initializer_list>
 #include <optional>
 
@@ -204,6 +205,8 @@ inline void place(Scene& scene,float yaw) {
         float angle=yaw+(d>0 ? 0 : pi)+.114f;
         scene.objects.push_back({head,p,angle,{1,1,1},{1,1,1},0,144});
         if (fitting) scene.objects.push_back({*fitting,p,angle,{1,1,1},{1,1,1},0,87});
+        // The mast stands to the side of the lens and behind the board.
+        solid::post(scene,marsa_span::point(s,d)+right(angle)*.065f+forward(angle)*.314f,.11f,3.7f);
     };
     light(-24.928f,6.987f,2.8f,directionPlate().finish(scene));
     light(-20.377f,6.927f,2.77f,side);

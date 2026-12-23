@@ -41,6 +41,8 @@ the full range from unjittered glass to fully jittered walls in one mesh.
   and overhead shadows retain the sphere. An off-camera building can still
   cast a shadow or appear in water. Callers can keep using `bounds`, `place`
   and `Visibility::collect` as before. Manually supplied spheres need no box.
+- The two distant sun cascades also drop a sphere narrower than one shadow
+  texel (`View::castsShadow`). It could only leave unsteady specks there.
 
 ## Portable checks
 

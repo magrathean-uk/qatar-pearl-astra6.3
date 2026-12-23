@@ -5,7 +5,8 @@
 // (positions, normals, tints, materials, indices, meshes and instances are
 // bit-identical), that the tags are centred local metres with the right
 // extents on level and graded roads, that ordinary Metal keeps its UVs and
-// that no other vertex reaches the tag window. It also runs the shader's own
+// that no other vertex reaches the tag window. Grates on graded roads must lie
+// within 1 cm of the asphalt at every corner. It also runs the shader's own
 // pattern arithmetic (RoadIron.metal.h) for contrast near and flattening far.
 #include <algorithm>
 #include <cmath>
@@ -13,6 +14,7 @@
 #include <cstring>
 #include <fstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 using uint = unsigned;
 static inline float smoothstep(float a, float b, float x) { float t = std::clamp((x - a) / (b - a), 0.f, 1.f); return t * t * (3 - 2 * t); }
@@ -100,12 +102,71 @@ static void patternChecks() {
   CHECK(PEARL_ROADIRON_BAND_CODE / 1023.f > .62f && PEARL_ROADIRON_BAND_CODE <= 1022.f, "reserved roughness band above all other Metal (.36 plain, .57 bronze)");
 }
 
+// ---- seating: grates laid along the kerb must follow the grade of the asphalt under them, on both sides of a street ----
+struct Asphalt3 {
+  struct Tri { Vec3 a, b, c; };
+  std::vector<Tri> tris; std::unordered_map<uint64_t, std::vector<int>> cells;
+  static uint64_t key(float x, float z) { return (uint64_t(uint32_t(int(std::floor(x / 4)))) << 32) | uint32_t(int(std::floor(z / 4))); }
+  explicit Asphalt3(const Scene& s) {
+    for (const Instance& in : s.objects) {
+      if (in.nearD > 0 || in.farD < 1000) continue;  // the detail surface, not repair patches
+      const Mesh& m = s.meshes[in.mesh];
+      for (size_t k = 0; k + 2 < m.i.size(); k += 3) {
+        if (m.v[m.i[k]].mat != Asphalt) continue;
+        Tri t{m.v[m.i[k]].p + in.p, m.v[m.i[k + 1]].p + in.p, m.v[m.i[k + 2]].p + in.p};
+        for (float x = std::floor(std::min({t.a.x, t.b.x, t.c.x}) / 4) * 4; x <= std::max({t.a.x, t.b.x, t.c.x}); x += 4)
+          for (float z = std::floor(std::min({t.a.z, t.b.z, t.c.z}) / 4) * 4; z <= std::max({t.a.z, t.b.z, t.c.z}); z += 4) cells[key(x, z)].push_back(int(tris.size()));
+        tris.push_back(t);
+      }
+    }
+  }
+  float at(Vec3 p) const {  // closest in height within 0.3 m, NAN if none
+    float best = NAN; auto it = cells.find(key(p.x, p.z)); if (it == cells.end()) return best;
+    for (int id : it->second) {
+      const Tri& t = tris[size_t(id)];
+      float d = (t.b.z - t.c.z) * (t.a.x - t.c.x) + (t.c.x - t.b.x) * (t.a.z - t.c.z); if (std::fabs(d) < 1e-9f) continue;
+      float a = ((t.b.z - t.c.z) * (p.x - t.c.x) + (t.c.x - t.b.x) * (p.z - t.c.z)) / d, b = ((t.c.z - t.a.z) * (p.x - t.c.x) + (t.a.x - t.c.x) * (p.z - t.c.z)) / d, c = 1 - a - b;
+      if (a < -1e-4f || b < -1e-4f || c < -1e-4f) continue;
+      float y = a * t.a.y + b * t.b.y + c * t.c.y;
+      if (std::fabs(y - p.y) < .3f && (std::isnan(best) || std::fabs(y - p.y) < std::fabs(best - p.y))) best = y;
+    }
+    return best;
+  }
+};
+static void seating(const Scene& s) {
+  constexpr float lift = .005f, slack = .013f;  // kDecalY of Roads.cpp, and what a flat 0.9 m grate loses on the sharpest crest
+  const Asphalt3 road(s);
+  size_t grates = 0, corners = 0, bare = 0, off = 0; float worst = 0;
+  for (const Instance& in : s.objects) {
+    const Mesh& m = s.meshes[in.mesh];
+    for (size_t k = 0; k < m.v.size();) {
+      if (roadiron::classOf(m.v[k]) != roadiron::Grate || k + 4 > m.v.size()) { k++; continue; }
+      Vec3 lo = m.v[k].p, hi = lo;
+      for (size_t j = k; j < k + 4; j++) { if (m.v[j].p.y < lo.y) lo = m.v[j].p; if (m.v[j].p.y > hi.y) hi = m.v[j].p; }
+      if (hi.y - lo.y > .015f * std::hypot(hi.x - lo.x, hi.z - lo.z)) {  // graded, as counted below
+        grates++;
+        for (size_t j = k; j < k + 4; j++) {
+          Vec3 p = m.v[j].p + in.p; float y = road.at(p); corners++;
+          if (std::isnan(y)) { bare++; continue; }
+          float d = p.y - lift - y; worst = std::max(worst, std::fabs(d));
+          if (std::fabs(d) > slack && off++ < 12) std::printf("  grate corner %+.3f m off its seat at %.2f %.2f y %.2f\n", d, p.x, p.z, p.y);
+        }
+      }
+      k += 4;
+    }
+  }
+  std::printf("graded grates: %zu, %zu corners, %zu past the asphalt edge, worst %.4f m off the seat\n", grates, corners, bare, worst);
+  CHECK(grates > 10 && bare * 4 < corners, "graded grates over asphalt (%zu, %zu of %zu corners bare)", grates, bare, corners);
+  CHECK(off == 0, "%zu grate corners more than 13 mm off the asphalt", off);
+}
+
 int main(int argc, char** argv) {
   if (argc < 4) { std::fprintf(stderr, "usage: %s dump|check <map> <file>\n", argv[0]); return 2; }
   std::string mode = argv[1];
   Scene s = build(argv[2]);
   if (mode == "dump") { dump(s, argv[3]); std::printf("baseline written: %zu meshes, %zu instances\n", s.meshes.size(), s.objects.size()); return 0; }
   patternChecks();
+  seating(s);
 
   // ---- compare against the untagged baseline ----
   std::ifstream f(argv[3], std::ios::binary);

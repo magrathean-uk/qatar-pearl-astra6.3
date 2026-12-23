@@ -145,8 +145,8 @@ int main() {
   Sim& s = *m.m;
   // The Cruiser stands braked on the roundabout's central island, clear of
   // every lane and within 40 m of the site. On the Mac it queued on 381 from
-  // t=548 s; a standing car at a turn end is despawned after 6 s idle when
-  // the Cruiser is more than 40 m away, which would hide the hold.
+  // t=548 s; that close no standing car is removed, which would hide the
+  // hold.
   V2 centre{0, 0}; int n = 0;
   for (const Path& P_ : s.paths)
     if (P_.ring && !P_.conn) for (V2 p : P_.pts) if (len(p - V2{752, -215}) < 70) { centre = centre + p; ++n; }

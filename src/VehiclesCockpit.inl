@@ -114,7 +114,56 @@ Vec3 dashFace(float s, float w) {
   return {x, yCrest(x) + kFaceY(w), zCrest(x) + kFaceZ(w) - rz};
 }
 }  // namespace ck
+
+// ---- speed readout: a raised strip on the driver's side of the centre display, high enough to stand in the picture at
+// the default 50 degrees and low enough to stay under the windscreen foot. Sight lines: docs/Cockpit.md.
+const Vec3 kScreen{0.0f, 1.212f, -0.600f}, kScreenN = unit(Vec3{0, 0.30f, 1}), kScreenU = cross(kScreenN, Vec3{1, 0, 0});
+constexpr float kReadoutX = -0.055f, kReadoutY = 0.121f;            // centre of the digits on the display plane
+constexpr float kDigitW = 0.0065f, kDigitH = 0.0125f, kSegment = 0.003f;   // half width and height of the centre lines, line width
+constexpr float kGearX = -0.060f, kUnitsX = 0.018f, kDigitPitch = 0.022f;  // cell centres from the readout centre
+const Color kReadout{0.66f, 0.68f, 0.68f};   // Lamp: clear in daylight, and below the level where the night view adds glare
+Vec3 readoutSlot(float x) { return kScreen + Vec3{1, 0, 0} * (kReadoutX + x) + kScreenU * kReadoutY; }
+// ---- instrument dials: the right one shows speed, 0 to 240 km/h over three quarters of a turn, 60 km/h per long tick
+const Vec3 kDialPanel{-0.45f, 1.205f, -0.705f}, kDialN = unit(Vec3{0, 0.25f, 1});
+const float kDialTilt = std::atan(0.25f);
+constexpr float kDialTop = 240.f;
+Vec3 dialCentre(float sx) { return kDialPanel + Vec3{1, 0, 0} * (sx * 0.155f) + kDialN * 0.003f; }
+float dialAngle(float share) { return kPi * (1.25f - 1.5f * clampf(share, 0.f, 1.f)); }   // anticlockwise from +x, as the driver sees it
 }  // namespace
+
+Mesh buildDigit(uint32_t digit) {
+  using namespace ck;
+  static constexpr uint8_t kLit[10] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};   // bit 0 top, then clockwise, bit 6 middle
+  const float w = kDigitW, h = kDigitH, gap = 0.0012f;   // short gaps keep the segments apart
+  const float seg[7][4] = {{-w + gap, h, w - gap, h}, {w, h - gap, w, gap}, {w, -gap, w, -h + gap}, {-w + gap, -h, w - gap, -h},
+                           {-w, -gap, -w, -h + gap}, {-w, h - gap, -w, gap}, {-w + gap, 0, w - gap, 0}};
+  Geo g;
+  for (int k = 0; k < 7; k++) if (kLit[digit % 10] >> k & 1)
+    stroke(g, {}, {1, 0, 0}, kScreenU, seg[k][0], seg[k][1], seg[k][2], seg[k][3], kSegment, 0.0016f, kReadout, Lamp);
+  return std::move(g.m);
+}
+
+Mesh buildGearLetter(uint32_t gear) {
+  using namespace ck;
+  const float w = kDigitW, h = kDigitH, e = kSegment * 0.5f, c = 0.004f;   // c: cut corners tell D from 0
+  Geo g;
+  auto line = [&](float ax, float ay, float bx, float by) { stroke(g, {}, {1, 0, 0}, kScreenU, ax, ay, bx, by, kSegment, 0.0016f, kReadout, Lamp); };
+  line(-w, -h - e, -w, h + e);
+  line(-w, h, w - c, h);
+  if (gear == 2) { line(w - c, h, w, h - c); line(w, h - c, w, -h + c); line(w, -h + c, w - c, -h); line(w - c, -h, -w, -h); }
+  else {
+    line(w - c, h, w, h - c); line(w, h - c, w, c); line(w, c, w - c, 0); line(w - c, 0, -w, 0);
+    if (gear == 1) line(-0.001f, 0, w, -h - e);
+  }
+  return std::move(g.m);
+}
+
+Mesh buildNeedle() {
+  using namespace ck;
+  Geo g;
+  stroke(g, {}, {1, 0, 0}, {0, 1, 0}, 0, 0, 0.045f, 0, 0.0026f, 0.0012f, {0.55f, 0.20f, 0.07f}, Lamp);
+  return std::move(g.m);
+}
 
 // ---------------------------------------------------------------- steering wheel
 Mesh buildSteeringWheel() {
@@ -233,16 +282,15 @@ Mesh buildCockpit() {
     patch(g, span(-1, 1, 24), vv, B, Interior, flat(kCoal), true);
     stitches(g, B, -0.9f, 0.9f, 0.62f, 60, 0.0008f);
     stitches(g, B, -0.9f, 0.9f, 0.86f, 60, 0.0008f);
-    Vec3 N = unit(Vec3{0, 0.25f, 1}), R{1, 0, 0}, U = cross(N, R), c{-0.45f, 1.205f, -0.705f};
+    Vec3 N = kDialN, R{1, 0, 0}, U = cross(N, R), c = kDialPanel;
     g.boxAxes(c - N * 0.01f, R, U, N, {0.27f, 0.085f, 0.01f}, kSeal, Interior);
     card(g, c, R, U, -0.255f, -0.075f, 0.255f, 0.075f, 0.0012f, {0.012f, 0.015f, 0.02f}, Glass);
     for (float sx : {-1.f, 1.f}) {
-      Vec3 d = c + R * (sx * 0.155f) + N * 0.003f;
+      Vec3 d = dialCentre(sx);
       g.torus(d, N, 0.056f, 0.0028f, kSatin, Metal, 32, 6);
-      for (int k = 0; k <= 20; k++) { float a = kPi * (1.25f - 1.5f * k / 20.f); float r0 = k % 5 ? 0.046f : 0.040f;
+      for (int k = 0; k <= 20; k++) { float a = dialAngle(k / 20.f); float r0 = k % 5 ? 0.046f : 0.040f;
         stroke(g, d, R, U, r0 * std::cos(a), r0 * std::sin(a), 0.050f * std::cos(a), 0.050f * std::sin(a), 0.0016f, 0.0005f, {0.30f, 0.31f, 0.33f}, Lamp); }
-      float a = kPi * (1.25f - (sx < 0 ? 0.22f : 0.12f) * 1.5f);
-      stroke(g, d, R, U, 0, 0, 0.045f * std::cos(a), 0.045f * std::sin(a), 0.0026f, 0.0012f, {0.55f, 0.20f, 0.07f}, Lamp);
+      // The speed needle is its own instance. The left dial has no reading to show, so it has no needle.
       g.disc(d + N * 0.0025f, 0.007f, N, kGraphite, Metal, 10);
     }
     card(g, c, R, U, -0.055f, -0.045f, 0.055f, 0.045f, 0.0008f, {0.02f, 0.03f, 0.045f}, Glass);
@@ -251,7 +299,7 @@ Mesh buildCockpit() {
   }
   // ---- centre stack: floating display with a dim route map and two dials, vents, climate controls, walnut strip
   {
-    Vec3 N = unit(Vec3{0, 0.30f, 1}), R{1, 0, 0}, U = cross(N, R), c{0.0f, 1.212f, -0.600f};
+    Vec3 N = kScreenN, R{1, 0, 0}, U = kScreenU, c = kScreen;
     g.boxAxes(c - N * 0.008f, R, U, N, {0.172f, 0.088f, 0.008f}, kGraphite, Metal);
     card(g, c, R, U, -0.160f, -0.078f, 0.160f, 0.078f, 0.0006f, {0.010f, 0.013f, 0.018f}, Glass);
     const Color road{0.11f, 0.12f, 0.13f}, land{0.035f, 0.045f, 0.040f}, route{0.06f, 0.17f, 0.30f};
@@ -265,6 +313,19 @@ Mesh buildCockpit() {
     for (float dy : {0.035f, -0.035f}) for (int k = 0; k < 16; k++) {
       float a0 = 2 * kPi * k / 16, a1 = a0 + 0.3f, cx = 0.12f, r = 0.026f;
       stroke(g, c, R, U, cx + r * std::cos(a0), dy + r * std::sin(a0), cx + r * std::cos(a1), dy + r * std::sin(a1), 0.0018f, 0.0014f, k < 11 ? route : road, Lamp);
+    }
+    // Speed readout strip: matt dark face, so no sky reflection lies over the digits, with the unit beside them.
+    {
+      g.boxAxes(c + R * kReadoutX + U * 0.115f - N * 0.005f, R, U, N, {0.075f, 0.027f, 0.005f}, kGraphite, Metal);
+      const Vec3 o = readoutSlot(0);
+      card(g, o, R, U, -0.071f, -0.020f, 0.071f, 0.018f, 0.0006f, {0.010f, 0.013f, 0.018f}, Interior);
+      const float y = -kDigitH - 0.0008f, t = 0.0014f;
+      auto line = [&](float ax, float ay, float bx, float by) { stroke(g, o, R, U, ax, y + ay, bx, y + by, t, 0.0016f, kReadout, Lamp); };
+      line(0.034f, 0, 0.034f, 0.011f); line(0.034f, 0.003f, 0.039f, 0.007f); line(0.036f, 0.0046f, 0.039f, 0);   // k
+      for (float x : {0.042f, 0.0455f, 0.049f}) line(x, 0, x, 0.007f);   // m
+      line(0.0413f, 0.0065f, 0.0497f, 0.0065f);
+      line(0.052f, -0.001f, 0.056f, 0.012f);   // slash
+      line(0.059f, 0, 0.059f, 0.011f); line(0.0583f, 0.0065f, 0.0647f, 0.0065f); line(0.064f, 0, 0.064f, 0.007f);   // h
     }
     g.roundedBox({0, 1.035f, -0.555f}, {0.33f, 0.27f, 0.13f}, 0.03f, kEarth, Interior, 0, 2);
     g.box({0, 1.172f, -0.512f}, {0.33f, 0.026f, 0.044f}, kWalnut, Wood);

@@ -1201,6 +1201,39 @@ struct Claim {
     float top;
 };
 
+// The Ritz-Carlton tower stands on its own hotel. Four edges of the hotel run along the tower in the same plane and face
+// the same way, but they are shorter than the tower's, so the exact edge index cannot pair them. The taller tower keeps
+// its wall and the hotel leaves these stretches out. Registered by way number: other partial overlaps in the map stay
+// as they are.
+struct HotelTower {
+    static constexpr int64_t hotel=156190539, shaft=156190537;
+    const Way* tower=nullptr;
+    Ring ring;
+    explicit HotelTower(const MapData& map) {
+        for (const Way& w:map.ways) if (w.id==shaft && owned(w)) {
+            if (tower) {tower=nullptr; ring.clear(); return;}
+            tower=&w;
+            ring=Geo::cleanRing(w.pts);
+        }
+    }
+    bool hides(const Site& s,Vec3 a,Vec3 b) const {
+        if (s.id!=hotel || !tower || buildingMinHeight(*tower)>s.base || buildingHeight(*tower)<=s.top) return false;
+        for (size_t j=0;j<ring.size();++j) {
+            Vec3 d=ring[(j+1)%ring.size()]-ring[j];
+            float run=length(d);
+            if (run<.01f) continue;
+            d=d/run;
+            if (dot(unit(b-a),d)<.999f) continue;
+            auto on=[&](Vec3 p) {
+                float u=dot(p-ring[j],d);
+                return u>-.03f && u<run+.03f && length(p-ring[j]-d*u)<.03f;
+            };
+            if (on(a) && on(b)) return true;
+        }
+        return false;
+    }
+};
+
 // Several mapped wings of the school lie under one combined roof. Only
 // co-directed, equal-height edges can nominate a covering footprint. Allow
 // the independent 15 cm outline simplifications in the map extractor.
@@ -1305,6 +1338,7 @@ void populate(Scene& scene,const MapData& map) {
     andalucia::Kit homes{scene,storeVariants<3>};
     const marsa::Plan passage(map);
     const galleries::Plan medinaGalleries(map);
+    const HotelTower ritz(map);
     // Map extraction splits courtyard rings along a common cut. Suppress
     // coincident return walls (including the retraced spur in Porto Tower 1)
     // and put a single crown on the largest part of a split building.
@@ -1462,7 +1496,7 @@ void populate(Scene& scene,const MapData& map) {
                 continue;
             }
             Vec3 a=ring[j],b=ring[(j+1)%ring.size()];
-            if (passage.behind(site.id,a,b)) continue;
+            if (passage.behind(site.id,a,b) || ritz.hides(site,a,b)) continue;
             float hiddenTo=-1e6f;
             for (const Claim& other:edges.at(cut(a,b))) {
                 bool sameDirection=other.start.x==a.x && other.start.z==a.z;

@@ -51,6 +51,7 @@ Set `PEARL_OUT` to choose the output folder. Rules for contributors are in [AGEN
 - Ten start positions across the island, from Qanat Quartier to Fasht Al Heraif.
 - Guided drives that hand control back as soon as you steer or brake, with hands-free driving.
 - Cockpit, chase and bonnet views, day and night lighting, sea haze and a clear-sky option.
+- The speed on the car's own display, a menu with every drive, view and light, and 4K pictures.
 - Vehicle and environmental sound, and gamepad support.
 - Still, video and benchmark capture with a fixed time step, plus scripts to recreate four films.
 - Portable Linux checks and an endurance script that records impacts and standstills.

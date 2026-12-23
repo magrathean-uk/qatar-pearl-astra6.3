@@ -47,7 +47,7 @@ generic east lamps by seat and keeps them as its fallback, so CanalLamps leaves 
 
 `canallamps_place::place(c)` runs in `landscape::pack::populate` right after `garden201::place`, before the Corso,
 clock garden, Medina, Nobili and boulevard sites, so no earlier placement changes. It reuses the shared lamp meshes
-(no new mesh). Parked cars supplied through `landscapeAvoid` win: a car within 2.2 m of a head leaves it empty.
+(no new mesh).
 The hookup patch includes the header with `PEARL_CANALLAMPS_PLACE` beside `BoulevardLamps.hpp`.
 
 ## Tests

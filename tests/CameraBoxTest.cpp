@@ -133,9 +133,10 @@ void boundaries() {
     assert(manual.opaque.instances.size()==1);
     Bounds empty{};
     assert(bounds({}).radius==0 && empty.radius==0 && !empty.water);
-    DrawList rear;
-    collectRear(view,check.fixed,{},check.models,-1,-1,rear);
-    assert(rear.instances.size()==1);
+    std::vector<Placement> moving;
+    std::array<DrawList,3> rear;
+    collectRear({nullptr,&view,nullptr},check.fixed,{},check.models,-1,-1,moving,rear);
+    assert(rear[0].instances.empty() && rear[1].instances.size()==1 && rear[2].instances.empty());
 
     for (Material mat:{Water,Leaves,Paint,RoadMark,Asphalt}) {
         auto m=panel();

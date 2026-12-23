@@ -197,14 +197,13 @@ inline std::vector<Clump> legacyClumps() {
   return out;
 }
 
-// ---- Layout 1 onwards (docs/BlossomSpacing.md)
+// ---- Layout 1, the default (docs/BlossomSpacing.md)
 // Flower footprint of a kit bed round its origin: its 80 bracts lie within 0.9 m along and 0.4 m across, plus the
 // 6 cm bract, so a mound at scale (sx, sz) shows petals over an ellipse of 0.96 sx by 0.46 sz half axes.
 inline constexpr float kPetalAlong = .96f, kPetalAcross = .46f;
-// One layout as numbers, so the native app can try the variants side by side (PEARL_BLOSSOM_SPACING).
+// A layout as numbers. PEARL_BLOSSOM_SPACING=0 builds the earlier layout for a comparison.
 struct Spacing {
   int id;
-  float budget;      // mounds per flowering run, times layout 0's count there (1: no new instances)
   float frontShare;  // share of the strip depth given to the front row (layout 0: an even split)
   float frontWeight; // mounds per metre of the front row against a back row (above 1: denser behind the edging)
   float frontTuck;   // how far the front row's leaves reach under the raised edging, metres
@@ -215,14 +214,8 @@ struct Spacing {
   int bunch;         // red-white: longest run of one colour along a row, mounds
 };
 inline constexpr Spacing kSpacings[] = {
-  {0, 1.f, .5f, 1.f, 0.f, .58f, 2.2f, .55f, 1.f, 0},           // the earlier layout (legacyClumps)
-  {1, 1.f, .40f, 1.5f, .18f, .62f, 2.3f, .42f, 1.17f, 2},      // default: denser front row, gaps repaired, short bunches
-  {2, 1.f, .38f, 1.8f, .20f, .62f, 2.4f, .42f, 1.08f, 2},      // front row denser still, back row thinner and wider
-  {3, 1.f, .45f, 1.25f, .16f, .60f, 2.3f, .42f, 1.08f, 2},     // milder: nearer layout 0's even split
-  // Opt-in, instances only (each mound is two distance-band instances): BoulevardGardenTest's +420 site instance cap
-  // (default +404) has to rise to about +440 for layout 4 and +470 for layout 5 before either can ship.
-  {4, 1.3f, .40f, 1.5f, .18f, .62f, 2.2f, .42f, 1.08f, 2},     // 30% more mounds of the same kit
-  {5, 1.6f, .40f, 1.5f, .18f, .64f, 2.0f, .42f, 1.08f, 2},     // 60% more mounds of the same kit
+  {0, .5f, 1.f, 0.f, .58f, 2.2f, .55f, 1.f, 0},           // the earlier layout (legacyClumps); sets the mound budget
+  {1, .40f, 1.5f, .18f, .62f, 2.3f, .42f, 1.17f, 2},      // default: denser front row, gaps repaired, short bunches
 };
 #ifndef PEARL_BLOSSOM_SPACING
 #define PEARL_BLOSSOM_SPACING 1
@@ -392,7 +385,7 @@ inline std::vector<Clump> clumps(const Spacing& L) {
   const std::vector<Keep> legacyKeep = keepOut(), keep = keepOut(L.treeClear);
   for (const Run& r : runs()) {
     std::vector<Clump> base; legacyRun(r, legacyKeep, base);
-    spacedRun(r, L, keep, int(std::floor(float(base.size()) * L.budget + .5f)), out);
+    spacedRun(r, L, keep, int(base.size()), out);
   }
   return out;
 }

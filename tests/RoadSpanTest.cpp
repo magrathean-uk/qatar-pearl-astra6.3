@@ -15,6 +15,9 @@ static int fails = 0;
 #define CHECK(c, ...) do { if (!(c)) { std::printf("FAIL %s:%d ", __FILE__, __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); fails++; } } while (0)
 constexpr float kPi = 3.14159265f, kDeg = kPi / 180.f;
 constexpr int64_t kRasSaihan = 251205915;
+// Asphalt samples without a far surface: junction aprons, islands and other detail-only pieces. The cameras skip them, so
+// a road that loses its far mesh must show here. Lower it when a piece gains one, never raise it for a new fault.
+constexpr size_t kFarless = 4341;
 
 struct Tri { Vec3 a, b, c; int inst; };
 struct Grid {
@@ -93,7 +96,19 @@ int main(int argc, char** argv) {
     grid.under(s.p.x, s.p.z, [&](int inst, float y) { if (layer[inst] == 2 && std::fabs(y - s.p.y) < 0.15f) s.farCovered = true; });
     if (!s.farCovered) farless++;
   }
-  std::printf("roadspan: %zu samples (%zu on the Ras Saihan deck), %zu with no far surface (detail-only aprons and islands)\n", samples.size(), samples.size() - firstBridge, farless);
+  std::printf("roadspan: %zu samples (%zu on the Ras Saihan deck), %zu with no far surface (detail-only aprons and islands, ceiling %zu)\n", samples.size(), samples.size() - firstBridge, farless, kFarless);
+  if (farless > kFarless) {  // the emptiest 60 m cells, a missing street or chunk first
+    struct Cell { Vec3 p; size_t n; };
+    std::vector<Cell> cells; std::unordered_map<uint64_t, size_t> at;
+    for (const Sample& s : samples) if (!s.farCovered) {
+      auto [it, fresh] = at.emplace(Grid::k(int(std::floor(s.p.x / 60)), int(std::floor(s.p.z / 60))), cells.size());
+      if (fresh) cells.push_back({s.p, 0});
+      cells[it->second].n++;
+    }
+    std::stable_sort(cells.begin(), cells.end(), [](const Cell& a, const Cell& b) { return a.n > b.n; });
+    for (size_t k = 0; k < cells.size() && k < 20; k++) std::printf("no far surface: %zu samples in the 60 m cell round %.1f, %.1f\n", cells[k].n, cells[k].p.x, cells[k].p.z);
+  }
+  CHECK(farless <= kFarless, "%zu asphalt samples have no far surface, %zu recorded", farless, kFarless);
   for (size_t i = firstBridge; i < samples.size(); i++) CHECK(samples[i].farCovered, "Ras Saihan deck (%.1f, %.1f) has no far surface at grade", samples[i].p.x, samples[i].p.z);
 
   // cameras: the native nearfar13 and rand13 channel shots, a ring round the bridge, and a general sweep over the map

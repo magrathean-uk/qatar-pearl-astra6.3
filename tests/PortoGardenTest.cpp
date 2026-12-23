@@ -329,11 +329,7 @@ void negatives(const MapData& source, const Delta& delta) {
   reject("wet root",[&](MapData& m){
     m.ways.push_back({-1,true,{root,root+axis,root+front},{{"pearl","water"}}});
   });
-  landscapeAvoid({root});
-  Build parked(source);
-  for (const auto& i : parked.scene.objects) check(gap(root,i.p) > 2.f,"parked car placement",i.p);
-  for (const auto& s : parked.solids) check(gap(root,s.p)>2.f,"parked car contact",s.p);
-  std::puts("Survey, obstruction and parked-car controls passed.");
+  std::puts("Survey and obstruction controls passed.");
 }
 }  // namespace
 

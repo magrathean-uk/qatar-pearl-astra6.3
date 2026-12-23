@@ -87,8 +87,8 @@ bool walkAway(const RoadRef& r, int vi, int dir, float dist, Vec3& p, Vec3& tAwa
 
 struct Planner {
   const MapData& map; Net net; RoadFootprint fp; std::vector<Placement> out; std::unordered_map<int64_t, Vec3> nodePos;
-  std::vector<Vec3> bladeAt, speedAt, roundAt;
-  explicit Planner(const MapData& m) : map(m), net(buildNet(m)), fp(m) {
+  std::vector<Vec3> bladeAt, roundAt;
+  Planner(const MapData& m, const RoadFootprint* roads) : map(m), net(buildNet(m)), fp(roads ? *roads : RoadFootprint(m)) {
     for (const Way& w : m.ways) if (w.pts.size() == 1) nodePos[w.id] = w.pts[0];
   }
   bool clear(Vec3 p, float margin = 0.5f) const {   // off every carriageway and open trench
@@ -102,7 +102,6 @@ struct Planner {
     out.push_back({key, p, yaw, way, node, why}); return true;
   }
   static bool near(const std::vector<Vec3>& v, Vec3 p, float r) { for (const Vec3& q : v) if (std::hypot(q.x - p.x, q.z - p.z) < r) return true; return false; }
-  Vec3 onVerge(const RoadRef& r, Vec3 c, Vec3 d, float lateral) const { (void)r; return c + rightOf(d) * lateral; }
   float verge(const RoadRef& r, float extra) const { return r.hw + 0.24f + extra; }
   void groundAt(Vec3& p, const RoadRef& r, float s) const { p.y = deckY(r, s) + 0.11f; }
 
@@ -189,12 +188,13 @@ struct Planner {
       }
     }
   }
-  // ---- speed limits: where OSM carries maxspeed, one per way end, no repeats of the same value within 220 m ----
+  // ---- speed limits: where OSM carries maxspeed, one per way end. For the same traffic no repeat of a value within 320 m
+  // and no other value within 60 m; a board for the other direction leaves this one without its limit ----
+  static constexpr int kBoards[] = {25, 30, 40, 50, 60, 80, 100};
   void speeds() {
-    static const int vals[] = {25, 30, 40, 50, 60, 80, 100};
     for (const RoadRef& r : net.roads) {
       float ms = motionTagNum(*r.w, "maxspeed", 0); if (ms < 20 || r.service || r.rank > 5 || r.L < 120 || r.round || isTunnel(*r.w)) continue;
-      int v = 0; for (int c : vals) if (std::fabs(float(c) - ms) < 1.f) v = c;
+      int v = 0; for (int c : kBoards) if (std::fabs(float(c) - ms) < 1.f) v = c;
       if (!v) continue;
       for (int end = 0; end < 2; end++) {
         if (end && r.oneway) continue;
@@ -204,9 +204,11 @@ struct Planner {
         float s = end ? r.L - std::min(24.f, r.L * 0.25f) : std::min(24.f, r.L * 0.25f); Vec3 c, t; pointAt(r, s, c, t);
         Vec3 d = end ? -t : t;
         Vec3 p = c + rightOf(d) * verge(r, 0.75f); groundAt(p, r, s);
-        std::vector<Vec3> same; for (const Placement& q : out) if (q.key == "speed_" + std::to_string(v)) same.push_back(q.p);
-        if (near(same, p, 320.f) || near(speedAt, p, 60.f)) continue;
-        if (add("speed_" + std::to_string(v), p, yawOf(d), r.w->id, 0, "maxspeed " + std::to_string(v))) speedAt.push_back(p);
+        const std::string key = "speed_" + std::to_string(v);
+        bool dup = false;
+        for (const Placement& q : out) if (q.key.rfind("speed_", 0) == 0 && dot(forward(q.yaw), d) > 0.5f &&
+            std::hypot(q.p.x - p.x, q.p.z - p.z) < (q.key == key ? 320.f : 60.f)) dup = true;
+        if (!dup) add(key, p, yawOf(d), r.w->id, 0, "maxspeed " + std::to_string(v));
       }
     }
   }
@@ -261,7 +263,7 @@ struct Planner {
       (void)J;
     }
   }
-  // ---- a speed limit 70 m ahead of each reference start, on the road the driver is on (value from maxspeed, else by class) ----
+  // ---- a speed limit 70 m ahead of each reference start, on the road the driver is on: the board nearest to the limit traffic drives by ----
   void spawnSpeed() {
     for (const SpawnPose& sp : kSpawns) {
       float yaw = sp.yawDeg * 3.14159265f / 180.f; Vec3 fwd = forward(yaw);
@@ -269,9 +271,8 @@ struct Planner {
       const RoadRef& r = net.roads[h.road]; float sg = dot(h.t, fwd) >= 0 ? 1.f : -1.f;
       if (sg < 0 && r.oneway) continue;
       if (r.w->id == 256499053) continue; // surveyed Street 201 crossing
-      float ms = motionTagNum(*r.w, "maxspeed", 0);
-      int v = ms > 20 ? int(ms) : r.rank <= 3 ? 80 : r.rank == 4 ? 50 : r.rank == 5 ? 40 : 30;
-      static const int vals[] = {25, 30, 40, 50, 60, 80, 100}; bool ok = false; for (int c : vals) ok |= c == v; if (!ok) v = 40;
+      const float kph = speedLimit(*r.w) * 3.6f;
+      int v = kBoards[0]; for (int c : kBoards) if (std::fabs(float(c) - kph) < std::fabs(float(v) - kph)) v = c;
       for (float ahead : {70.f, 55.f, 90.f, 40.f}) {
         float s = h.s + sg * ahead; if (s < 4.f || s > r.L - 4.f) continue;
         Vec3 c, t; pointAt(r, s, c, t); Vec3 d = t * sg; Vec3 p = c + rightOf(d) * verge(r, 0.75f); groundAt(p, r, s);
@@ -455,8 +456,8 @@ struct Planner {
 };
 }  // namespace
 
-std::vector<Placement> planSigns(const MapData& map) {
-  Planner p(map);
+std::vector<Placement> planSigns(const MapData& map, const RoadFootprint* roads) {
+  Planner p(map, roads);
   p.qanatCrossings();
   p.parkMarker();
   p.gantryOnRoute();
@@ -514,8 +515,9 @@ std::vector<Obstacle> obstacles(const std::vector<Placement>& plan) {
   return o;
 }
 
-Stats buildSignsStats(Scene& scene, const MapData& map) {
-  Stats st; std::vector<Placement> plan = planSigns(map); st.placements = plan.size();
+Stats buildSignsStats(Scene& scene, const MapData& map) { return buildSignsStats(scene, planSigns(map)); }
+Stats buildSignsStats(Scene& scene, const std::vector<Placement>& plan) {
+  Stats st; st.placements = plan.size();
   std::unordered_map<std::string, uint32_t> ids; std::unordered_map<std::string, size_t> counts;
   auto far = [](const std::string& k) { return fashtpanel::owns(k) || safliyaarch::owns(k) ? 700.f : k.rfind("gantry_", 0) == 0 ? 900.f : k == "shelter" ? 420.f : k.rfind("booth_", 0) == 0 ? 700.f : k == "flagpole" ? 600.f : k == "pennant" ? 420.f : medinaheads::owns(std::string_view(k)) ? 520.f : 330.f; };
   for (const Placement& p : plan) {

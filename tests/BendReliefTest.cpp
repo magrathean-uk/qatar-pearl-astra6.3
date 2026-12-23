@@ -168,6 +168,19 @@ int main() {
     std::printf("  planned crawl for 1161 after 1173's withdrawal: %.2f m\n", d);
     check("plan: 1161 crawls forward 0.25-1.5 m out of 1162's sweep", d >= 0.25f && d <= 1.5f);
     check("refused: leader of 1161 (1168) within the cushion", plan([&] { Sim::Car& f = s.cars[find(s, 1168)]; f.s -= 1.9f; setPose(s, f); }) == 0);
+    {
+      // Move the give-way line of 5031 instead of the cars, so every other condition still holds.
+      const Sim::Car l = s.cars[find(s, 1161)];
+      float& trim = s.paths[l.path].stopTrim;
+      const float was = trim, nose = s.paths[l.path].len - l.s - l.hl;
+      trim = nose - d - 0.05f;
+      check("plan: unchanged when the line leaves room for it", plan([] {}) == d);
+      trim = nose - d + 0.05f;
+      check("refused: 1161 would cross its give-way line", plan([] {}) == 0);
+      trim = nose;
+      check("refused: 1161 at its give-way line", plan([] {}) == 0);
+      trim = was;
+    }
     check("refused: 1161 rolling", plan([&] { s.cars[find(s, 1161)].speed = 0.4f; }) == 0);
     check("refused: 1161 only just stopped", plan([&] { s.cars[find(s, 1161)].idle = 2; }) == 0);
     check("refused: 1161 backing", plan([&] { s.cars[find(s, 1161)].backLeft = 1; }) == 0);

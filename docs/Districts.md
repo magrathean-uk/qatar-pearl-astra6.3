@@ -6,7 +6,7 @@ Call `pearl::buildDistricts(scene, map)` once during world construction. Link `s
 
 The supplied map contains 1,096 building rings, 16 building parts and 115 distant skyline rings. The district meshes account for 1,222 of these footprints. Landmarks retains only 539858476 and 548147178 at the gateway, 10705010 at Marsa Malaz, 876258916 at the St. Regis and 1265637402 at the Hilton.
 
-The generator walks each cleaned ring with the interior on its left. Local +x follows the edge and local +z points out. Ground walls reach 25 cm below street level. Raised parts keep their mapped minimum height and have downward-facing soffits. An edge index suppresses retraced edges, courtyard cuts and party walls. It also selects one face where the map gives a tower and a lower podium the same outside edge. Overlapping school wings share the outer roof. Upper floors of the rectangular towers step back on a separate deck.
+The generator walks each cleaned ring with the interior on its left. Local +x follows the edge and local +z points out. Ground walls reach 25 cm below street level. Raised parts keep their mapped minimum height and have downward-facing soffits. An edge index suppresses retraced edges, courtyard cuts and party walls. It also selects one face where the map gives a tower and a lower podium the same outside edge. The index needs both end points to agree. The Ritz-Carlton hotel (156190539) runs along its tower (156190537) on four shorter edges in the same plane, so that pair is registered by way number and the hotel leaves the shared stretches to the tower. Overlapping school wings share the outer roof. Upper floors of the rectangular towers step back on a separate deck.
 
 ## Street 201
 
@@ -39,7 +39,7 @@ Shell and skyline coverage continues to 16 km. Small applied trim ends at 683 m.
 
 ## Linux check
 
-`lane test` discovers `tests/check-districts.sh`. It validates map coverage, shell normals, raised and joined parts, all mesh indices and winding, all four atlas quadrants, append behaviour, repeatability and coincident world centres at every LOD boundary. Street 201 also checks the fitted width, residential tiers, fanlights, balcony projections and grille.
+`lane test` discovers `tests/check-districts.sh`. It walks every edge of all 1,222 footprints and requires a wall that faces out there, or a neighbouring volume that hides it, at street level, at the lower storeys and just above a lower neighbour. An open edge is reported with its way, edge number and height. The few kits that leave a mapped edge open are listed by way number in `movedOutlines` in `tests/DistrictsTest.cpp`. It also validates shell normals, raised and joined parts, all mesh indices and winding, all four atlas quadrants, append behaviour, repeatability and coincident world centres at every LOD boundary. Street 201 also checks the fitted width, residential tiers, fanlights, balcony projections and grille.
 
 The supplied map produces 1,410 meshes, 85,482,288 bytes of vertex and index data, 132,816 static instances and 90,259 adjacent LOD transitions. The visibility estimate uses the app's 54° vertical field of view and cockpit offset with `render::View` and `Visibility::collect` at 3840 × 2160. Each of the nine spawn headings is sampled at eight angles, 45° apart.
 

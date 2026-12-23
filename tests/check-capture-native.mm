@@ -4,6 +4,7 @@
 #include "World.hpp"
 #include "Vehicles.hpp"
 #include "WorldObstacles.hpp"
+#include "WorldBuild.hpp"
 #import <Metal/Metal.h>
 #include <cassert>
 #include <memory>
@@ -13,7 +14,8 @@ const std::vector<LandscapeSolid>& landscapeSolids() {
   return objects;
 }
 namespace signs {
-std::vector<Placement> planSigns(const MapData&) { return {}; }
+std::vector<Placement> planSigns(const MapData &, const RoadFootprint *) { return {}; }
+Stats buildSignsStats(Scene &, const std::vector<Placement> &) { return {}; }
 std::vector<Obstacle> obstacles(const std::vector<Placement>&) { return {}; }
 } // namespace signs
 namespace vehicles {
@@ -27,7 +29,15 @@ MapData loadMap(const std::string &) {
   m.ways.push_back(road);
   return m;
 }
-void buildTerrain(Scene &s, const MapData &) {
+// The app builds through src/WorldBuild.hpp. This road has no drawn carriageway, so the mapped lanes decide.
+struct RoadFootprint::Impl {};
+RoadFootprint::RoadFootprint(const MapData &) {}
+RoadFootprint::~RoadFootprint() = default;
+bool RoadFootprint::onCarriageway(float, float, float) const { return false; }
+namespace streetlife {
+Stats buildLayer(Scene &, const MapData &, const RoadFootprint &) { return {}; }
+} // namespace streetlife
+void buildTerrainOn(Scene &s, const MapData &, const RoadFootprint &) {
   Mesh m;
   m.v.push_back({});
   m.i = {0, 0, 0};
@@ -38,8 +48,6 @@ void buildRoads(Scene &, const MapData &) {}
 void buildDistricts(Scene &, const MapData &) {}
 void buildLandmarks(Scene &, const MapData &) {}
 void buildLandscape(Scene &, const MapData &) {}
-void buildSigns(Scene &, const MapData &) {}
-void buildStreetLife(Scene &, const MapData &) {}
 void buildVehicles(Scene &, Fleet &) {}
 void buildParked(Scene &, const Fleet &, const std::vector<TrafficCar> &) {}
 void vehicles::drawVehicles(Frame &, const Fleet &, const Pose &,

@@ -6,6 +6,7 @@
 #include "MotionRoad.hpp"
 #include "MarsaGrade.hpp"
 #include "RegisLanding.hpp"
+#include "SolidShapes.hpp"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -345,9 +346,15 @@ inline void build(Scene& scene, const MapData& map) {
         for (float s : kKiosks) {
             Vec3 p = plan(s, sg * kKioskD); p.y = deckY(s);
             put2(scene, kioskM, p, yaw, 0, white, 150, 6000);
+            std::vector<Vec3> foot;                                              // the passage is narrower than a car
+            for (int k = 0; k < 8; ++k) foot.push_back(p + turn(octPt(kTiers[0].wall, k, 0), yaw));
+            solid::walls(scene, foot, kTiers[0].top);
             scene.objects.push_back({floorM, Vec3{p.x, floorY(s), p.z}, yaw, white, white, 0, 90, std::atan(grade(s) * sg), 0});
         }
-        for (float s : kLamps) put2(scene, lampM, onWalk(s, sg * kLampD), yaw, 0, white, 95, 1600);
+        for (float s : kLamps) {
+            put2(scene, lampM, onWalk(s, sg * kLampD), yaw, 0, white, 95, 1600);
+            solid::post(scene, onWalk(s, sg * kLampD), .235f, 4.5f);
+        }
         // Bollards at about 2.4 m, evenly between lamps so they stagger with them.
         std::vector<float> anchors{0};
         for (float s : kLamps) anchors.push_back(s);
@@ -359,8 +366,9 @@ inline void build(Scene& scene, const MapData& map) {
                 // Keep the original rhythm up to the tubs. The last three
                 // positions would run through them, the cabinets and past the drain.
                 float s = a + (k + .5f) * (b - a) / n;
-                if (s < regislanding::tubStation)
-                    put2(scene, bollardM, onWalk(s, sg * kBollardD), yaw, 0, white, 55, 260);
+                if (s >= regislanding::tubStation) continue;
+                put2(scene, bollardM, onWalk(s, sg * kBollardD), yaw, 0, white, 55, 260);
+                solid::post(scene, onWalk(s, sg * kBollardD), .128f, 1.13f);
             }
         }
         // Balustrade runs between the pavilions, interrupted at each one.
@@ -382,6 +390,7 @@ inline void build(Scene& scene, const MapData& map) {
         }
     }
     put(scene, signM, onWalk(kWestSign, 0), kYaw, 700);
+    solid::post(scene, onWalk(kWestSign, 0), .138f, 1.8f);
     regislanding::build(scene, kYaw);
 }
 } // namespace pearl::landmarks::marsaspan
