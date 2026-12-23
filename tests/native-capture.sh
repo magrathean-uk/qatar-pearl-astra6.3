@@ -40,6 +40,8 @@ if command -v ffprobe >/dev/null; then
   for property in color_space color_transfer color_primaries; do
     grep -qx "$property=bt709" "$out/video-properties.txt"
   done
+else
+  printf '%s\n' 'SKIPPED video frame count and colour checks: ffprobe is not installed'
 fi
 [ "$(stat -f %z "$audio")" -eq 192044 ]
 printf '%s\n' 'Native video and audio capture passed'

@@ -242,6 +242,22 @@ int main(int argc,char** argv) {
         place(hit,2,p,0,gateEye);
     }
 
+    // Floresta fountain: the jet ring at 15.3 m and the centre cluster. Each
+    // inside probe is a pair of times, each outside probe stands just past one bound.
+    const Vec3 floresta{1205.45f,0,45.30f},florestaEye{1188.f,1.635f,60.f};
+    const size_t fountain=vertices.size();
+    for(auto [r,y]:{std::pair{15.3f,1.1f},{14.71f,1.1f},{15.89f,1.1f},{15.3f,.44f},{15.3f,1.75f},
+                    {0.f,1.7f},{1.29f,1.7f},{.72f,1.19f},{.72f,2.37f}})
+        for(float a:{.157f,1.728f,3.299f,4.869f}) {
+            Vec3 p=floresta+right(a)*r+Vec3{0,y,0};
+            place(flow,2,p,a,florestaEye); place(flow,2.125f,p,a,florestaEye);
+        }
+    const size_t fountainEnd=vertices.size();
+    for(auto [r,y]:{std::pair{14.69f,1.1f},{15.91f,1.1f},{15.3f,.42f},{15.3f,1.766f},
+                    {1.31f,1.7f},{.72f,1.17f},{.72f,2.39f}})
+        for(float a:{.157f,1.728f,3.299f,4.869f})
+            place(flow,2,floresta+right(a)*r+Vec3{0,y,0},a,florestaEye);
+
     id<MTLDevice> gpu=MTLCreateSystemDefaultDevice();
     check(gpu!=nil,"Metal device");
     NSError* err=nil;
@@ -341,13 +357,18 @@ int main(int argc,char** argv) {
     }
     check(!same(startFlow,nextFlow) && same(startFlow,transported) && same(startFlow,rearFlow),
           "Boulevard flow lost flight time or view agreement");
-    for(size_t i=welcome;i<vertices.size();i+=9) {
+    for(size_t i=welcome;i<fountain;i+=9) {
         check(length(r[i].offset)>0 && !same(i,i+1) && length(r[i+2].offset)>0 &&
               length(r[i+3].tilt)>0,"Porto Arabia plume, droplet or ripple static");
         for(size_t j=i+4;j<i+9;++j)
             check(length(r[j].offset)==0 && length(r[j].change)==0 && length(r[j].tilt)==0,
                   "Porto Arabia motion outside the fountain");
     }
+    for(size_t i=fountain;i<fountainEnd;i+=2)
+        check(length(r[i].offset)>0 && length(r[i+1].offset)>0 && !same(i,i+1),"Floresta jet static");
+    for(size_t i=fountainEnd;i<vertices.size();++i)
+        check(length(r[i].offset)==0 && length(r[i].change)==0 && length(r[i].tilt)==0,
+              "Floresta motion outside the fountain");
     std::printf("%s: %zu probes, %zu unchanged controls, linear green %.3f..%.3f, 120 Hz step %.3f\n",
                 gpu.name.UTF8String,original,controls,lo,hi,step);
     std::printf("splash court: %zu probes, %zu unchanged controls, %zu outlet samples, "
@@ -355,6 +376,7 @@ int main(int argc,char** argv) {
                 courtActive-courtControls,outletsEnd-outlets,courtLo,courtHi,courtStep);
     std::printf("Pearl Boulevard: %zu probes, %zu unchanged controls, %zu outlets\n",
                 welcome-courtEnd,basinActive-courtEnd,heads.size());
-    std::printf("Porto Arabia: %zu probes, 20 unchanged controls, 4 outlets\n",vertices.size()-welcome);
+    std::printf("Porto Arabia: %zu probes, 20 unchanged controls, 4 outlets\n",fountain-welcome);
+    std::printf("Floresta: %zu probes, %zu unchanged controls\n",vertices.size()-fountain,vertices.size()-fountainEnd);
   }
 }

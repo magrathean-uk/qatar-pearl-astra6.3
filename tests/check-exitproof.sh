@@ -8,13 +8,14 @@
 #    and 1,100 m) and --spillback (start 7 / 3201 to 170 s, 900 m at 120 s, no stop over 30 s).
 # 3. The same world drive from the copy without the call is reported, not required to fail: since 3c998bb traffic
 #    upstream reaches the fork on other timings and the world no longer forms the queue on its own.
+# Exit 1 means only that a world drive missed its limit, because tests/run.sh knows that failure by it.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 bash tests/check-exitpair.sh; rc=$?
 case $rc in
   0) ;;
   4) exit 4 ;;
-  *) echo "Direct control failed (exit $rc)"; exit 1 ;;
+  *) echo "Direct control failed (exit $rc)"; exit 5 ;;
 esac
 work=$(mktemp -d "${TMPDIR:-/tmp}/pearl-exitproof.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -45,7 +46,10 @@ elif (( wrc == 0 )); then echo "WORLD NEGATIVE: no queue on the unmodified world
 else echo "WORLD NEGATIVE: exit $wrc"; exit "$wrc"; fi
 echo "== World drives, sources"
 ok=0
-"$work/stock/check" --witness || ok=1
-"$work/stock/check" --spillback || ok=1
+for drive in --witness --spillback; do
+  "$work/stock/check" "$drive"; rc=$?
+  if (( rc > 1 )); then echo "World drive $drive did not finish (exit $rc)"; exit "$rc"; fi
+  if (( rc == 1 )); then ok=1; fi
+done
 echo "EXITPROOF: direct control passed both ways; world drives $( (( ok )) && echo FAILED || echo passed)"
 exit $ok

@@ -111,7 +111,7 @@ struct Person {
   Vec3 sp; float syaw = 0; int talk = 0;
   int outfit = 3;
 };
-struct PoseOut { Vec3 pos; float yaw; float dist; float amp; bool walking; int chat; };
+struct PoseOut { Vec3 pos; float yaw; float dist; float amp; bool walking; int chat; float shuffle = 0; };  // shuffle: 0..1 through small steps on the spot
 struct World {
   marina_staff::Site staff;
   marsa_crew::Site crew;
@@ -156,31 +156,26 @@ PoseOut schedule(const World& w, const Person& p, float t) {
   float T = 2 * L / v + cd + p.pa + p.pb;
   float tt = std::fmod(t + p.t0, T); if (tt < 0) tt += T;
   float cyc = std::floor((t + p.t0) / T);
-  float s = 0, dir = 1, walked = 0; bool walking = true; int chat = 0; float turn = -1;
+  float s = 0, dir = 1, walked = 0; bool walking = true; int chat = 0;
+  float turn = -1;  // end pause: 0..1 through the turn, 1 once complete; dir stays the arrival direction
   float a1 = stop >= 0 ? stop / v : L / v;
   if (tt < a1) { s = tt * v; walked = s; }
   else if (stop >= 0 && tt < a1 + cd) { s = stop; walked = s; walking = false; chat = 1; }
   else if (tt < L / v + cd) { s = stop >= 0 ? stop + (tt - a1 - cd) * v : tt * v; walked = s; }
-  else if (tt < L / v + cd + p.pb) { s = L; walked = L; walking = false; turn = (tt - L / v - cd) / std::min(1.2f, p.pb); }
+  else if (tt < L / v + cd + p.pb) { s = L; walked = L; walking = false; turn = std::clamp((tt - L / v - cd) / std::min(1.2f, p.pb), 0.f, 1.f); }
   else if (tt < 2 * L / v + cd + p.pb) { float q = (tt - L / v - cd - p.pb) * v; s = L - q; walked = L + q; dir = -1; }
-  else { s = 0; walked = 2 * L; walking = false; dir = -1; turn = 1 + (tt - 2 * L / v - cd - p.pb) / std::min(1.2f, p.pa); }
+  else { s = 0; walked = 2 * L; walking = false; dir = -1; turn = std::clamp((tt - 2 * L / v - cd - p.pb) / std::min(1.2f, p.pa), 0.f, 1.f); }
   if (p.mirror) { s = L - s; dir = -dir; }
   Vec3 d; Vec3 c = routeAt(r, s, &d);
-  float yaw = yawOf(d * dir);
-  if (turn >= 0) {  // end pause: turn round over ~1.2 s
-    float a = turn < 1 ? std::min(turn, 1.f) : std::min(turn - 1, 1.f);
-    float y0 = turn < 1 ? yawOf(d * (p.mirror ? -1.f : 1.f)) : yawOf(d * (p.mirror ? 1.f : -1.f));
-    yaw = y0 + kit::PI * sstep(a);
-  }
-  // keep right, closing in for a conversation
-  float latF = 1;
-  if (stop >= 0) latF = sstep((std::fabs((p.mirror ? L - s : s) - stop) - 0.2f) / 1.5f);
-  if (turn < 0) c = c + Vec3{std::cos(yawOf(d * dir)), 0, std::sin(yawOf(d * dir))} * (p.lat * latF);
-  else {  // turning: drift across from the arrival side to the departure side, never past the route end
-    float a = turn < 1 ? std::min(turn, 1.f) : std::min(turn - 1, 1.f);
-    float y0 = turn < 1 ? yawOf(d * (p.mirror ? -1.f : 1.f)) : yawOf(d * (p.mirror ? 1.f : -1.f));
-    c = c + Vec3{std::cos(y0), 0, std::sin(y0)} * (p.lat * std::cos(kit::PI * sstep(a)));
-  }
+  const float heading = yawOf(d * dir);
+  float yaw = heading;
+  if (turn >= 0) yaw += kit::PI * sstep(turn);  // end pause: turn round once over ~1.2 s, then wait facing back
+  // keep right, closing in for a conversation and stepping aside in its last 1.2 s, so that the two pass clear
+  float latF = 1, shuffle = turn;
+  if (stop >= 0 && tt < a1) latF = sstep((stop - tt * v - 0.2f) / 1.5f);
+  else if (chat) { shuffle = 1 + (tt - a1 - cd) / 1.2f; latF = sstep(shuffle); }
+  // turning: drift across from the arrival side to the departure side, never past the route end
+  c = c + Vec3{std::cos(heading), 0, std::sin(heading)} * (p.lat * (turn < 0 ? latF : std::cos(kit::PI * sstep(turn))));
   // gait amplitude fades in and out over the last/first 0.7 m before a stop
   float amp = 1;
   if (walking) {
@@ -190,7 +185,7 @@ PoseOut schedule(const World& w, const Person& p, float t) {
     else dn = std::min(ls, L - ls);
     amp = sstep(dn / 0.4f) * 0.8f + 0.2f;
   } else amp = 0;
-  return {c, yaw, cyc * 2 * L + walked, amp, walking, chat};
+  return {c, yaw, cyc * 2 * L + walked, amp, walking, chat, shuffle};
 }
 struct Limbs { float hip[2], knee[2], ankle[2], sh[2], el[2]; Vec3 pel; float lean; bool stance[2]; };
 // Gait: per leg cycle u in [0,1), stance 62% with the foot planted (it moves back exactly one stride per cycle), swing
@@ -240,6 +235,11 @@ Limbs limbs(const PoseOut& po, float t, float scale, int talk, uint32_t seed, fl
     hp = kLeg - 0.006f;
     L.sh[0] = 0.04f; L.sh[1] = 0.06f; L.el[0] = 0.25f; L.el[1] = 0.3f;
     L.stance[0] = L.stance[1] = true;
+    if (po.shuffle > 0 && po.shuffle < 1) {  // stepping aside or turning round: four quick steps, one foot always down
+      float n = std::floor(po.shuffle * 4), up = 0.07f * std::sin(kit::PI * (po.shuffle * 4 - n));
+      int foot = (int(n) + int(seed)) & 1;
+      ik(0, hp - up, L.hip[foot], L.knee[foot]); L.stance[foot] = false;
+    }
     if (po.chat || talk) {
       float g = std::sin(t * 1.6f + float(seed % 13));
       int arm = seed & 1;
@@ -362,11 +362,12 @@ std::vector<Boat> movingBoats(float t) {
     const Route& r = w.boatLanes[i];
     float v = 2.6f, T = 2 * r.L / v + 20;
     float tt = std::fmod(t + 37.f * i, T), s;
-    float dir = 1;
-    if (tt < r.L / v) s = tt * v; else if (tt < r.L / v + 10) s = r.L; else if (tt < 2 * r.L / v + 10) { s = r.L - (tt - r.L / v - 10) * v; dir = -1; } else { s = 0; dir = -1; }
+    float dir = 1, stopped = 0;
+    if (tt < r.L / v) s = tt * v; else if (tt < r.L / v + 10) { s = r.L; stopped = tt - r.L / v; } else if (tt < 2 * r.L / v + 10) { s = r.L - (tt - r.L / v - 10) * v; dir = -1; } else { s = 0; dir = -1; stopped = tt - 2 * r.L / v - 10; }
     s = std::clamp(s, 0.f, r.L);
     Vec3 d; Vec3 p = routeAt(r, s, &d);
-    Boat b; b.p = {p.x, kSea, p.z}; b.yaw = yawOf(d * dir); b.type = fleet::design(kMoverDesign).cls; b.len = fleet::design(kMoverDesign).len; b.beam = fleet::design(kMoverDesign).beam; b.phase = float(i);
+    Boat b; b.p = {p.x, kSea, p.z}; b.yaw = yawOf(d * dir) + kit::PI * sstep((stopped - 1) / 8);  // swing round within the 10 s stop
+    b.type = fleet::design(kMoverDesign).cls; b.len = fleet::design(kMoverDesign).len; b.beam = fleet::design(kMoverDesign).beam; b.phase = float(i);
     out.push_back(b);
   }
   return out;

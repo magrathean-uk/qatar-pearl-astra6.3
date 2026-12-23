@@ -339,8 +339,11 @@ Mesh makeTree(const TreeSpec& s, int lod) {
         fit.record(spray, int(shoots.size()));
         shoots.push_back(spray);
       };
-      // Keep the original bend and mirror draws in their call positions.
-      save(r.r(.03f,.16f), r.f() < .5f);
+      // One draw per statement: C++ leaves the order of argument evaluation
+      // to the compiler. Bend then mirror is the order clang ships.
+      const float bend = r.r(.03f,.16f);
+      const bool mirror = r.f() < .5f;
+      save(bend, mirror);
     }
   }
   if (flowering) return std::move(g.m);
@@ -586,7 +589,11 @@ void appendFarPalm(Mesh& out, Vec3 p, float height, float yaw, Color tint) {
     float e = k == 0 ? 0.55f : r.r(-0.05f, 0.3f);
     Vec3 d{std::cos(a) * std::cos(e), std::sin(e), std::sin(a) * std::cos(e)};
     Color c{0.64f * tint.x, 0.62f * tint.y, 0.54f * tint.z};
-    card(g, {0, height - 0.1f, 0}, d, {-std::sin(a), 0, std::cos(a)}, r.r(2.9f, 3.4f), r.r(3.3f, 3.9f), Leaf::Frond, c, {0, 1, 0}, 0.5f, r.r(0.4f, 0.6f), k & 1, 1);
+    // one draw per statement, in the order clang evaluates the arguments (see makeTree)
+    const float frondW = r.r(2.9f, 3.4f);
+    const float frondL = r.r(3.3f, 3.9f);
+    const float bend = r.r(0.4f, 0.6f);
+    card(g, {0, height - 0.1f, 0}, d, {-std::sin(a), 0, std::cos(a)}, frondW, frondL, Leaf::Frond, c, {0, 1, 0}, 0.5f, bend, k & 1, 1);
   }
   const Vec3 C{0, height + 0.15f, 0}; const float cr = 1.25f, ch = 0.85f;
   const Color core{0.10f * tint.x, 0.12f * tint.y, 0.07f * tint.z};

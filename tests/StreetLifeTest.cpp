@@ -183,9 +183,55 @@ int main(int argc, char** argv) {
     Vec3 f = forward(b.yaw);
     CHECK(streetlife::water(b.p.x + f.x * 5, b.p.z + f.z * 5) && streetlife::water(b.p.x - f.x * 5, b.p.z - f.z * 5), "moving boat hull on land");
   }
+  {  // launches under way: no jump in place or heading, and room to swing at both ends of every lane
+    auto last = streetlife::movingBoats(0);
+    std::vector<int> stops(last.size(), 0); std::vector<char> still(last.size(), 0);
+    float maxMove = 0, maxTurn = 0; int ashore = 0, fouled = 0;
+    for (int k = 1; k <= 18000; k++) {
+      auto M = streetlife::movingBoats(k * 0.05f);
+      for (size_t i = 0; i < M.size(); i++) {
+        const auto &b = M[i], &a = last[i];
+        float move = std::hypot(b.p.x - a.p.x, b.p.z - a.p.z);
+        maxMove = std::max(maxMove, move); maxTurn = std::max(maxTurn, std::fabs(std::remainder(b.yaw - a.yaw, 6.2831853f)));
+        Vec3 f = forward(b.yaw) * 5;
+        if (!streetlife::water(b.p.x + f.x, b.p.z + f.z) || !streetlife::water(b.p.x - f.x, b.p.z - f.z)) ashore++;
+        bool stopped = move < 1e-4f;
+        if (stopped && !still[i] && ++stops[i] <= 3)
+          for (int q = 0; q < 72; q++) {   // the whole swinging circle, whichever way the hull turns
+            Vec3 w5 = b.p + forward(q * 0.0872665f) * 5, tip = b.p + forward(q * 0.0872665f) * (0.5f * b.len);
+            if (!streetlife::water(w5.x, w5.z)) ashore++;
+            for (const auto& m : B) {
+              Vec3 r = tip - m.p;
+              if (std::fabs(dot(r, forward(m.yaw))) < 0.5f * m.len && std::fabs(dot(r, right(m.yaw))) < 0.5f * m.beam) fouled++;
+            }
+          }
+        still[i] = stopped;
+      }
+      last = M;
+    }
+    for (size_t i = 0; i < stops.size(); i++) CHECK(stops[i] >= 3, "launch %zu stopped only %d times", i, stops[i]);
+    std::printf("launches: largest step %.3f m and %.3f rad in 0.05 s, %d samples ashore, %d in a moored hull\n", maxMove, maxTurn, ashore, fouled);
+    CHECK(maxMove < 0.15f && maxTurn < 0.05f, "launch jumps: %.3f m, %.3f rad", maxMove, maxTurn);
+    CHECK(ashore == 0 && fouled == 0, "launch swing: %d ashore, %d in a moored hull", ashore, fouled);
+  }
   // ---- people
-  auto P0 = streetlife::people(10.f), P1 = streetlife::people(10.f);
-  CHECK(P0.size() == P1.size() && (P0.empty() || (P0[3].pelvis.x == P1[3].pelvis.x)), "people not deterministic");
+  auto P0 = streetlife::people(10.f);
+  {  // every field is a pure function of time, whatever was asked for before
+    const float when[] = {10.f, 0.f, 333.3f, 47.05f, 128.6f};
+    std::map<float, std::vector<streetlife::Body>> first;
+    for (float t : when) first[t] = streetlife::people(t);
+    auto same = [](Vec3 a, Vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
+    for (float t : {128.6f, 333.3f, 10.f, 47.05f, 0.f}) {
+      const auto& A = first[t]; auto B2 = streetlife::people(t);
+      size_t differ = A.size() == B2.size() ? 0 : 1;
+      for (size_t i = 0; i < std::min(A.size(), B2.size()); i++) {
+        const auto &a = A[i], &b = B2[i];
+        differ += !(same(a.pelvis, b.pelvis) && same(a.sole[0], b.sole[0]) && same(a.sole[1], b.sole[1]) && a.yaw == b.yaw && a.ground == b.ground &&
+                    a.walking == b.walking && a.stance[0] == b.stance[0] && a.stance[1] == b.stance[1] && a.outfit == b.outfit && a.route == b.route);
+      }
+      CHECK(differ == 0, "people not deterministic at t=%.2f (%zu differ)", t, differ);
+    }
+  }
   CHECK(P0.size() >= 40 && P0.size() <= 260, "%zu people (credible, not crowded)", P0.size());
   bool tshirt = false, onRise = false;
   const Way *slip = nullptr, *street100 = nullptr;
@@ -197,6 +243,9 @@ int main(int argc, char** argv) {
   int inPlanting = 0, onWaterside = 0, beyondRail = 0;
   int bad = 0, slipBad = 0, floatBad = 0, samples = 0;
   std::vector<streetlife::Body> prev;
+  // rotation gathered over each pause, up to and including the first step away: one half turn at a route end, none at a chat
+  std::vector<float> turned(P0.size(), 0.f);
+  int resumed = 0, turnedBack = 0, turnBad = 0;
   for (float t = 0; t < 240.f; t += 0.05f) {
     auto P = streetlife::people(t);
     for (size_t i = 0; i < P.size(); i++) {
@@ -222,6 +271,15 @@ int main(int argc, char** argv) {
       float low = std::min(b.sole[0].y, b.sole[1].y) - b.ground;
       samples++;
       if (std::fabs(low) > 0.035f) { if (floatBad++ < 3) std::printf("  person %zu lowest sole %.3f above ground\n", i, low); }
+      if (!prev.empty() && b.route >= 0 && !prev[i].walking) {
+        turned[i] += std::fabs(std::remainder(b.yaw - prev[i].yaw, 2 * 3.14159265f));
+        if (b.walking) {
+          resumed++;
+          if (turned[i] > 2.4f) turnedBack++;
+          if (turned[i] > 4.7f && turnBad++ < 3) std::printf("  person %zu (route %d) turned %.0f degrees in one pause at t=%.2f\n", i, b.route, turned[i] * 57.29578f, t);
+          turned[i] = 0;
+        }
+      }
       if (!prev.empty() && b.walking && prev[i].walking)
         for (int k = 0; k < 2; k++)
           if (b.stance[k] && prev[i].stance[k]) {
@@ -235,11 +293,53 @@ int main(int argc, char** argv) {
   CHECK(bad == 0, "%d people off walkable ground", bad);
   CHECK(floatBad == 0, "%d floating or sunk feet", floatBad);
   CHECK(slipBad < samples / 40, "feet slide: %d", slipBad);
+  std::printf("pauses: %d walkers set off again, %d after a turn, %d turned twice or snapped round\n", resumed, turnedBack, turnBad);
+  CHECK(turnedBack > 0 && turnBad == 0, "%d of %d route-end turns repeat or snap round", turnBad, turnedBack);
   CHECK(tshirt, "no white T-shirt stroller on the right park path at Street 201");
   CHECK(onRise, "the Street 201 walker never climbed the raised garden path");
   CHECK(inPlanting == 0, "%d pedestrian samples inside the Street 100 planting", inPlanting);
   CHECK(onWaterside > 1200, "Street 100 footway empty (%d pedestrian samples)", onWaterside);
   CHECK(!beyondRail, "%d pedestrian samples touch or cross the waterside rail", beyondRail);
+  {  // full cycles at 20 Hz: nobody jumps or spins on the spot, and talking pairs pass clear of each other
+    std::vector<int> stops(P0.size(), 0); std::vector<char> inStep(P0.size(), 1), met(P0.size(), 0);
+    std::vector<float> gap(P0.size(), 1e9f);
+    float maxMove = 0, maxTurn = 0, corner = 0, unexplained = 0, highest = 0; int shifted = 0, slid = 0;
+    auto last = streetlife::people(0);
+    for (int k = 1; k <= 30000; k++) {
+      auto P = streetlife::people(k * 0.05f);
+      for (size_t i = 0; i < P.size(); i++) {
+        const auto &b = P[i], &a = last[i];
+        float mv = std::hypot(b.pelvis.x - a.pelvis.x, b.pelvis.z - a.pelvis.z), tn = std::fabs(std::remainder(b.yaw - a.yaw, 6.2831853f));
+        if (a.walking && b.walking) {   // under way the line itself bends: a side step belongs to the bend, and no bend is a turn back
+          corner = std::max(corner, tn); unexplained = std::max(unexplained, mv - 2 * std::sin(tn / 2));
+        } else { maxMove = std::max(maxMove, mv); maxTurn = std::max(maxTurn, tn); }
+        if (!a.walking && !b.walking && mv > 0.02f) {   // stepping aside or turning: on one foot at a time, never sliding on both
+          shifted++; slid += b.stance[0] == b.stance[1]; highest = std::max(highest, std::fabs(b.sole[0].y - b.sole[1].y));
+        }
+        if (a.walking && !b.walking) stops[i]++;
+        if (i + 1 == P.size() || b.route < 0 || P[i + 1].route != b.route) { inStep[i] = 0; continue; }
+        const auto& c = P[i + 1];
+        float d = std::hypot(b.pelvis.x - c.pelvis.x, b.pelvis.z - c.pelvis.z);
+        gap[i] = std::min(gap[i], d);
+        if (b.walking != c.walking) inStep[i] = 0;
+        if (!b.walking && !c.walking && d < 1.f && dot(forward(b.yaw), forward(c.yaw)) < -0.5f) met[i] = 1;   // face to face, not a couple side by side
+      }
+      last = P;
+    }
+    int pairs = 0; float closest = 1e9f; int fewest = 1 << 30;
+    for (size_t i = 0; i < P0.size(); i++) {
+      if (P0[i].route >= 0) fewest = std::min(fewest, stops[i]);
+      if (inStep[i] && met[i]) { pairs++; CHECK(stops[i] >= 4, "talking pair %zu stopped only %d times", i, stops[i]); closest = std::min(closest, gap[i]); }
+    }
+    std::printf("full cycles: largest step %.3f m and %.3f rad in 0.05 s, %d talking pairs no closer than %.2f m, at least %d stops each, sharpest bend %.2f rad, %.3f m step beyond it\n", maxMove, maxTurn, pairs, closest, fewest, corner, unexplained);
+    std::printf("moves on the spot: %d samples, %d on both feet, highest step %.3f m\n", shifted, slid, highest);
+    CHECK(shifted > 0 && slid == 0 && highest > 0.04f, "%d of %d moves on the spot slide on both feet", slid, shifted);
+    CHECK(fewest >= 3, "a walker stopped only %d times: less than a full cycle sampled", fewest);
+    // the widest line, 0.92 m off the route, swings 0.18 m in a step at the middle of a turn
+    CHECK(maxMove < 0.2f && maxTurn < 0.25f, "walkers jump: %.3f m, %.3f rad", maxMove, maxTurn);
+    CHECK(corner < 2.2f && unexplained < 0.09f, "walkers under way jump: bend %.3f rad, %.3f m beyond it", corner, unexplained);
+    CHECK(pairs >= 5 && closest >= 0.55f, "%d talking pairs, closest %.2f m", pairs, closest);
+  }
   // ---- frames at the keys: dynamic budget and visible triangles
   struct Key { const char* name; Vec3 p; float yaw; } keys[] = {{"key1", {-382.65f, 1.6f, -770.f}, 0.2292f}, {"key2", {-1815.4f, 1.6f, -243.8f}, 1.805f},
                                                                    {"porto-arabia", {-900.f, 1.6f, -150.f}, 0.5f}, {"qanat", {-560.f, 1.6f, -860.f}, 1.2f}};

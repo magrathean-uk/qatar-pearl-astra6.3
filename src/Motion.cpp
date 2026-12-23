@@ -471,6 +471,7 @@ struct Motion::Impl {
     laneFits = connFits = islandCuts = 0;
     buildRoads(map); buildSolids(map); finishRoutes(); buildParked(map);
     buildMedinaRoutes();
+    standTower();
     fixtures.clear(); fixGrid.clear(); fixMaxR = 0; fixStats = FixtureStats();
     walls.clear(); wallGrid.clear();
     ready = true;
@@ -976,7 +977,38 @@ struct Motion::Impl {
       addSolidEdge(a, b, n, false, water);
     }
   }
+  // Tower 121. The drawn podium stands 9 to 15 m back from the mapped lot beside the drop-off ring. Lanes and bays are
+  // still laid against the lot; standTower then swaps its edges for the drawn foot, which is what the car touches.
+  static constexpr int64_t kTower121 = 539858476;
+  struct TowerLot { size_t first = 0, last = 0; std::vector<V2> foot; } tower;  // the lot's run in solids, drawn plinth
+  // The plinth as Gateway::tower and fitLobby (LandmarksGateway.hpp) place it, mirrored here without linking them.
+  static std::vector<V2> towerFoot(const std::vector<V2>& lot) {
+    constexpr float shoulder = 17.15f, corner = 14.65f, window = 8.2f, grow = 1.047f * 1.013f;
+    constexpr float t = (46.7f - 0.041f) / 47.05f, yaw = 0.5f * PI + 0.163f;  // t: lobby taper at the plinth top
+    V2 lo = lot[0], hi = lo;
+    for (V2 p : lot) { lo = {std::min(lo.x, p.x), std::min(lo.z, p.z)}; hi = {std::max(hi.x, p.x), std::max(hi.z, p.z)}; }
+    const V2 origin = (lo + hi) * 0.5f + V2{15.6f, 4.8f};
+    std::vector<V2> face{{-corner, shoulder}}, foot;
+    for (int k = -6; k <= 6; k++) { float x = k * (window / 6); face.push_back({x, shoulder + 1.46f * std::max(0.0f, 1 - x * x / (window * window))}); }
+    face.push_back({corner, shoulder});
+    for (int k = 0; k < 4; k++) for (V2 p : face) {
+      const float a = -0.5f * PI * k;
+      V2 q = (rgt2(a) * p.x - fwd2(a) * p.z) * grow;
+      q.x = (q.x * (1 - t * (q.x > 0 ? 0.104f : 0.043f)) - t * 0.69f) * 1.119f;
+      q.z = (q.z * (1 - t * (q.z > 0 ? 0.145f : 0.026f)) + t * 2.78f) * 1.016f;
+      foot.push_back(origin + rgt2(yaw) * q.x - fwd2(yaw) * q.z);
+    }
+    return foot;
+  }
+  void standTower() {
+    if (tower.foot.empty()) return;
+    solids.erase(solids.begin() + std::ptrdiff_t(tower.first), solids.begin() + std::ptrdiff_t(tower.last));
+    addPoly(tower.foot, true, true);
+    solidGrid.clear();
+    for (int i = 0; i < int(solids.size()); i++) solidGrid.addSeg(i, solids[i].a, solids[i].b);
+  }
   void buildSolids(const MapData& map) {
+    tower = {};
     const Way* teatro = teatrofront::fit(map);
     const Way* court = nobilicourt::fit(map);
     for (const Way& w : map.ways) {
@@ -995,7 +1027,12 @@ struct Motion::Impl {
         if (rad > 0) { std::vector<V2> o; for (int k = 0; k < 8; k++) { float a = 2 * PI * k / 8; o.push_back(pts[0] + V2{std::cos(a), std::sin(a)} * rad); } addPoly(o, true, false); }
         continue;
       }
-      if (!w.get("building").empty() && w.closed && w.get("building") != "roof") { addPoly(pts, true, true); continue; }
+      if (!w.get("building").empty() && w.closed && w.get("building") != "roof") {
+        const size_t first = solids.size();
+        addPoly(pts, true, true);
+        if (w.id == kTower121 && pts.size() > 2 && w.get("pearl") == "building") tower = {first, solids.size(), towerFoot(pts)};
+        continue;
+      }
       std::string nat = w.get("natural");
       if (nat == "water" && w.closed) { addPoly(pts, true, false, true); continue; }
       if (nat == "coastline") {
@@ -2830,9 +2867,9 @@ struct Motion::Impl {
       if (c.backLeft > 0) { c.passId = 0; return; }
     }
     // Finish braking before the reverse manoeuvre starts.
-    if (c.backLeft > 0 || c.passId || c.speed > 0.05f || c.idle < 4.0f || ap.path < 0) return;
-    if (k == -1) {
-      if (ap.leaderDbg != self || std::fabs(P.u) > 0.3f || sweepClear(self, P.p, P.yaw, HL, HW, 0.35f)) return;
+    if (c.backLeft > 0 || c.passId || c.speed > 0.05f || c.idle < 4.0f) return;
+    if (k == -1) {  // this retreat follows the planned route, which only autopilot() records
+      if (ap.path < 0 || ap.leaderDbg != self || std::fabs(P.u) > 0.3f || sweepClear(self, P.p, P.yaw, HL, HW, 0.35f)) return;
     } else {
       if (k < 0 || k >= int(cars.size()) || k == self) return;
       const Car& q = cars[k];
@@ -3081,7 +3118,7 @@ struct Motion::Impl {
       if (!terminal && o.yielding && whyDbg == 2) terminal = closedSpurStalled(c, roomDbg);
       if (!terminal && cycleLength(c.id) < 3 && !inPilotWaitCycle(c.id)) return;
     }
-    int reason = whyDbg, room = roomDbg;
+    int reason = whyDbg, room = roomDbg, meter = meterDbg;
     for (int n : lane.nexts) {
       const Path& turn = paths[n];
       float approach = lane.len - turn.inTrim - c.s;
@@ -3098,6 +3135,7 @@ struct Motion::Impl {
     }
     whyDbg = reason;
     roomDbg = room;
+    meterDbg = meter;
   }
 
   void advance(Car& c, float ds) {
@@ -3413,12 +3451,16 @@ struct Motion::Impl {
         // A ring exit with no room ahead: go round again rather than stop on the ring (Marsa Malaz, exit 13889 to 4062
         // at -380,-626: ring car 11 stood on 5380 for its queued exit and the ring, whose 4058/4059 loop feeds that same
         // exit queue, locked behind it). The ring continuation is fixed, so no random draw.
+        // noRoom overwrites the wait link of the decision, even when it finds room (-1, the Cruiser): put it back whenever
+        // the exit is kept, or a car held by another car on a conflicting turn is recorded as waiting on the Cruiser.
+        const int why = whyDbg, room = roomDbg;
         if (o.yielding && paths[c.path].ring && !paths[c.path].conn && c.nextConn >= 0 && !paths[c.nextConn].ring &&
             noRoom(d, c.nextConn, B)) {
           int r = -1;
           for (int n : paths[c.path].nexts) if (paths[n].ring && (r < 0 || std::fabs(paths[n].turn) < std::fabs(paths[r].turn))) r = n;
           if (r >= 0) { c.nextConn = d.nextConn = r; o = evalDrv(d, B, false, 0, 0); }
-        }
+          else { whyDbg = why; roomDbg = room; }
+        } else { whyDbg = why; roomDbg = room; }
         leaveQueue(c, d, o, B);
         yieldMeeting(int(i), o);
         brakeForPair(int(i), o);
@@ -3753,6 +3795,7 @@ Motion& Motion::operator=(Motion&&) noexcept = default;
 void Motion::init(const MapData& map) { m->init(map); }
 void Motion::reset(Vec3 position, float yaw) {
   m->medinaTicks = 0;
+  m->simTime = 0;  // timed rules compare differences of this float, so its rounding must not depend on earlier drives; what stores its times is cleared below
   m->thirdWaitReset();  // ThirdWait.inl: no episode survives a reset
   m->rng = Rng(); m->rng.s ^= uint64_t(m->seed) * 0x2545F4914F6CDD1Dull; m->nextId = 1; m->cars.clear(); m->passHolds.clear(); m->backMarks.clear(); m->spawnT = 0;
   m->mergeGridCommits.clear();  // a new trip reuses car ids: no hold commits carry over (MergeGrid.inl)

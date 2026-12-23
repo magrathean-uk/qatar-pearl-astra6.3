@@ -1,5 +1,5 @@
 #pragma once
-// Chassis arc (docs/ChassisArc.md). Private to src/Motion.cpp and tests/ChassisArcTest.cpp.
+// Chassis arc (docs/ChassisArc.md). A diagnostic: only tests/ChassisArcTest.cpp uses it.
 // The hands-free driver's steering reserve (src/RouteClearance.hpp) reads the lane trace's point curvature. Where a
 // connector joins lanes of different offset (two lanes into one, a one-way centreline into a two-lane side) the
 // Bezier compresses the lateral step into a short S: lobes of 0.2-1.3 1/m, each shorter than the wheelbase, with

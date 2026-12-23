@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
   // --- every template: valid mesh, atlas UV rule (Sign u in [2,3] only inside a panel rect, else u=v=0.5), inside its own panel
   const char* keys[] = {"ped_post", "ped_plain", "round_post", "yield", "speed_25", "speed_30", "speed_40", "speed_50", "speed_60", "speed_80", "speed_100",
     "blade_street_201", "blade_corso_venezia", "blade_al_safliya", "blade_pearl_boulevard", "blade_street_100", "blade_street_202", "blade_khirregana",
-    "arrow_left", "arrow_right", "gantry_124", "shelter", "signal_r", "signal_g", "gate_closed_62", "gate_open_62", "booth_L", "booth_R", "flagpole", "pennant", "camera", "marina_quartier"};
+    "arrow_left", "arrow_right", "gantry_124", "shelter", "signal_off", "signal_r", "signal_g", "gate_closed_62", "gate_open_62", "booth_L", "booth_R", "flagpole", "pennant", "camera", "marina_quartier"};
   size_t templBytes = 0;
   for (const char* k : keys) {
     Mesh m = makeTemplate(k);
@@ -78,7 +78,7 @@ int main(int argc, char** argv) {
       if (v3[1]->mat != Sign || v3[2]->mat != Sign) bad++;
     }
     CHECK(bad == 0, "template %s: %zu Sign triangles are neither atlas (u 2..3, v 0..1) nor plain (u 0..1)", k, bad);
-    std::string ks = k; bool wantAtlas = ks != "yield" && ks != "signal_r" && ks != "signal_g" && ks != "pennant" && ks != "camera" && ks.rfind("booth", 0) != 0;
+    std::string ks = k; bool wantAtlas = ks != "yield" && ks != "signal_off" && ks != "signal_r" && ks != "signal_g" && ks != "pennant" && ks != "camera" && ks.rfind("booth", 0) != 0;
     if (ks == "ped_post" || ks == "ped_plain") CHECK(atlasTris >= 1, "%s lacks the pedestrian face", k);
     if (wantAtlas && ks != "yield") CHECK(atlasTris >= 1 || ks.rfind("gate", 0) == 0 || ks == "shelter" || ks == "flagpole", "template %s has no atlas face", k);
     // every atlas vertex lies inside some panel's rect
@@ -98,9 +98,9 @@ int main(int argc, char** argv) {
   CHECK(makeTemplate("nonsense").i.empty(), "unknown key must give an empty mesh");
 
   {   // reference starts agree with assets/spawns.txt
-    std::ifstream sf("assets/spawns.txt"); std::string line; int i = 0;
-    while (std::getline(sf, line)) { if (line.empty() || line[0] == '#') continue; float x, z, y; if (std::sscanf(line.c_str(), "%f %f %f", &x, &z, &y) == 3 && i < 9) { CHECK(std::fabs(kSpawns[i].x - x) < 0.01f && std::fabs(kSpawns[i].z - z) < 0.01f && std::fabs(kSpawns[i].yawDeg - y) < 0.01f, "spawn %d differs from assets/spawns.txt", i + 1); i++; } }
-    CHECK(i == 9, "read %d spawns", i);
+    std::ifstream sf("assets/spawns.txt"); std::string line; size_t i = 0;
+    while (std::getline(sf, line)) { if (line.empty() || line[0] == '#') continue; float x, z, y; if (std::sscanf(line.c_str(), "%f %f %f", &x, &z, &y) == 3) { if (i < std::size(kSpawns)) CHECK(std::fabs(kSpawns[i].x - x) < 0.01f && std::fabs(kSpawns[i].z - z) < 0.01f && std::fabs(kSpawns[i].yawDeg - y) < 0.01f, "spawn %zu differs from assets/spawns.txt", i + 1); i++; } }
+    CHECK(i == std::size(kSpawns), "read %zu spawns, the array has %zu", i, std::size(kSpawns));
   }
   // --- real map
   MapData map = loadMap(mapPath);
@@ -255,6 +255,8 @@ int main(int argc, char** argv) {
   // Variety and selectivity
   CHECK(withKey(plan, "shelter").size() >= 5, "bus shelters %zu", withKey(plan, "shelter").size());
   CHECK(withKey(plan, "signal_").size() >= 12, "signals %zu", withKey(plan, "signal_").size());
+  CHECK(withKey(plan, "signal_r").empty() && withKey(plan, "signal_g").empty(), "a generic signal head shows a fixed colour");
+  for (const Vertex& v : makeTemplate("signal_off").v) if (v.mat == Lamp) { CHECK(false, "the unlit signal head has a lamp"); break; }
   CHECK(withKey(plan, "speed_").size() >= 8 && withKey(plan, "yield").size() >= 20 && withKey(plan, "blade_").size() >= 8, "speed %zu yield %zu blades %zu", withKey(plan, "speed_").size(), withKey(plan, "yield").size(), withKey(plan, "blade_").size());
   CHECK(uniqueKeys.size() >= 20, "only %zu sign kinds placed", uniqueKeys.size());
   {   // no run of identical signs: no key within 6 m of itself, blades 45 m apart
@@ -264,10 +266,10 @@ int main(int argc, char** argv) {
     CHECK(close <= 12, "%zu same-key pairs within 6 m", close);
   }
   // every reference start has a sign within 160 m ahead of it (inside +-40 degrees of the heading)
-  for (int i = 0; i < 9; i++) {
+  for (size_t i = 0; i < std::size(kSpawns); i++) {
     Vec3 f = forward(kSpawns[i].yawDeg * 3.14159265f / 180.f); size_t cnt = 0;
     for (const Placement& p : plan) { Vec3 d{p.p.x - kSpawns[i].x, 0, p.p.z - kSpawns[i].z}; float l = length(d); if (l > 5 && l < 160 && dot(d / l, f) > 0.76f) cnt++; }
-    CHECK(cnt >= 1, "reference start %d has no signage within 160 m ahead", i + 1);
+    CHECK(cnt >= 1, "reference start %zu has no signage within 160 m ahead", i + 1);
   }
   // Obstacles
   CHECK(obs.size() >= plan.size(), "obstacles %zu", obs.size());

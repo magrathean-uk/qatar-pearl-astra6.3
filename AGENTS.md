@@ -1,21 +1,72 @@
 # The Pearl, Qatar
 
-This is the development tree for the native Mac driving simulator, published at https://github.com/magrathean-uk/qatar-pearl-astra6.3. Since 16 December 2026 the full development history and the public snapshot are one repository on main. Paid work needs G's approval.
+A native macOS driving simulator for Apple silicon. A C++20 engine with a Metal renderer and no third-party engine builds the streets, buildings, vehicles, people and boats of The Pearl from OpenStreetMap data and hand-authored models. It runs offline, with no account.
 
-## Before changing the world
+## Layout
 
-Read the relevant decision in `docs/DECISIONS.md` and the section of `docs/CONTRACT.md` for the affected layer. Check the declarations in `src/Pearl.hpp` before changing a shared type. The engine uses C++20, metres and radians. East is positive X, up is positive Y and south is positive Z.
+- `src/`: the engine. `Pearl.hpp` declares the shared types, `World.hpp` the build order of the layers, `App.mm` the app, input and captures, `Renderer.mm` and `Pearl.metal` the renderer, `Motion.cpp` with its `.inl` files the car and the traffic.
+- `tests/`: `check-*.sh` are portable checks. Most need only a C++20 compiler, some also need `python3`, and a few assume Linux (`timeout` and `ulimit -v`). `native-*.sh` need a Mac with Metal.
+- `tools/`: the app build, the native test runner, measurement drives, films, and the bakers for the lighting files.
+- `assets/`: the map, textures, sky, lighting, start positions, driving guide and credits.
+- `docs/`: notes on single features, plus the documents named below.
 
-For a driving fault, record the start position, input and expected motion. Use a deterministic case in `tests/` before judging the rendering. For a visual fault, hold the camera, route, time and weather constant for comparison.
+## Before you change the world
 
-## Check the change
+- Read the section of `docs/CONTRACT.md` for the layer you touch, and the declarations in `src/Pearl.hpp` before you change a shared type. Every layer reads them, so a silent change breaks a layer you did not open.
+- Search `docs/DECISIONS.md` for the place or feature. It is in time order: a later entry replaces an earlier one.
+- Units are metres and radians. East is positive X, up is positive Y, south is positive Z. Yaw zero faces north and grows to the right.
+- For a driving fault, record the start position, seed, input and expected motion, and reproduce it in a deterministic case under `tests/` before you judge the picture.
+- For a visual fault, hold camera, route, time, light and weather constant, so that the two pictures differ only by your change. `docs/Capture.md` has the options.
 
-Run these from the repository root. Choose the smallest check that tests the behaviour.
+## Build
 
-- For motion, run `bash tests/check-motion.sh`. It creates a disposable executable and tests a synthetic city.
-- For Mac build scripts, run `bash -n tools/build.sh` and `bash -n tools/native-test.sh` separately.
-- For a local app build, first confirm Xcode can find Metal and the three lighting files below are present. Set `PEARL_OUT` to a fresh build directory outside this repository and run `bash tools/build.sh`. The script signs the app locally. A successful build establishes neither frame quality nor driving behaviour.
+Unpack the two compressed lighting files in each clone or worktree, and again with `gzip -dkf` when a pull changes them. The build stops if one is missing or out of date.
 
-The renderer expects `assets/ambient/groundlight.pgl`, `assets/ambient/recess.pao` and `assets/sky/probes.prb`. They are local build inputs here. Recover them from the matching public snapshot when missing. Never start a remote bake as a routine build step.
+```sh
+gzip -dk assets/ambient/groundlight.pgl.gz assets/sky/probes.prb.gz
+shasum -a 256 -c docs/continuation/evidence/assets.sha256
+xcrun -find metal
+PEARL_OUT=/path/outside/this/repository bash tools/build.sh
+```
 
-Keep the native engine and Metal renderer. Preserve source attribution and the approved Qanat driver reference. Report the scenario, command and observed result. Leave release and sharing to a separate decision.
+The build takes only tracked assets, so a new one needs `git add` first. The last line of output is the path of the app, which is signed for local use only. A successful build proves neither frame quality nor driving behaviour.
+
+## Check
+
+Run commands from the repository root and choose the smallest check that covers the change.
+
+- Motion, first step: `bash tests/check-motion.sh`. It drives a synthetic city, so it cannot show a fault at a real junction.
+- Traffic or driving rules: also the check named after the rule, and a drive on the real map, such as `bash tests/check-drive.sh 75` or `bash tests/check-meet.sh`.
+- A layer or feature: `bash tests/check-<name>.sh`. Its note in `docs/` usually names the check.
+- Everything portable: `bash tests/run.sh`, on Linux. It is long, because most scripts compile their own copies. It carries on after a failure, names what failed at the end and exits 1, which it always does because of the two known failures below. Any other name in that list is new.
+- Shell scripts: `bash -n <script>`, one file at a time, because `bash -n` reads only its first argument. There is no other linter or formatter. The Mac runs `tools/` and `tests/native-*.sh` with its own bash 3.2, which rejects some things that pass on Linux, such as a `case` inside `$( )`, `mapfile` and associative arrays.
+- Mac: `bash tools/native-test.sh` is the quick lane, and `--all` is the release gate with every native fixture. Both need `CLEAN_DEV_BUILDS` set to a folder outside the repository. Do not run two at once: they share the GPU and some output folders. `docs/NativeChecks.md` has the details.
+
+`check-exitproof` and `check-exitrelease` are known to fail: the car covers 834 m of the required 900 m on a modified junction layout. Keep the limit. It records a real shortfall, and a looser one would hide the next.
+
+`bash tests/check-drive.sh 75` fails too. It stops at start 7, with 430 m of the required 450 m, and never reaches starts 8 to 0. Compare its figures with those of main, not its exit code. The suite runs it for 6 seconds, where the distance limits do not apply.
+
+## What must stay true
+
+- The engine stays native: C++20 and Metal, no third-party engine, no network, no account.
+- The view stays free of a HUD. `docs/ref/Qanat-driver-mock.png` is the approved driver view: clear windscreen, a narrow strip of dashboard.
+- Everything is deterministic for the same start, seed and input. No uninitialised state, no dependence on frame rate or on container order, and one random draw per statement, because C++ does not fix the order of function arguments. Captures and driving checks rely on it.
+- A new reserved UV range goes into `docs/CONTRACT.md` before it is used, because the shader reads some ranges as special materials.
+- Attribution stays complete. Map data is under the Open Database Licence 1.0, and `src/CoastData.hpp` is derived from it. A new source goes into `assets/guide/Credits.txt`. Do not add photographs or footage to the repository.
+- Do not loosen a test limit or replace a baseline picture to make a change pass. Say why the old value was wrong.
+
+## What needs separate approval
+
+- Anything that costs money or runs on a remote machine. Never start a remote bake as part of a build: the job and upload scripts under `tools/ambient`, `tools/probes`, `tools/horizon` and `tools/vision` do that, and `tools/vision/fetch.py` and `tools/vision/depth.py` download several gigabytes.
+- A release, a tag, a published download, or signing with a developer certificate.
+- Adding a licence, or changing what the repository says about rights.
+
+## Where things are written down
+
+- `docs/continuation/README.md`: the current state, the ordered work list, baselines and measurements. Other dated notes are records of their time.
+- `docs/DECISIONS.md`: decisions, oldest first. Add an entry when you change one.
+- `docs/build-and-capture.md` and `docs/play.md`: for people who build or play. Keep them in step with the app.
+
+## Done means
+
+The smallest relevant check ran and passed, the feature's note in `docs/` still describes the code, and the report gives the scenario, the command and the observed result, with anything that failed or was not run.

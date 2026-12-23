@@ -1,6 +1,6 @@
 # Street 181 crossroads signal heads
 
-The Pearl Boulevard crossroads with Street 181 and Hayr Al Khirregana gets its own signal masts and working heads. They replace the seven generic, hash-coloured `signal_r`/`signal_g` posts that Signs placed at this site only. Every other junction, sign and fixture is unchanged.
+The Pearl Boulevard crossroads with Street 181 and Hayr Al Khirregana gets its own signal masts and working heads. They replace the seven generic signal posts that Signs would place, at this site only. Every other junction, sign and fixture is unchanged.
 
 ## Sources and fit
 

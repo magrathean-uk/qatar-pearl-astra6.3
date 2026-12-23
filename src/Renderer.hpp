@@ -27,6 +27,8 @@ namespace pearl {
 // Pass drawable.texture and its drawable together for presentation. For a
 // headless capture, wait for the returned buffer before reading a shared
 // target. draw returns nil on setup failure. Never commit its result again.
+// upload returns false when the geometry exceeds the vertex range or cannot be
+// allocated; nothing is drawn from it then. A scene without geometry succeeds.
 class Renderer {
 public:
     Renderer();
@@ -35,7 +37,7 @@ public:
     Renderer& operator=(const Renderer&) = delete;
 
     bool init(id<MTLDevice>, MTLPixelFormat colorFormat, const std::string& resourceDir);
-    void upload(const Scene&);
+    bool upload(const Scene&);
     // Reset before an independent still; render temporalWarmupFrames() times
     // at the identical frame state. PEARL_TAA=0 selects the FXAA-only path.
     void resetTemporalHistory();

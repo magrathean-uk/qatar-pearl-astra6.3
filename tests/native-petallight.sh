@@ -2,9 +2,6 @@
 # Real Metal library and renderer, small offscreen fixture only.
 set -euo pipefail
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
-if [[ -z ${PLAN_XCODE_HELD:-} ]]; then
-    exec hostload run --pool xcode --size small --strict --wait 240 --label pearl-petallight -- bash "$0"
-fi
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-petallight.XXXXXX")
 echo "PetalLight output: $out"

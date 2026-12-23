@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tiny synthetic street field probe. Run under hostload run --pool xcode.
+# Tiny synthetic street field probe.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${CLEAN_DEV_BUILDS:?}/streetexposure.XXXXXX")

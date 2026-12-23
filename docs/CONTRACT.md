@@ -15,3 +15,30 @@ Textures at assets/textures/. Albedo+normals for Stucco, Concrete, Pavers, Stone
 * Metal with both UVs fixed at (1784, −1784) selects aged bronze. Reserve the pair for the two levels of the St Regis falcon. Its polished eye is selected by the casting colour. Other metal keeps its usual finish.
 
 Cabin and body work share the vehicle coordinate frame. The cockpit and steering wheel are defined in src/VehiclesCockpit.inl, included within the vehicles namespace in Vehicles.cpp. The origin of the view and vehicle dynamics stays fixed. Reserve only the actual reflective face triangles of the cockpit's three mirrors as Chrome with V in [0,1] from top to bottom. Assign U from left to right as viewed from the seat. Use [2048,2049] on the left door, [2050,2051] on the right door, [2052,2053] on the centre rear view. Ordinary continental chrome, exterior mirrors, lamps, frames and backs keep regular UVs. A renderer without cabin reflection support treats the surfaces as chrome.
+
+## Reserved UV ranges
+The shader treats these ranges as special. A new range is added here before it is used.
+
+| Material | U range | V range | Meaning | Owning header |
+| --- | --- | --- | --- | --- |
+| Leaves | [0, 1] | [0, 1] | Solid leaf. Above a 3 m crown the breeze moves it more as V rises | `src/Breeze.metal.h` |
+| Leaves | [2, 3] | [0, 1] | Branch atlas with alpha cutout. The cutout tests U only | `src/Pearl.metal`, `src/Breeze.metal.h` |
+| Leaves | [0, 1] | −65536, accepted in (−66000, −65000) | Clipped hedge and topiary leaf tile | `src/Hedge.metal.h` |
+| Leaves | [0, 1], written as 0.5 | −24576, accepted in (−25000, −24000) | Hanging basket flowers | `src/EastBaskets.hpp`, test in `src/Pearl.metal` |
+| Leaves | exactly 0.1, 0.5 or 0.9 | exactly −8192 or −16384 | Red or yellow petals. The vertex stage restores the plain V | `src/PetalLight.metal.h` |
+| Sign | [2, 3] | [0, 1] | Sign atlas. The shader tests U only | `src/SignsAtlas.hpp`, test in `src/Pearl.metal` |
+| Facade | [0, 1] | [0, 1] | Interior pane atlas | `src/Pearl.metal` |
+| Facade | [0, 1] | [0.5, 1] | Shop room, only on instances that carry a room number | `src/Merchants.metal.h` |
+| Stone | any | [0, 0.225] | Kerb joints and dirt, only below 0.38 m | `src/Pearl.metal` |
+| Bark | [63.5, 128.5) | (−4, 96) | Date palm trunk: 64 + 4 × slot + taper U, 16 slots. V is metres up the trunk | `src/DateTrunk.metal.h` |
+| Metal | 1784 ± 0.012 | −1784 ± 0.012 | Aged bronze | `src/RegisMonuments.hpp`, test in `src/Pearl.metal` |
+| Metal | (6143, 6145) | −6152, −6160 or −6168, each ± 1 | Cast iron grate, manhole or hatch | `src/RoadIron.metal.h` |
+| Glass | [1024, 1025], [1026, 1027], [1028, 1029] | [0, 1] | Land Cruiser windscreen, side glass, backlight | `src/PassengerGlass.metal.h` |
+| Glass | [1040, 1104] | [0, 1] | Traffic and parked car glass: 1040 + 2 × (style × 4 + pane) + pane U | `src/TrafficGlass.metal.h` |
+| Glass | 1024 and above | any | Left out of the night window and pane history paths | `src/Night.metal.h`, `src/Pearl.metal` |
+| Chrome | [2048, 2049], [2050, 2051], [2052, 2053] | [0, 1] | Left, right and centre cabin mirrors | `src/RenderScene.hpp`, test in `src/Pearl.metal` |
+| Paint | [3296, 3297.5] | (−3492, −3300] | Medina pool spray | `src/MedinaSpray.metal.h` |
+| Paint | [3298, 3299.5] | (−3492, −3300] | Medina Centrale splash court | `src/MedinaSpray.metal.h` |
+| Paint | [3300, 3302.25] | (−3492, −3300] | Clock basin, Porto Arabia entrance, Viva Bahriya and Floresta spray | `src/MedinaSpray.metal.h` |
+| Paint | [3304, 3309) | (−3492, −3300] | Drive 23 pool slides | `src/MedinaSpray.metal.h` |
+| Water | [−20480.25, −20476] | [20479.75, 20488.25] | Beach Centrale pool: depth in U, distance to the wall in V | `src/PoolLight.metal.h` |

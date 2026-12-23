@@ -2,7 +2,8 @@
 # Mac native-test lane.
 #   bash tools/native-test.sh         quick: App.mm syntax, script syntax, audio, native capture
 #   bash tools/native-test.sh --all   release gate: quick checks, then every tests/native-*.sh
-#                                     through tools/native-fixtures.sh under one xcode slot
+#                                     through tools/native-fixtures.sh
+# Do not run two gates at once: they share the GPU and the output folders.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 : "${CLEAN_DEV_BUILDS:?CLEAN_DEV_BUILDS must be set}"
@@ -12,25 +13,9 @@ case $# in
 1) [[ $1 == --all ]] || { echo "usage: $0 [--all]" >&2; exit 2; }; mode=all ;;
 *) echo "usage: $0 [--all]" >&2; exit 2 ;;
 esac
-if [[ $mode == all && -z ${PLAN_XCODE_HELD:-} ]]; then
-  exec hostload run --pool xcode --strict --wait "${PEARL_NATIVE_WAIT:-1800}" \
-    --label pearl-native-all -- bash "$0" --all
-fi
 stubs="$CLEAN_DEV_BUILDS/the-pearl-qatar-native-stubs"
 mkdir -p "$stubs"
-cat > "$stubs/Motion.hpp" <<'HEADER'
-#pragma once
-#include "Pearl.hpp"
-namespace pearl { class Motion {public: void init(const MapData&);void reset(Vec3,float);void step(float,const Controls&);Pose player()const;const std::vector<TrafficCar>& traffic()const;const std::vector<TrafficCar>& parked()const;Pose spawnNear(Vec3,float)const;bool onRoad(Vec3)const;Controls autopilot()const;}; }
-HEADER
-cat > "$stubs/Renderer.hpp" <<'HEADER'
-#pragma once
-#import <Metal/Metal.h>
-#import <QuartzCore/CAMetalLayer.h>
-#include "Pearl.hpp"
-namespace pearl { class Renderer {public: Renderer();~Renderer();bool init(id<MTLDevice>,MTLPixelFormat,const std::string&);void upload(const Scene&);id<MTLCommandBuffer> draw(id<MTLTexture>,const Frame&,id<CAMetalDrawable> drawable=nil);}; }
-HEADER
-xcrun clang++ -std=c++20 -O2 -fobjc-arc -fsyntax-only -I"$stubs" -I"$root/src" "$root/src/App.mm"
+xcrun clang++ -std=c++20 -O2 -fobjc-arc -fsyntax-only -I"$root/src" "$root/src/App.mm"
 # bash -n reads only its first file argument, so check each script on its own.
 for script in "$root/tools/build.sh" "$root/tools/native-test.sh" "$root/tools/native-fixtures.sh" "$root"/tests/native-*.sh; do
   bash -n "$script"
@@ -56,6 +41,6 @@ xcrun clang++ -std=c++20 -O2 -I"$root/src" "$stubs/audio-test.cpp" -o "$stubs/au
 if [[ $mode == quick ]]; then
   bash "$root/tests/native-capture.sh"
 else
-  # Includes native-capture.sh; PLAN_XCODE_HELD is set, so no fixture takes a second slot.
+  # Includes native-capture.sh.
   exec bash "$root/tools/native-fixtures.sh"
 fi

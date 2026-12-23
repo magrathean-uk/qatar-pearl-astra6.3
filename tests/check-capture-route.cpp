@@ -13,14 +13,11 @@ int main() {
   m.init(map);
   constexpr float dt = 1.f / 120.f;
   Pose first{};
-  float angle = 0, bridge = 1e6f, turn = 1e6f;
+  float bridge = 1e6f, turn = 1e6f;
   for (int run = 0; run < 2; ++run) {
     m.reset({-389.f, 0, -744.f}, 11.5f * capture::pi / 180.f);
-    angle = 0;
     for (int i = 0; i < 60 * 120; ++i) {
       Controls c = m.autopilot();
-      angle = capture::advanceGlance(
-          angle, capture::tourTarget(m.player(), c.turn), dt);
       m.step(dt, c);
       Pose p = m.player();
       if (run == 0) {
@@ -29,10 +26,9 @@ int main() {
       }
       if (run == 0 && (i + 1) % 1200 == 0)
         std::printf(
-            "%ds x=%.1f z=%.1f yaw=%.1f glance=%.2f hits=%d metres=%.1f\n",
+            "%ds x=%.1f z=%.1f yaw=%.1f hits=%d metres=%.1f\n",
             (i + 1) / 120, p.p.x, p.p.z, p.yaw * 180 / capture::pi,
-            angle * 180 / capture::pi, m.telemetry().hits,
-            m.telemetry().odometer);
+            m.telemetry().hits, m.telemetry().odometer);
     }
     if (run == 0)
       first = m.player();

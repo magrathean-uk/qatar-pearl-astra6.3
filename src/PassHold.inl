@@ -48,10 +48,10 @@ float passSweepGap(const Car& q, V2 p, float yaw, float hl, float hw) const {
   int path = q.path; float s = q.s;
   for (float d = 0.25f; d <= kSweepAhead && path >= 0; d += 0.25f) {
     s += 0.25f;
-    if (s > paths[path].len) {
-      if (path != q.path || q.nextConn < 0) break;
-      s -= paths[path].len; path = q.nextConn;
-    }
+    if (path == q.path && q.nextConn >= 0) {
+      const float leave = paths[path].len - paths[q.nextConn].inTrim;  // where advance() takes the turn
+      if (s >= leave) { s -= leave; path = q.nextConn; }
+    } else if (s > paths[path].len) break;
     Smp sm = sampleAt(paths[path], s);
     best = std::min(best, passHoldGap(me, mkObb(sm.p + perp(sm.t) * q.lat, yawOf(sm.t), q.hl, q.hw)));
   }

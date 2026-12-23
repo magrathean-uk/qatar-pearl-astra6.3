@@ -6,14 +6,35 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
 namespace pearl::capture {
 constexpr float pi = 3.14159265358979323846f;
+// True if two output names lead to one file, also before it exists: same folder and same name. Mac volumes usually ignore
+// case, so the name does too.
+inline bool sameOutput(const std::string &a, const std::string &b) {
+  if (a.empty() || b.empty())
+    return false;
+  const auto split = [](const std::string &name) {
+    const auto slash = name.rfind('/');
+    return slash == std::string::npos
+               ? std::pair<std::string, std::string>{".", name}
+               : std::pair{name.substr(0, slash + 1), name.substr(slash + 1)};
+  };
+  const auto x = split(a), y = split(b);
+  std::error_code failed;
+  if (!std::filesystem::equivalent(x.first, y.first, failed) || failed)
+    return false;
+  const auto lower = [](unsigned char c) { return c >= 'A' && c <= 'Z' ? c + 32 : int(c); };
+  return std::equal(x.second.begin(), x.second.end(), y.second.begin(), y.second.end(),
+                    [&](char p, char q) { return lower(p) == lower(q); });
+}
 struct Options {
   int width = 1280, height = 720, frames = 0, fps = 30, seconds = 10,
       liveFps = 60, camera = 0;
@@ -58,6 +79,17 @@ inline bool integer(const std::string &s, int &v) {
     return false;
   v = int(n);
   return true;
+}
+// Stills replace an existing file, so only a PNG name is accepted. A manifest
+// or any other file named by mistake is left alone.
+inline bool pngName(const std::string &s) {
+  if (s.size() < 4)
+    return false;
+  std::string end = s.substr(s.size() - 4);
+  for (char &c : end)
+    if (c >= 'A' && c <= 'Z')
+      c += 'a' - 'A';
+  return end == ".png";
 }
 // The --pose words: x and z in metres, yaw in degrees.
 inline bool posePoint(const std::string &x, const std::string &z,
@@ -173,7 +205,7 @@ inline bool parse(const std::vector<std::string> &args, Options &o,
       o.liveFps = 60;
     else if (!line && a == "--shot" && i + 1 < args.size()) {
       o.shot = args[++i];
-      if (o.shot.empty())
+      if (!pngName(o.shot))
         return false;
     } else if (!line && a == "--shots" && i + 1 < args.size()) {
       o.shots = args[++i];
@@ -237,6 +269,11 @@ inline bool manifest(const std::string &path, const Options &base,
       error = "invalid manifest line " + std::to_string(lineNo);
       return false;
     }
+    if (!pngName(o.shot)) {
+      error = "invalid manifest line " + std::to_string(lineNo) +
+              ": the output name must end in .png";
+      return false;
+    }
     pending.push_back(o);
   }
   if (in.bad() || pending.empty()) {
@@ -245,26 +282,5 @@ inline bool manifest(const std::string &path, const Options &base,
   }
   shots = std::move(pending);
   return true;
-}
-inline bool manualOverride(const Controls &manual) {
-  return manual.brake > .1f || std::abs(manual.turn) > .15f || manual.handbrake;
-}
-// Camera-only cues. Bounded, position-dependent and exponentially returned to
-// centre; they never alter the vehicle controls or accumulate angular drift.
-inline float tourTarget(const Pose &p, float steering) {
-  auto cue = [&](float centreX, float centreZ, float lookX, float lookZ,
-                 float radius, float limit) {
-    float dx = p.p.x - centreX, dz = p.p.z - centreZ;
-    float weight = std::exp(-2.f * (dx * dx + dz * dz) / (radius * radius));
-    float bearing = std::atan2(lookX - p.p.x, -(lookZ - p.p.z));
-    float relative = std::remainder(bearing - p.yaw, 2 * pi);
-    return weight * std::clamp(relative, -limit, limit);
-  };
-  return .04f * std::clamp(steering, -1.f, 1.f) +
-         cue(-352, -855, -337, -856, 38, .055f) +
-         cue(-292, -950, -316, -952, 40, .075f);
-}
-inline float advanceGlance(float current, float target, float dt) {
-  return current + (target - current) * (1 - std::exp(-2.2f * dt));
 }
 } // namespace pearl::capture

@@ -14,12 +14,30 @@
 #include <vector>
 using namespace pearl;
 using namespace pearl::render;
-static void save(id<MTLTexture> t, const std::string &path) {
+static std::vector<uint8_t> pixels(id<MTLTexture> t) {
   std::vector<uint8_t> p(t.width * t.height * 4);
   [t getBytes:p.data()
       bytesPerRow:t.width * 4
        fromRegion:MTLRegionMake2D(0, 0, t.width, t.height)
       mipmapLevel:0];
+  return p;
+}
+// Same per-pixel threshold as native-rearview.mm.
+static bool differs(const std::vector<uint8_t> &a,
+                    const std::vector<uint8_t> &b, size_t pixel) {
+  int delta = 0;
+  for (size_t c = 0; c < 3; ++c)
+    delta += std::abs(int(a[pixel * 4 + c]) - int(b[pixel * 4 + c]));
+  return delta > 12;
+}
+static double brightness(const std::vector<uint8_t> &p) {
+  double sum = 0;
+  for (size_t k = 0; k < p.size(); k += 4)
+    sum += .0722 * p[k] + .7152 * p[k + 1] + .2126 * p[k + 2];
+  return sum / double(p.size() / 4);
+}
+static void save(id<MTLTexture> t, const std::string &path) {
+  auto p = pixels(t);
   auto cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
   auto ctx =
       CGBitmapContextCreate(p.data(), t.width, t.height, 8, t.width * 4, cs,
@@ -54,8 +72,10 @@ int main(int argc, char **argv) {
     Fleet fleet;
     buildTerrain(scene, map);
     buildRoads(scene, map);
+    const size_t firstBuilding = scene.objects.size();
     buildDistricts(scene, map);
     buildLandmarks(scene, map);
+    const size_t lastBuilding = scene.objects.size();
     buildLandscape(scene, map);
     buildSigns(scene, map);
     buildStreetLife(scene, map);
@@ -156,9 +176,57 @@ int main(int argc, char **argv) {
       cpuDelta.push_back(onCPU.back() - offCPU.back());
     }
     sample(false);
+    const auto chrome = pixels(image);
     save(image, std::string(argv[3]) + "/city-mirror-off.png");
     sample(true);
+    const auto city = pixels(image);
     save(image, std::string(argv[3]) + "/city-mirror-on.png");
+    // The same frame without the buildings must look different.
+    scene.objects.erase(scene.objects.begin() + ptrdiff_t(firstBuilding),
+                        scene.objects.begin() + ptrdiff_t(lastBuilding));
+    renderer.upload(scene);
+    sample(true);
+    const auto cleared = pixels(image);
+    // Screen boxes of the mirror faces, with room for filtering at the rim.
+    std::vector<uint8_t> glass(1280 * 720);
+    const View view(f, 1280, 720);
+    for (const Instance &cabin : f.dynamic) {
+      if (cabin.mesh != fleet.cabin)
+        continue;
+      const Basis pose = rotation(cabin.yaw, cabin.pitch, cabin.roll);
+      for (const auto &mirror : mirrors) {
+        float x0 = 1280, x1 = 0, y0 = 720, y1 = 0;
+        for (Vec3 vertex : mirror.vertices) {
+          const Vec3 q = cabin.p + pose * vertex - view.eye;
+          const float depth = dot(q, view.front);
+          if (depth <= nearPlane)
+            continue;
+          const float x = 640 * (1 + dot(q, view.rightAxis) /
+                                         (depth * view.data.right.w));
+          const float y =
+              360 * (1 - dot(q, view.upAxis) / (depth * view.data.up.w));
+          x0 = std::min(x0, x);
+          x1 = std::max(x1, x);
+          y0 = std::min(y0, y);
+          y1 = std::max(y1, y);
+        }
+        for (int y = int(std::max(0.f, y0 - 40)); y < std::min(720.f, y1 + 40);
+             ++y)
+          for (int x = int(std::max(0.f, x0 - 40));
+               x < std::min(1280.f, x1 + 40); ++x)
+            glass[size_t(y) * 1280 + size_t(x)] = 1;
+      }
+    }
+    unsigned inside = 0, outside = 0, buildings = 0;
+    for (size_t i = 0; i < glass.size(); ++i) {
+      if (differs(city, chrome, i))
+        ++(glass[i] ? inside : outside);
+      buildings += differs(city, cleared, i);
+    }
+    const double light[] = {brightness(chrome), brightness(city)};
+    std::printf("city mirror changed_pixels inside=%u outside=%u, buildings "
+                "changed_pixels=%u, brightness off=%.1f on=%.1f\n",
+                inside, outside, buildings, light[0], light[1]);
     std::sort(on.begin(), on.end());
     std::sort(off.begin(), off.end());
     std::sort(onCPU.begin(), onCPU.end());
@@ -174,6 +242,23 @@ int main(int argc, char **argv) {
                 offCPU[10], onCPU[10], onCPU[10] - offCPU[10]);
     std::printf("paired mirror-on minus off p50 GPU=%.3f ms CPU=%.3f ms\n",
                 gpuDelta[10], cpuDelta[10]);
+    if (inside < 1000) {
+      std::puts("FAIL the mirror does not show the city");
+      return 10;
+    }
+    if (outside > glass.size() / 1000) {
+      std::puts("FAIL the mirror pass changed the rest of the picture");
+      return 11;
+    }
+    for (double mean : light)
+      if (!(mean > 20 && mean < 235)) {
+        std::puts("FAIL implausible brightness");
+        return 12;
+      }
+    if (buildings < 2000) {
+      std::puts("FAIL no buildings in the picture");
+      return 13;
+    }
     return 0;
   }
 }

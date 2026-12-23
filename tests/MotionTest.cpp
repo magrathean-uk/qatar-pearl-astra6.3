@@ -63,6 +63,16 @@ static MapData city() {
   rect(m, -340, 5, -280, 13, "natural", "water");  // canal under the low end of the bridge x=-300; long edges cross the deck off-centre (added last: keeps way ids)
   return m;
 }
+// One-way circuit with a side road that lands between the two lanes of the main road at the origin: the junction shape
+// whose merge holds are timed by the traffic clock (src/MergeGrid.inl).
+static MapData mergeCircuit() {
+  MapData m;
+  m.ways.push_back(mk({P(-200, 0), P(0, 0)}, {{"highway", "primary"}, {"lanes", "2"}, {"oneway", "yes"}}));
+  m.ways.push_back(mk({P(0, 0), P(200, 0)}, {{"highway", "primary"}, {"lanes", "2"}, {"oneway", "yes"}}));
+  m.ways.push_back(mk({P(200, 0), P(200, 160), P(-160, 160), P(-200, 160), P(-200, 0)}, {{"highway", "primary"}, {"lanes", "2"}, {"oneway", "yes"}}));
+  m.ways.push_back(mk({P(-160, 160), P(-160, 64), P(0, 0)}, {{"highway", "residential"}, {"oneway", "yes"}}));
+  return m;
+}
 struct Sim {
   Motion mo; MapData map;
   explicit Sim(bool traffic = false) { map = city(); mo.init(map); mo.setTrafficDensity(traffic ? 1.0f : 0.0f); }
@@ -274,6 +284,7 @@ int main() {
     hits = s.mo.telemetry().hits;
     std::printf("head-on run: hits %d, penetration samples %zu, x=%.0f\n", hits, pen, s.mo.player().p.x);
     CHECK(pen < 8, "player overlapped traffic for %zu samples", pen);
+    CHECK(hits >= 1, "no contact: the oncoming lane was empty");
   }
   // 7b. free flow with the player out of the way
   {
@@ -364,6 +375,19 @@ int main() {
     bool same = a.mo.player().p.x == b.mo.player().p.x && a.mo.player().yaw == b.mo.player().yaw && a.mo.traffic().size() == b.mo.traffic().size();
     for (size_t i = 0; same && i < a.mo.traffic().size(); i++) same = a.mo.traffic()[i].pose.p.x == b.mo.traffic()[i].pose.p.x && a.mo.traffic()[i].pose.p.z == b.mo.traffic()[i].pose.p.z;
     CHECK(same, "deterministic");
+    // A reset after a drive gives the same run as a fresh instance: nothing of the earlier drive survives it.
+    Motion fresh; fresh.init(a.map); fresh.setTrafficDensity(1.0f); fresh.reset(sp.p, sp.yaw); a.mo.reset(sp.p, sp.yaw);
+    int diff = -1;
+    for (int i = 0; i < 900 && diff < 0; i++) {
+      Controls c; c.throttle = (i / 120) % 2 ? 0.5f : 0.0f; c.turn = std::sin(i * 0.01f); a.mo.step(1.0f / 60, c); fresh.step(1.0f / 60, c);
+      auto equal = [](const Pose& p, const Pose& q) { return p.p.x == q.p.x && p.p.y == q.p.y && p.p.z == q.p.z && p.yaw == q.yaw && p.speed == q.speed; };
+      const auto &ta = a.mo.traffic(), &tf = fresh.traffic();
+      bool ok = equal(a.mo.player(), fresh.player()) && a.mo.trafficIds() == fresh.trafficIds() && ta.size() == tf.size();
+      for (size_t k = 0; ok && k < ta.size(); k++) ok = equal(ta[k].pose, tf[k].pose);
+      if (!ok) diff = i;
+    }
+    CHECK(diff < 0, "a reset after a drive differs from a fresh instance at step %d", diff);
+    CHECK(!fresh.traffic().empty(), "the comparison has traffic");
   }
   // 9b. scale: 40x40 street grid, 6400 buildings
   {
@@ -472,6 +496,43 @@ int main() {
       CHECK(minZ > -60.0f + 2.0f, "%s car passed the closed gate (z %.2f)", ap ? "autopilot" : "manual", minZ);
       CHECK(ap ? mo.telemetry().hits == 0 : mo.telemetry().hits > 0, "gate hits %d", mo.telemetry().hits);
     }
+  }
+  // 13. Tower 121 (way 539858476): the car touches the drawn foot, not the mapped lot 9 to 15 m in front of it beside
+  // the drop-off ring. The same outline under any other id stays solid along its mapped edge.
+  for (bool drawn : {true, false}) {
+    MapData m; m.ways.push_back(mk({P(-1730, -420), P(-1730, -200)}, {{"highway", "residential"}}));
+    m.ways.push_back(mk({P(-1705.98f, -319.14f), P(-1705.82f, -286.64f), P(-1696.38f, -276.72f), P(-1665.88f, -276.74f),
+                         P(-1670.41f, -308.66f), P(-1671.27f, -322.1f), P(-1686.93f, -323.72f)}, {{"building", "office"}, {"pearl", "building"}}, true));
+    if (drawn) m.ways.back().id = 539858476;
+    Motion mo; mo.init(m); mo.setTrafficDensity(0.0f);
+    auto touch = [&](Vec3 from, float yaw) {  // centre of the car at its first contact
+      mo.reset(from, yaw); int hits0 = mo.telemetry().hits;
+      for (int i = 0; i < 12 * 60 && mo.telemetry().hits == hits0; i++) { Controls c; c.throttle = 0.6f; mo.step(1.0f / 60, c); }
+      CHECK(mo.telemetry().hits > hits0, "tower (drawn %d) not solid from (%.0f,%.0f)", int(drawn), from.x, from.z);
+      return mo.player().p;
+    };
+    float west = touch(P(-1716, -298), 3.14159265f / 2).x, north = touch(P(-1680, -336), 3.14159265f).z, south = touch(P(-1676, -262), 0.0f).z;
+    std::printf("tower 121 (%s): west x %.2f, north z %.2f, south z %.2f\n", drawn ? "drawn foot" : "mapped lot", west, north, south);
+    CHECK(drawn ? west > -1694.0f && west < -1691.5f : west > -1709.5f && west < -1707.5f, "west contact x %.2f", west);
+    CHECK(drawn ? north > -322.0f && north < -319.0f : north > -327.0f && north < -324.5f, "north contact z %.2f", north);
+    CHECK(south > -275.5f && south < -273.0f, "south contact z %.2f", south);
+  }
+  // 14. a reset restarts the drive exactly: the same start and seed give the same traffic after an earlier drive
+  {
+    MapData m = mergeCircuit(); Motion mo; mo.init(m); mo.setTrafficDensity(2.0f);
+    auto drive = [&] {
+      std::vector<float> trace; mo.reset(P(0, -30), 0);
+      for (int i = 0; i < 180 * 30; i++) {
+        mo.step(1.0f / 30, Controls{});
+        for (const TrafficCar& c : mo.traffic()) trace.insert(trace.end(), {float(c.id), c.pose.p.x, c.pose.p.z, c.pose.speed});
+      }
+      return trace;
+    };
+    const std::vector<float> first = drive(), again = drive();
+    size_t same = 0; while (same < first.size() && same < again.size() && first[same] == again[same]) same++;
+    std::printf("reset replay: %zu car samples, identical for %zu\n", first.size() / 4, same / 4);
+    CHECK(!first.empty(), "no traffic on the merge circuit");
+    CHECK(first == again, "drive after a reset differs from car sample %zu of %zu", same / 4, first.size() / 4);
   }
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
