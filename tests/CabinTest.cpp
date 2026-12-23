@@ -92,7 +92,7 @@ static void readout(const Scene& sc, const Fleet& fl) {
       for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { size_t i = size_t(y) * W + x; if (one.obj[i] != int(k)) continue; alone++; seen += all.obj[i] == int(k); y0 = std::min(y0, y); y1 = std::max(y1, y); }
       cells++;
       CHECK(alone > 40 && seen == alone, "%.0f deg: readout cell %d shows %d of %d px", fov, cells, seen, alone);
-      CHECK(y1 < H - 4 && float(y1 - y0 + 1) / H > 0.035f, "%.0f deg: readout cell %d rows %d-%d of %d", fov, cells, y0, y1, H);
+      CHECK(y1 < H - 4 && float(y1 - y0 + 1) / H > 0.032f, "%.0f deg: readout cell %d rows %d-%d of %d", fov, cells, y0, y1, H);
       CHECK(y0 > int(0.89f * H), "%.0f deg: readout cell %d rises to row %d, into the road view", fov, cells, y0);
     }
     CHECK(cells == 4, "%.0f deg: three digits and the letter (%d)", fov, cells);

@@ -22,10 +22,14 @@ std::tuple<V2, float, float> reliefPose(const Car& c, float x) const {
   return {sm.p + perp(sm.t) * c.lat, yawOf(sm.t), sm.h};
 }
 
-// Furthest place of the car's centre. outTrim belongs to connectors, so the lane's line comes from the turn ahead.
+// Furthest place of the car's centre. outTrim belongs to connectors, so the lane's line comes from the turn ahead: the
+// nose stays behind the give-way line and the centre short of the turn. On a link shorter than a car the nose is past
+// the line already. There it may use the whole link, because that crawl is what opens the junction it stands in.
 float reliefLimit(const Car& c) const {
   const Path& lane = paths[c.path];
-  return lane.len - (c.nextConn >= 0 ? std::max(lane.stopTrim, paths[c.nextConn].inTrim) : 0.0f) - c.hl;
+  if (c.nextConn < 0) return lane.len - c.hl;
+  const float line = lane.len - lane.stopTrim - c.hl;
+  return c.s < line + 0.05f ? std::min(line, lane.len - paths[c.nextConn].inTrim) : lane.len;
 }
 
 void bendReliefPlan(int self) {

@@ -284,9 +284,11 @@ struct Motion::Impl {
     uint32_t id = 0, style = 0; int path = -1, nextConn = -1; float s = 0, lat = 0, latTarget = 0, speed = 0, acc = 0;
     V2 p; float yaw = 0, h = 0, pitch = 0, roll = 0, steer = 0, spin = 0, hl = 2.4f, hw = 0.95f, kapF = 0;
     float vScale = 1, T = 1.4f, stun = 0, stuck = 0, idle = 0, decT = 0; bool bypass = false, braking = false, dead = false;
-    // idle and stuck are seconds of physics time. A decision only says whether they run on or start again, so they do
-    // not depend on how often this car decides.
-    bool standing = false, blocked = false;
+    // idle and stuck gain 0.05 at each decision, so they run at 0.55 to 0.86 of real time, depending on the car's place
+    // in the fleet. The waits that use them were tuned that way. stood is the same wait in seconds of physics time: use
+    // it wherever two cars are compared.
+    bool standing = false;
+    float stood = 0;
     bool yielding = false; int why = 0; float gapDbg = 0; int leaderDbg = -99; uint32_t passId = 0;
     int roomDbg = -1;  // car standing in the exit when why == 2 (debugState)
     uint32_t waitingFor = 0;
@@ -3079,11 +3081,11 @@ struct Motion::Impl {
     while (int(cars.size()) < target && guard++ < 200) { if (!trySpawn(initial ? 25.0f : 100.0f, 230.0f)) { if (!initial) break; } }
   }
 
-  void bypassCheck(Car& c, const DrvOut& o, const std::vector<Body>& B) {
+  void bypassCheck(Car& c, const DrvOut& o, const std::vector<Body>& B, float dt) {
     const Path& P_ = paths[c.path];
     bool lid = o.leader == -1 || (o.leader >= 0 && o.leader < int(cars.size()) && cars[o.leader].idle > 20.0f);
-    c.blocked = o.gap < 9.0f && o.leaderV < 0.4f && c.speed < 0.6f && !o.yielding && lid;
-    if (!c.blocked) c.stuck = 0;
+    bool blocked = o.gap < 9.0f && o.leaderV < 0.4f && c.speed < 0.6f && !o.yielding && lid;
+    c.stuck = blocked ? c.stuck + dt : 0.0f;
     if (!c.bypass && c.stuck > 4.0f && !P_.conn && c.s < P_.len - 60.0f) {
       Drv d{int(&c - cars.data()), c.p, c.yaw, c.speed, c.path, c.s, c.nextConn, -(c.hw * 2 + 0.9f), c.hl, c.hw, c.vScale, c.T, c.id};
       DrvOut t = evalDrv(d, B, false, 0, 0);
@@ -3453,9 +3455,9 @@ struct Motion::Impl {
     std::vector<Body> B; buildBodies(B);
     for (size_t i = 0; i < cars.size(); i++) {
       Car& c = cars[i];
-      if (c.standing) c.idle += dt;
-      if (c.blocked) c.stuck += dt;
-      // The time spent waiting for one named vehicle. idle also runs in a queue, at a dead end and while backing.
+      c.stood = c.standing ? c.stood + dt : 0;
+      // The time spent waiting for one named vehicle, in physics time too. stood also runs in a queue, at a dead end
+      // and while backing.
       c.stoppedFor = c.waitingFor && c.speed < 0.1f && c.backLeft <= 0 ? c.stoppedFor + dt : 0;
       c.decT -= dt;
       if (c.decT <= 0) {
@@ -3487,7 +3489,7 @@ struct Motion::Impl {
         c.waitingFor = dependency(o);
         followQueue(d, o, c.idle, c.follow);
         c.roomDbg = o.reason.car; c.why = o.yielding ? o.reason.code() : 0; c.yielding = o.yielding; c.gapDbg = o.gap; c.leaderDbg = o.leader; c.acc = o.acc; c.braking = o.acc < -0.7f || (o.yielding && c.speed < 1.0f);
-        bypassCheck(c, o, B);
+        bypassCheck(c, o, B, 0.05f);
         sideLockCheck(c, o);
         bendMeetPass(c, o);
         turnPromiseKeep(c);  // TurnPromise.inl: a reversing car takes no pass over its retreat partner
@@ -3495,7 +3497,7 @@ struct Motion::Impl {
         easeBack(int(i));
         bendReliefPlan(int(i));
         c.standing = c.speed < 0.2f && (o.yielding || o.gap < 4.0f || c.nextConn < 0);
-        if (!c.standing) c.idle = 0;
+        c.idle = c.standing ? c.idle + 0.05f : 0;
       }
       if (c.stun > 0) { c.stun -= dt; c.acc = -8.0f; c.braking = true; }
       if (bendReliefStep(int(i), dt, B, grid)) continue;
@@ -3568,7 +3570,7 @@ struct Motion::Impl {
       // middle of a junction would otherwise wait there for the player to join the queue.
       const bool turning = paths[c.path].conn, unseen = dp > 120.0f || (dp > 40.0f && dot(fwd2(P.yaw), c.p - P.p) < 0);
       bool kill = dp > 300.0f || (c.idle > 6.0f && c.nextConn < 0 && !turning && dp > 40.0f) ||
-                  (c.idle > 10.0f && turning && unseen) || (c.idle > 60.0f && dp > 120.0f);
+                  (c.stood > 10.0f && turning && unseen) || (c.idle > 60.0f && dp > 120.0f);
       if (kill) {
         std::erase_if(passHolds, [&](const PassHoldMem& h) { return h.id == c.id || h.partner == c.id; });
         std::erase_if(backMarks, [&](const BackMark& h) { return h.id == c.id; });

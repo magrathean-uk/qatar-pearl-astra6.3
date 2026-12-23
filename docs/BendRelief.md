@@ -27,7 +27,7 @@ this lane or entering/leaving it) waits on it inside a standing wait cycle and i
 (the 0.35 m test easeBack uses to pick a partner); every planned pose keeps the full 0.3 m cushion from every other
 car and the Cruiser (reverseClear with no exemptions), stays at the car's height and keeps the nose short of the
 give-way line (`reliefLimit`; the lane's end when no turn is chosen), so a crawl never enters a junction without the
-yield check.
+yield check. On a link shorter than a car the nose is past the line already; there the crawl may use the whole link, as `check-bridgewait` needs.
 `bendReliefStep` moves it at 1 m/s like a withdrawal with the same per-step 0.1 m box and sweptBlocker; any refusal
 ends the crawl where it stands. No ids, lanes, places, seeds, timeouts or player special cases.
 

@@ -51,8 +51,8 @@ with ordinary braking to the line), a driver holds if an oncoming car q:
   scan, same deck within 2.5 m), nose within about 65 degrees of straight at us;
 - is not giving way (`yielding`), not waiting on us, not backing, passing or
   stunned, and not on our connector or its two lanes;
-- either has stood at least 2 s, at least as long as we have (ties by id; both
-  times are physics time, whatever the two cars' decision intervals), and
+- either has stood at least 2 s, at least as long as we have (ties by id; the two
+  times compared are physics time, `Car::stood`, whatever the cars' decision intervals), and
   waits for the car crossing our connector or for nothing; or is already
   rolling through at up to 6 m/s (so the hold does not lapse on the tick q
   starts to move).

@@ -1,7 +1,6 @@
 // How long a car has stood, and what removes it, on the real map. Cars are placed through Motion's private state.
 // 1. Standing time is physics time: the same for every place in the fleet and every step length.
-// 2. So is the time behind a standing Cruiser before a driver looks for a way round.
-// 3. A car standing on a turn is not removed in front of the player within 120 m, however long it stands. Behind the
+// 2. A car standing on a turn is not removed in front of the player within 120 m, however long it stands. Behind the
 //    player or farther off it goes after ten seconds. One at a dead end goes after six.
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wsubobject-linkage"
@@ -58,40 +57,18 @@ int main() {
     scene(motion, five, 45);
     for (int i = 0; i < 4 * hz; ++i) s.stepTraffic(1.f / hz);
     float lo = 1e9f, hi = 0;
-    for (const Sim::Car& c : s.cars) { lo = std::min(lo, c.idle); hi = std::max(hi, c.idle); }
+    for (const Sim::Car& c : s.cars) { lo = std::min(lo, c.stood); hi = std::max(hi, c.stood); }
     std::printf("%d Hz, %zu cars after 4 s: standing time %.3f to %.3f s\n", hz, s.cars.size(), lo, hi);
     check("every car has stood for 4 s", s.cars.size() == 5 && lo > 3.9f && hi < 4.1f);
   }
-
-  int behind = 0, timed = 0;
-  for (int lane = 0; lane < int(s.paths.size()) && behind < 20; ++lane) {
-    const Path& road = s.paths[lane];
-    if (road.conn || road.ring || road.len < 120 || road.nexts.empty()) continue;
-    Sim::Car c = standing(s, 1, lane, 40);
-    c.nextConn = road.nexts[0];
-    const Smp ahead = sampleAt(road, 40 + c.hl + HL + 2);
-    motion.reset({ahead.p.x, ahead.h, ahead.p.z}, yawOf(ahead.t));
-    s.spawnT = 1e9f;
-    s.cars = {c};
-    bool held = true;
-    for (int i = 0; i < 360; ++i) {
-      s.stepTraffic(1.f / 120);
-      held &= s.cars.size() == 1 && s.cars[0].leaderDbg == -1 && !s.cars[0].yielding && s.cars[0].speed < 0.2f;
-      if (!held) break;
-    }
-    if (!held) continue;
-    ++behind; timed += s.cars[0].stuck > 2.9f && s.cars[0].stuck < 3.1f;
-  }
-  std::printf("behind the standing Cruiser for 3 s: %d places, %d counted 3 s\n", behind, timed);
-  check("the time behind the Cruiser is physics time", behind >= 5 && timed == behind);
 
   int turn = -1;
   for (int i = 0; i < int(s.paths.size()) && turn < 0; ++i) if (s.paths[i].conn && !s.paths[i].ring && s.paths[i].len > 6) turn = i;
   check("the map has a turn", turn >= 0);
   if (turn < 0 || ends.empty()) return 1;
-  auto stays = [&](int path, float idle, float away, bool looking = true) {
+  auto stays = [&](int path, float stood, float away, bool looking = true) {
     Sim::Car c = standing(s, 1, path, s.paths[path].len / 2);
-    c.idle = idle; c.decT = 1;
+    c.stood = c.idle = stood; c.standing = true; c.decT = 1;
     scene(motion, {c}, away, looking);
     s.stepTraffic(1.f / 120);
     return s.cars.size() == 1;
