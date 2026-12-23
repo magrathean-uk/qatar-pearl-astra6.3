@@ -71,7 +71,8 @@ verify_build() {
     diffs=$(
         while IFS= read -r src; do
             name=${src#assets/}
-            case $name in ambient/groundlight.pgl|sky/probes.prb) continue ;; esac
+            # No case here: the bash 3.2 of macOS ends $( ) at the bracket of a case pattern.
+            [[ $name != ambient/groundlight.pgl && $name != sky/probes.prb ]] || continue
             cmp -s "$src" "$res/$name" || printf '  missing or different: %s\n' "$name"
         done <<< "$wanted"
         LC_ALL=C comm -13 <(printf '%s\n' "$wanted" | sed 's,^assets/,,' | LC_ALL=C sort) \
