@@ -1,6 +1,8 @@
 #!/bin/bash
 # Builds and signs the app into PEARL_OUT (docs/NativeChecks.md). A second build into the same folder compiles only what
 # changed. PEARL_FULL=1 compiles everything again; PEARL_JOBS sets how many compilers run at once (2).
+# PEARL_SIGN_IDENTITY and PEARL_NOTARY_PROFILE together make a release that Apple has notarised
+# (docs/build-and-capture.md). Without them the app is signed for local use.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=${PEARL_OUT:-"${CLEAN_DEV_BUILDS:-$root/build}/the-pearl-qatar"}
@@ -19,18 +21,23 @@ for name in ambient/groundlight.pgl ambient/recess.pao sky/probes.prb; do
     exit 1
   }
 done
+# Both names belong to a release. One alone would give an app that macOS still blocks.
+identity=${PEARL_SIGN_IDENTITY:-}
+profile=${PEARL_NOTARY_PROFILE:-}
+if [[ -n $identity || -n $profile ]]; then
+  [[ -n $identity && -n $profile ]] || { echo "Set both PEARL_SIGN_IDENTITY and PEARL_NOTARY_PROFILE, or neither." >&2; exit 1; }
+  [[ $identity == "Developer ID Application: "* ]] || {
+    echo "PEARL_SIGN_IDENTITY must be the full name of a certificate that starts with 'Developer ID Application: '." >&2
+    exit 1
+  }
+fi
 xcrun -sdk macosx metal --version >/dev/null 2>&1 || {
   echo "The Metal compiler does not run. Install it with: xcodebuild -downloadComponent MetalToolchain" >&2
   exit 1
 }
 
-# Oldest macOS that the app starts on. The default is this machine or the SDK, whichever is lower.
-min=${PEARL_MACOS_MIN:-}
-if [[ -z $min ]]; then
-  mac=$(sw_vers -productVersion)
-  sdk=$(xcrun --sdk macosx --show-sdk-version)
-  min=$(printf '%s\n' "$mac" "$sdk" | sort -t. -k1,1n -k2,2n | awk -F. 'NR==1 {printf "%d.%d", $1, $2}')
-fi
+# Oldest macOS that the app starts on. It does not follow the build machine, so an update of that Mac cannot move it.
+min=${PEARL_MACOS_MIN:-27.0}
 [[ $min =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || { echo "PEARL_MACOS_MIN is not a macOS version: $min" >&2; exit 1; }
 target="-mmacosx-version-min=$min"
 
@@ -218,8 +225,29 @@ plutil -replace CFBundleVersion -string "$build" "$new/Contents/Info.plist"
 plutil -replace LSMinimumSystemVersion -string "$min" "$new/Contents/Info.plist"
 plutil -replace PearlSourceCommit -string "$commit" "$new/Contents/Info.plist"
 plutil -lint "$new/Contents/Info.plist" >/dev/null
-codesign --force --sign - --timestamp=none "$new"
-codesign --verify --strict "$new"
+if [[ -z $identity ]]; then
+  codesign --force --sign - --timestamp=none "$new"
+  codesign --verify --strict "$new"
+else
+  codesign --force --sign "$identity" --options runtime --timestamp "$new"
+  codesign --verify --strict "$new"
+  # Apple checks a ZIP of the app. The ticket is then stapled to the app itself, so a ZIP to publish is made afterwards.
+  ditto -c -k --keepParent "$new" "$stage/notary.zip"
+  echo "Waiting for Apple to notarise the app" >&2
+  sent=0
+  xcrun notarytool submit "$stage/notary.zip" --keychain-profile "$profile" --wait --output-format plist > "$stage/notary.plist" || sent=$?
+  # The answer counts as well as the exit code, because a refused app can still end with 0.
+  answer=$(plutil -extract status raw -o - "$stage/notary.plist" 2>/dev/null) || answer=
+  if [[ $sent != 0 || $answer != Accepted ]]; then
+    cat "$stage/notary.plist" >&2
+    echo "Apple did not notarise the app. For the reasons run: xcrun notarytool log <id> --keychain-profile <profile>" >&2
+    exit 1
+  fi
+  xcrun stapler staple "$new" >&2
+  xcrun stapler validate "$new" >&2
+  codesign --verify --strict "$new"
+  spctl --assess --type execute "$new"
+fi
 if [[ -e "$app" ]]; then mv "$app" "$stage/old.app"; fi
 mv "$new" "$app"
 # The stamp lets tools/native-fixtures.sh accept this build for exactly these sources.

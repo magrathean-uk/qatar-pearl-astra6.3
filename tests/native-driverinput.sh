@@ -16,7 +16,7 @@ else
   want=$(bash tools/native-fixtures.sh --fingerprint --except src/App.mm)
   if [[ ! -s "$stamp" || $(cat "$stamp") != "$want" || ! -e "$res/Pearl.metallib" ]]; then
     printf 'building\n' > "$stamp"
-    PEARL_OUT="$out" bash tools/build.sh
+    PEARL_SIGN_IDENTITY= PEARL_NOTARY_PROFILE= PEARL_OUT="$out" bash tools/build.sh
     [[ $(bash tools/native-fixtures.sh --fingerprint --except src/App.mm) == "$want" ]] ||
       { echo 'Sources changed during the build' >&2; exit 1; }
     printf '%s\n' "$want" > "$stamp"

@@ -143,7 +143,7 @@ if grep -q PEARL_OUT "${fixtures[@]}"; then
     else
         PEARL_OUT="$run/build"
         say "building the app once into $PEARL_OUT (log $run/build.log)"
-        if ! PEARL_OUT="$PEARL_OUT" bash tools/build.sh > "$run/build.log" 2>&1 < /dev/null; then
+        if ! PEARL_SIGN_IDENTITY= PEARL_NOTARY_PROFILE= PEARL_OUT="$PEARL_OUT" bash tools/build.sh > "$run/build.log" 2>&1 < /dev/null; then
             tail -n 30 "$run/build.log" >&2
             die "tools/build.sh failed"
         fi

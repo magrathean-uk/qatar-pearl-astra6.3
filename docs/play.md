@@ -12,7 +12,7 @@ macOS blocks the first launch because the app is signed only for local use and i
 2. Open System Settings, then Privacy & Security.
 3. Choose **Open Anyway** beside the message about the app, then confirm.
 
-The current download was built on macOS 27.2 for Apple silicon and has not been tested on an older version.
+The current download needs macOS 27.2 or later and a Mac with Apple silicon. A build from source accepts macOS 27.0 or later; it has not been tested on 27.0 or 27.1.
 
 The car waits with the parking brake on. Accelerate to move away, or press **T** for a continuous drive that stops at the canal. Any steering, throttle or braking input puts you in control. To try the other approach, press **0** for Al Safliya Street and head for the twin towers.
 

@@ -2,7 +2,7 @@
 # The Mac build and fixture scripts (docs/NativeChecks.md) on a synthetic checkout with a stub toolchain: version, build
 # number and commit in Info.plist, what a second build compiles again, missing and stale lighting files, reduced normal maps, a failed move of the finished app, the build check,
 # and the pass, fail, skip and time limit results of the fixture runner. No Xcode or Metal. Needs python3 and perl.
-# It says nothing about the real compilers, signing or the fixtures themselves.
+# It says nothing about the real compilers or the fixtures themselves. Signing is in tests/check-macsigning.sh.
 set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d "${TMPDIR:-/tmp}/pearl-mactools.XXXXXX")
@@ -31,7 +31,7 @@ gzip -k "$repo/assets/ambient/groundlight.pgl" "$repo/assets/sky/probes.prb"
 
 printf '#!/bin/bash\n' > "$work/bin/codesign"
 printf '#!/bin/bash\necho Darwin\n' > "$work/bin/uname"
-printf '#!/bin/bash\necho 27.3.1\n' > "$work/bin/sw_vers"
+printf '#!/bin/bash\necho 26C62\n' > "$work/bin/sw_vers"
 # Every compiler output becomes a script that succeeds. Each compiled source is noted. The stand-in for tools/normals.mm
 # writes a copy that depends on the original only.
 echo 'compiler 1' > "$work/compiler"
@@ -49,7 +49,6 @@ work='$work'
 STUB
 cat >> "$work/bin/xcrun" <<'STUB'
 case " $* " in
-*' --show-sdk-version '*) echo 27.10; exit ;;
 *' clang++ --version '*) cat "$work/compiler"; exit ;;
 esac
 out= deps= src=
@@ -84,7 +83,7 @@ exec $(command -v mv) "\$@"
 STUB
 chmod +x "$work"/bin/*
 command -v shasum > /dev/null || { printf '#!/bin/bash\nshift 2\nexec sha256sum "$@"\n' > "$work/bin/shasum"; chmod +x "$work/bin/shasum"; }
-unset PEARL_OUT PEARL_VERSION PEARL_MACOS_MIN PEARL_FIXTURE_LIMIT RECESS_VALIDATION GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+unset PEARL_OUT PEARL_SIGN_IDENTITY PEARL_NOTARY_PROFILE PEARL_VERSION PEARL_MACOS_MIN PEARL_FIXTURE_LIMIT RECESS_VALIDATION GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 export PATH="$work/bin:$PATH" CLEAN_DEV_BUILDS="$work/builds" GIT_CEILING_DIRECTORIES="$work"
 
 out="$work/out"
@@ -97,7 +96,7 @@ stamped() {  # version, build number, commit
 import plistlib, sys
 with open(sys.argv[1], 'rb') as f: data = plistlib.load(f)
 got = [data[k] for k in ('CFBundleShortVersionString', 'CFBundleVersion', 'PearlSourceCommit', 'LSMinimumSystemVersion')]
-want = sys.argv[2:] + ['27.3']
+want = sys.argv[2:] + ['27.0']
 if got != want: sys.exit('Info.plist has %s, want %s' % (got, want))
 PY
   passes verify

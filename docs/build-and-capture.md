@@ -11,6 +11,36 @@ bash tools/build.sh
 
 The last line gives the signed app location. By default the script uses the configured development build directory or a local `build/the-pearl-qatar` folder. Set `PEARL_OUT` to choose a different folder. The source archive includes the portable daylight and reflection data, so a local rebuild can run offline.
 
+The app needs macOS 27. The build passes 27.0 to every compiler and writes it into `Info.plist`, whatever the build Mac runs. `PEARL_MACOS_MIN` sets another minimum for a test build. Lower the default only after a test on that macOS.
+
+## Sign and notarise a release
+
+Without further settings the app is signed for the Mac that built it. A release that opens after a download needs a "Developer ID Application" certificate in the login keychain, and a keychain profile for Apple's notary service. Make the profile once. The command asks for the Apple ID, the team and an app-specific password, and keeps them in the keychain.
+
+```sh
+xcrun notarytool store-credentials
+security find-identity -v -p codesigning
+```
+
+The second command lists the full names of the certificates. Give the build both names, the certificate and the profile. It refuses one without the other.
+
+```sh
+PEARL_SIGN_IDENTITY="Developer ID Application: NAME (TEAM)" PEARL_NOTARY_PROFILE="PROFILE" \
+  PEARL_FULL=1 PEARL_OUT=/path/to/a/new/folder bash tools/build.sh
+```
+
+The build signs with the hardened runtime and a secure time stamp, sends a ZIP of the app to Apple and waits for the answer, staples the ticket to the app and asks Gatekeeper about it. If a step fails, the build stops and an earlier app in that folder stays. The app needs no entitlements.
+
+Make the ZIP for the release from the finished app, so that it carries the ticket.
+
+```sh
+ditto -c -k --keepParent "/path/to/a/new/folder/The Pearl Qatar.app" The-Pearl.zip
+```
+
+Before you publish it, download that ZIP through a browser on another Mac and open the app. It should start after the usual question about a download. Then take the **Open Anyway** steps out of the README and [the playing guide](play.md).
+
+`bash tests/check-macsigning.sh` covers the order of the steps and every refusal with stand-ins for Apple's tools. It needs no certificate.
+
 ## Capture a drive
 
 The executable lives inside the app. A local build is named `The Pearl Qatar.app` and the download unpacks to `The-Pearl-Bahriya.app`. Set `app` to the copy you want to use. These examples and the film commands below expect it in the current folder. A capture simulates time in fixed steps, independent of the time the computer takes to generate each frame.
