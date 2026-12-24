@@ -31,7 +31,7 @@ gzip -k "$repo/assets/ambient/groundlight.pgl" "$repo/assets/sky/probes.prb"
 
 printf '#!/bin/bash\n' > "$work/bin/codesign"
 printf '#!/bin/bash\necho Darwin\n' > "$work/bin/uname"
-printf '#!/bin/bash\necho 27.3.1\n' > "$work/bin/sw_vers"
+printf '#!/bin/bash\necho 26C62\n' > "$work/bin/sw_vers"
 # Every compiler output becomes a script that succeeds. Each compiled source is noted. The stand-in for tools/normals.mm
 # writes a copy that depends on the original only.
 echo 'compiler 1' > "$work/compiler"
@@ -49,7 +49,6 @@ work='$work'
 STUB
 cat >> "$work/bin/xcrun" <<'STUB'
 case " $* " in
-*' --show-sdk-version '*) echo 27.10; exit ;;
 *' clang++ --version '*) cat "$work/compiler"; exit ;;
 esac
 out= deps= src=
@@ -97,7 +96,7 @@ stamped() {  # version, build number, commit
 import plistlib, sys
 with open(sys.argv[1], 'rb') as f: data = plistlib.load(f)
 got = [data[k] for k in ('CFBundleShortVersionString', 'CFBundleVersion', 'PearlSourceCommit', 'LSMinimumSystemVersion')]
-want = sys.argv[2:] + ['27.3']
+want = sys.argv[2:] + ['27.0']
 if got != want: sys.exit('Info.plist has %s, want %s' % (got, want))
 PY
   passes verify

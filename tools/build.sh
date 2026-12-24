@@ -24,13 +24,8 @@ xcrun -sdk macosx metal --version >/dev/null 2>&1 || {
   exit 1
 }
 
-# Oldest macOS that the app starts on. The default is this machine or the SDK, whichever is lower.
-min=${PEARL_MACOS_MIN:-}
-if [[ -z $min ]]; then
-  mac=$(sw_vers -productVersion)
-  sdk=$(xcrun --sdk macosx --show-sdk-version)
-  min=$(printf '%s\n' "$mac" "$sdk" | sort -t. -k1,1n -k2,2n | awk -F. 'NR==1 {printf "%d.%d", $1, $2}')
-fi
+# Oldest macOS that the app starts on. It does not follow the build machine, so an update of that Mac cannot move it.
+min=${PEARL_MACOS_MIN:-27.0}
 [[ $min =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || { echo "PEARL_MACOS_MIN is not a macOS version: $min" >&2; exit 1; }
 target="-mmacosx-version-min=$min"
 

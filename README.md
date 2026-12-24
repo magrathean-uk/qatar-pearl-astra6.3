@@ -33,8 +33,8 @@ local use and is not notarised by Apple. To allow it:
 2. Open System Settings, then Privacy & Security.
 3. Choose **Open Anyway** beside the message about the app, then confirm.
 
-The current download was built on macOS 27.2 for Apple silicon and has not been tested on an
-older version.
+The app needs macOS 27 and a Mac with Apple silicon. The current download was built on
+macOS 27.2 and has not been tested on an older version.
 
 To rebuild from source you need Xcode with the C++23 and Metal compilers. Since Xcode 26 the
 Metal compiler is a separate download: `xcodebuild -downloadComponent MetalToolchain`.

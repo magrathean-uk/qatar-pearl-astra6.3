@@ -11,6 +11,8 @@ bash tools/build.sh
 
 The last line gives the signed app location. By default the script uses the configured development build directory or a local `build/the-pearl-qatar` folder. Set `PEARL_OUT` to choose a different folder. The source archive includes the portable daylight and reflection data, so a local rebuild can run offline.
 
+The app needs macOS 27. The build passes 27.0 to every compiler and writes it into `Info.plist`, whatever the build Mac runs. `PEARL_MACOS_MIN` sets another minimum for a test build. Lower the default only after a test on that macOS.
+
 ## Capture a drive
 
 The executable lives inside the app. A local build is named `The Pearl Qatar.app` and the download unpacks to `The-Pearl-Bahriya.app`. Set `app` to the copy you want to use. These examples and the film commands below expect it in the current folder. A capture simulates time in fixed steps, independent of the time the computer takes to generate each frame.
