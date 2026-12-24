@@ -70,7 +70,7 @@ Report vulnerabilities privately through GitHub's private vulnerability reportin
 
 ## Licence
 
-The repository has no licence file. These parts carry their own terms:
+All rights reserved. You may read the source and run the released app. Any other use needs written permission. These parts carry their own terms:
 
 | Path | What it is | Terms |
 | --- | --- | --- |
@@ -78,7 +78,9 @@ The repository has no licence file. These parts carry their own terms:
 | `assets/textures`, except `Leaves.png`, `Facade.png`, `Merchants.png` and `Sign.png`, which were made for this project | Surfaces from Poly Haven and `Hedge.png` by Para | CC0 |
 | `assets/sky/diffuse.rgba16f`, `spec*.rgba16f`, `twilight.rgb9e5` | Sky panoramas from Poly Haven | CC0 |
 
-This is an independent simulator; see the [credits](assets/guide/Credits.txt).
+The Pearl, Qatar is an independent project. It is not connected with, or endorsed by, any car maker, property developer or hotel shown in it. Names and emblems belong to their owners.
+
+See also the [credits](assets/guide/Credits.txt).
 
 ## Credits
 
