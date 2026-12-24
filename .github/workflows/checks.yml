@@ -23,4 +23,4 @@ jobs:
           done < <(git ls-files -z '*.sh')
           exit $status
       - name: Portable checks
-        run: bash tests/run.sh -j 2 motion drive map capture mactools cxxshared
+        run: bash tests/run.sh -j 2 motion drive map capture mactools macsigning cxxshared

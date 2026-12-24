@@ -29,7 +29,7 @@ xcrun -find metal
 PEARL_OUT=/path/outside/this/repository bash tools/build.sh
 ```
 
-The build takes only tracked assets, so a new one needs `git add` first. The last line of output is the path of the app, which is signed for local use only. A successful build proves neither frame quality nor driving behaviour.
+The build takes only tracked assets, so a new one needs `git add` first. The last line of output is the path of the app, which is signed for local use only unless the two names for a release are set (`docs/build-and-capture.md`). A successful build proves neither frame quality nor driving behaviour.
 
 ## Check
 

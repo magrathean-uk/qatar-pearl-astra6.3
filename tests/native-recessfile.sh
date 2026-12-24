@@ -12,7 +12,7 @@ if [[ -n ${PEARL_OUT:-} ]]; then
   build=$PEARL_OUT
 else
   build="$out/build"
-  PEARL_OUT="$build" bash "$root/tools/build.sh"
+  PEARL_SIGN_IDENTITY= PEARL_NOTARY_PROFILE= PEARL_OUT="$build" bash "$root/tools/build.sh"
 fi
 objects=()
 for layer in Map Terrain Roads Districts Landmarks; do objects+=("$build/obj/$layer.o"); done
