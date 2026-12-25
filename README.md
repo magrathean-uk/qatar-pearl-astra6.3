@@ -70,13 +70,16 @@ Report vulnerabilities privately through GitHub's private vulnerability reportin
 
 ## Licence
 
-All rights reserved. You may read the source and run the released app. Any other use needs written permission. These parts carry their own terms:
+All rights reserved. You may read the source and run the released app. Any other use needs written permission. These parts carry their own terms or involve third-party material:
 
 | Path | What it is | Terms |
 | --- | --- | --- |
 | `assets/pearl.map`, `src/CoastData.hpp` | Derived from OpenStreetMap, © OpenStreetMap contributors | [Open Database Licence 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
 | `assets/textures`, except `Leaves.png`, `Facade.png`, `Merchants.png` and `Sign.png`, which were made for this project | Surfaces from Poly Haven and `Hedge.png` by Para | CC0 |
 | `assets/sky/diffuse.rgba16f`, `spec*.rgba16f`, `twilight.rgb9e5` | Sky panoramas from Poly Haven | CC0 |
+| DA3NESTED-GIANT-LARGE weights, fetched by `tools/vision`; not in the repository or the app | Used by the offline measurement tools | [CC BY-NC 4.0](https://huggingface.co/depth-anything/DA3NESTED-GIANT-LARGE); the [Depth Anything 3 code](https://github.com/ByteDance-Seed/Depth-Anything-3) is Apache-2.0 |
+| SegFormer B5 Cityscapes weights, fetched by `tools/vision`; not in the repository or the app | Used by the offline measurement tools | [NVIDIA Source Code License for SegFormer](https://github.com/NVlabs/SegFormer/blob/master/LICENSE): non-commercial use only (research or evaluation). Trained on Cityscapes, whose [licence](https://www.cityscapes-dataset.com/license/) is non-commercial |
+| Parts of `src`, `docs/ref`, `tools/survey.py`, `tools/coast/bake.cpp`, `assets/pearl.map` and `assets/sky/shore.rg8` (the imagery itself is not included) | Some positions, outlines and shapes were measured, fitted or interpreted from Qatar Centre for GIS aerial imagery, including the Street 151 villas, the Isola Dana turning circle, the western Porto Arabia berths and the Marina Drive compounds | The [imagery service](https://services.gisqatar.org.qa/server/rest/services/Imagery/QatarSatelitte_WGS84/MapServer) has an empty copyright field and states no licence; the gisqatar.org.qa site says all rights reserved and sells map and imagery data |
 
 The Pearl, Qatar is an independent project. It is not connected with, or endorsed by, any car maker, property developer or hotel shown in it. Names and emblems belong to their owners.
 

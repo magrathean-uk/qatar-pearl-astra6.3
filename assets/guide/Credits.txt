@@ -10,8 +10,19 @@ https://download.geofabrik.de/asia/gcc-states.html
 Qatar Centre for GIS aerial references for the coastline, gardens and road layout.
 https://services.gisqatar.org.qa/server/rest/services/Imagery/QatarSatelitte_WGS84/MapServer
 
-Surface data and sky panoramas supplied by Poly Haven under CC0.
-https://polyhaven.com/
+Surface data and sky panoramas from Poly Haven (https://polyhaven.com/), CC0.
+White Stucco 02, Dimitrios Savva: https://polyhaven.com/a/white_stucco_02
+Brushed Concrete, Dimitrios Savva (photography) and Dario Barresi (processing): https://polyhaven.com/a/brushed_concrete
+Rectangular Paving, Dimitrios Savva: https://polyhaven.com/a/rectangular_paving
+Marble 01, Rob Tuytel: https://polyhaven.com/a/marble_01
+Coast Sand 01, Rob Tuytel: https://polyhaven.com/a/coast_sand_01
+Asphalt Floor, eye-candy.xyz: https://polyhaven.com/a/asphalt_floor
+Grass Ground, Charlotte Baglioni: https://polyhaven.com/a/grass_ground
+Bark Brown 02, Rob Tuytel: https://polyhaven.com/a/bark_brown_02
+Wood Floor Deck, Dimitrios Savva: https://polyhaven.com/a/wood_floor_deck
+Square Brick Paving, Dimitrios Savva: https://polyhaven.com/a/square_brick_paving
+Citrus Orchard (Pure Sky), Dimitrios Savva (photography) and Jarod Guest (processing): https://polyhaven.com/a/citrus_orchard_puresky
+Qwantani Afternoon (Pure Sky), Greg Zaal (photography) and Jarod Guest (processing): https://polyhaven.com/a/qwantani_afternoon_puresky
 
 The Leaves, Facade and Merchants atlases are original generated textures. All roads, vehicles, architecture and landscape are modelled geometry. Distances and headings are local estimates. Driving footage supplied visual references. This is an independent simulator.
 
@@ -53,10 +64,6 @@ https://www.thepearlqatar.com/en/Explore-the-Island/Viva-Bahriya
 https://www.thepearlqatar.com/en/Explore-the-Island/Porto-Arabia
 https://www.thepearlqatar.com/en/Explore-the-Island/QANAT-QUARTIER
 
-Asphalt Floor by eye-candy.xyz and Marble 01 by Rob Tuytel
-https://polyhaven.com/a/asphalt_floor
-https://polyhaven.com/a/marble_01
-
 https://www.thepearlqatar.com/en/Inside-the-Island/Projects/List/UDC-Tower
 https://tower121.com/tower-121/
 https://www.dar.com/projects/gewan-island
@@ -77,12 +84,6 @@ https://www.saharamotorsuae.com/uploads/pdf/250227129542025%20MODEL%20TOYOTA%20L
 
 Lighting and cinematography
 
-Qwantani Afternoon (Pure Sky) by Greg Zaal and Jarod Guest
-https://polyhaven.com/a/qwantani_afternoon_puresky
-
-Citrus Orchard (Pure Sky) by Dimitrios Savva and Jarod Guest
-https://polyhaven.com/a/citrus_orchard_puresky
-
 The owner supplied a film of Sutro Baths as a visual reference. PeterGPT’s Twelve Steps from the Sea informed the treatment of reflected light and motion during a turn. The Pearl has its own camera, renderer, models, audio and locations.
 https://github.com/petergpt/cpp-3d-styles/tree/main/films/twelve-steps-from-the-sea
 
@@ -100,4 +101,6 @@ Research and computing
 
 The vision survey used public model weights on AIRR at Isambard-AI. The application runs offline. It contains the map, meshes generated at launch, surface art, light fields and sound synthesis. It does not require access to a cluster or an inference service.
 https://huggingface.co/depth-anything/DA3NESTED-GIANT-LARGE
+Weights: CC BY-NC 4.0. Depth Anything 3 code (https://github.com/ByteDance-Seed/Depth-Anything-3): Apache-2.0.
 https://huggingface.co/nvidia/segformer-b5-finetuned-cityscapes-1024-1024
+NVIDIA Source Code License for SegFormer (https://github.com/NVlabs/SegFormer/blob/master/LICENSE): non-commercial use only (research or evaluation). Trained on Cityscapes, whose licence (https://www.cityscapes-dataset.com/license/) is non-commercial.
