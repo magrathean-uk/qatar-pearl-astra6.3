@@ -46,6 +46,7 @@ The shader treats these ranges as special. A new range is added here before it i
 | Metal | 1784 ± 0.012 | −1784 ± 0.012 | Aged bronze | `src/RegisMonuments.hpp`, test in `src/Pearl.metal` |
 | Metal | (6143, 6145) | −6152, −6160 or −6168, each ± 1 | Cast iron grate, manhole or hatch | `src/RoadIron.metal.h` |
 | Glass | [1024, 1025], [1026, 1027], [1028, 1029] | [0, 1] | Land Cruiser windscreen, side glass, backlight | `src/PassengerGlass.metal.h` |
+| Glass, Lamp | [−37, −31] | [−0.08, 0.08] | Packed WebGPU cockpit displays only. U is local X plus −32 for the instruments or −36 for the map. V is local height in metres. | `web/Bridge.cpp`, `web/shaders/instruments.wgsl` |
 | Glass | [1040, 1104] | [0, 1] | Traffic and parked car glass: 1040 + 2 × (style × 4 + pane) + pane U | `src/TrafficGlass.metal.h` |
 | Glass | 1024 and above | any | Left out of the night window and pane history paths | `src/Night.metal.h`, `src/Pearl.metal` |
 | Chrome | [2048, 2049], [2050, 2051], [2052, 2053] | [0, 1] | Left, right and centre cabin mirrors | `src/RenderScene.hpp`, test in `src/Pearl.metal` |

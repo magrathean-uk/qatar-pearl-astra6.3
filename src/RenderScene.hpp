@@ -264,7 +264,8 @@ struct View {
     float xRadius, yRadius;
     std::array<Vec3,ShadowCount> lightRadii;
 
-    View(const Frame& frame, uint32_t width, uint32_t height) {
+    View(const Frame& frame, uint32_t width, uint32_t height,
+         const std::array<float,CascadeCount>& ranges = splits) {
         const Camera& cam = frame.camera;
         auto axes = rotation(cam.yaw,cam.pitch,cam.roll);
         eye = cam.p;
@@ -288,7 +289,7 @@ struct View {
         for (int i=0; i<CascadeCount; ++i) {
             // Fit both ends of this frustum slice, overlapping the previous
             // slice for blending. Snap its absolute centre to the light grid.
-            const float d0 = i ? splits[i-1]*.86f : 0.f, d1 = splits[i];
+            const float d0 = i ? ranges[i-1]*.86f : 0.f, d1 = ranges[i];
             auto interval = [&](Vec3 axis) {
                 float c = dot(front,axis);
                 float delta = std::abs(dot(rightAxis,axis))*tx + std::abs(dot(upAxis,axis))*ty;
@@ -451,6 +452,24 @@ inline Frame rearFrame(const Frame& frame,const Instance& car,const MirrorLocal&
     rear.camera.yaw=car.yaw+pi+(index==0?.16f:index==1?-.16f:0.f);
     rear.camera.pitch=-car.pitch;rear.camera.roll=-car.roll;rear.camera.fov=.90f;
     return rear;
+}
+
+inline WindscreenData driverGlass(const View& view, const Instance& car, const Bounds& model,
+                           const std::array<MirrorLocal,3>& faces) {
+    // findCabinMirrors has already established the seat and rigid transform.
+    // A single tagged reflector is enough for a mirror, not for an LC300.
+    if (!faces[0].present || !faces[1].present || !faces[2].present) return {};
+    const auto p=place(car,model);
+    const Vec3 d=p.world.centre-view.eye;
+    const float distance2=dot(d,d);
+    if (!(distance2>=p.start2 && distance2<p.end2 && view.inCamera(d,p.world.radius))) return {};
+    const auto basis=rotation(car.yaw,car.pitch,car.roll);
+    const Vec3 eye=view.eye-car.p, sun=xyz(view.data.sun);
+    const float facing=-dot(basis.z,view.front);
+    if (!(facing>0 && sun.y>0)) return {};
+    const float weight=std::min(1.f,facing*5.f);
+    return {row(basis.x,dot(sun,basis.x)),row(basis.y,dot(sun,basis.y)),row(basis.z,dot(sun,basis.z)),
+            {dot(eye,basis.x),dot(eye,basis.y),dot(eye,basis.z),weight}};
 }
 
 struct Batch {

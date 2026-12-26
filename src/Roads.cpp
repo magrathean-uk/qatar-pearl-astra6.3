@@ -450,7 +450,11 @@ struct Builder {
         const Way& w = *roads[B.r].w;
         bool graded = roads[B.r].bridge || roads[B.r].tunnel || hasGradeProfile(w);
         bool fine = regis::graded(w.id) || w.id==marsa_span::inbound || w.id==marsa_span::outbound;
-        int nseg = graded && !fine ? canaldeck::panels(d) : std::max(1, int(std::ceil(d / (fine ? 2.f : 6.5f))));
+        // At April 4th Street the tightest vertical curve changes grade
+        // by 0.42% per metre. The ordinary 6.5 m panels keep its chord
+        // error below 23 mm, including both long straight expressway bores.
+        int nseg = graded && !fine && !lusail::aprilInterchange(w.id) ?
+                   canaldeck::panels(d) : std::max(1, int(std::ceil(d / (fine ? 2.f : 6.5f))));
         float sA = A.s; if (A.r != B.r) sA = B.fwd ? B.s - d : B.s + d;  // piece boundary
         for (int j = 0; j < nseg; j++) {
           float f = float(j) / nseg; CV q; q.p = lerp(A.p, B.p, f); q.r = B.r; q.fwd = B.fwd; q.s = sA + (B.s - sA) * f;
@@ -669,6 +673,12 @@ struct Builder {
           if (onStreet) e.trim = e.maxTrim = mouth;
           else e.maxTrim = std::min(e.maxTrim,std::max(.1f,c.len-mouth-.5f));
         }
+        // Keep the turning arcs over the April 4th Street boxes on their
+        // original ribbons. A 32 m tangent return cuts across the inner
+        // tyre track on both the Al Safliya slip and the single lane loop.
+        if (id==1293825722) e.maxTrim=std::min(e.maxTrim,13.5f);
+        if (id==615999332 && dist2d(P,roads[e.road].w->pts.front())<.1f)
+          e.maxTrim=std::min(e.maxTrim,25.f);
         if (e.trim > e.maxTrim) { if (e.trim > e.maxTrim + 6) clampedEnds++; e.trim = e.maxTrim; }
         Chain& c = chains[e.chain]; (e.atStart ? c.trimA : c.trimB) = e.trim;
       }
@@ -1500,9 +1510,10 @@ struct Builder {
         Vec3 E = r.e; std::vector<Vertex> row;
         if (kind == 2) {  // tunnel wall
           Vec3 top = Vec3{E.x, r.hTop, E.z};
+          float outerY = std::min(-.4f,r.hTop+.1f);
           row = {VX(E, out, a, E.y, conc, Concrete), VX(top, out, a, r.hTop, conc, Concrete),
                  VX(top, kUp, a, 0, conc, Concrete), VX(top + n * 0.35f, kUp, a, 0.35f, conc, Concrete),
-                 VX(top + n * 0.35f, n, a, r.hTop, conc, Concrete), VX(Vec3{E.x, -0.4f, E.z} + n * 0.35f, n, a, -0.4f, conc, Concrete)};
+                 VX(top + n * 0.35f, n, a, r.hTop, conc, Concrete), VX(Vec3{E.x, outerY, E.z} + n * 0.35f, n, a, outerY, conc, Concrete)};
           link = {1, 0, 1, 0, 1};
         } else {
           float kh = kKerbH * (kind == 0 ? r.kScale : 1.f);  // dropped to 3 cm at access throats
@@ -2385,7 +2396,7 @@ struct Builder {
           pave = v.p.x < -1600 ? .23f : .95f;
         if (kind == 0 && kerb && wayRight && (r.w->id == abraj::street100 || r.w->id == abraj::safliya)
             && ((v.p.x > -1981 && v.p.x < -1886) || (v.p.x > -1720 && v.p.x < -1565))) pave = .16f;
-        float hTop = kind == 2 ? (coveredBox(v) ? -0.5f : 0.9f) : (kind == 1 ? v.hw : 0.f);
+        float hTop = kind == 2 ? (coveredBox(v) ? lusail::soffit(r.w->id,v.p.y) : 0.9f) : (kind == 1 ? v.hw : 0.f);
         if (kind == 2) trenchPts.push_back(e);
         er.push_back({e, n, pave, kerb, kind, along, hTop, r.rank <= 3});
         er.back().gore = gap; er.back().goreY = gy; er.back().goreSeg = gseg; er.back().s = v.a; er.back().road = v.road;
@@ -2652,7 +2663,8 @@ struct Builder {
         inRoof = cov;
         if (cov) {
           float W = v.hw + 0.35f;
-          Vec3 L = v.p - v.r * W, Rr = v.p + v.r * W; L.y = Rr.y = -0.5f;
+          Vec3 L = v.p - v.r * W, Rr = v.p + v.r * W;
+          L.y = Rr.y = lusail::soffit(road.w->id,v.p.y);
           Vec3 L2 = L, R2 = Rr; L2.y = R2.y = -0.02f;
           roof.push_back({VX(L, -kUp, L.x, L.z, conc * 0.8f, Concrete), VX(Rr, -kUp, Rr.x, Rr.z, conc * 0.8f, Concrete),
                           VX(L2, kUp, L2.x, L2.z, conc, Concrete), VX(R2, kUp, R2.x, R2.z, conc, Concrete)});

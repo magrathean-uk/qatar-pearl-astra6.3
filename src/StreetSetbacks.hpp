@@ -2,6 +2,7 @@
 // Private to Districts.cpp. A span refits the existing ground bays between
 // two new jambs. Its upper storeys, plot, bay choices and roof stay put.
 #include "DistrictsRoofs.hpp"
+#include "PodiumGround.hpp"
 #include <optional>
 
 namespace pearl::districts::setbacks {
@@ -75,8 +76,7 @@ private:
         } else if (id==874818609) {
             // A one-storey front on the outside of the bend. Keep
             // the end doors and recess only the central pair.
-            Vec3 p=b+(c-b)*.25f, q=b+(c-b)*.75f+unit(c-b)*.42f;
-            Vec3 d=cross(up,unit(c-b))*2.05f;
+            auto [p,q,d]=podium::shopPair(b,c);
             spans.push_back({b,1,2,{p+d,q+d}});
             spans.push_back({b,3,1,{q,c}});
             returns={{p,p+d},{q+d,q}};
@@ -133,13 +133,6 @@ private:
     }
 };
 
-// Tower 15 already has a 1.76 m deep reveal. Seat just the four central
-// entrances further into it, keeping the stone piers and galleries intact.
-inline float entranceInset(int64_t id,Vec3 start,Vec3 end,int bay,int count) {
-    if (id==548166255 && count==8 && bay>=2 && bay<6 &&
-        length(start-Vec3{-412.41f,0,-433.07f})<.02f &&
-        length(end-Vec3{-434.68f,0,-386.18f})<.02f) return 1.69f;
-    return 1.11f;
-}
+using podium::entranceInset;
 
 } // namespace pearl::districts::setbacks

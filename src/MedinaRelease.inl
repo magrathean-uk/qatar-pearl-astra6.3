@@ -109,6 +109,14 @@ bool medinaOccupied(const Driver& d) const {
       if (bar >= 0) {
         // A queue behind its own signal has no claim on the box.
         if (q.path != d.path && !r.conflicts.contains(turn)) return false;
+        // The guided left bay has 26 m of approach after the light.
+        // A leader already departing on the same marked route leaves
+        // storage for a follower. Keep two full spaces, insist on
+        // forward motion and retain every conflict / exit-tail check.
+        // The ordinary leader and intersection braking still apply.
+        if (planned && q.path==d.path && turn==d.nextConn && q.speed>2 &&
+            q.s-d.s>standingRoom(d.hl)+standingRoom(q.hl) &&
+            medinaGuides.contains(paths[turn].to)) return false;
         return medinaPosition(medinaBars[bar], q).gap < 0;
       }
       if (r.inside.contains(turn) || r.conflicts.contains(turn)) return true;

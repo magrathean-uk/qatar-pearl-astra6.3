@@ -231,11 +231,16 @@ void trenches(const Scene& scene, const MapData& map) {
   }
   std::printf("Abraj %d sections, %d by portals, %d gaps\n",samples,portals,gaps);
   check(samples>2500 && portals>30,"missing real portal samples");
-  const Way& plain = way(map,563391882);
-  for (int side : {-1,1}) {
-    auto hits = cut(scene,sample(plain,wayLength(plain)*.5f),side,roadHalfWidth(plain)+.5f);
-    check(hits.size()==1 && std::abs(hits[0].low)<.05f && std::abs(hits[0].high-5.5f)<.05f,
-          "plain tunnel must stop at soffit");
+  // Both expressway bores have a separate roof below the upper ramp.
+  // A contact extending to the surface would block that ramp.
+  for (int id : {563391882,563391884,563391881}) {
+    const Way& plain=way(map,id);
+    const float height=id==563391881 ? 5.15f : 4.65f;
+    for (int side : {-1,1}) {
+      auto hits = cut(scene,sample(plain,wayLength(plain)*.5f),side,roadHalfWidth(plain)+.5f);
+      check(hits.size()==1 && std::abs(hits[0].low)<.05f && std::abs(hits[0].high-height)<.05f,
+            "plain tunnel must stop at soffit",id,wayLength(plain)*.5f,side);
+    }
   }
 }
 

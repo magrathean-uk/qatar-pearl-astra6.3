@@ -111,7 +111,7 @@ void choices(Motion& m) {
   check(!sim.pilotSweep.empty() && choice(c) == exit, "Cruiser already past");
 }
 
-void replay(Motion& m, float delta) {
+void replay(Motion& m, float delta, bool arriving=false) {
   auto& sim = *m.m;
   approach(sim);
   sim.P.u += delta;
@@ -119,6 +119,21 @@ void replay(Motion& m, float delta) {
   const auto initial = m.traffic();
   const int link = sim.paths[sim.cars[0].path].to;
   const int outer = sim.paths[sim.ap.next].to;
+  if(arriving) {
+    // Browser, key 9 / 12345 at 1022.95 s. The outer car is still
+    // completing the preceding arc when the inside driver draws an exit.
+    const int lane=sim.paths[sim.ap.next].from;
+    int incoming=-1;
+    for(size_t i=0;i<sim.paths.size();++i)
+      if(sim.paths[i].conn && sim.paths[i].ring && sim.paths[i].to==lane)incoming=int(i);
+    if(incoming<0){check(false,"missing outer feed");return;}
+    sim.ap.next=sim.ap.lastPath=incoming;
+    sim.ap.ringEdge=sim.paths[sim.paths[incoming].from].edge;
+    sim.ap.ringCount=2;
+    sim.P.p={1200.14f,78.738f};sim.P.yaw=1.7816f;
+    sim.P.u=7.77f+delta;
+    sim.updatePose();
+  }
   int through = -1;
   for (int n : sim.paths[link].nexts) if (sim.paths[n].ring) through = n;
   if (through < 0) { check(false, "missing continuation"); return; }
@@ -169,6 +184,9 @@ int main() {
   Motion m;
   m.init(loadMap("assets/pearl.map"));
   choices(m);
-  for (float delta : {0.f, -.5f, .5f}) replay(m, delta);
+  for (float delta : {0.f, -.5f, .5f}) {
+    replay(m, delta);
+    replay(m, delta, true);
+  }
   return failures ? 1 : 0;
 }

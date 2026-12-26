@@ -4,9 +4,14 @@ bool insideTurnClash(const Car& c) const {
   if (pilotSweep.empty() || P.u < 0.3f || ap.path < 0 || !paths[c.path].ring ||
       paths[c.nextConn].ring) return false;
   const int through = paths[ap.path].conn ? ap.path : ap.next;
-  if (through < 0 || !paths[through].ring || paths[through].node != paths[c.nextConn].node) return false;
-  const Path& outer = paths[paths[through].from];
+  if (through < 0 || !paths[through].ring) return false;
+  const auto& arc = paths[through];
+  // On a short link the player can still be on the arc into this
+  // pair of lanes when the inside driver has to commit to an exit.
+  const bool arriving = arc.node != paths[c.nextConn].node;
+  const Path& outer = paths[arriving ? arc.to : arc.from];
   const Path& inner = paths[c.path];
+  if (arriving && outer.len - arc.outTrim > 2 * c.hl) return false;
   if (outer.edge != inner.edge || outer.laneIdx <= inner.laneIdx ||
       !sideBy(c.p, c.yaw, c.hl, P.p, false)) return false;
 

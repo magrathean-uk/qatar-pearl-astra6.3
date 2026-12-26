@@ -14,6 +14,24 @@ inline constexpr int64_t southIn = 26137569, southMain = 618291785, southSlip = 
     mainExit = 1305713648, slipExit = 1033926120, northMain = 26137568,
     northLocal = 618291775, northSlip = 944199539, northOut = 618291772;
 inline constexpr int64_t feeder = 547965032, entry = 1030203800, bore = 563391869, mouth = 563391868;
+// At April 4th Street, the westbound Pearl exit is at layer -1 and
+// crosses both directions of the layer -2 expressway. The tags mark
+// the boxes. The open cuts continue on the neighbouring approach ways.
+inline constexpr int64_t pearlIn=521236368, pearlBore=563391881, pearlOut=563391880;
+inline constexpr int64_t deepNorthIn=547965034, deepNorth=563391882, deepNorthOut=1275703896;
+inline constexpr int64_t deepSouthIn=563391872, deepSouth=563391884, deepSouthOut=563391883;
+inline bool lowerBore(int64_t id) {
+  return id==deepNorth || id==deepSouth || id==deepNorthIn || id==deepNorthOut ||
+         id==deepSouthIn || id==deepSouthOut;
+}
+inline bool aprilInterchange(int64_t id) {
+  return lowerBore(id) || id==pearlIn || id==pearlBore || id==pearlOut;
+}
+inline float soffit(int64_t id,float y) {
+  // The inner shell must pass underneath the Pearl ramp. Running the
+  // side walls all the way to grade would slice through its carriageway.
+  return lowerBore(id) ? std::min(-.5f,y+4.65f) : -.5f;
+}
 inline constexpr float trunkSpan = 54.f, trunkHeight = 2.9f, boxForkLength = 77.f;
 
 // End the common slab where both cross-sections fit and there is room for
@@ -35,7 +53,8 @@ inline constexpr Fork forks[] = {
 // Terrain and the road builder must agree on which strips need cutting.
 inline bool approachCut(int64_t id) {
   return id == firstApproach || id == firstExit || id == loop ||
-         id == eastExit || id == entry || id == mouth;
+         id == eastExit || id == entry || id == mouth || id==pearlIn || id==pearlOut ||
+         id==deepNorthIn || id==deepSouthIn || id==deepNorthOut || id==deepSouthOut;
 }
 inline bool graded(int64_t id) {
   switch (id) {
@@ -43,6 +62,7 @@ inline bool graded(int64_t id) {
     case firstIn: case firstOut: case loopOut: case eastBore: case bore:
     case southIn: case southMain: case southSlip: case mainExit: case slipExit:
     case northMain: case northLocal: case northSlip: case northOut: return true;
+    case pearlBore: case deepNorth: case deepSouth: return true;
     default: return approachCut(id);
   }
 }
@@ -59,6 +79,7 @@ inline float rise(float s, float run, float easing) {
 inline float height(int64_t id, float s, float len) {
   constexpr float over = 9.5f, below = -6.f, canal = 2.1f, landing = -4.55f;
   constexpr float east = -4.9f;
+  constexpr float upper=-5.65f, lower=-12.f;
   switch (id) {
     // Reach full height before the skew crossing on the western ramp.
     // There is no far abutment inside the map.
@@ -97,6 +118,21 @@ inline float height(int64_t id, float s, float len) {
     case bore: return below*rise(s+65,148,48) + (landing-below)*rise(s-len+96,76,28)
                     - landing*rise(s-len+8,94,17);
     case mouth: return landing*(1-rise(s+8,94,17));
+
+    // Pass under the surface slip at station 18 and remain below the
+    // interchange until the left-hand edge clears the southbound bore.
+    case pearlIn: return upper*rise(s-len+124,124,32);
+    case pearlBore: return upper;
+    case pearlOut: return upper*(1-rise(s-68,101,16));
+
+    // One profile across each set of three ways. At the skew northern
+    // crossings both directions are already more than 6 m underground.
+    case deepNorthIn: return lower*rise(s-len+110,254,54);
+    case deepNorth: return lower*(rise(s+110,254,54)-rise(s-len+140,248,48));
+    case deepNorthOut: return lower*(1-rise(s+140,248,48));
+    case deepSouthIn: return lower*rise(s-len+108,248,48);
+    case deepSouth: return lower*(rise(s+108,248,48)-rise(s-len+90,272,56));
+    case deepSouthOut: return lower*(1-rise(s+90,272,56));
     default: return 0;
   }
 }

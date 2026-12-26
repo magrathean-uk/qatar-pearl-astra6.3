@@ -710,6 +710,25 @@ void drawVehicles(Frame& f, const Fleet& fl, const Pose& player, const std::vect
   const bool hidden = !(std::fabs(player.p.x) < 1e6f && std::fabs(player.p.z) < 1e6f);
   Nearby nearby;
   const WheelGround* g = ground.height ? &ground : nullptr;
+  // Keep the key on the emitted part, before culling, sorting, or switching
+  // LOD. Wheel bases include axle travel, steering and mirrored spin.
+  auto* parts = ground.motionParts;
+  if (parts) parts->assign(f.dynamic.size(), 0);
+  auto tag = [&](uint32_t vehicle, uint32_t style) {
+    if (!parts) return;
+    unsigned wheel = 0;
+    for (size_t i = parts->size(); i < f.dynamic.size(); ++i) {
+      const uint32_t mesh = f.dynamic[i].mesh;
+      uint32_t part = 0; // body, trim, brake lights and rigid cabin
+      if (mesh == fl.wheels[style]) part = ++wheel;
+      else if (mesh == fl.steering) part = 5;
+      else if (mesh == fl.extra[kTaxiSign]) part = 6;
+      else if (mesh == fl.extra[kLod + style]) part = 7;
+      // Keys are transported exactly in a float. Never alias a recycled
+      // anonymous car or an ID beyond the exact integer range.
+      parts->push_back(vehicle && vehicle < (1u<<21) ? vehicle*8 + part : 0);
+    }
+  };
   const float reach = g ? std::max(0.f, std::min(g->reach, g_state.lodStart)) : 0.f;
   std::vector<TrafficCar> graded;   // near traffic with its ground pitch; reserved so Nearby pointers stay valid
   if (g) graded.reserve(traffic.size());
@@ -727,6 +746,7 @@ void drawVehicles(Frame& f, const Fleet& fl, const Pose& player, const std::vect
       bool seat = g && !airborne && wheelGround(*g, spec(1), player, h);
       pushCar(f.dynamic, fl, 1, player, g_state.paint, g_state.braking, false, true, 1e9f, seat ? h : nullptr);
     }
+    tag(1, 1);
   }
   // Simulated cars have stable IDs. Only anonymous test or preview inputs need position matching.
   auto& T = g_state.tracks;
@@ -753,6 +773,7 @@ void drawVehicles(Frame& f, const Fleet& fl, const Pose& player, const std::vect
     }
     if (f.night) nearby.consider(*car,d2);
     pushCar(f.dynamic, fl, s, car->pose, paintColour(s, seed), c.braking, isTaxi(s, seed), d2 < lod2, g_state.farCull + 60.f, seat ? h : nullptr);
+    tag(c.id ? c.id+1u : 0u, s);
   }
   if (f.night) nearby.append(f);
   T.erase(std::remove_if(T.begin(), T.end(), [&](const State::Track& t) { return !t.used && f.time - t.seen > 1.0f; }), T.end());

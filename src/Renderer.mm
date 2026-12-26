@@ -1,3 +1,4 @@
+#include "ShopLayout.hpp"
 #include "Renderer.hpp"
 #include "RenderScene.hpp"
 #include "AggregateRange.hpp"
@@ -105,24 +106,6 @@ ProbeSelection selectStableProbes(const std::vector<ProbePoint>& points, Vec3 p)
 }
 struct ProbeView { ProbeSelection selection{}; RenderRow bakeSun{}; WindscreenData pane{}; };
 static_assert(offsetof(ProbeView,pane)==48 && sizeof(ProbeView)==112);
-
-WindscreenData driverGlass(const View& view, const Instance& car, const Bounds& model,
-                           const std::array<MirrorLocal,3>& faces) {
-    // findCabinMirrors has already established the seat and rigid transform.
-    // A single tagged reflector is enough for a mirror, not for an LC300.
-    if (!faces[0].present || !faces[1].present || !faces[2].present) return {};
-    const auto p=place(car,model);
-    const Vec3 d=p.world.centre-view.eye;
-    const float distance2=dot(d,d);
-    if (!(distance2>=p.start2 && distance2<p.end2 && view.inCamera(d,p.world.radius))) return {};
-    const auto basis=rotation(car.yaw,car.pitch,car.roll);
-    const Vec3 eye=view.eye-car.p, sun=xyz(view.data.sun);
-    const float facing=-dot(basis.z,view.front);
-    if (!(facing>0 && sun.y>0)) return {};
-    const float weight=std::min(1.f,facing*5.f);
-    return {row(basis.x,dot(sun,basis.x)),row(basis.y,dot(sun,basis.y)),row(basis.z,dot(sun,basis.z)),
-            {dot(eye,basis.x),dot(eye,basis.y),dot(eye,basis.z),weight}};
-}
 
 struct Targets {
     id<MTLTexture> depth, colour, surface, ambient, light, film;
@@ -406,58 +389,6 @@ float opticalGain(const char* name) {
     char* end=nullptr;
     float value=std::strtof(text,&end);
     return end!=text && !*end && std::isfinite(value) ? std::clamp(value,0.f,2.f) : 1.f;
-}
-
-enum class ShopLayout { None, Quadrants, Split };
-ShopLayout shopLayout(const Mesh& mesh) {
-    auto quadrant=[](const Vertex& v) {
-        if (v.mat!=Facade || v.v<.5f || v.v>1.f || v.u<0.f || v.u>1.f) return -1;
-        return int(v.u>=.5f);
-    };
-    if (std::none_of(mesh.v.begin(),mesh.v.end(),[&](const Vertex& v){return quadrant(v)>=0;}))
-        return ShopLayout::None;
-    // Some hotel arcades use the same quadrant twice. Use local X only
-    // when there are whole panes on both sides of the bay.
-    unsigned sides=0;
-    bool crossing=false;
-    for (size_t k=0;k<mesh.i.size();k+=3) {
-        const auto& a=mesh.v[mesh.i[k]];
-        const auto& b=mesh.v[mesh.i[k+1]];
-        const auto& c=mesh.v[mesh.i[k+2]];
-        // Mixed or untiled triangles must never route an upper pane through
-        // a commercial bank on the strength of one provoking vertex.
-        int q=quadrant(a);
-        if (q!=quadrant(b) || q!=quadrant(c)) return ShopLayout::None;
-        if (q<0) continue;
-        bool left=a.p.x<0.f;
-        crossing|=left!=(b.p.x<0.f) || left!=(c.p.x<0.f);
-        sides|=left ? 1 : 2;
-    }
-    if (!sides) return ShopLayout::None;
-    return sides==3 && !crossing ? ShopLayout::Split : ShopLayout::Quadrants;
-}
-
-// Choose both rooms together from the original placement, before the camera
-// origin, distance bands or draw ordering enter the picture. Count along
-// the wall in steps just shorter than a 5 m hotel bay or 6.6 m district
-// bay, contracting the step on narrow frontages. Each room's two appearances
-// are at least seven steps apart in this sequence.
-uint32_t shopBank(const Instance& i, ShopLayout layout) {
-    constexpr uint8_t pairs[][2]={
-        {0,1}, {8,9}, {6,7}, {2,3}, {10,11}, {13,14}, {4,5}, {12,15},
-        {0,9}, {1,8}, {6,3}, {7,2}, {10,13}, {11,14}, {4,12}, {5,15}
-    };
-    Vec3 along=right(i.yaw);
-    float step=4.75f*std::clamp(std::abs(i.scale.x),.5f,1.f);
-    uint32_t x=uint32_t(int32_t(std::floor(dot(i.p,along)/step)));
-    uint32_t z=uint32_t(int32_t(std::floor((i.p.z*along.x-i.p.x*along.z)/4.f)));
-    const auto& pair=pairs[(x+5*z)&15];
-    uint32_t h=x*0x8da6b343u ^ z*0xd8163841u;
-    h=(h^(h>>16))*0x7feb352du;
-    h^=h>>15;
-    unsigned swap=h&1;
-    return pair[swap] | (pair[1-swap]<<4) | (h&0xff00u) |
-           (layout==ShopLayout::Split ? 1u<<16 : 0u);
 }
 
 struct Range : geometry::Range {

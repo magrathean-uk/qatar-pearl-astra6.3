@@ -34,11 +34,13 @@ for seed in "${seed_list[@]}"; do
 done > "$out/matrix"
 export out duration
 export CXX=${CXX:-c++}
-sources=(tools/measure/drive.cpp src/Motion.cpp src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Landmarks.cpp)
-printf '%s\n' "${sources[@]}" | xargs -n 1 -P "$jobs" bash -ec '
-  "$CXX" -std=c++23 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$out/${1##*/}.o"
-' _
-"$CXX" "$out"/*.o -o "$out/drive"
+# Reuse a local build from tools/measure/Makefile when running multiple
+# matrices. Copy it into the run so the executable stays with the traces.
+if [[ -n "${PEARL_DRIVE:-}" ]]; then
+  cp "$PEARL_DRIVE" "$out/drive"
+else
+  make -f tools/measure/Makefile -j"$jobs" DIR="$out" "$out/drive"
+fi
 echo "Seconds $duration, up to $jobs concurrent drives"
 sort -u "$out/matrix" | xargs -n 3 -P "$jobs" bash -ec '
   file="$out/$1-$2-$3.log"
