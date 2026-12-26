@@ -1,6 +1,6 @@
 // Dense road paint check (docs/RoadPaint.md): every painted triangle, sampled at its corners, edges and interior,
 // must sit 4..30 mm above the detail asphalt under it, on the same deck. Samples with no asphalt within 0.3 m are
-// held to the counts below. Portable C++23.
+// held to the counts below. Portable C++26.
 #include "Roads.hpp"
 #include <algorithm>
 #include <cmath>

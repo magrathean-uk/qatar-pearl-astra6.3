@@ -1,4 +1,4 @@
-// Drive 23 outdoor pool in park 1033522181 (docs/ParkPool.md). Portable C++23, Linux lane.
+// Drive 23 outdoor pool in park 1033522181 (docs/ParkPool.md). Portable C++26, Linux lane.
 #include "ParkPool.hpp"
 #include "ParkPetals.hpp"
 #include <cstring>

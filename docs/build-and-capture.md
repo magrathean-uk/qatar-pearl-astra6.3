@@ -4,7 +4,7 @@ For the **browser edition**, see [WebGPU build, capture and checks](Browser.md).
 
 ## Build on a Mac
 
-The ready-to-play bundle needs no developer tools. To rebuild from source use Xcode with the C++23 and Metal compilers available through `xcrun`. Since Xcode 26 the Metal compiler is a separate download: `xcodebuild -downloadComponent MetalToolchain`. From the source directory, unpack the lighting files once, then build the app.
+The ready-to-play bundle needs no developer tools. To rebuild from source use Xcode with the C++26 and Metal compilers available through `xcrun`. Since Xcode 26 the Metal compiler is a separate download: `xcodebuild -downloadComponent MetalToolchain`. From the source directory, unpack the lighting files once, then build the app.
 
 ```sh
 gzip -dk assets/ambient/groundlight.pgl.gz assets/sky/probes.prb.gz
@@ -59,7 +59,7 @@ Video and audio are written separately for editing. Read [capture options](Captu
 
 ## Recreate the four films
 
-Each script takes the app, using the `app` variable set above, and a new output directory. The recordings use FFmpeg and ffprobe. The island, Corso Venezia and Viva Bahriya films also use C++23 to create the [waterfront](Waterfront.md) and [street sound](VeneziaSound.md) around the driving clips.
+Each script takes the app, using the `app` variable set above, and a new output directory. The recordings use FFmpeg and ffprobe. The island, Corso Venezia and Viva Bahriya films also use C++26 to create the [waterfront](Waterfront.md) and [street sound](VeneziaSound.md) around the driving clips.
 
 ```sh
 bash tools/film/drive.sh "$app" canal
@@ -78,7 +78,7 @@ Viva Bahriya follows the E drive east past Sevilla Street and the roundabout gar
 
 The Bahriya build passed 368 of 370 Linux checks. Two traffic tests (`check-exitproof` and `check-exitrelease`) missed the 900 m distance target on a modified junction layout. The car covered 834 m in 120 seconds.
 
-With a C++23 compiler on Linux, run the portable checks from the source folder. The optional second command drives all ten starts for 20 minutes with and without traffic, recording position, impacts, road departures and the longest standstill. The last argument limits concurrent workers.
+With a C++26 compiler on Linux, run the portable checks from the source folder. The optional second command drives all ten starts for 20 minutes with and without traffic, recording position, impacts, road departures and the longest standstill. The last argument limits concurrent workers.
 
 ```sh
 bash tests/run.sh

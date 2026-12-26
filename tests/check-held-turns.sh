@@ -19,7 +19,7 @@ else
   sources=(tools/measure/drive.cpp src/Motion.cpp src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Landmarks.cpp)
   export out
   printf '%s\n' "${sources[@]}" | xargs -n 1 -P "${JOBS:-2}" bash -ec '
-    "${CXX:-c++}" -std=c++23 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$out/${1##*/}.o"
+    "${CXX:-c++}" -std=c++26 -O3 -Isrc -DPEARL_WORLD_MEASURE -c "$1" -o "$out/${1##*/}.o"
   ' _
   "${CXX:-c++}" "$out"/*.o -o "$out/drive"
   exe="$out/drive"

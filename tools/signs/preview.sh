@@ -13,7 +13,7 @@ chmod 700 "$w"
 srcs=(tools/signs/preview.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Map.cpp)
 fresh=1; [ -x "$w/preview" ] || fresh=0
 for d in "${srcs[@]}" src/*.hpp; do [ "$fresh" = 1 ] && [ "$d" -nt "$w/preview" ] && fresh=0; done
-if [ "$fresh" = 0 ]; then c++ -std=c++23 -O2 -Isrc "${srcs[@]}" -o "$w/preview.tmp.$$" && mv -f "$w/preview.tmp.$$" "$w/preview"; fi
+if [ "$fresh" = 0 ]; then c++ -std=c++26 -O2 -Isrc "${srcs[@]}" -o "$w/preview.tmp.$$" && mv -f "$w/preview.tmp.$$" "$w/preview"; fi
 # The raw dump is keyed by the PNG's content, so a checkout or rebuild never reuses a stale or other-size dump.
 key=$({ sha256sum assets/textures/Sign.png 2>/dev/null || shasum -a 256 assets/textures/Sign.png; } | cut -c1-16); atlas="$w/atlas-$key.rgb"
 if [ ! -f "$atlas" ]; then

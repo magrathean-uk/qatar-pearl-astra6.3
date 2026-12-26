@@ -8,5 +8,5 @@ extra=()
 if [[ ${1:-} == --key1 ]]; then
   extra=(-DPEARL_KEY1 src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp)
 fi
-"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Isrc -fno-access-control tests/FixtureCandidatesTest.cpp "${extra[@]}" -o "$out/check"
+"${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -Isrc -fno-access-control tests/FixtureCandidatesTest.cpp "${extra[@]}" -o "$out/check"
 "$out/check"

@@ -1,6 +1,6 @@
 #pragma once
 // Terrain layer (docs/Terrain.md): base land, sea, canal cuts, shore walls, rock armour, beaches, breakwaters, landuse
-// ground, explicit footpaths, path-only footbridges and canal railings. Portable C++23.
+// ground, explicit footpaths, path-only footbridges and canal railings. Portable C++26.
 // buildTerrain(Scene&, const MapData&) is declared in World.hpp. This header adds a stats variant, a ground probe for
 // tests and the coast bake (tools/coast), and the instanced templates for tests. No layer of the app reads the probe.
 #include "World.hpp"

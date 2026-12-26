@@ -51,7 +51,7 @@ xcrun -sdk macosx metal -I"$root/src" -c "$out/probe.metal" -o "$out/probe.air"
 xcrun -sdk macosx metallib "$out/probe.air" -o "$out/Pearl.metallib"
 mkdir "$out/textures"
 ln -s "$root"/assets/textures/{Leaves,Hedge}.png "$out/textures/"
-xcrun clang++ -std=c++23 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-petallight.mm" "$root/src/Renderer.mm" \
+xcrun clang++ -std=c++26 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-petallight.mm" "$root/src/Renderer.mm" \
     -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics \
     -o "$out/native-petallight"
 "$out/native-petallight" "$out"

@@ -1,7 +1,7 @@
 // Viva Bahriya roundabout island (docs/VivaPalms.md). Builds the Landscape layer on the shipped map and on a
 // control map whose registration fails, then checks the eight measured dates, their feet, stems, solids and
 // crowns, that no generic kit planting or orphaned solid is left on the island, and that nothing else changed
-// (including the EastDates median rows). Portable C++23, Linux test lane.
+// (including the EastDates median rows). Portable C++26, Linux test lane.
 #include "VivaPalms.hpp"
 #include "EastDates.hpp"
 #include "Landscape.hpp"

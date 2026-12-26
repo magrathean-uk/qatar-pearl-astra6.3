@@ -1,5 +1,5 @@
 #pragma once
-// Drivable road surface layer (Roads worker). Portable C++23, depends on Pearl.hpp, World.hpp, MotionRoad.hpp, Geo.hpp.
+// Drivable road surface layer (Roads worker). Portable C++26, depends on Pearl.hpp, World.hpp, MotionRoad.hpp, Geo.hpp.
 // buildRoads(Scene&, const MapData&) is declared in World.hpp; this header adds a stats variant and a footprint query
 // that Terrain, Landscape or StreetLife may use to keep clear of carriageways, kerbs and tunnel trenches.
 #include "World.hpp"

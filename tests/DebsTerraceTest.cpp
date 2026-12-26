@@ -1,5 +1,5 @@
 // Real-map integration, clearances and fail-closed registration for the
-// restaurant facing Medina's splash court. Portable C++23, no native app.
+// restaurant facing Medina's splash court. Portable C++26, no native app.
 #include "DebsTerrace.hpp"
 #include "NightLights.hpp"
 #include "StreetLife.hpp"

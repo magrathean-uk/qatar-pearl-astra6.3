@@ -1,4 +1,4 @@
-// Corso Venezia canal bridge rail and paint (docs/VeneziaRail.md). Portable C++23, real map plus a control build
+// Corso Venezia canal bridge rail and paint (docs/VeneziaRail.md). Portable C++26, real map plus a control build
 // with the two way ids renamed (original behaviour everywhere).
 #include "Roads.hpp"
 #include "Geo.hpp"

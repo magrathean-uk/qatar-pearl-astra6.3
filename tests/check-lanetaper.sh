@@ -6,9 +6,9 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d "${TMPDIR:-/tmp}/pearl-lanetaper.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 CXX=${CXX:-c++}
-"$CXX" -std=c++23 -O2 -Wall -Wextra tests/LaneTaperTest.cpp -o "$work/lanetaper"
+"$CXX" -std=c++26 -O2 -Wall -Wextra tests/LaneTaperTest.cpp -o "$work/lanetaper"
 "$work/lanetaper"
 if [[ ${1:-} == --survey ]]; then
-  "$CXX" -std=c++23 -O2 -Isrc -Wno-subobject-linkage -DLANETAPER_SURVEY tests/LaneTaperTest.cpp src/Map.cpp -o "$work/survey"
+  "$CXX" -std=c++26 -O2 -Isrc -Wno-subobject-linkage -DLANETAPER_SURVEY tests/LaneTaperTest.cpp src/Map.cpp -o "$work/survey"
   "$work/survey"
 fi

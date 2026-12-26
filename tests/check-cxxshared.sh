@@ -23,7 +23,7 @@ expect() { if [[ $2 == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: $2, exp
 cxx() { rc=0; bash "$out/tests/cxx-shared.sh" "$out/objects" "$out/cc" "$@" 2> "$out/messages" || rc=$?; }
 compiled() { grep -c -- "-c .*$1" "$out/calls" || true; }
 result() { local got=0; "$1" || got=$?; echo "$got"; }
-flags=(-std=c++23 -O1 -Wall -Wextra)
+flags=(-std=c++26 -O1 -Wall -Wextra)
 
 for n in 1 2 3; do cxx "${flags[@]}" -Isrc tests/Test.cpp src/Value.cpp -o "one$n" & done; wait
 expect "three builds at once compile the file once" "$(compiled src/Value.cpp)" 1

@@ -8,7 +8,7 @@ if [ -n "${NOBILI_COURT_VIEW_DIR:-}" ]; then mkdir -p "$NOBILI_COURT_VIEW_DIR"; 
 export out CXX=${CXX:-c++}
 sources=(tests/NobiliCourtTest.cpp src/{Districts,Map,Motion,Terrain,Roads,Signs,SignsModels,StreetLife,StreetLifeModels}.cpp)
 printf '%s\n' "${sources[@]}" | xargs -P 2 -n 1 bash -ec '
-    "$CXX" -std=c++23 -O1 -Wall -Wextra -Werror -Isrc -c "$1" -o "$out/${1##*/}.o"
+    "$CXX" -std=c++26 -O1 -Wall -Wextra -Werror -Isrc -c "$1" -o "$out/${1##*/}.o"
 ' _
 "$CXX" "$out"/*.o -o "$out/check"
 "$out/check"

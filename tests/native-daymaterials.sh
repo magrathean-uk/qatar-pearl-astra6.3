@@ -49,6 +49,6 @@ kernel void probe(device const Case* cases [[buffer(0)]], device Result* out [[b
 EOF
 xcrun -sdk macosx metal -I"$root/src" -c "$out/probe.metal" -o "$out/probe.air"
 xcrun -sdk macosx metallib "$out/probe.air" -o "$out/probe.metallib"
-xcrun clang++ -std=c++23 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-daymaterials.mm" \
+xcrun clang++ -std=c++26 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-daymaterials.mm" \
     -framework Foundation -framework Metal -o "$out/native-daymaterials"
 "$out/native-daymaterials" "$out/probe.metallib"

@@ -16,6 +16,6 @@ if [[ ${1:-} == --survey ]]; then
     exit 0
 fi
 
-"${CXX:-c++}" -std=c++23 -O1 -Wall -Wextra -Werror -Isrc \
+"${CXX:-c++}" -std=c++26 -O1 -Wall -Wextra -Werror -Isrc \
     tests/CoolCornerTest.cpp src/Districts.cpp src/Map.cpp -o "$out/check"
 "$out/check" "$@"

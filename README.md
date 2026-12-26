@@ -28,7 +28,7 @@ Drag to orbit, scroll to zoom and right-drag to pan. Choose one of 17 views,
 press **Tab** for the map or use the play button to tour the island.
 The **Drive** option takes you down to the street.
 
-- **WebGPU** with a WebGL 2 fallback. The original C++23 engine runs in a WebAssembly worker.
+- **WebGPU** with a WebGL 2 fallback. The original C++26 engine runs in a WebAssembly worker.
 - **Offline** after installation. Run `npm run pack` for a self-contained `build/The-Pearl.html` or `npm run build` for a static site in `build/web/`.
 - The road and building layout come from **OpenStreetMap** data covering 159.85 km of mapped centrelines.
 - Streets, architecture, vehicles, people and boats are built in C++ from the map and hand-authored models.
@@ -55,7 +55,7 @@ local use and is not notarised by Apple. To allow it:
 The current download needs macOS 27.2 or later and a Mac with Apple silicon. A build from
 source accepts macOS 27.0 or later; it has not been tested on 27.0 or 27.1.
 
-To rebuild from source you need Xcode with the C++23 and Metal compilers. Since Xcode 26 the
+To rebuild from source you need Xcode with the C++26 and Metal compilers. Since Xcode 26 the
 Metal compiler is a separate download: `xcodebuild -downloadComponent MetalToolchain`.
 
 ```sh

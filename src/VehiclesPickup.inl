@@ -1,6 +1,6 @@
 // Contemporary mid-size crew-cab 4x4 pickup (style 6), brand-neutral. Included by Vehicles.cpp inside
 // pearl::vehicles' anonymous namespace after VehiclesGlass.inl, so it shares Geo, loft, archFan/archTunnel, the
-// traffic kit (tbHeadlamp, tbTailLamp, tbInset, tbMesh, tbPlate) and the colours. Portable C++23. See docs/Pickup.md.
+// traffic kit (tbHeadlamp, tbTailLamp, tbInset, tbMesh, tbPlate) and the colours. Portable C++26. See docs/Pickup.md.
 //
 // Layout in car space (nose -z, L 5.2, W 2.0, H 1.85, axles at z -1.6 and +1.6): a tall upright fascia with a
 // trapezoid grille between slim lamp units, a sculpted bonnet that climbs to the cowl, a crew cab whose glass matches

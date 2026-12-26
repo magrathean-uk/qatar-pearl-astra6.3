@@ -1,6 +1,6 @@
 #pragma once
 // Map reader and helpers for assets/pearl.map (format: docs/map.md).
-// Portable C++23, no dependencies beyond the standard library.
+// Portable C++26, no dependencies beyond the standard library.
 #include "Pearl.hpp"
 #include <string>
 #include <string_view>

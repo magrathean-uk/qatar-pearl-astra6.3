@@ -1,10 +1,10 @@
 # Waterfront: film two location sound bed
 
-Original offline environmental foley bed for the second film: ten uninterrupted shots through The Pearl, 60 s. Synthesised from scratch in portable C++23 (`tools/film/Waterfront.cpp`, one file, standard library only). No samples, downloads, speech, music or engine. The car engine for shots 2 and 4, the final mix and mastering are the lead's.
+Original offline environmental foley bed for the second film: ten uninterrupted shots through The Pearl, 60 s. Synthesised from scratch in portable C++26 (`tools/film/Waterfront.cpp`, one file, standard library only). No samples, downloads, speech, music or engine. The car engine for shots 2 and 4, the final mix and mastering are the lead's.
 
 ## Reproduce
 ```
-c++ -std=c++23 -O2 -ffp-contract=off tools/film/Waterfront.cpp -o pearl-waterfront
+c++ -std=c++26 -O2 -ffp-contract=off tools/film/Waterfront.cpp -o pearl-waterfront
 ./pearl-waterfront soundtrack.wav --stems stems      # about 3 s on one core
 ```
 - Output: 48 kHz stereo 24-bit PCM WAV, exactly 2,880,000 samples per channel (`--bits 16` for 16-bit).

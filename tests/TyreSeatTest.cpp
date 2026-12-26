@@ -1,5 +1,5 @@
 // Tyre seat (docs/TyreGap.md): the wheel contact the app passes to vehicles::drawVehicles, against rigid wheels from a
-// null callback. Portable C++23, no Motion.
+// null callback. Portable C++26, no Motion.
 #include "Vehicles.hpp"
 #include "World.hpp"
 #include <cmath>

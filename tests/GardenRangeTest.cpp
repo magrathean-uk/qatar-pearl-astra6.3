@@ -1,7 +1,7 @@
 // Isola Dana instance range across the late compacting passes (EastDates, VivaPalms). Both remove generic kit
 // instances in place after isolagarden::build has recorded firstInstance/instances; the range must follow the
 // removals made before it. Unit cases for eastdates::KeptRange, then the real map: the reported range is exactly
-// the run of Isola objects and the passes did remove something ahead of it. Portable C++23, Linux test lane.
+// the run of Isola objects and the passes did remove something ahead of it. Portable C++26, Linux test lane.
 #include "EastDates.hpp"
 #include "VivaPalms.hpp"
 #include "IsolaGarden.hpp"

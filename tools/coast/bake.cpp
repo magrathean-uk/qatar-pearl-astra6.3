@@ -1,4 +1,4 @@
-// Coastal water guide baker (docs/Shore.md). Portable C++23, deterministic, no external files beyond the map.
+// Coastal water guide baker (docs/Shore.md). Portable C++26, deterministic, no external files beyond the map.
 // usage: shore-bake <pearl.map> <out.shore> [preview.ppm]
 // Classifies every texel with the Terrain layer's own TerrainField, so the guide follows the rendered coastline,
 // beaches, reclaimed channels, canals and pools exactly. Then: exact Euclidean distance to land and to beach,

@@ -17,8 +17,8 @@ jobs=${HOSTMAN_JOBS:-4}
 ((jobs > 5)) && jobs=5
 repo=$(pwd)
 fail() { echo "FAIL: $*" >&2; exit 1; }
-"$cxx" -std=c++23 -O2 -Wall -Wextra -Werror -Isrc -c tools/measure/drive.cpp -o "$out/drive.o"
-"$cxx" -std=c++23 -O2 -Isrc "$out/drive.o" src/Motion.cpp src/Map.cpp -o "$out/drive"
+"$cxx" -std=c++26 -O2 -Wall -Wextra -Werror -Isrc -c tools/measure/drive.cpp -o "$out/drive.o"
+"$cxx" -std=c++26 -O2 -Isrc "$out/drive.o" src/Motion.cpp src/Map.cpp -o "$out/drive"
 drive=$out/drive
 
 # The literal --pose words of a start, from src/DriveStarts.hpp: flag x z yaw.

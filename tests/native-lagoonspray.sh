@@ -16,7 +16,7 @@ EOF
 xcrun -sdk macosx metal -I"$root/src" -c "$root/src/Pearl.metal" -o "$out/Pearl.air"
 xcrun -sdk macosx metal -I"$root/src" -c "$out/probe.metal" -o "$out/probe.air"
 xcrun -sdk macosx metallib "$out/probe.air" -o "$out/probe.metallib"
-xcrun clang++ -std=c++23 -O1 -Wall -Wextra -Werror -fobjc-arc -I"$root/src" \
+xcrun clang++ -std=c++26 -O1 -Wall -Wextra -Werror -fobjc-arc -I"$root/src" \
   "$root/tests/native-lagoonspray.mm" "$root/src/Terrain.cpp" "$root/src/Roads.cpp" "$root/src/Map.cpp" \
   -framework Foundation -framework Metal -o "$out/probe"
 "$out/probe" "$out/probe.metallib" "$root/assets/pearl.map"

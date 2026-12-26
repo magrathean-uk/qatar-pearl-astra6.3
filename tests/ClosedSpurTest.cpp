@@ -3,7 +3,7 @@
 // Street 110 incident (key 2 density 1, seed 12345 from 366 s at 0c704d1,
 // seed 3201 from 484 s at 06ad519) on the shipped map, with the real
 // decision code, then driven at 120 Hz with the hands-free player.
-// Portable C++23, lane test. Built with -fno-access-control.
+// Portable C++26, lane test. Built with -fno-access-control.
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wsubobject-linkage"
 #endif

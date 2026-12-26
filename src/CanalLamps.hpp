@@ -1,7 +1,7 @@
 #pragma once
 // Street 201 over the Qanat, film 01 (Q_0882..Q_0924): the measured high street lanterns on the west pavement of the
 // crest and the low path lantern in the garden beyond the east rail. See docs/CanalLamps.md.
-// The data half is portable C++23 and public to tests. The placement half compiles only inside src/Landscape.cpp
+// The data half is portable C++26 and public to tests. The placement half compiles only inside src/Landscape.cpp
 // (PEARL_CANALLAMPS_PLACE), after garden201::place, and uses that file's private placement context.
 #include "MotionRoad.hpp"
 #include "Pearl.hpp"

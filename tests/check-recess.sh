@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-recess.XXXXXX")
 trap 'rm -f "$out"/{test,bake,sample.mesh,a.pao,b.pao,bad,bad.pao}; rmdir "$out"' EXIT
-"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Werror -Isrc -Itools/recess tests/RecessTest.cpp -o "$out/test"
+"${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -Werror -Isrc -Itools/recess tests/RecessTest.cpp -o "$out/test"
 bash tools/recess/build.sh bake "$out/bake"
 "$out/test" fixture "$out"
 "$out/bake" "$out/sample.mesh" "$out/a.pao" 1 64

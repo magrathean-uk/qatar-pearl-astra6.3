@@ -1,5 +1,5 @@
 // Street 201 east lawn by drive 771916794: no chain across a drive opening or any skipped post, the seven
-// black and gold posts unchanged, five flush sprinkler heads on the real turf. Portable C++23; lane: test (Linux).
+// black and gold posts unchanged, five flush sprinkler heads on the real turf. Portable C++26; lane: test (Linux).
 #include "LawnHeads.hpp"
 #include "Map.hpp"
 #include "Roads.hpp"

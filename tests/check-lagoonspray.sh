@@ -42,5 +42,5 @@ int main(int,char** argv){
   return bad?1:0;
 }
 EOF
-"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Werror -Isrc "$out/test.cpp" src/Terrain.cpp src/Roads.cpp src/Map.cpp -o "$out/test"
+"${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -Werror -Isrc "$out/test.cpp" src/Terrain.cpp src/Roads.cpp src/Map.cpp -o "$out/test"
 "$out/test" assets/pearl.map

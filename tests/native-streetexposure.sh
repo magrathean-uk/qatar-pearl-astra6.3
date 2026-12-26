@@ -117,5 +117,5 @@ int main(int, char** argv) { @autoreleasepool {
     printf("Street exposure passed %zu Metal comparisons\n",expected.size());
 } }
 EOF
-xcrun clang++ -std=c++23 -fobjc-arc "$out/probe.mm" -framework Foundation -framework Metal -o "$out/probe"
+xcrun clang++ -std=c++26 -fobjc-arc "$out/probe.mm" -framework Foundation -framework Metal -o "$out/probe"
 "$out/probe" "$out/probe.metallib"

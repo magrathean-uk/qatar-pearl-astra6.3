@@ -3,6 +3,6 @@
 set -eu
 cd "$(dirname "$0")/.."
 out="${TMPDIR:-/tmp}/pearl-map-test.$$"
-${CXX:-c++} -std=c++23 -O2 -Wall -Wextra -Isrc tests/MapTest.cpp src/Map.cpp -o "$out"
+${CXX:-c++} -std=c++26 -O2 -Wall -Wextra -Isrc tests/MapTest.cpp src/Map.cpp -o "$out"
 trap 'rm -f "$out"' EXIT
 "$out" assets/pearl.map

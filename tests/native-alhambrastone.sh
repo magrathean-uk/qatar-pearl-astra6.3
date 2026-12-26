@@ -18,7 +18,7 @@ for variant in control stone; do
     xcrun -sdk macosx metallib "$dir/Pearl.air" -o "$dir/Pearl.metallib"
 done
 ln -s "$out/stone/Pearl.metallib" "$out/bare/"
-xcrun clang++ -std=c++23 -O1 -fobjc-arc -Wall -Wextra -I"$root/src" \
+xcrun clang++ -std=c++26 -O1 -fobjc-arc -Wall -Wextra -I"$root/src" \
     "$root/tests/AlhambraStone.mm" "$root/src/Renderer.mm" -framework Foundation \
     -framework Metal -framework QuartzCore -framework CoreGraphics -framework ImageIO -o "$out/proof"
 MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 MTL_DEBUG_LAYER_ERROR_MODE=assert \

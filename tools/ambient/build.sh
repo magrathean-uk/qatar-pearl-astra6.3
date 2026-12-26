@@ -8,6 +8,7 @@ defs=''; files='src/Map.cpp'
 for layer in Terrain Roads Districts Landmarks Landscape Signs StreetLife; do
  if [ -f "src/$layer.cpp" ]; then upper=$(printf '%s' "$layer" | tr '[:lower:]' '[:upper:]'); defs="$defs -DHAVE_$upper"; files="$files $(find src -maxdepth 1 -name "$layer*.cpp" -print)"; fi
 done
-[ "$mode" = cpu ] || defs="$defs -DGROUND_CUDA"
-objects='';for f in $files tools/ambient/bake.cpp; do o="$obj/$(basename "${f%.cpp}").o";g++ -pipe -O3 -std=c++23 -fopenmp $defs -c "$f" -o "$o";objects="$objects $o";done
+std=c++26
+[ "$mode" = cpu ] || { defs="$defs -DGROUND_CUDA"; std=c++23; }  # airr-job.sh loads GCC 12.3 for CUDA 12.6
+objects='';for f in $files tools/ambient/bake.cpp; do o="$obj/$(basename "${f%.cpp}").o";g++ -pipe -O3 -std=$std -fopenmp $defs -c "$f" -o "$o";objects="$objects $o";done
 if [ "$mode" = cuda ]; then nvcc --objdir-as-tempdir -O3 -std=c++17 -arch=sm_90 -Xcompiler -fopenmp -c tools/ambient/cuda.cu -o "$obj/ground-cuda.o";nvcc -Xcompiler -fopenmp $objects "$obj/ground-cuda.o" -o "$out";else g++ -fopenmp $objects -o "$out";fi

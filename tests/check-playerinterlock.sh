@@ -20,7 +20,7 @@ for v in fix control; do
 done
 sed -i.bak -e '/openingPass(o.leader)/d' -e 's/ \&\& !(ap.passId == c.id \&\& passOpens(int(i)))//' "$out/control/Motion.cpp"
 ! grep -q 'passOpens(int(i))\|openingPass(o.leader)' "$out/control/Motion.cpp"
-flags=(-std=c++23 -O1 -Wall -Wextra -Wno-subobject-linkage -fno-access-control)
+flags=(-std=c++26 -O1 -Wall -Wextra -Wno-subobject-linkage -fno-access-control)
 build() { local v=$1 defs=(); [ "$v" = control ] && defs+=(-DPLAYERINTERLOCK_CONTROL)
   sed "s#\"../src/Motion.cpp\"#\"$out/$v/Motion.cpp\"#" tests/PlayerInterlockTest.cpp > "$out/$v-test.cpp"
   "${CXX:-c++}" "${flags[@]}" "${defs[@]}" -I"$out/$v" "$out/$v-test.cpp" src/Map.cpp -o "$out/$v.bin"; }

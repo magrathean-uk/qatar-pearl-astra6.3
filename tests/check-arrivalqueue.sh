@@ -15,7 +15,7 @@ sources=(tests/ArrivalDriveTest.cpp src/Map.cpp src/Roads.cpp
          src/Landmarks.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp)
 printf '%s\n' "${sources[@]}" | xargs -n 1 -P "$jobs" bash -ec '
   access=; [[ $1 == tests/* ]] && access=-fno-access-control
-  "$CXX" -std=c++23 -O3 -fno-math-errno -Wall -Wextra -Isrc $access -DPEARL_ARRIVAL_QUEUE -c "$1" -o "$out/${1##*/}.o"
+  "$CXX" -std=c++26 -O3 -fno-math-errno -Wall -Wextra -Isrc $access -DPEARL_ARRIVAL_QUEUE -c "$1" -o "$out/${1##*/}.o"
 ' _
 "$CXX" "$out"/*.o -o "$out/check"
 "$out/check"

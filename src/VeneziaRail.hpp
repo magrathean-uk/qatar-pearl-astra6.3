@@ -1,7 +1,7 @@
 #pragma once
 // Corso Venezia canal bridge (256498983) and the southbound approach under the Nobili link (256498987).
 // Measured rail on the bridge footways and the painted stretch from the span joint to just past the link.
-// Private to src/Roads.cpp and tests/VeneziaRailTest.cpp. Portable C++23, depends on Pearl.hpp only.
+// Private to src/Roads.cpp and tests/VeneziaRailTest.cpp. Portable C++26, depends on Pearl.hpp only.
 // See docs/VeneziaRail.md.
 #include "Pearl.hpp"
 #include <algorithm>
