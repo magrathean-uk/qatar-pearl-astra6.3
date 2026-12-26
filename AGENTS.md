@@ -21,7 +21,7 @@ The browser island explorer and the native Apple silicon app share a C++23 world
 
 ## Build
 
-For the browser, use Node.js 22 or 24, `npm ci` and `npm start`. Run `npm run pack` to generate both the static site and the single-file build. After editing the portable world or bridge, rebuild the checked-in WebAssembly and mesh lighting with `npm run engine`. The normal browser build uses the tracked outputs.
+For the browser, use Node.js 26.15.1 or later, `npm ci` and `npm start`. Run `npm run pack` to generate both the static site and the single-file build. After editing the portable world or bridge, rebuild the checked-in WebAssembly and mesh lighting with `npm run engine`. The normal browser build uses the tracked outputs.
 
 ### Original macOS build
 

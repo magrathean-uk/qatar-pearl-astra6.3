@@ -54,7 +54,7 @@ Geofabrik GCC states, 11 December 2026. The input is the same
 
 ## Rebuild
 
-Run at the repository root with the survey Python (3.12, osmium 4.4.0,
+Run at the repository root with the survey Python (3.15, osmium 4.4.0,
 Shapely 2.2.0 and GEOS 3.14.1). The second invocation only compares bytes.
 The game consumes the compiled header and needs none of these packages.
 
