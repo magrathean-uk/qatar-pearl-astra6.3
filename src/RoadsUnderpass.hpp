@@ -1,6 +1,6 @@
 #pragma once
 // Large road underpass detail (Pearl Boulevard under the Abraj roundabout, ways 151542337 and 162348035).
-// Portable C++23. Roads.cpp feeds the carriageway centre samples of a tunnel run;
+// Portable C++26. Roads.cpp feeds the carriageway centre samples of a tunnel run;
 // this header resamples them, finds the cut-and-cover portals and emits the wall profile, ceiling, portal
 // headwalls, parapet rails, lamp runs, studs and service trays into chunked sinks. Design notes: docs/Underpass.md.
 // The carriageway itself, its collision and its heights are never touched: every vertex here lies outside the

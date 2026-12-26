@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 if (( $# > 1 )) || [[ $# == 1 && $1 != --adjacent ]]; then exit 2; fi
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-shoulderlock.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
-"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Werror -Isrc tests/ShoulderLockTest.cpp -o "$out/check"
+"${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -Werror -Isrc tests/ShoulderLockTest.cpp -o "$out/check"
 "$out/check"
 if ! grep -q '#include "ShoulderLock.inl"' src/Motion.cpp; then
   echo "shoulderlock: hook not applied to src/Motion.cpp" >&2
@@ -73,7 +73,7 @@ int main() {
 }
 EOF
 for v in on off; do
-  "${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -fno-access-control -I"$out/$v" -Isrc "$out/replay.cpp" src/Map.cpp -o "$out/$v/replay"
+  "${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -fno-access-control -I"$out/$v" -Isrc "$out/replay.cpp" src/Map.cpp -o "$out/$v/replay"
   "$out/$v/replay" > "$out/$v.txt"
 done
 read -r scenes moved < "$out/on.txt"

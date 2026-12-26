@@ -1,4 +1,4 @@
-// Offline Radiance RGBE panorama to linear RGBA16F IBL. C++23, OpenMP.
+// Offline Radiance RGBE panorama to linear RGBA16F IBL. C++26, OpenMP.
 #include <algorithm>
 #include <array>
 #include <bit>

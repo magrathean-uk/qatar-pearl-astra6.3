@@ -1,6 +1,6 @@
 // CrossWait (docs/CrossWait.md): the facing-body test on its own, then the
 // real key 4 drive that starved at the narrow eastern junction near
-// (190, 76) behind a stream of oncoming cars. Portable C++23, lane test.
+// (190, 76) behind a stream of oncoming cars. Portable C++26, lane test.
 #include "Map.hpp"
 #include "Motion.hpp"
 #include <algorithm>

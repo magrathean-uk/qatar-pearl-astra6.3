@@ -1,5 +1,5 @@
 #!/bin/bash
-# Giardino bend, docs/GiardinoBend.md. Portable C++23 check on Linux.
+# Giardino bend, docs/GiardinoBend.md. Portable C++26 check on Linux.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-giardinobend.XXXXXX")
@@ -30,6 +30,6 @@ if [[ ${1:-} == --survey ]]; then
     exit 0
 fi
 
-"${CXX:-c++}" -std=c++23 -O1 -Wall -Wextra -Werror -Isrc \
+"${CXX:-c++}" -std=c++26 -O1 -Wall -Wextra -Werror -Isrc \
     tests/GiardinoBendTest.cpp src/Districts.cpp src/Map.cpp -o "$out/check"
 "$out/check" "$@"

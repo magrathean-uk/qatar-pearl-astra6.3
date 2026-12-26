@@ -1,5 +1,5 @@
 #!/bin/bash
-# Floresta Gardens towers and base, docs/FlorestaRow.md. Portable C++23 check on Linux.
+# Floresta Gardens towers and base, docs/FlorestaRow.md. Portable C++26 check on Linux.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-florestarow.XXXXXX")
@@ -34,6 +34,6 @@ if [[ ${1:-} == --survey ]]; then
     exit 0
 fi
 
-"${CXX:-c++}" -std=c++23 -O1 -Wall -Wextra -Werror -Isrc \
+"${CXX:-c++}" -std=c++26 -O1 -Wall -Wextra -Werror -Isrc \
     tests/FlorestaRowTest.cpp src/Districts.cpp src/Map.cpp -o "$out/check"
 "$out/check" "$@"

@@ -15,7 +15,7 @@ case $# in
 esac
 stubs="$CLEAN_DEV_BUILDS/the-pearl-qatar-native-stubs"
 mkdir -p "$stubs"
-xcrun clang++ -std=c++23 -O2 -fobjc-arc -fsyntax-only -I"$root/src" "$root/src/App.mm"
+xcrun clang++ -std=c++26 -O2 -fobjc-arc -fsyntax-only -I"$root/src" "$root/src/App.mm"
 # bash -n reads only its first file argument, so check each script on its own.
 for script in "$root/tools/build.sh" "$root/tools/native-test.sh" "$root/tools/native-fixtures.sh" "$root"/tests/native-*.sh; do
   bash -n "$script"
@@ -36,7 +36,7 @@ int main() {
     return peak>0.001f && peak<0.2f ? 0 : 2;
 }
 CPP
-xcrun clang++ -std=c++23 -O2 -I"$root/src" "$stubs/audio-test.cpp" -o "$stubs/audio-test"
+xcrun clang++ -std=c++26 -O2 -I"$root/src" "$stubs/audio-test.cpp" -o "$stubs/audio-test"
 "$stubs/audio-test"
 if [[ $mode == quick ]]; then
   bash "$root/tests/native-capture.sh"

@@ -37,7 +37,7 @@ METAL
     pids+=($!)
 done
 for pid in "${pids[@]}"; do wait "$pid"; done
-xcrun clang++ -std=c++23 -O2 -Wall -Wextra -fobjc-arc -I"$root/src" "$root/tests/native-panehistory.mm" "$root/src/Renderer.mm" \
+xcrun clang++ -std=c++26 -O2 -Wall -Wextra -fobjc-arc -I"$root/src" "$root/tests/native-panehistory.mm" "$root/src/Renderer.mm" \
     -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics \
     -o "$out/native-panehistory"
 "$out/native-panehistory" "$out/current" "$out/base" "$out"

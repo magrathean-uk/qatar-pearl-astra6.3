@@ -1,6 +1,6 @@
 # StreetLife layer
 
-Owner: StreetLife worker. Files: src/StreetLife.cpp (placement, schedules, animation), src/StreetLifeModels.cpp (templates), src/StreetLife.hpp (stats and read-only queries), src/StreetLifeKit.hpp (internal template API), tests/StreetLifeTest.cpp, tests/check-streetlife.sh (lane test). Portable C++23; depends on Pearl.hpp, World.hpp, Geo.hpp, MotionRoad.hpp and Roads.hpp (RoadFootprint).
+Owner: StreetLife worker. Files: src/StreetLife.cpp (placement, schedules, animation), src/StreetLifeModels.cpp (templates), src/StreetLife.hpp (stats and read-only queries), src/StreetLifeKit.hpp (internal template API), tests/StreetLifeTest.cpp, tests/check-streetlife.sh (lane test). Portable C++26; depends on Pearl.hpp, World.hpp, Geo.hpp, MotionRoad.hpp and Roads.hpp (RoadFootprint).
 
 ## Integration
 - `buildStreetLife(scene, map)` (World.hpp) appends meshes and static instances, then calls `buildSigns(scene, map)` last, as World.hpp's order expects. Build time about 100 ms on the real map (RoadFootprint included).

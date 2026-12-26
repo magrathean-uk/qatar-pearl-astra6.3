@@ -1,6 +1,6 @@
 #pragma once
 // Four adults talking on the park lawn east of the eastern circle, above the green cycle lane (docs/ParkChat.md).
-// Drive 23 Q_9064 to Q_9074, triangulated from five moving cameras (setChat32). Header-only, portable C++23.
+// Drive 23 Q_9064 to Q_9074, triangulated from five moving cameras (setChat32). Header-only, portable C++26.
 // StreetLife registers them as standing people before its walkable sweep; nothing here builds geometry.
 #include "Map.hpp"
 #include <algorithm>

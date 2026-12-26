@@ -1,6 +1,6 @@
 # MedinaLife layer
 
-Owner: MedinaLife worker. Files: src/MedinaLife.hpp (header only, portable C++23), tests/MedinaLifeTest.cpp and tests/check-medina.sh (lane test), this file. One include, one block and one sweep term in src/StreetLife.cpp.
+Owner: MedinaLife worker. Files: src/MedinaLife.hpp (header only, portable C++26), tests/MedinaLifeTest.cpp and tests/check-medina.sh (lane test), this file. One include, one block and one sweep term in src/StreetLife.cpp.
 
 ## Integration
 - `medina::build(scene, map, roadFootprint)` runs inside `streetlife::buildStats` right after `quays::build` and before the pedestrian sweep. World build order is unchanged.

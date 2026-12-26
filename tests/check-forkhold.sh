@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 if (( $# > 1 )) || [[ $# == 1 && $1 != --adjacent ]]; then exit 2; fi
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-forkhold.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
-"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Werror -Isrc tests/ForkHoldTest.cpp -o "$out/check"
+"${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -Werror -Isrc tests/ForkHoldTest.cpp -o "$out/check"
 "$out/check"
 [[ ${1:-} == --adjacent ]] || exit 0
 if ! grep -q '#include "ForkHold.inl"' src/Motion.cpp; then

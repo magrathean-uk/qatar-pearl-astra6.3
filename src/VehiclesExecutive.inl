@@ -1,6 +1,6 @@
 // Full-size Gulf executive saloon (style 7), brand-neutral. Included by Vehicles.cpp inside pearl::vehicles' anonymous
 // namespace after VehiclesPickup.inl, so it shares Geo, loft, archFan/archTunnel, the traffic kit (tbHeadlamp,
-// tbTailLamp, tbInset, tbPlate, tbQuad) and the colours. Portable C++23. See docs/Executive.md.
+// tbTailLamp, tbInset, tbPlate, tbQuad) and the colours. Portable C++26. See docs/Executive.md.
 //
 // Car space: nose -z, L 4.9, W 1.85, H 1.47, axles at z -1.45 and +1.50 (Spec 7 unchanged). A long low bonnet with a
 // crowned centre, a six-light greenhouse whose glass follows the traffic cabin table (TrafficGlass.metal.h row 7), a

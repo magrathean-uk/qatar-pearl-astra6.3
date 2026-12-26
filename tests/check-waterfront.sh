@@ -7,7 +7,7 @@ if [ -n "${WATERFRONT_OUT:-}" ]; then out=$WATERFRONT_OUT; mkdir -p "$out"; keep
 else out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-waterfront.XXXXXX"); keep=0; fi
 cleanup() { [ "$keep" = 1 ] || rm -rf "$out"; }
 trap cleanup EXIT
-"${CXX:-c++}" -std=c++23 -O2 -ffp-contract=off -Wall -Wextra -Werror tools/film/Waterfront.cpp -o "$out/pearl-waterfront"
+"${CXX:-c++}" -std=c++26 -O2 -ffp-contract=off -Wall -Wextra -Werror tools/film/Waterfront.cpp -o "$out/pearl-waterfront"
 mkdir -p "$out/stems"
 "$out/pearl-waterfront" "$out/soundtrack.wav" --stems "$out/stems" > "$out/report.txt"
 "$out/pearl-waterfront" "$out/again.wav" > "$out/again.txt"

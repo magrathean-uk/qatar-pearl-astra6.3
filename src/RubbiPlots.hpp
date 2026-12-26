@@ -1,6 +1,6 @@
 #pragma once
 // Ras Bu Al Rubbi (Street 151) villa compounds: the thirteen red-roofed beachfront plots wrapping the cul-de-sac of
-// OSM way 770034967, just south of the Isola approach. Portable C++23, header only, depends on Pearl.hpp alone (no mesh,
+// OSM way 770034967, just south of the Isola approach. Portable C++26, header only, depends on Pearl.hpp alone (no mesh,
 // renderer or ObjC). One landmark group, not a generator: the plots exist only when matches(map) finds the real way.
 //
 // Survey: Qatar Centre for GIS still survey/udc12/georef/eastcape14.jpg (1510 x 1130, centred 2090,1267, 635 m across,

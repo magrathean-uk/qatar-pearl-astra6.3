@@ -1,7 +1,7 @@
 // Faces: the sculpted heads of the walkers and the seated quay guests (src/PersonHead.hpp, docs/Faces.md).
 // Crossed or intersecting geometry between head parts, features mounted on the skin, cloth outside the face, hot spot
 // rays from street and terrace cameras to the eyes, nose and mouth, anchors, triangle budgets and build cost.
-// Portable C++23; lane: test (Linux). tests/check-faces.sh.
+// Portable C++26; lane: test (Linux). tests/check-faces.sh.
 #include "Quays.hpp"
 #include "StreetLifeKit.hpp"
 #include <chrono>

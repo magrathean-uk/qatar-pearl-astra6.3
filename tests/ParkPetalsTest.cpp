@@ -1,4 +1,4 @@
-// Drive 23, Street 100 flower ribbon on the EastWalk soil strips (docs/ParkPetals.md). Portable C++23, Linux lane.
+// Drive 23, Street 100 flower ribbon on the EastWalk soil strips (docs/ParkPetals.md). Portable C++26, Linux lane.
 #include "ParkPetals.hpp"
 #include "Map.hpp"
 #include "RenderScene.hpp"

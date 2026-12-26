@@ -2,7 +2,7 @@
 // Private to the StreetLife layer: the Porto Arabia leisure fleet. A catalogue of distinct designs (tri-deck
 // superyachts, flybridge motor yachts, sport coupes, a dhow, express cruisers, centre consoles, launches and RIBs)
 // grouped into the four public size classes of kit::boatDim. Meshes follow the kit boat convention: heading aligned
-// (bow -z), waterline y=0, centred on the hull. Portable C++23, Geo.hpp only.
+// (bow -z), waterline y=0, centred on the hull. Portable C++26, Geo.hpp only.
 #include "Pearl.hpp"
 namespace pearl::streetlife::fleet {
 constexpr int kDesigns = 18;

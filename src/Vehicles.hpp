@@ -1,5 +1,5 @@
 #pragma once
-// Vehicle fleet: LC300 cockpit + exterior models for the 8 Motion car styles. Portable C++23, no platform deps.
+// Vehicle fleet: LC300 cockpit + exterior models for the 8 Motion car styles. Portable C++26, no platform deps.
 // The shared contract (Fleet, buildVehicles, buildParked) lives in World.hpp; this header adds the per-frame draw, the
 // documented Fleet::extra layout, optional state setters and the model builders used by tests and previews.
 #include "Pearl.hpp"

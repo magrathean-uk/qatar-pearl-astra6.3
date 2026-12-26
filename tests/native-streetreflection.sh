@@ -8,7 +8,7 @@ out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-streetreflection.XXXXXX")
 printf 'Street reflection fixture output: %s\n' "$out"
 xcrun -sdk macosx metal -I"$root/src" -c "$root/src/Pearl.metal" -o "$out/Pearl.air"
 xcrun -sdk macosx metallib "$out/Pearl.air" -o "$out/Pearl.metallib"
-xcrun clang++ -std=c++23 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-streetreflection.mm" "$root/src/Renderer.mm" \
+xcrun clang++ -std=c++26 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-streetreflection.mm" "$root/src/Renderer.mm" \
   -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics -o "$out/native-streetreflection"
 for field in open closed; do
     mkdir -p "$out/$field/sky"

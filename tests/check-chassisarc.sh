@@ -4,5 +4,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d "${TMPDIR:-/tmp}/pearl-chassisarc.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra tests/ChassisArcTest.cpp -o "$work/chassisarc"
+"${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra tests/ChassisArcTest.cpp -o "$work/chassisarc"
 "$work/chassisarc"

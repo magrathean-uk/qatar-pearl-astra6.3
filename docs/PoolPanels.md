@@ -20,7 +20,7 @@ pearl::poolslides::build(scene, map);   // existing
 pearl::poolpanels::build(scene, map);   // Landmarks.cpp, right after it
 ```
 
-- Header only, C++23. Depends on `Pearl.hpp`, `PoolSite.hpp`, `PoolDetail.hpp`
+- Header only, C++26. Depends on `Pearl.hpp`, `PoolSite.hpp`, `PoolDetail.hpp`
   and reads (never edits) the `PoolSlides.hpp` setout: deck levels, ring, tank,
   hoops, plan.
 - Fails closed: nothing unless `poolsite::valid(map)` passes (same gate as
@@ -72,7 +72,7 @@ poolclub and no slides: 38,565,492 B; adding PoolSlides' 1,038,888 B gives about
 
 ## Check
 
-`tests/check-poolpanels.sh` (bash, C++23, -Wall -Wextra -Werror,
+`tests/check-poolpanels.sh` (bash, C++26, -Wall -Wextra -Werror,
 _GLIBCXX_ASSERTIONS, ulimit -v 1800000, timeout 90) builds `tests/PoolPanelsTest.cpp`
 with `src/Map.cpp` and runs it on `assets/pearl.map`. It covers the gate (empty,
 moved node, missing carriageway), the PoolSlides setout guard, placement and byte

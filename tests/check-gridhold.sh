@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 ulimit -v 2650000 2>/dev/null || true
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-gridhold.XXXXXX")
 trap 'rm -rf "$out"' EXIT
-"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Isrc -fno-access-control tests/GridHoldTest.cpp src/Map.cpp -o "$out/check"
+"${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -Isrc -fno-access-control tests/GridHoldTest.cpp src/Map.cpp -o "$out/check"
 limit=()
 if command -v timeout > /dev/null; then limit=(timeout 240); fi
 ${limit[@]+"${limit[@]}"} "$out/check" geometry

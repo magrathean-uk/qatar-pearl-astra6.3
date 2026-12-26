@@ -1,7 +1,7 @@
 #pragma once
 // Street 201 (Qanat) road paint from the start of the street to the first
 // zebra (docs/Street201Paint.md, film 01 Q_0864..Q_0886, spray27 crops).
-// Portable C++23, depends on Pearl.hpp and MotionRoad.hpp only. Roads.cpp
+// Portable C++26, depends on Pearl.hpp and MotionRoad.hpp only. Roads.cpp
 // emits the marks before the drape, so they are seated like all other paint
 // and take the existing mark wear. Anything off the surveyed layout gets the
 // generic paint.

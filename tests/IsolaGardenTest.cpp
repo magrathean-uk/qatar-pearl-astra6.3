@@ -1,5 +1,5 @@
 // Isola Dana gardens (src/IsolaGarden.hpp): budgets, templates, clearances against the real map, the Ras Saihan drive,
-// the turning circle, bare plots, determinism and what the driver sees. Portable C++23; lane: test (Linux).
+// the turning circle, bare plots, determinism and what the driver sees. Portable C++26; lane: test (Linux).
 #include "IsolaGarden.hpp"
 #include "Landscape.hpp"
 #include "Map.hpp"

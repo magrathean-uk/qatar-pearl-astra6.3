@@ -1,6 +1,6 @@
 # The Pearl in the browser
 
-The island explorer uses the same C++23 map reader, world generators and simulation as the Mac edition. It builds the scene locally. The sea, skyline, street life and buildings are rendered at the current camera position. The still images in the menu are views from the renderer.
+The island explorer uses the same C++26 map reader, world generators and simulation as the Mac edition. It builds the scene locally. The sea, skyline, street life and buildings are rendered at the current camera position. The still images in the menu are views from the renderer.
 
 ## Run
 
@@ -43,7 +43,7 @@ The checked-in `web/engine/` files let a clean checkout build the site without a
 
 The WebGPU renderer uses reversed depth, a deferred light pass, cascaded shadows, planar water reflections, cached local lighting and temporal accumulation. The WebGL 2 renderer has its own GLSL programs. The scene uses metres with X east, Y up and Z south. Camera heading is measured clockwise from north.
 
-Use `npm run engine` after changing the portable C++ world or `web/Bridge.cpp`. Put Emscripten 7.0.5, Node, GNU Make and a host C++23 compiler on PATH first. This rebuilds the Wasm module and the mesh-specific recess data. `npm run lighting` is a separate, expensive local rebuild of the ground and probe fields using a C++23 compiler with OpenMP and Python 3. Neither command contacts a remote rendering service.
+Use `npm run engine` after changing the portable C++ world or `web/Bridge.cpp`. Put Emscripten 7.0.5, Node, GNU Make and a host C++26 compiler on PATH first. This rebuilds the Wasm module and the mesh-specific recess data. `npm run lighting` is a separate, expensive local rebuild of the ground and probe fields using a C++26 compiler with OpenMP and Python 3. Neither command contacts a remote rendering service.
 
 ## Verification
 

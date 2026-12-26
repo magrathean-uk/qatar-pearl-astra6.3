@@ -2,7 +2,7 @@
 // Al Safliya entry posts (way 618291767, eastbound, driver's left before the first blue kiosk): the WEIGHT LIMIT panel on
 // one ornate black post, and the no-motorcycles disc over its 9PM-7AM hours panel on a second. Seats from
 // builds/scripts/limitSolve36 (Q_12732, Q_12734 against the 184-frame solve) in the src/AbrajApron.hpp station frame.
-// Portable C++23. Data always; placement under PEARL_ENTRYPOSTS_PLACE (Signs.cpp), mesh under PEARL_ENTRYPOSTS_MESH
+// Portable C++26. Data always; placement under PEARL_ENTRYPOSTS_PLACE (Signs.cpp), mesh under PEARL_ENTRYPOSTS_MESH
 // (SignsModels.cpp). Atlas tiles entry_weight (126x76), entry_bike (76x76), entry_hours (38x76) are stored rotated 90 deg
 // clockwise (image top towards larger atlas x); the mesh applies the inverse. Without a tile the face stays plain white.
 // See docs/EntryPosts.md.

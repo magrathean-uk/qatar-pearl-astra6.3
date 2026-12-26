@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-bendrelief.XXXXXX")
 trap 'rm -rf "$out"' EXIT
-flags=(-std=c++23 -O2 -Wall -Wextra -Isrc)
+flags=(-std=c++26 -O2 -Wall -Wextra -Isrc)
 lim=() ; command -v timeout >/dev/null && lim=(timeout 220)
 "${CXX:-c++}" "${flags[@]}" -c src/Map.cpp -o "$out/map.o"
 for v in ablate remedy; do

@@ -1,6 +1,6 @@
 #pragma once
 // Twin carved lions on tall cream piers framing the mouth of Corso Venezia where it leaves Street 201
-// (docs/VeneziaLions.md). Portable C++23, header only, depends on Geo.hpp and VeneziaPosts.hpp.
+// (docs/VeneziaLions.md). Portable C++26, header only, depends on Geo.hpp and VeneziaPosts.hpp.
 //
 // The lion is sculpted as a signed distance field (body, haunches, paws, tufted tail, curled and locked mane,
 // brow, snout, whisker pads, mouth and eyes) and polygonised with surface nets, so it is real triangles with

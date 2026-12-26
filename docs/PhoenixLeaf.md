@@ -14,7 +14,7 @@ The renderer converts the encoded bytes to linear premultiplication before mip g
 
 ## Linux inspection
 
-Run `bash tests/check-phoenixleaf.sh` in a minimal Hostman stage. The normal check uses C++23 only. For a contact sheet, include the existing `assets/textures/Leaves.png`, run `bash tests/check-phoenixleaf.sh --sheet PhoenixLeaf.png` and fetch with `--get PhoenixLeaf.png`. Only this optional test mode links Hostman's libpng.
+Run `bash tests/check-phoenixleaf.sh` in a minimal Hostman stage. The normal check uses C++26 only. For a contact sheet, include the existing `assets/textures/Leaves.png`, run `bash tests/check-phoenixleaf.sh --sheet PhoenixLeaf.png` and fetch with `--get PhoenixLeaf.png`. Only this optional test mode links Hostman's libpng.
 
 The source is on the left and Phoenix on the right. Each panel shows the 0.55 stock width ratio at 512, 256, 128, 64, 32 and 16 pixels tall, a magnified 64-pixel mip and a matching central detail below. This is an unlit cutout preview with coverage shading. It approximates ImageIO resizing and filtered sampling. The table measures texels at or above the cut after successive 2 × 2 box filters with eight-bit alpha rounding.
 

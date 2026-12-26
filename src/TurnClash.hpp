@@ -1,6 +1,6 @@
 #pragma once
 // Turning across the oncoming Cruiser on a short link (docs/TurnClash.md).
-// Portable C++23, no engine types: Motion.cpp supplies the car's braked
+// Portable C++26, no engine types: Motion.cpp supplies the car's braked
 // motion and the Cruiser's planned footprints through callbacks.
 #include <algorithm>
 #include <cstddef>

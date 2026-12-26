@@ -1,6 +1,6 @@
 #pragma once
 // Film camera tracks and sun overrides for in-engine clips (docs/CameraTrack.md).
-// Portable C++23: no platform, renderer or simulation dependencies.
+// Portable C++26: no platform, renderer or simulation dependencies.
 #include "Pearl.hpp"
 #include <algorithm>
 #include <cmath>

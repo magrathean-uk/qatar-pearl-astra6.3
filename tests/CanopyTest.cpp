@@ -1,5 +1,5 @@
 // Canopy checks: eye-level tree and palm shape (clear trunks, broken crowns, seasonal tint, LOD agreement, fan palms).
-// Portable C++23, templates only (src/LandscapePlants.cpp). Lane: test (Linux). See docs/Landscape.md "Canopy".
+// Portable C++26, templates only (src/LandscapePlants.cpp). Lane: test (Linux). See docs/Landscape.md "Canopy".
 #include "Landscape.hpp"
 #include "Geo.hpp"
 #include <cstdio>

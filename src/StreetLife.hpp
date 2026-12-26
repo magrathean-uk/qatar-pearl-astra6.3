@@ -1,5 +1,5 @@
 #pragma once
-// StreetLife layer: pedestrians, waterfront life, street furniture, pontoons, moored boats. Portable C++23.
+// StreetLife layer: pedestrians, waterfront life, street furniture, pontoons, moored boats. Portable C++26.
 // buildStreetLife / animateStreetLife are declared in World.hpp; this header adds stats and read-only queries for tests
 // and integration. State is process-global (one world per process), rebuilt by each buildStreetLife call.
 #include "World.hpp"
