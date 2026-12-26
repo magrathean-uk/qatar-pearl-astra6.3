@@ -7,6 +7,7 @@
 #include "ShopLayout.hpp"
 #include "StreetLife.hpp"
 #include "Terrain.hpp"
+#include "CoastalVillas.hpp"
 #include <emscripten.h>
 #include <optional>
 
@@ -30,7 +31,10 @@ struct BrowserGame : Simulation {
                 break;
             case 1: buildRoads(scene, map); break;
             case 2: buildDistricts(scene, map); break;
-            case 3: buildLandmarks(scene, map); break;
+            case 3:
+                buildLandmarks(scene, map);
+                coastal::build(scene, map);
+                break;
             case 4: buildLandscape(scene, map); break;
             case 5:
                 plan = signs::planSigns(map, &*roads);

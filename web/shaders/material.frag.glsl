@@ -69,6 +69,19 @@ void main(){
                 rough=clamp(.77+patches*.25,.42,.95);
             } else c*=vec3(.9,.93,.97);
         }
+        if(m==Sand) {
+            float dune=noise2D(world.xz*.039)+.36*noise2D(world.xz*.145)-.68;
+            float fill=1.-smoothstep(.79,.90,tint.r);
+            float coarse=noise2D(world.xz*.011)-.5;
+            c*=mix(vec3(.985,.953,.925),vec3(.84,.86,.88),fill)*(1.+dune*(.148+.12*fill)+coarse*.143);
+            rough=.93;
+        }
+        if((m==Concrete || m==Stone || m==Stucco) && N.y>.94 && world.y>4.) {
+            vec2 panel=uv/vec2(3.2,5.8);
+            float age=(hash12(floor(panel))-.5)*(1.-smoothstep(.62,4.6,length(fwidth(uv))));
+            float stain=noise2D(world.xz*.172)+.46*noise2D(world.xz*.59)-.73;
+            c*=vec3(.902,.905,.91)*(1.+.10*age+.146*stain);
+        }
         if(m==Stone && world.y<.6 && uv.y>=0. && uv.y<=.24) {
             float joint=min(fract(uv.x),1.-fract(uv.x));
             float chip=noise2D(world.xz*26.)*noise2D(world.xz*2.4);

@@ -1,7 +1,7 @@
 import { unpack } from './textures.js';
 import { starts, pad } from './locations.js';
 import { icon } from './icons.js';
-import { streetsOf, nearRoad, face, gazetteer, locationOf, search } from './atlas.js';
+import { streetsOf, nearRoad, face, gazetteer, locationOf, search, canReversePin } from './atlas.js';
 
 let data;
 async function loadChart() {
@@ -117,12 +117,12 @@ export async function islandMap(parent,{chosen,car,choose,drive,explore,focus,tr
     }
     markers=[];
     function marker(place,selected) {
-      const {x,y}=toPixel(place.x,place.z);
+      const {x,y}=toPixel(place.focusX??place.x,place.focusZ??place.z);
       if(x<-25||x>w+25||y<-25||y>h+25) return;
       const radius=selected?16:12;
       let px=x,py=y;
       // A small nudge separates nearby numbered pins when zoomed out. The
-      // hairline always terminates at the true spawn point.
+      // hairline always terminates at the selected map coordinates.
       for(let j=0;j<20;j++) {
         const other=markers.find(p=>Math.hypot(p.x-px,p.y-py)<radius+p.radius+4);
         if(!other) break;
@@ -158,7 +158,7 @@ export async function islandMap(parent,{chosen,car,choose,drive,explore,focus,tr
     const length=[5,10,25,50,100,200,500,1000,2000].filter(n=>scale*n<104).pop()||5;
     const bar=parent.querySelector('.scale-line');
     bar.style.width=(length*scale)+'px';bar.textContent=length+' m';
-    swap.hidden=current.i!==-1||current.one||current.focusX!==undefined;
+    swap.hidden=!canReversePin(current);
     parent.querySelector('.selection small').textContent=current.tag;
     parent.querySelector('.selection strong').textContent=current.title;
   }
@@ -246,11 +246,11 @@ export async function islandMap(parent,{chosen,car,choose,drive,explore,focus,tr
       text.textContent=p.name;
       b.append(text);
       b.onclick=()=>{
-        current=p.start?location:{...location,focusX:p.x,focusZ:p.z};
+        current=location;
         results.hidden=true;
         field.value=p.name;
         field.blur();
-        cx=current.x;cz=current.z;
+        cx=current.focusX??current.x;cz=current.focusZ??current.z;
         scale=Math.max(base*7,Math.min(1.45,base*24));
         if(!car)choose(current);
         draw();

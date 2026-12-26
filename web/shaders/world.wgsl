@@ -169,6 +169,32 @@ fn surface(f:Surface,reflected:bool,cut:bool)->GBuffer {
                 rough=select(.74,.38,stone)+variation*.10+edge*.14;
             }
         }
+        if(m==Sand) {
+            // Windblown pale sand on the beaches, graded limestone fill on
+            // undeveloped plots. Break up the repeating close-up texture
+            // at the scale of a whole plot when seen from a high camera.
+            let extent=length(abs(wx.xz)+abs(wy.xz));
+            let dune=noise(w.xz*.039)+.36*noise(w.xz*.145)-.68;
+            let coarse=noise(w.xz*.011)-.5;
+            let fill=1.-smoothstep(.79,.90,f.colour.r);
+            let granular=(noise(w.xz*.75)-.5)*(1.-smoothstep(.29,1.86,extent));
+            let course=vec2f(dot(w.xz,vec2f(.832,-.555)),dot(w.xz,vec2f(.555,.832)));
+            let grade=noise(course*vec2f(.036,.37)+coarse*.8)-.5;
+            let dust=mix(.148*dune,.268*dune+.145*grade+.118*granular,fill);
+            c*=mix(vec3f(.985,.953,.925),vec3f(.84,.86,.88),fill)*(1.+dust+coarse*.143);
+            rough=.93;
+        }
+        if((m==Concrete || m==Stone || m==Stucco) && n.y>.94 && w.y>4. && f.bank!=0) {
+            // Weathering and sealant joints on flat roofs. Use the slab's
+            // own coordinates and filter the joints at the pixel footprint.
+            let extent=abs(dx)+abs(dy);
+            let panel=uv/vec2f(3.2,5.8);
+            let seams=max(jointLine(panel.x,3.2,.039,extent.x),jointLine(panel.y,5.8,.045,extent.y));
+            let age=(hash(floor(panel))-.5)*(1.-smoothstep(.62,4.6,length(extent)));
+            let stain=noise(w.xz*.172)+.46*noise(w.xz*.59)-.73;
+            c*=vec3f(.902,.905,.91)*(1.-.29*seams+.10*age+.146*stain);
+            rough=clamp(rough+.12*age+.08*stain,.45,.94);
+        }
         if(m==Concrete || m==Stucco){
             let dirt=1.-smoothstep(.02,.75,abs(w.y));
             c*=1.-dirt*(.043+.149*noise(at*1.7));

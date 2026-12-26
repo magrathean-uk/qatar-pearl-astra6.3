@@ -95,8 +95,12 @@ export function locationOf(place,roads,yaw=0) {
   // service loop under the building. A manual pin can still select it.
   let {found,distance}=nearRoad(roads.filter(r=>!r.service),place.x,place.z,yaw);
   if(distance>135) ({found,distance}=nearRoad(roads,place.x,place.z,yaw));
-  if(found && distance<=280) return {...found,title:place.name};
+  // Keep the landmark and its street approach distinct. A road already
+  // has a valid centreline position and needs no aerial offset.
+  if(found && distance<=280) return {...found,title:place.name,focusX:place.x,focusZ:place.z};
 }
+
+export const canReversePin=place=>place.i===-1 && place.one===false && place.focusX===undefined;
 
 // Sample the travelled route by distance. A new start creates a new trace.
 export class Trail {

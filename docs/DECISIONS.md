@@ -288,3 +288,5 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 2026-12-25 GMT | G: the game stays non-commercial. The positions and shapes measured from the Qatar Centre for GIS imagery, which states no licence, stay as they are. No permission has been sought. This has to be settled before the game is sold.
 
 26 Dec 2026 · The browser edition opens with an island explorer. A WebAssembly worker shares the existing C++23 city with the Metal app. WebGPU and WebGL 2 render from a free aerial camera or a street camera. Preserve the offline map and keep the optional drive available. See [Browser](Browser.md) and [Community sites](CommunitySites.md).
+
+26 Dec 2026 · Keep the visual-only villas on Gewan and the southern coves in the browser landmark pass. Preserve the distinction between a landmark's aerial focus and its road approach. A two-way street selected by name has a reversible street pin.

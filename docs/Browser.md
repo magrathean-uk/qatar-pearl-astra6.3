@@ -51,6 +51,7 @@ npm test
 npm run pack
 python3 web/tests/browser.py --swiftshader
 bash tests/check-districts.sh
+bash tests/check-coastalvillas.sh
 bash tools/measure/check-buildings.sh
 ```
 

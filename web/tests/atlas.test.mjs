@@ -2,7 +2,7 @@ import {strict as assert} from 'node:assert';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {buildChart} from '../chart.mjs';
-import {streetsOf,nearRoad,face,gazetteer,locationOf,search,Trail} from '../src/atlas.js';
+import {streetsOf,nearRoad,face,gazetteer,locationOf,search,Trail,canReversePin} from '../src/atlas.js';
 
 const chart=buildChart(readFileSync('assets/pearl.map','utf8'));
 const roads=streetsOf(chart);
@@ -12,11 +12,19 @@ test('search the island offline by district, alias, Arabic numerals and landmark
   assert.equal(roads.length,1866);
   assert.ok(catalog.filter(p=>locationOf(p,roads)).length>500);
   for(const s of ['Street 201','marina drive','شارع ٢٠١']){
-    assert.equal(search(catalog,s)[0].name,'Street 201');
+    const result=search(catalog,s)[0];
+    assert.equal(result.name,'Street 201');
+    const street=locationOf(result,roads);
+    assert.ok(canReversePin(street));
+    assert.ok(!canReversePin({...street,one:true}));
   }
   assert.equal(search(catalog,'Qanat')[0].start.key,'1');
   assert.equal(search(catalog,'st regis')[0].name,'St. Regis');
-  const match=locationOf(search(catalog,'Porto Arabia Tower 15')[0],roads);
+  const tower=search(catalog,'Porto Arabia Tower 15')[0];
+  const match=locationOf(tower,roads);
+  assert.ok(!canReversePin(match));
+  assert.equal(match.focusX,tower.x);
+  assert.equal(match.focusZ,tower.z);
   assert.ok(Number.isFinite(match.x+match.z+match.yaw));
   assert.equal(match.title,'Porto Arabia Tower 15');
   assert.equal(search(catalog,'unknown street outside Qatar').length,0);

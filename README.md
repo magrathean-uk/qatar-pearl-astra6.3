@@ -14,6 +14,8 @@
 
 ## Explore in 3D
 
+![The Pearl from the browser's WebGPU renderer](web/art/2.webp)
+
 Use Node.js 22 or 24 and a current browser with hardware acceleration.
 
 ```sh
