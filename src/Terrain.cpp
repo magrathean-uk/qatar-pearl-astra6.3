@@ -348,12 +348,10 @@ struct World {
   PolySet land, beach, grass, paved, beds, bare, buildings, waterA, waterB, waterC;
   medina_fountains::Sites fountains;
   fashtbasin::Site fasht{map};  // Floresta fountain, pool 1035280668 in roundabout 151530851 (FashtBasin.hpp)
-  std::vector<const Way*> landWays;
   Cutter cut;                 // tunnel corridors and sea-level / lagoon water cut out of the ground
   Cutter trench;              // tunnel corridors only (also cuts the sea)
   Cutter farCut;              // the larger water alone, for the ground beyond 1.2 km
   EdgeGrid beachEdges, roadBridges, paths;   // paths: tag = ribbon half width with edging, cm
-  std::vector<int> landMainland;
   explicit World(const MapData& m, const RoadFootprint* made = nullptr) : map(m), roads(made ? *made : RoadFootprint(m)) {
     std::vector<const Way*> bareWays;
     for (const Way& w : m.ways) {
@@ -368,7 +366,7 @@ struct World {
           for (size_t i = 1; i < w.pts.size(); i++) roadBridges.add(w.pts[i - 1], w.pts[i], int(roadHalfWidth(w) * 10));
         continue;
       }
-      if (k == "land") { land.add(w.pts, w.get("pearl:mainland") == "yes"); landWays.push_back(&w); }
+      if (k == "land") land.add(w.pts, w.get("pearl:mainland") == "yes");
       else if (k == "beach") { beach.add(w.pts); for (size_t i = 0; i < w.pts.size(); i++) beachEdges.add(w.pts[i], w.pts[(i + 1) % w.pts.size()]); }
       else if (k == "building") buildings.add(w.pts);
       else if (k == "water") {

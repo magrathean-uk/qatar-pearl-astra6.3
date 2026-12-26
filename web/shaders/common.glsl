@@ -43,7 +43,3 @@ vec3 rayFor(vec2 uv){
     vec2 ndc=2.*uv-1.-jitter;
     return front.xyz+east.xyz*(east.w*ndc.x)+vertical.xyz*(vertical.w*ndc.y);
 }
-vec2 projectUV(vec3 p) {
-    float z=max(.001,dot(p,front.xyz));
-    return .5+.5*(vec2(dot(p,east.xyz)/east.w,dot(p,vertical.xyz)/vertical.w)/z+jitter);
-}

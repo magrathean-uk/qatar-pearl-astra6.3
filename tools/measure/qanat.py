@@ -1,5 +1,5 @@
 """Measure the camera and landmarks in a reconstructed segment of video 01."""
-import sys,json,pathlib as pl,numpy as np,math
+import sys,json,pathlib as pl,numpy as np
 root=pl.Path(sys.argv[1])
 paths=list(root.glob('path*.json'))
 for q in paths:print(q.name,len(json.loads(q.read_text())))

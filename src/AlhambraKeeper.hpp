@@ -312,7 +312,6 @@ struct Site {
     reason.clear();
   }
 
-  Vec3 toWorld(Vec3 l, float yaw = kYaw) const { return base + geo_detail::Rot(yaw, 0, 0)(l); }
   // Shoe contact centre (world, on the paving) for the left (0) and right (1) foot.
   Vec3 foot(int s) const { return Vec3{kStandX, ground, kStandZ} + geo_detail::Rot(kYaw, 0, 0)({kFootX[s], 0, kFootZ[s]}); }
   // Sleeve centre resting on the shade: azimuth a from east (+ south), elevation e, pressed slightly into the wool.

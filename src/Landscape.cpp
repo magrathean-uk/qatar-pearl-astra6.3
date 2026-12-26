@@ -300,7 +300,6 @@ struct Ctx {
     if (w.pathClear(p, 8.f, sidewalkOk) < pathM) return false;
     return true;
   }
-  float groundY(V2 p, float dflt) const { return w.land.edgeDist(p, 1.5f) < 0.6f ? dflt - 0.04f : dflt; }
 
   void add(Kind k, uint8_t var, V2 p, float y, float yaw, Vec3 sc, Color tint) { out.push_back({k, var, {p.x, y + crestLift(p), p.z}, yaw, sc, tint}); }
   bool zoneBlocked(V2 p) const {
@@ -630,8 +629,6 @@ struct Walker {
 // nearest antiparallel one-way carriageway on the left of travel: closest point and the clear gap between the two edges
 bool oppositeCarriageway(const Ctx& c, V2 p, V2 dir, int selfWay, V2& q, float& gap, int64_t& otherId) {
   float best = 1e9f; bool found = false; V2 left{dir.z, -dir.x};
-  float myHalf = 0;
-  for (const Seg& s : c.w.roads) { (void)s; break; }
   c.w.roadGrid.query(p, 38.f, [&](int i) {
     const Seg& s = c.w.roads[size_t(i)];
     if (s.way == selfWay || !(s.flags & 2) || (s.flags & 1) || (s.flags & 8)) return;
@@ -640,7 +637,6 @@ bool oppositeCarriageway(const Ctx& c, V2 p, V2 dir, int selfWay, V2& q, float& 
     if (d < 1.0f || dot2(v, left) < 0.8f * d) return;
     if (d < best) { best = d; q = cl; gap = d - s.half; otherId = c.w.map.ways[size_t(s.way)].id; found = true; }
   });
-  (void)myHalf;
   return found;
 }
 bool inKey1Window(const Ctx& c, V2 p) { float s, lat; return c.k1Local(p, s, lat) && s > -45 && s < 105 && std::fabs(lat) < 45; }
