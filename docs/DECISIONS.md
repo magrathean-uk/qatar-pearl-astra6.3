@@ -286,3 +286,5 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 2026-12-24 GMT | G: the minimum stays macOS 27. tools/build.sh passes 27.0 by default. Before, it took the version of the build Mac, so a build on macOS 27.3 would have refused to start on 27.0 to 27.2.
 2026-12-24 GMT | G: releases may be signed with a Developer ID. tools/build.sh does so, with the hardened runtime, notarisation and stapling, when PEARL_SIGN_IDENTITY and PEARL_NOTARY_PROFILE are both set. Without them it signs for local use as before, and test builds always do.
 2026-12-25 GMT | G: the game stays non-commercial. The positions and shapes measured from the Qatar Centre for GIS imagery, which states no licence, stay as they are. No permission has been sought. This has to be settled before the game is sold.
+
+26 Dec 2026 · The browser edition opens with an island explorer. A WebAssembly worker shares the existing C++23 city with the Metal app. WebGPU and WebGL 2 render from a free aerial camera or a street camera. Preserve the offline map and keep the optional drive available. See [Browser](Browser.md) and [Community sites](CommunitySites.md).

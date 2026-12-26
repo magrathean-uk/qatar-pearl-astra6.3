@@ -1,5 +1,7 @@
 # Playing The Pearl, Qatar
 
+The [browser edition](Browser.md) starts at the island explorer. This page covers the original driving mode.
+
 The simulator drops you on Street 201 in Qanat Quartier, facing the canal crossing. The engine draws the view from the car's current position. You can stop, change direction, leave the guided route and drive back through the same streets. Quick links: [Resume development on a fresh Mac](continuation/README.md), [realism plan](continuation/The-Pearl-realism-plan.pdf), [progress towards 95% road coverage](continuation/Coverage.md).
 
 ## First minute

@@ -1,5 +1,7 @@
 # Resume The Pearl, Qatar
 
+**26 December 2026** · [Browser edition](../Browser.md) · [Community buildings and villa roofs](../CommunitySites.md)
+
 **Bahriya · 14 December 2026** · [Visual plan](The-Pearl-realism-plan.pdf) · [Road coverage](Coverage.md) · [Reference footage](Footage.md) · [Mac game and 4K film](https://github.com/magrathean-uk/qatar-pearl-astra6.3/releases/tag/bahriya)
 
 Start with the first block of Street 201 in Qanat Quartier. The [design reference](../ref/Qanat-driver-mock.png) shows the intended view from the Land Cruiser. Keep the clear windscreen, narrow strip of dashboard and no HUD. The [actual opening view](baseline/k1.png) is the comparison baseline.

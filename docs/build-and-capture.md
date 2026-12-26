@@ -1,5 +1,7 @@
 # Building, capturing and checking
 
+For the **browser edition**, see [WebGPU build, capture and checks](Browser.md).
+
 ## Build on a Mac
 
 The ready-to-play bundle needs no developer tools. To rebuild from source use Xcode with the C++23 and Metal compilers available through `xcrun`. Since Xcode 26 the Metal compiler is a separate download: `xcodebuild -downloadComponent MetalToolchain`. From the source directory, unpack the lighting files once, then build the app.

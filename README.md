@@ -4,7 +4,7 @@
 
 <h1 align="center">The Pearl, Qatar</h1>
 
-<p align="center">Drive a large 4x4 through the streets of Doha's artificial island, by day or by night.</p>
+<p align="center">Explore The Pearl in your browser, from the whole island down to its canals, plazas and waterfronts.</p>
 
 <p align="center">
   <a href="https://github.com/magrathean-uk/qatar-pearl-astra6.3/releases">Releases</a> ·
@@ -12,12 +12,29 @@
   <a href="https://github.com/magrathean-uk/qatar-pearl-astra6.3/blob/main/assets/guide/Map.pdf">Driving map</a>
 </p>
 
-- Native **macOS** app for Apple silicon: a C++23 engine with a **Metal** renderer and no third-party engine.
-- Runs offline, with no account or network connection.
+## Explore in 3D
+
+Use Node.js 22 or 24 and a current browser with hardware acceleration.
+
+```sh
+npm ci
+npm start
+```
+
+Open [localhost:3000](http://localhost:3000/) and choose **Explore in 3D**.
+Drag to orbit, scroll to zoom and right-drag to pan. Choose one of 17 views,
+press **Tab** for the map or use the play button to tour the island.
+The **Drive** option takes you down to the street.
+
+- **WebGPU** with a WebGL 2 fallback. The original C++23 engine runs in a WebAssembly worker.
+- **Offline** after installation. Run `npm run pack` for a self-contained `build/The-Pearl.html` or `npm run build` for a static site in `build/web/`.
 - The road and building layout come from **OpenStreetMap** data covering 159.85 km of mapped centrelines.
 - Streets, architecture, vehicles, people and boats are built in C++ from the map and hand-authored models.
+- The [browser guide](docs/Browser.md) covers controls, deployment and rebuilding the engine. Some elevations, hidden façades and individual plots are estimated.
 
-## Documentation
+## Original macOS edition
+
+The native Apple silicon app uses Metal and shares its world with the browser.
 
 [Playing The Pearl, Qatar](docs/play.md) has the controls, the ten starts and the guided
 drives. [Building, capturing and checking](docs/build-and-capture.md) covers rebuilding the
