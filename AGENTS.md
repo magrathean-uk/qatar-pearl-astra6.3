@@ -1,9 +1,10 @@
 # The Pearl, Qatar
 
-A native macOS driving simulator for Apple silicon. A C++23 engine with a Metal renderer and no third-party engine builds the streets, buildings, vehicles, people and boats of The Pearl from OpenStreetMap data and hand-authored models. It runs offline, with no account.
+The browser island explorer and the native Apple silicon app share a C++23 world built from OpenStreetMap data and hand-authored models. Both run offline with no account. The browser uses WebAssembly, WebGPU and a WebGL 2 fallback. The Mac app uses Metal.
 
 ## Layout
 
+- `web/` contains the browser entry point, scene bridge, renderer, shaders, local engine assets and browser tests. See [the browser guide](docs/Browser.md).
 - `src/`: the engine. `Pearl.hpp` declares the shared types, `World.hpp` the build order of the layers, `App.mm` the app, input and captures, `Renderer.mm` and `Pearl.metal` the renderer, `Motion.cpp` with its `.inl` files the car and the traffic.
 - `tests/`: `check-*.sh` are portable checks. Most need only a C++23 compiler, some also need `python3`, and a few assume Linux (`timeout` and `ulimit -v`). `run-*.sh` repeat a group of checks or trace a drive by hand, and `run.sh` does not pick them up. `native-*.sh` need a Mac with Metal.
 - `tools/`: the app build, the native test runner, measurement drives, films, and the bakers for the lighting files.
@@ -20,6 +21,10 @@ A native macOS driving simulator for Apple silicon. A C++23 engine with a Metal 
 
 ## Build
 
+For the browser, use Node.js 22 or 24, `npm ci` and `npm start`. Run `npm run pack` to generate both the static site and the single-file build. After editing the portable world or bridge, rebuild the checked-in WebAssembly and mesh lighting with `npm run engine`. The normal browser build uses the tracked outputs.
+
+### Original macOS build
+
 Unpack the two compressed lighting files in each clone or worktree, and again with `gzip -dkf` when a pull changes them. The build stops if one is missing or out of date.
 
 ```sh
@@ -35,12 +40,13 @@ The build takes only tracked assets, so a new one needs `git add` first. The las
 
 Run commands from the repository root and choose the smallest check that covers the change.
 
+- Browser changes use `npm test`. For rendering or interaction changes, build with `npm run pack` and run `python3 web/tests/browser.py`. On a CPU adapter use `--swiftshader`.
 - Motion, first step: `bash tests/check-motion.sh`. It drives a synthetic city, so it cannot show a fault at a real junction.
 - Traffic or driving rules: also the check named after the rule, and a drive on the real map, such as `bash tests/check-drive.sh 75` or `bash tests/check-meet.sh`.
 - A layer or feature: `bash tests/check-<name>.sh`. Its note in `docs/` usually names the check.
 - Everything portable: `bash tests/run.sh`, on Linux. It is long. It compiles each engine file once per set of flags (`tests/cxx-shared.sh`), so do not edit `src/` while it runs. `-j 3` runs three checks at once, and names such as `motion map` run only those. It carries on after a failure, names what failed at the end and exits 1, which it always does because of the two known failures below. Any other name in that list is new.
 - Shell scripts: `bash -n <script>`, one file at a time, because `bash -n` reads only its first argument. There is no other linter or formatter. The Mac runs `tools/` and `tests/native-*.sh` with its own bash 3.2, which rejects some things that pass on Linux, such as a `case` inside `$( )`, `mapfile` and associative arrays.
-- GitHub: `.github/workflows/checks.yml` runs the script syntax check and a small part of the suite on every pull request and on `main`. A green result says nothing about the rest of the suite or the Mac.
+- GitHub runs browser packaging, engine and waterfront checks alongside shell syntax and a subset of the portable tests on pull requests and `main`. GPU and Mac verification are separate.
 - Mac: `bash tools/native-test.sh` is the quick lane, and `--all` is the release gate with every native fixture. Both need `CLEAN_DEV_BUILDS` set to a folder outside the repository. Do not run two at once: they share the GPU and some output folders. `docs/NativeChecks.md` has the details.
 
 `check-exitproof` and `check-exitrelease` are known to fail: the car covers 834 m of the required 900 m on a modified junction layout. Keep the limit. It records a real shortfall, and a looser one would hide the next.
@@ -49,8 +55,8 @@ Run commands from the repository root and choose the smallest check that covers 
 
 ## What must stay true
 
-- The engine stays native: C++23 and Metal, no third-party engine, no network, no account.
-- The view stays free of a HUD. `docs/ref/Qanat-driver-mock.png` is the approved driver view: clear windscreen, a narrow strip of dashboard.
+- Keep the native C++23 and Metal build and capture path intact. The browser compiles the shared city with Emscripten. Both editions must keep working without a third-party engine, network service or account.
+- Preserve the unobstructed driver view in `docs/ref/Qanat-driver-mock.png`. Keep browser controls separate from the rendered scene so users can hide them and captures remain clear.
 - Everything is deterministic for the same start, seed and input. No uninitialised state, no dependence on frame rate or on container order, and one random draw per statement, because C++ does not fix the order of function arguments. Captures and driving checks rely on it.
 - A new reserved UV range goes into `docs/CONTRACT.md` before it is used, because the shader reads some ranges as special materials.
 - Attribution stays complete. Map data is under the Open Database Licence 1.0, and `src/CoastData.hpp` is derived from it. A new source goes into `assets/guide/Credits.txt`. Do not add photographs or footage to the repository.

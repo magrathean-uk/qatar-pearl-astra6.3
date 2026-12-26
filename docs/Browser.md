@@ -24,10 +24,11 @@ Open [localhost:3000](http://localhost:3000/). Choose **Explore in 3D** for the 
 | Move between areas | [ and ] |
 | Return to the island overview | Home |
 | Open the map or pause | Tab or Escape |
+| Hide all controls | Z or **Hide controls** in the pause menu. Press Z again or tap the view to restore them. |
 | Change the light | Sun icon, N for night, H for haze, B for clear sky |
 | Save a photo or toggle recording | O or Y, where supported |
 
-The ten street starts also have aerial views. The seven additional views cover the whole island, Gewan, Marsa Arabia, Giardino Village, Floresta Gardens, Isola Dana and La Plage South. Use `?view=0` for the overview, `?view=1` for Qanat Quartier and `?view=3` for Porto Arabia. For street mode, use **Drive**, a guided route, or a shortcut such as `?start=1`.
+The ten street starts also have aerial views. The seven additional views cover the whole island, Gewan, Marsa Arabia, Giardino Village, Floresta Gardens, Isola Dana and La Plage South. Use `?view=0` for the overview, `?view=1` for Qanat Quartier and `?view=3` for Porto Arabia. For street mode, use **Drive**, a guided route, or a shortcut such as `?start=1`. Desktop street controls stay hidden until you move the pointer to the top edge.
 
 ## Distribution
 

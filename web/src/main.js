@@ -18,7 +18,7 @@ let playing=false,modal=null,returnTo=null,cancelMap;
 let stage='Island data',pct=3,device='',issue=null;
 let quality='auto',cap=60,camera=0,volume=.67,muted=false;
 let light=0,day=0,haze=false,clear=false;
-let pendingDrive,waiting=false,noticeTimer,hideTimer,initial=true;
+let pendingDrive,waiting=false,noticeTimer,hideTimer;
 const audio=new DrivingAudio(message=>engine.send(message));
 let trail=new Trail();
 const textHTML=text=>{
@@ -66,6 +66,12 @@ function peek() {
   hud.classList.remove('quiet');
   clearTimeout(hideTimer);
   hideTimer=setTimeout(()=>hud.classList.add('quiet'),2300);
+}
+function toggleControls() {
+  if(modal)resume();
+  hud.hidden=!hud.hidden;
+  $('toast').hidden=true;
+  if(!hud.hidden)peek();
 }
 function select(value,reveal=true) {
   const place=selected=destination(value);
@@ -142,7 +148,9 @@ function resume() {
   home.hidden=true;hud.hidden=false;playing=true;
   if(flight){flight.then=0;flight.lastStop=performance.now();}
   document.activeElement?.blur();
-  sound();capture.resume();engine.start();peek();
+  sound();capture.resume();engine.start();
+  if(flight)peek();
+  else hud.classList.add('quiet');
 }
 function close() {
   if(modal==='wait') {waiting=false;pendingDrive=null;}
@@ -236,10 +244,7 @@ function begin(place,route=null) {
   setCamera(camera);
   setLighting();
   resume();
-  if(initial && !matchMedia('(pointer: coarse)').matches) {
-    notify(route?'Steer or brake to take over   ·   Esc to pause':'W A S D to drive   ·   C for camera   ·   Esc to pause',3800);
-  }
-  initial=false;
+  $('toast').hidden=true;
 }
 function startTour(tour) {
   begin(tour.i===10?starts[2]:starts[tour.i],tour);
@@ -320,7 +325,7 @@ const help=[
   ['Look behind','X'],['Drone up · down · boost','R','F','Shift'],['Hands-free driving','P'],
   ['Recover on road','Delete'],['Restart drive','Shift','Delete'],['Previous journey','Backspace'],
   ['Island map · pause','Tab','Esc'],['District starts','1–9','0'],['Change sunlight · night','L','N'],
-  ['Marine haze · blue sky','H','B'],['Photo · record','O','Y'],['Sound','M']
+  ['Hide or show controls','Z'],['Marine haze · blue sky','H','B'],['Photo · record','O','Y'],['Sound','M']
 ];
 function options() {
   const r=engine.renderer;
@@ -360,7 +365,7 @@ function content(name) {
       <div class="menu">
         ${menuItem('map','map','Island map')}${menuItem('overview','focus','Entire island')}
         ${menuItem('weather',sky().icon,'Time & weather')}${menuItem('resetView','orbit','Reset view')}
-        ${menuItem('photo','camera','Save photo')}
+        ${menuItem('photo','camera','Save photo')}${menuItem('hideControls','view','Hide controls')}
         ${capture.supportsVideo?menuItem('video',capture.recording?'stop':'video',capture.recording?'Save recording':'Record flight'):''}
         ${menuItem('settings','sliders','Settings')}${menuItem('keys','key','Controls')}
         ${menuItem('drive','wheel','Drive here')}${menuItem('tours','route','Guided drives')}
@@ -379,7 +384,7 @@ function content(name) {
         ${stats.canReturn?menuItem('previous','back','Previous journey'):''}
         ${menuItem('weather',sky().icon,'Time & weather')}
         ${menuItem('view','view','Camera')}
-        ${menuItem('photo','camera','Save photo')}
+        ${menuItem('photo','camera','Save photo')}${menuItem('hideControls','view','Hide controls')}
         ${capture.supportsVideo?menuItem('video',capture.recording?'stop':'video',capture.recording?'Save recording':'Record drive'):''}
         ${menuItem('settings','sliders','Settings')}${menuItem('keys','key','Controls')}
       </div><div class="info"><button data-op="home">${icon('home')}Starting locations</button><button data-op="sound">${icon(muted?'mute':'sound')}${muted?'Sound off':'Sound on'}</button></div>`;
@@ -392,7 +397,7 @@ function content(name) {
       </button>`).join('')}</div>
       <p>Choose a hands-free drive. Steer, accelerate or brake to take over at any time.</p>`;
     case 'keys':return `${!playing||flight?'<h3>Explore in 3D</h3><p>Drag to orbit. Use the wheel or pinch to zoom. Right-drag or use two fingers to pan. Double-click or double-tap to move closer.</p><p>W A S D moves the focus. Arrow keys rotate and tilt. Space toggles orbit. Use [ and ] to change location, Home for the whole island and Tab to open the map. Press O to save a photo.</p>':''}
-      ${flight?'':'<h3>Driving</h3>'}<div class="legend">${(flight?help.slice(-3):help).map(([action,...keys])=>`<div class="row"><span>${action}</span><div class="keys">${keys.map(key=>'<kbd>'+key+'</kbd>').join('')}</div></div>`).join('')}</div>
+      ${flight?'':'<h3>Driving</h3>'}<div class="legend">${(flight?help.slice(-4):help).map(([action,...keys])=>`<div class="row"><span>${action}</span><div class="keys">${keys.map(key=>'<kbd>'+key+'</kbd>').join('')}</div></div>`).join('')}</div>
       <p class="fine">Use the on-screen pedals on touch devices. With a controller, steer on the left stick and look on the right. Use the right trigger for throttle and the left trigger to brake. A pulls the handbrake and B selects reverse.</p>`;
     case 'settings':return options();
     case 'weather':return `<div class="group weather">
@@ -454,6 +459,7 @@ function command(op,value) {
     case 'home':toMenu();break;
     case 'reload':location.reload();break;
     case 'resume':resume();break;
+    case 'hideControls':toggleControls();break;
     case 'apply':if(playing && !returnTo)resume();else close();break;
     case 'explore':explore(selected);break;
     case 'above':explore(destination({...stats,i:-1,title:current.title}));break;
@@ -540,6 +546,7 @@ function shortcut(e) {
     if(modal==='tours' && tours.some(t=>t.key===key))command('tour',key);
     else return false;
   } else if(key==='Enter' && !playing && !e.target.matches('button'))explore(selected);
+  else if(playing && key==='Z')toggleControls();
   else if(!playing && key==='ArrowRight')adjacent(1);
   else if(!playing && key==='ArrowLeft')adjacent(-1);
   else if(flight && key==='Home')command('overview');
@@ -569,7 +576,15 @@ document.addEventListener('click',e=>{
   else if(e.target===layer)close();
 });
 document.addEventListener('fullscreenchange',toolbar);
-document.addEventListener('pointermove',e=>{if(active() && !e.buttons)peek();});
+document.addEventListener('pointermove',e=>{
+  if(active() && !hud.hidden && !e.buttons && (flight || e.clientY<92))peek();
+});
+document.addEventListener('pointerdown',e=>{
+  if(active() && hud.hidden && e.target===canvas) {
+    toggleControls();
+    e.stopPropagation();
+  }
+},true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden && active())open('pause');});
 window.addEventListener('blur',()=>{if(active())open('pause');});
 window.addEventListener('pagehide',()=>capture.stop());
