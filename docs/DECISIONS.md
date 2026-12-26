@@ -290,3 +290,5 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 26 Dec 2026 · The browser edition opens with an island explorer. A WebAssembly worker shares the existing C++23 city with the Metal app. WebGPU and WebGL 2 render from a free aerial camera or a street camera. Preserve the offline map and keep the optional drive available. See [Browser](Browser.md) and [Community sites](CommunitySites.md).
 
 26 Dec 2026 · Keep the visual-only villas on Gewan and the southern coves in the browser landmark pass. Preserve the distinction between a landmark's aerial focus and its road approach. A two-way street selected by name has a reversible street pin.
+
+26 Dec 2026 · G: every dependency and toolchain pin moves to the newest stable release, not the LTS one. Node.js 26.15.1 is the minimum, CI runs on Ubuntu 26.04, the browser engine is built with Emscripten 7.0.5, and the survey tools use Python 3.15. The vision tools stay at their old versions, because G decided on the same day to remove them.
