@@ -292,3 +292,5 @@ D10 | 15:37 GMT | Traffic and collision fixtures identified a forced tight exit 
 26 Dec 2026 · Keep the visual-only villas on Gewan and the southern coves in the browser landmark pass. Preserve the distinction between a landmark's aerial focus and its road approach. A two-way street selected by name has a reversible street pin.
 
 26 Dec 2026 · G: every dependency and toolchain pin moves to the newest stable release, not the LTS one. Node.js 26.15.1 is the minimum, CI runs on Ubuntu 26.04, the browser engine is built with Emscripten 7.0.5, and the survey tools use Python 3.15. The vision tools stay at their old versions, because G decided on the same day to remove them.
+
+26 Dec 2026 · G: remove the vision tools (`tools/vision`), which compared game pictures with film pictures by means of SegFormer and Depth Anything 3. The simulator never used them, their model licences are non-commercial, and their package lists caused every open security alert of this repository. The measured results stay in [Vision](Vision.md), which names the commit that holds the tools. This replaces the last sentence of the entry above.
