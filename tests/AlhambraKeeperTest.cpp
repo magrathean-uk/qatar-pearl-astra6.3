@@ -56,20 +56,6 @@ struct Face {
     if (s < -1e-5f || t < -1e-5f || s + t > 1.00001f) return -100;
     return a.y + s * u.y + t * v.y;
   }
-  // Segment p..q against the triangle (Moller-Trumbore); parameter or -1.
-  float hit(Vec3 p, Vec3 q) const {
-    Vec3 d = q - p, e1 = b - a, e2 = c - a, h = cross(d, e2);
-    float det = dot(e1, h);
-    if (std::abs(det) < 1e-10f) return -1;
-    Vec3 s = p - a;
-    float u = dot(s, h) / det;
-    if (u < 0 || u > 1) return -1;
-    Vec3 k = cross(s, e1);
-    float v = dot(d, k) / det;
-    if (v < 0 || u + v > 1) return -1;
-    float t = dot(e2, k) / det;
-    return t > 0 && t < 1 ? t : -1;
-  }
 };
 // Static triangles of a range of placements touching an axis-aligned region.
 std::vector<Face> gather(const Scene& sc, size_t from, size_t to, Vec3 lo, Vec3 hi) {

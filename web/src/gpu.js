@@ -317,7 +317,6 @@ export class GPU {
     }
     const probes=nearestProbes(this.points,eye,u.subarray(cabinOffset+16,cabinOffset+32));
     for(let j=0;j<4;j++)u.set(probes.subarray(j*3,j*3+3),(45+j)*4);
-    u[118]=0;
     u[119]=new Uint32Array(header.buffer,header.byteOffset+248*4,1)[0];
     u.set(header.subarray(108,248),97*4);
     u.set(header.subarray(276,664),142*4);

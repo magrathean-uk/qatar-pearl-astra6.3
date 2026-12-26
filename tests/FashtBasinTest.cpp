@@ -87,11 +87,9 @@ int main(int argc, char** argv) {
   }
   CHECK(bytes == st.bytes, "stats bytes %zu vs meshes %zu", st.bytes, bytes);
 
-  std::set<uint32_t> used;
   std::map<uint32_t, int> uses;
   float worst = 1, minY = 1e9f, maxR = 0;
   size_t paint = 0, flatAtGrass = 0;
-  std::vector<Vec3> sprayBases;
   for (const Instance& in : scene.objects) {
     CHECK(in.mesh < scene.meshes.size(), "instance mesh %u", in.mesh);
     if (uses[in.mesh]++) continue;  // geometry checks once per mesh (first placement)

@@ -65,10 +65,6 @@ struct Face {
 // Broad phase. Refine against the triangles themselves at angled kerbs.
 struct Box {
   Vec3 lo{1e6f,1e6f,1e6f},hi=-lo;
-  void add(Vec3 p) {
-    lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
-    hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
-  }
   bool touches(const Face& f) const {
     Vec3 centre=(lo+hi)*.5f,e=(hi-lo)*.5f;
     Vec3 a=f.a-centre,b=f.b-centre,c=f.c-centre;

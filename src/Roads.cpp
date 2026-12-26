@@ -355,7 +355,6 @@ struct Builder {
   RoadsStats st;
   std::vector<malazborder::Bank> malazBanks;
   Sink malazKerbs{kChunk,0,malazborder::reach,{}};
-  std::vector<std::vector<Vec3>> trenchRings;
   verge201::Park park = verge201::load(map);  // Street 201 park verge (Street201Verge.hpp)
   verge201::Grade grade{map};
   verge201::DrivewayTurf opening{map,grade};
@@ -2397,7 +2396,6 @@ struct Builder {
         if (kind == 0 && kerb && wayRight && (r.w->id == abraj::street100 || r.w->id == abraj::safliya)
             && ((v.p.x > -1981 && v.p.x < -1886) || (v.p.x > -1720 && v.p.x < -1565))) pave = .16f;
         float hTop = kind == 2 ? (coveredBox(v) ? lusail::soffit(r.w->id,v.p.y) : 0.9f) : (kind == 1 ? v.hw : 0.f);
-        if (kind == 2) trenchPts.push_back(e);
         er.push_back({e, n, pave, kerb, kind, along, hTop, r.rank <= 3});
         er.back().gore = gap; er.back().goreY = gy; er.back().goreSeg = gseg; er.back().s = v.a; er.back().road = v.road;
       }
@@ -2674,7 +2672,6 @@ struct Builder {
     }
     emitMarkings(ci, tv, loop);
   }
-  std::vector<Vec3> trenchPts;
   std::vector<veneziarail::Place> venPiers, venBays;  // Corso Venezia canal bridge rail placements
   std::map<std::pair<int64_t, int64_t>, float> goreLog;
 

@@ -18,7 +18,6 @@ int failures = 0;
 void check(bool ok, const char* what, Vec3 p = {}, float v = 0) {
     if (!ok && ++failures < 40) std::fprintf(stderr, "FAIL %s at %.3f %.3f %.3f (%.4f)\n", what, p.x, p.y, p.z, v);
 }
-constexpr float pi = 3.14159265358979f;
 float flat(Vec3 a, Vec3 b) { return std::hypot(a.x - b.x, a.z - b.z); }
 
 struct Box {

@@ -37,7 +37,7 @@ namespace pearl::abrajscape {
 inline constexpr float x0 = -2090.f, x1 = -1551.f;
 // Kerb heights (Roads entranceEdges): grass is 0.115 m above the road on the Al Safliya / Street 100 side and 0.135 m
 // on the main-route side of the planted median; 0.13 m across the centre island; 0.114 m on the Street 100 verges.
-inline constexpr float kerbStreet = .115f, kerbMain = .135f, kerbCentre = .13f, kerbVerge = .114f;
+inline constexpr float kerbStreet = .115f, kerbMain = .135f, kerbCentre = .13f;
 // Lateral sites in metres from the median kerb line (abraj::medianEdge distance).
 inline constexpr float lampD = .80f, ribbonD = .98f, hedgeD = 1.85f, hedgeW = 1.10f, hedgeH = 1.0f;
 inline constexpr float lampBay = 32.f;       // e3196: one double lamp per bay, palms and cones between

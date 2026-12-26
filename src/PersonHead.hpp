@@ -57,7 +57,6 @@ inline Vec3 normalAt(float th, float ph) {
   Vec3 n = cross(a, b); if (std::fabs(std::cos(ph)) < 1e-3f) n = dirOf(th, ph);
   n = unit(n); if (dot(n, dirOf(th, ph)) < 0) n = -n; return n;
 }
-inline void angles(Vec3 q, float& th, float& ph) { Vec3 d = unit(q); th = std::atan2(d.x, -d.z); ph = std::asin(std::clamp(d.y, -1.f, 1.f)); }
 // Point on the face whose x and y (base frame) are given, its outward normal; the surface is star shaped so this converges.
 inline Vec3 front(float x, float y, Vec3* n = nullptr) {
   float th = std::asin(std::clamp(x / A, -0.99f, 0.99f)), ph = std::asin(std::clamp(y / B, -0.99f, 0.99f));

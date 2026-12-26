@@ -20,7 +20,7 @@ namespace wc = kit::wc;
 // ---- registration (docs/TeatroFrontage.md, adopted apron geometry) ----
 // The refitted east wall: x = -644.55 + (z + 634.45) * 1.43 / 41.71. Pier centre z -628.10, half width 0.26.
 // The graded apron rises evenly from the west edge of Corso Venezia (half width 3.1) to the 0.17 m thresholds.
-constexpr float kPierZ = -628.10f, kPierHalf = .26f, kThreshold = .17f, kHalfWidth = 3.1f;
+constexpr float kPierZ = -628.10f, kThreshold = .17f, kHalfWidth = 3.1f;
 constexpr float kResidentZ1 = -628.36f, kPublicZ0 = -627.84f;  // the two clear apertures either side of the pier
 constexpr float kStandX = -643.75f;                             // just in front of the pier, east is the road
 constexpr float kYaw = .40f;                                    // body faces north-north-east, up the arriving lane
