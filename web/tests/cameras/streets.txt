@@ -1,0 +1,7 @@
+# Paired driver tests. Use --seconds 60 and a fresh simulation for each pose.
+# The Street 201 opening is the archived q290 approach on key 1. The
+# southbound lane returns from above q318. Eastbound follows the 0 start.
+201-north.png --pose -386.56 -753.32 13.31 --demo --vfov 50 --sun .878 .413 -.219
+201-south.png --pose -296.926 -949.441 -141.679 --demo --vfov 50 --sun .878 .413 -.219
+safliya-east.png --pose -2110 -310 106 --demo --vfov 50 --sun .878 .413 -.219
+safliya-west.png --pose -1690.370 -247.740 -77.510 --demo --vfov 50 --sun .878 .413 -.219

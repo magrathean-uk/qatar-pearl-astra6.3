@@ -54,6 +54,16 @@ class Motion {
   Pose spawnNear(Vec3 approximate, float bearing) const; // lane centre, heading with the road, on the right lane
   bool onRoad(Vec3) const;
   Controls autopilot() const;                      // call once per frame; keeps small route memory
+  // Read-only trace of the most recent steering decision. A connector
+  // records its incoming and outgoing lanes even when roads overlap.
+  struct PilotPath {
+    struct Lane { int way = -1, edge = -1, lane = -1; bool reverse = false; };
+    Lane from, to;                                 // way is an index into the original MapData
+    int path = -1;
+    float along = 0, length = 0, distance = 0, height = 0;
+    bool connector = false, terminal = false;
+  };
+  PilotPath pilotPath() const;
 
   // Extras for integration (all optional).
   const std::vector<TrafficCar>& parked() const;   // deterministic parked cars (static, also collide with the player)

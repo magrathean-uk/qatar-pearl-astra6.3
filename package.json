@@ -1,0 +1,24 @@
+{
+  "name": "the-pearl-qatar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "engine": "make -f web/Makefile -j3",
+    "lighting": "make -f web/Lighting.mk lighting",
+    "build": "node web/build.mjs",
+    "dev": "node web/serve.mjs --dev",
+    "start": "node web/serve.mjs",
+    "test": "node --test web/tests/*.test.mjs",
+    "pack": "node web/standalone.mjs"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@fontsource/bodoni-moda": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "sharp": "^0.35.6"
+  }
+}

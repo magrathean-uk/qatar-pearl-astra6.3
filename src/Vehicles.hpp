@@ -57,6 +57,9 @@ struct WheelGround {
   float (*height)(const void* ctx, Vec3 p, float hintY) = nullptr;
   const void* ctx = nullptr;
   float reach = 60.f;      // metres from the camera for traffic; never beyond the LOD start
+  // Optional, parallel to Frame::dynamic through the last vehicle. Zero
+  // indicates a part without a stable identity for temporal reprojection.
+  std::vector<uint32_t>* motionParts = nullptr;
 };
 // Adapter for any object with groundHeight(Vec3, float) const (Motion), without linking it here.
 template <class Q> WheelGround groundOf(const Q& q, float reach = 60.f) {

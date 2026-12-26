@@ -8,3 +8,5 @@ __pycache__/
 /build/
 /assets/ambient/groundlight.pgl
 /assets/sky/probes.prb
+
+/node_modules/

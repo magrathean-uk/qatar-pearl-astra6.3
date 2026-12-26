@@ -338,6 +338,10 @@ void checkEdges(const Scene& scene,const MapData& map) {
         auto kind=w.get("pearl");
         if (!w.closed || w.pts.size()<3 || (kind!="building" && kind!="skyline" && kind!="buildingpart") || reserved(w.id)) continue;
         Body b{&w,buildingMinHeight(w),buildingHeight(w),1e9f,-1e9f,1e9f,-1e9f};
+        // The garden centre's net house replaces the map's generic 10 m
+        // building. Test all 26 spans up to the top cable, and also verify
+        // that the old villa walls above the canopy really disappeared.
+        if (w.id==1041618363 && w.get("craft")=="gardener") b.top=3.66f;
         for (Vec3 p:w.pts) {b.x0=std::min(b.x0,p.x); b.x1=std::max(b.x1,p.x); b.z0=std::min(b.z0,p.z); b.z1=std::max(b.z1,p.z);}
         bodies.push_back(b);
     }
@@ -359,6 +363,10 @@ void checkEdges(const Scene& scene,const MapData& map) {
             std::vector<float> levels{b.base+std::min(1.2f,span*.5f)};
             if (span>52) levels.insert(levels.end(),{b.base+7,b.base+10.5f});
             else if (span>3) levels.push_back(b.base+span*.4f);
+            if (b.way->id==1041618363 && b.top==3.66f) {
+                levels.insert(levels.end(),{.21f,3.52f});
+                require(walls.count(a+line*.5f+Vec3{0,4,0},out,.3f,.3f)==0,"villa wall over shade house");
+            }
             // Just above a lower neighbour, where a wall hidden to the wrong height would leave a gap.
             Vec3 beside=a+line*.5f+out*.25f;
             for (const Body* o:near)

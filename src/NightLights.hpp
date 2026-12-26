@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <set>
+#include <utility>
 #include <vector>
 
 namespace pearl::render {
@@ -129,10 +130,10 @@ struct NightLights {
 };
 
 // Build once for the static scene. There is no per-frame or camera state.
-inline NightLights collectNightLights(const Scene& scene) {
+inline NightLights indexNightLights(std::vector<NightEmitter> emitters) {
     using night_detail::cellMetres;
     NightLights result;
-    night_detail::collect(scene, result.emitters);
+    result.emitters=std::move(emitters);
     if (result.emitters.empty()) return result;
 
     auto box = night_detail::coverage(result.emitters.front().centre);
@@ -187,6 +188,12 @@ inline NightLights collectNightLights(const Scene& scene) {
     result.indices.resize(grid.indexCount);
     visit([&](NightRange& range, RenderUInt id) { result.indices[range.first+range.count++] = id; });
     return result;
+}
+
+inline NightLights collectNightLights(const Scene& scene) {
+    std::vector<NightEmitter> emitters;
+    night_detail::collect(scene, emitters);
+    return indexNightLights(std::move(emitters));
 }
 
 } // namespace pearl::render

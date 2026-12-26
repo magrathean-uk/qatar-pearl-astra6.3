@@ -393,6 +393,8 @@ struct Segment {
     Vec3 at(float run,float y=0,float offset=0) const {return a+along*run+up*y+out*offset;}
 };
 
+#include "CommunitySites.inl"
+
 struct Front {
     Bay kind;
     float weight;
@@ -1331,6 +1333,7 @@ void roof(Library& lib,const Site& s,const Ring& ring,Vec3 centre,bool split,boo
 void populate(Scene& scene,const MapData& map) {
     const size_t packFrom=scene.meshes.size(); // DistrictPack hook
     Library lib(scene);
+    community::Kit local(lib);
     venezia::Kit veneziaKit{scene,storeVariants<3>};
     const Way* teatro=teatrofront::fit(map);
     const Way* nobiliCourt=nobilicourt::fit(map);
@@ -1370,11 +1373,26 @@ void populate(Scene& scene,const MapData& map) {
     giardinorow::Kit giardinoRow(scene,storeVariants<2>);
     giardinopair::Kit giardinoPair(scene,storeVariants<2>);
     giardinobend::Kit giardinoBend(scene,storeVariants<2>);
+    const auto matches=[&](int64_t id,community::Use expected) {
+        const auto found=groups.find(id);
+        if (found==groups.end() || found->second.count!=1) return false;
+        const Way& way=*found->second.largest;
+        auto ring=Geo::cleanRing(way.pts);
+        Vec3 centre{};
+        for (auto p:ring) centre+=p;
+        centre=centre/float(ring.size());
+        return community::fit(way,ring,centre,Site(way,centre),true)==expected;
+    };
+    const bool fanar=matches(community::hall,community::Use::Hall) &&
+                     matches(community::tower,community::Use::Minaret);
     florestarow::Kit florestaRow(scene,storeVariants<2>);
     const driveways::Kit<Segment> drives(lib,map,storeVariants<2>);
     arrivals::Kit<Segment> viva(scene,storeVariants<2>);
     vivaarcade::Kit vivaArcade(scene,storeVariants<3>);
     for (const Way& w:map.ways) if (owned(w)) {
+#ifdef PEARL_DISTRICT_REVIEW
+        ReviewSite review(w,lib);
+#endif
         if (medinaGalleries.replaces(w)) continue;
         Ring ring=Geo::cleanRing(w.pts);
         passage.join(w.id,ring);
@@ -1418,6 +1436,20 @@ void populate(Scene& scene,const MapData& map) {
         site.elevenEnd=group.count==1 && eleven::fits(w,ring);
         const auto plot=group.count==1?venezia::fit(w,ring):venezia::Plot::Other;
         if (plot==venezia::Plot::Teatro) site.top=venezia::high;
+        using community::Use;
+        const auto use=group.count==1?community::fit(w,ring,centre,site,fanar):Use::Ordinary;
+#ifdef PEARL_DISTRICT_REVIEW
+        review.site(site);
+        if (use!=Use::Ordinary) review.special(int(use));
+#endif
+        switch (use) {
+            case Use::Minaret: local.minaret(ring,centre); continue;
+            case Use::Hall: local.mosque(ring,centre); continue;
+            case Use::Club: local.club(ring,centre); continue;
+            case Use::Nursery: local.nursery(ring,centre); continue;
+            case Use::Court: case Use::Station: local.utility(ring,centre,use==Use::Court); continue;
+            default: break;
+        }
         if (group.count==1 && w.id==showroom::plot)
             showroom::build(scene,map,w,ring,storeVariants<2>);
         if (&w==passage.gate) {
@@ -1520,7 +1552,9 @@ void populate(Scene& scene,const MapData& map) {
             else if (site.tower()) towerWall(lib,site,e,Segment(upper[j],upper[(j+1)%ring.size()]),seed,hiddenTo,arrival.at(j));
             else streetWall(lib,site,e,seed,ring,plan,surveyFront(site,ring,j));
         }
-        if (!covered && plot==venezia::Plot::Teatro) {
+        if (!covered && use==Use::Terrace) {
+            local.terrace(ring,centre,site.top);
+        } else if (!covered && plot==venezia::Plot::Teatro) {
             // The surveyed roofline over the terrace has no chimney stacks.
             tiledRoof(lib.block(centre),upper,site.top,umber);
         } else if (!covered && site.residence) {

@@ -15,6 +15,7 @@
 #include "ParkingSupport.hpp"
 #include "TeatroSite.hpp"
 #include "NobiliCourtFit.hpp"
+#include "PodiumGround.hpp"
 #include "ShortCrossing.hpp"
 #include "TurnStand.hpp"
 #include "ShoulderLock.hpp"
@@ -131,13 +132,20 @@ inline bool satObb(const Obb& a, const Obb& b, V2& n, float& depth) {
   n = bn; depth = best; return true;
 }
 
-struct Solid { V2 a, b, n; bool two = false; };
-inline bool satSeg(const Obb& o, const Solid& s, V2& n, float& depth) {
+struct Solid { V2 a, b, n; bool two = false, arcade = false; };
+inline bool satSeg(const Obb& o, const Solid& s, V2& n, float& depth, bool reserveInterior = false) {
   V2 N = s.n;
   float e = o.hl * std::fabs(dot(o.f, N)) + o.hw * std::fabs(dot(o.r, N));
   float c = dot(o.c, N), p = dot(s.a, N), minR = c - e, maxR = c + e;
   float best; V2 bn;
-  if (!s.two) { if (minR >= p) return false; best = p - minR; bn = N; }
+  // A one-sided edge specifies the allowed direction of response, not
+  // an infinite half-plane. A body completely behind a long diagonal
+  // bank on the opposite shore can overlap both of the car axes.
+  // Keep the conservative interior test for siting parked vehicles.
+  if (!s.two) {
+    if (minR >= p || (!reserveInterior && maxR <= p)) return false;
+    best = p - minR; bn = N;
+  }
   else {
     if (minR >= p || maxR <= p) return false;
     if (c >= p) { best = p - minR; bn = N; } else { best = maxR - p; bn = -N; }
@@ -158,7 +166,7 @@ inline bool satSeg(const Obb& o, const Solid& s, V2& n, float& depth) {
 struct Edge {
   int way = -1; std::vector<V2> pts; std::vector<float> h, cum; float len = 0;
   int from = -1, to = -1, rev = -1, nLanes = 1; float lw = 3, half = 3, speed = 10; int rank = 5; bool ring = false, oneway = false, aisle = false;
-  bool bridge = false, canal = false;
+  bool bridge = false, canal = false, restricted = false;
   int8_t medina = -1;  // incoming way at the Street 181 signals
   int loopSlots = 0;  // public one-way turning loop split by driveways, shared across its links
   int minor = 0;  // 0 public road, 1 private or plain service, 2 driveway / parking aisle / track
@@ -294,6 +302,8 @@ struct Motion::Impl {
     uint32_t waitingFor = 0;
     int follow = -1;
     float backLeft = 0;  // metres still to back off a nose-to-nose lock (unlockBack)
+    bool holdTurnYaw = false; // hold the backed-in angle until the car moves again
+    float turnOrigin = -1;  // initial station of a checked stopped turn (StoppedTurn.inl)
     float creepLeft = 0;  // metres still to crawl forward out of a waiting driver's turn (BendRelief.inl)
     float giveWay = 0;
     float stoppedFor = 0;
@@ -476,7 +486,8 @@ struct Motion::Impl {
     edges.clear(); paths.clear(); segRefs.clear(); pathGrid.clear(); rsegs.clear(); roadGrid.clear(); solids.clear(); solidGrid.clear();
     parkedPub.clear(); parkedObb.clear(); parkGrid.clear(); lanePaths.clear(); nodeId.clear(); nodePos.clear(); cars.clear(); passHolds.clear(); backMarks.clear();
     laneFits = connFits = islandCuts = 0;
-    buildRoads(map); buildSolids(map); finishRoutes(); buildParked(map);
+    buildRoads(map); buildSolids(map); finishRoutes(map); buildParked(map);
+    buildMedinaGuides(map);
     buildMedinaRoutes();
     standTower();
     fixtures.clear(); fixGrid.clear(); fixMaxR = 0; fixStats = FixtureStats();
@@ -552,7 +563,13 @@ struct Motion::Impl {
           e.pts = g; e.h = hh; if (!fwd) { std::reverse(e.pts.begin(), e.pts.end()); std::reverse(e.h.begin(), e.h.end()); }
           e.from = fwd ? fa : fb; e.to = fwd ? fb : fa;
           e.nLanes = lanesPerDirection(w); e.lw = laneWidth(w); e.half = roadHalfWidth(w); e.speed = speedLimit(w); e.rank = roadRank(w);
-          e.ring = isRoundabout(w); e.oneway = one; e.aisle = w.get("service") == "parking_aisle"; e.minor = routeClass(w); e.bridge = isBridge(w);
+          e.ring = isRoundabout(w); e.oneway = one; e.aisle = w.get("service") == "parking_aisle"; e.bridge = isBridge(w);
+          const auto access = vehicleAccess(w);
+          e.restricted = access == "private" || access == "no" || access == "delivery";
+          // A customer forecourt can be the only legal turnaround at a
+          // street end (Al Safliya, docs/ReturnExit.md). Prefer through
+          // streets, but allow the driver to follow that loop back out.
+          e.minor = routeClass(w, e.restricted || access == "customers");
           e.canal = canaldeck::crossing(w) || canaldeck::sideRoad(w);
           if (r.closed && one && !e.ring && !e.minor && runs.size() > 1)
             e.loopSlots = std::max(1, int(total / 17.0f));
@@ -581,9 +598,9 @@ struct Motion::Impl {
   }
   // After buildSolids: the lanes are fitted clear of the walls the car collides with, then the junction connectors are
   // laid between the fitted lanes (docs/RouteClearance.md).
-  void finishRoutes() {
+  void finishRoutes(const MapData& map) {
     fitLanes();
-    buildConnectors();
+    buildConnectors(map);
     buildMainNet(); buildRings();
     for (int pi = 0; pi < int(paths.size()); pi++)
       for (int i = 0; i + 1 < int(paths[pi].pts.size()); i++) { pathGrid.addSeg(int(segRefs.size()), paths[pi].pts[i], paths[pi].pts[i + 1]); segRefs.push_back({pi, i}); }
@@ -600,16 +617,27 @@ struct Motion::Impl {
   // driver steers the rear axle (LB behind the centre) along the lane, so the body runs from LB - HL behind to
   // LB + HL ahead of the lane point on the lane tangent: on a bend the nose swings outside the lane (about 0.9 m on
   // the 8 m Abraj ring), which is where the full chassis meets a wall.
-  float wallShift(V2 p, V2 t) const {
+  float wallShift(V2 p, V2 t, float gap = kWallGap, bool* arcade = nullptr) const {
     std::vector<int> q; solidGrid.query(p + t * LB, HL + 2.5f, q);
-    V2 n = perp(t); float need = HW + kWallGap, moveL = 0, moveR = 0;
+    V2 n = perp(t); float need = HW + gap, moveL = 0, moveR = 0;
+    const Obb body = {p + t * LB, t, n, HL, need};
     for (int i : q) {
       const Solid& s = solids[i]; float u; segDist(p, s.a, s.b, &u);
+      // Beside a splayed wall, the closest point to the rear axle can
+      // be clear while the front corner strikes the wall. Project the
+      // whole car's clearance demand onto the lane's lateral axis too.
+      V2 axis; float depth;
+      if (gap > kWallGap && satSeg(body, s, axis, depth)) {
+        float side = dot(n, axis);
+        if (side > 0.6f) moveR = std::max(moveR, depth / side);
+        if (side < -0.6f) moveL = std::max(moveL, -depth / side);
+      }
       V2 c = s.a + (s.b - s.a) * u, r = c - p;
       float lon = dot(r, t);
       if (lon < LB - HL - 0.5f || lon > LB + HL + 0.8f) continue;  // bumpers, plus a step of heading lag
       float lat = dot(r, n);
       if (std::fabs(lat) >= need) continue;
+      if (arcade && s.arcade) *arcade = true;
       if (lat >= 0) moveL = std::max(moveL, need - lat); else moveR = std::max(moveR, need + lat);
     }
     return moveR - moveL;
@@ -620,17 +648,26 @@ struct Motion::Impl {
       Path& L = paths[pi]; const Edge& e = edges[L.edge];
       int n = std::max(2, int(std::ceil(L.len / kFitStep)) + 1);
       std::vector<Smp> sm(n); std::vector<float> raw(n, 0), d(n);
-      bool any = false;
+      bool any = false, pinched = false;
       // the body stays on its own carriageway; a two-way lane keeps its body and 0.25 m out of the oncoming half, so
       // two lanes shifted towards each other still pass with half a metre between the bodies
       float hi = std::max(e.half - HW - 0.1f, L.off), lo = e.oneway ? std::min(-hi, L.off) : std::min(HW + 0.25f, L.off);
       for (int i = 0; i < n; i++) {
         d[i] = L.len * float(i) / float(n - 1); sm[i] = sampleAt(L, d[i]);
         if (std::fabs(sm[i].h) > 1.0f) continue;  // deck or trench: the ground walls are another level
-        raw[i] = clampf(wallShift(sm[i].p, sm[i].t), lo - L.off, hi - L.off);
+        bool arcade = false;
+        raw[i] = clampf(wallShift(sm[i].p, sm[i].t, kWallGap, &arcade), lo - L.off, hi - L.off);
         any |= std::fabs(raw[i]) > 0.02f;
+        pinched |= arcade && std::fabs(raw[i]) > .22f && sm[i].k > .046f;
       }
       if (!any) continue;
+      if (pinched) {
+        // A row of alternating returns or arcade piers on a tight bend
+        // needs extra tracking reserve. Keep the same lateral lane limits.
+        for (int i=0; i<n; ++i) if (std::fabs(sm[i].h)<=1.f)
+          raw[i] = clampf(wallShift(sm[i].p, sm[i].t, .5f), lo-L.off, hi-L.off);
+        L.previewTrim=LB;
+      }
       std::vector<V2> pts(n); std::vector<float> hh(n);
       for (int i = 0; i < n; i++) {
         float s = 0;
@@ -659,7 +696,7 @@ struct Motion::Impl {
     }
   }
 
-  void buildConnectors() {
+  void buildConnectors(const MapData& map) {
     std::vector<std::vector<int>> inE(nodePos.size()), outE(nodePos.size());
     for (int i = 0; i < int(edges.size()); i++) { outE[edges[i].from].push_back(i); inE[edges[i].to].push_back(i); }
     std::vector<std::vector<int>> nodeConns(nodePos.size());
@@ -695,7 +732,20 @@ struct Motion::Impl {
           if (turn < -0.6f) { if (i != 0) continue; j = 0; }
           else if (turn > 0.6f) { if (iR != 0) continue; j = B.nLanes - 1; }
           else { j = B.nLanes - 1 - std::min(iR, B.nLanes - 1); }
-          makeConnector(nd, A.lane[i], B.lane[j], turn, nodeConns[nd]);
+          // The three through lanes at the Al Safliya split continue on
+          // the right of the new fourth lane. Blend their half-lane shift
+          // over the paved flare (LaneFlare.hpp). The ordinary 0.8 m cut
+          // on each side steers the rear corner into the next traffic lane.
+          const bool coast = A.nLanes == 3 && B.nLanes == 4 && A.oneway && B.oneway &&
+              map.ways[A.way].id == 563391870 && map.ways[B.way].id == 563391876 &&
+              std::fabs(turn) < .1f && j == i+1;
+          // At Viva Bahriya the opposing carriageways pinch down to a
+          // two-way road. Ease both centre lines around the median nose.
+          const bool viva = A.nLanes == 1 && B.nLanes == 1 &&
+              ((map.ways[A.way].id == 911474331 && map.ways[B.way].id == 251389616) ||
+               (map.ways[A.way].id == 251389616 && map.ways[B.way].id == 911474330));
+          makeConnector(nd, A.lane[i], B.lane[j], turn, nodeConns[nd],
+                        coast ? Transition::Coast : viva ? Transition::Viva : Transition::Ordinary);
         }
       }
       // A lane barred from every turn here (the left lane of a one-way whose only exit is a right turn into a
@@ -740,15 +790,20 @@ struct Motion::Impl {
     }
   }
 
+  static std::string vehicleAccess(const Way& w) {
+    // The more specific vehicle tag overrides the general access tag.
+    std::string access = w.get("motor_vehicle");
+    if (access.empty()) access = w.get("vehicle");
+    if (access.empty()) access = w.get("access");
+    return access;
+  }
   // How far a way is from a public through road: private compounds, driveways and aisles rank below streets.
-  static int routeClass(const Way& w) {
-    std::string hw = w.get("highway"), sv = w.get("service"), ac = w.get("access"), mv = w.get("motor_vehicle");
-    if (mv.empty()) mv = w.get("vehicle");
+  static int routeClass(const Way& w, bool restricted) {
+    std::string hw = w.get("highway"), sv = w.get("service");
     int c = 0;
     if (hw == "service") c = (sv == "driveway" || sv == "parking_aisle" || sv == "drive-through" || sv == "emergency_access") ? 2 : 1;
     if (hw == "track") c = 2;
-    auto closed = [](const std::string& a) { return a == "private" || a == "no" || a == "customers" || a == "delivery"; };
-    if (closed(ac) || closed(mv)) c = std::max(c, 1);
+    if (restricted) c = std::max(c, 1);
     return c;
   }
   // Lane paths from which the car can keep driving indefinitely (Kosaraju, iterative). Dead-end spurs and the
@@ -871,12 +926,16 @@ struct Motion::Impl {
   static constexpr float kInside = 0.5f;  // connector centreline at least this far inside a carriageway edge
   int laneFits = 0, connFits = 0;          // diagnostics: lanes shifted off walls, connectors reshaped
   int islandCuts = 0;                      // diagnostics: reversals round an island nose left out (TrafficGraph.hpp)
-  void makeConnector(int nd, int pin, int pout, float turn, std::vector<int>& list) {
+  enum class Transition { Ordinary, Coast, Viva };
+  void makeConnector(int nd, int pin, int pout, float turn, std::vector<int>& list,
+                     Transition blend = Transition::Ordinary) {
     Path& A = paths[pin]; Path& B = paths[pout];
     float T = std::fabs(turn) < 0.1f ? 0.8f : 2.0f + 7.0f * std::sin(std::min(std::fabs(turn), 0.75f * PI) * 0.5f);
+    if (blend == Transition::Coast) T = 7.f;
+    if (blend == Transition::Viva) T = 10.5f;
     float tin = std::min(T, 0.45f * A.len), tout = std::min(T, 0.45f * B.len);
     Smp s0 = sampleAt(A, A.len - tin), s1 = sampleAt(B, tout);
-    float d = len(s1.p - s0.p), k = clampf(0.4f * d, 0.3f, 20.0f);
+    float d = len(s1.p - s0.p), k = clampf((blend == Transition::Viva ? .25f : .4f) * d, .3f, 20.f);
     Path C; C.conn = true; C.from = pin; C.to = pout; C.node = nd; C.inTrim = tin; C.outTrim = tout; C.turn = turn;
     C.speed = std::min(A.speed, B.speed); C.ring = A.ring && B.ring;
     bool enterRing = B.ring && !A.ring;
@@ -902,7 +961,8 @@ struct Motion::Impl {
     // the default while its centreline stays kInside within the carriageways and the body clear of ground solids,
     // else take the handle that is clear and deepest inside, not tighter than the default where that was drivable.
     C.pts = bez(k);
-    const bool narrowRight = turn > 1.3f && edges[A.edge].half - A.off < 1.8f && edges[B.edge].half - B.off < 1.8f;
+    // Include the 3.8 m one-way roundabouts as well as the ordinary lanes.
+    const bool narrowRight = turn > 1.12f && edges[A.edge].half - A.off <= 1.91f && edges[B.edge].half - B.off <= 1.91f;
     if (!solids.empty() || narrowRight) {
       float inside; bool hit; sweepScore(C.pts, C.h, inside, hit);
       if (!solids.empty() && (hit || inside < kInside)) {
@@ -920,9 +980,11 @@ struct Motion::Impl {
       // curve has little margin, bring the target back by the axle-to-centre distance.
       // With room but a turn of 90 degrees or more, remove just the mean sampling overshoot.
       if (narrowRight && !hit) {
-        if (inside < kInside) C.previewTrim = LB;
+        if (turn > .5f*PI && inside < .25f) C.previewTrim = LB + kPilotStep;
+        else if (inside < 0) C.previewTrim = LB + 0.5f * kPilotStep;
+        else if (inside < 0.8f) C.previewTrim = LB;
         else if (turn >= 0.5f * PI) C.previewTrim = 0.5f * kPilotStep;
-      }
+      } else if (!hit && turn < -1.8f && inside < .65f) C.previewTrim = .5f * kPilotStep;
     }
     rebuildCum(C);
     // Tightest circumradius along the curve. The Land Cruiser turns no tighter than about 5.4 m (steerMax 0.5 rad,
@@ -1042,9 +1104,21 @@ struct Motion::Impl {
         continue;
       }
       if (!w.get("building").empty() && w.closed && w.get("building") != "roof") {
-        const size_t first = solids.size();
+        podium::Ring island;
+        const auto ground = podium::outline(map, w, island);
+        const auto from = solids.size();
+        if (!ground.empty()) {
+          pts.clear();
+          for (Vec3 p : island) pts.push_back(xz(p));
+          if (!pts.empty()) addPoly(pts, true, true);
+          pts.clear();
+          for (Vec3 p : ground) pts.push_back(xz(p));
+        }
         addPoly(pts, true, true);
-        if (w.id == kTower121 && pts.size() > 2 && w.get("pearl") == "building") tower = {first, solids.size(), towerFoot(pts)};
+        if (!ground.empty())
+          for (auto i = from; i < solids.size(); ++i) solids[i].arcade = true;
+        if (w.id == kTower121 && pts.size() > 2 && w.get("pearl") == "building")
+          tower = {from, solids.size(), towerFoot(pts)};
         continue;
       }
       std::string nat = w.get("natural");
@@ -1355,7 +1429,7 @@ struct Motion::Impl {
     // corners alone pass a car lying across a narrow aisle: its middle must be clear too
     for (float f : {-0.5f, 0.0f, 0.5f}) if (roadClear(c + o.f * (f * o.hl), lot) < -0.1f) return false;
     std::vector<int> qb; solidGrid.query(c, 4, qb);
-    for (int i : qb) { V2 n; float dp; if (satSeg(o, solids[i], n, dp)) return false; }
+    for (int i : qb) { V2 n; float dp; if (satSeg(o, solids[i], n, dp, true)) return false; }
     Obb og = mkObb(c, yaw, o.hl + kBodyGap, o.hw + kBodyGap);  // kBodyGap of air to every neighbour
     std::vector<int> qp; parkGrid.query(c, 7, qp);
     for (int i : qp) { V2 n; float dp; if (satObb(isBay ? og : o, parkedObb[i], n, dp)) return false; }
@@ -1751,7 +1825,16 @@ struct Motion::Impl {
     V2 ff = p.p + f * LA, rr = p.p - f * LB;
     float hc = groundH(p.p, p.y), hf = groundH(ff, hc), hr = groundH(rr, hc);
     p.slope += (std::atan2(hf - hr, WB) - p.slope) * std::min(1.0f, 20 * h);
-    if (hc >= p.y) { p.y = hc; p.yv = 0; } else { p.yv -= G * h; p.y += p.yv * h; if (p.y <= hc) { p.y = hc; p.yv = 0; } }
+    // Preserve the downward component of travel across tyre contacts,
+    // including a level sample at a panel joint. Resetting it to zero
+    // launches the car horizontally every time it touches a descent.
+    // A drop beyond the axles still follows a ballistic arc.
+    p.yv -= G*h;
+    p.y += p.yv*h;
+    if (p.y <= hc) {
+      p.y = hc;
+      p.yv = clampf(p.u*(hf-hr)/WB,p.yv,0.f);
+    }
     tel.rpm = p.rpm; tel.gear = p.reverse ? -1 : p.gear; tel.onRoad = onRd; tel.throttle = p.thr; tel.brake = p.brk;
   }
   static float sq(float v) { return v * v; }
@@ -1888,15 +1971,26 @@ struct Motion::Impl {
   int pickNext(int path, bool goalMode, float goal, int ringCount, PilotTravel* actual = nullptr) const {
     const Path& P_ = paths[path];
     if (P_.nexts.empty()) return -1;
+    if (P_.nexts.size()>1)
+      if (auto it=medinaGuides.find(path);it!=medinaGuides.end()) return it->second;
     int best = -1; float bc = 1e9f;
     bool forceExit = goalMode && P_.ring && ringCount >= 4; bool anyExit = false;
-    // Forced ring exits count only drivable ones: otherwise the car keeps circulating to the next exit.
-    if (forceExit) for (int c : P_.nexts) if (!paths[c].ring && !paths[c].tight) anyExit = true;
+    auto allowed = [&](int c) {
+      return !goalMode || !edges[paths[paths[c].to].edge].restricted || edges[P_.edge].restricted;
+    };
+    // After four arcs prefer the next through street. Never force a driver
+    // off the ring into a driveway, parking ramp or disconnected spur.
+    if (forceExit) for (int c : P_.nexts)
+      if (!paths[c].ring && !paths[c].tight && edges[paths[paths[c].to].edge].minor == 0 &&
+          (mainNet.empty() || mainNet[paths[c].to])) anyExit = true;
     // A tight bend is the last resort only while a gentler exit keeps the car in the connected network. When every
     // other exit dead-ends (Marina Drive at its closed gate: the public way on is the 141 deg hairpin onto Street 213)
     // the bend is taken as before. A gentle exit must lead on without a tight bend later (see gentleNet).
-    bool gentle = false;
-    for (int c : P_.nexts) if (!paths[c].tight && (gentleNet.empty() || gentleNet[paths[c].to])) gentle = true;
+    bool gentle = false, publicExit = false;
+    for (int c : P_.nexts) if (allowed(c) && !paths[c].tight) {
+      gentle |= gentleNet.empty() || gentleNet[paths[c].to];
+      publicExit |= !edges[paths[paths[c].to].edge].minor;
+    }
     // A closed service loop mapped as one way (a turning circle) has a connector from its own end back onto its own
     // start. Going round again is no progress while another exit leads on into the network, so after one pass the
     // car leaves (docs/ReturnExit.md). Without such an exit the loop keeps its old choice.
@@ -1904,17 +1998,20 @@ struct Motion::Impl {
     if (goalMode)
       for (int c : P_.nexts) {
         const Path& C = paths[c];
-        if (C.to != path && !C.ring && !paths[C.to].nexts.empty() && (mainNet.empty() || mainNet[C.to])) loopExit = true;
+        if (allowed(c) && C.to != path && !C.ring && !paths[C.to].nexts.empty() && (mainNet.empty() || mainNet[C.to])) loopExit = true;
       }
     for (int c : P_.nexts) {
       const Path& C = paths[c];
-      if (forceExit && anyExit && C.ring) continue;
+      if (!allowed(c) || (forceExit && anyExit && C.ring)) continue;
       float cost;
       if (!goalMode) cost = std::fabs(C.turn);
       else {
         cost = std::fabs(wrap(yawOf(sampleAt(C, C.len).t) - goal));
         if (C.ring) cost += 0.3f;
         if (C.tight && gentle) cost += 8.0f;
+        // A service court reached only by a turn tighter than full
+        // lock isn't a way out of a cul-de-sac. Stay on the street.
+        if (C.tight && publicExit && !edges[P_.edge].minor && edges[paths[C.to].edge].minor) continue;
         const Path& T_ = paths[C.to]; if (T_.nexts.empty() && T_.len < 60) cost += 1.5f;
         // look past the junction: leaving the connected network means a dead end later; public roads before
         // private compounds and driveways
@@ -1924,7 +2021,7 @@ struct Motion::Impl {
       }
       if (cost < bc) { bc = cost; best = c; }
     }
-    if (!goalMode) return best;
+    if (!goalMode || best < 0) return best;
     int choice = travelChoice(path, best);
     if (actual && choice != best) actual->diverted();
     return choice;
@@ -1948,6 +2045,9 @@ struct Motion::Impl {
     float tot = 0, w[16]; int n = std::min<int>(16, int(P_.nexts.size()));
     for (int i = 0; i < n; i++) { float t = paths[P_.nexts[i]].turn; w[i] = std::fabs(t) < 0.45f ? 6.0f : (t > 0 ? 2.5f : 2.0f); tot += w[i]; }
     float r = rng.f() * tot;
+    // One draw per lane choice, including a marked movement.
+    if (n>1)
+      if (auto it=medinaGuides.find(path);it!=medinaGuides.end()) return it->second;
     for (int i = 0; i < n; i++) { r -= w[i]; if (r <= 0) return P_.nexts[i]; }
     return P_.nexts[n - 1];
   }
@@ -2024,7 +2124,7 @@ struct Motion::Impl {
     // of overshoot at the sharp new turns, including angled circle exits.
     if (ap.travel.detour && !path.tight && (path.turn > 1.0f || path.turn < -1.8f))
       ld = std::max(WB, ld - LB - kPilotStep);
-    else ld -= path.previewTrim;
+    else if (path.previewTrim > 0) ld = std::max(WB, ld - path.previewTrim);
     return path.tight ? std::max(kMinLookahead, ld) : ld;
   }
 
@@ -2418,8 +2518,11 @@ struct Motion::Impl {
     if (C.turn < -0.7f && !paths[C.from].ring && !paths[C.to].ring) {
       for (int i = 0; i < int(cars.size()); ++i) {
         const Path& other = paths[cars[i].path];
+        // A driver on the other turn may already have backed clear and
+        // handed the gap to the Cruiser. Honour the same live, swept-body
+        // handover here as at a single node (TurnStand.inl).
         if (!other.conn || other.node == C.node || other.turn > -0.7f ||
-            len(other.pts.back() - C.pts.back()) > 10 || waitsOn(i, d.self)) continue;
+            len(other.pts.back() - C.pts.back()) > 10 || waitsOn(i, d.self) || turnStandYields(i, d.self)) continue;
         if (dot(sampleAt(C, C.len).t, sampleAt(other, other.len).t) < -0.7f) return {Hold::Occupied, cars[i].path, i};
       }
     }
@@ -2698,7 +2801,7 @@ struct Motion::Impl {
     if (q.passId == c.id && q.backLeft <= 0 && q.acc <= 0 && c.backLeft <= 0 &&
         !o.yielding && c.idle > 4 && q.idle > 4 && c.speed < 0.05f && q.speed < 0.05f &&
         cycleLength(c.id) >= 3 && sideBy(c.p, c.yaw, c.hl, q.p, false) &&
-        sweepClear(self, q, 0.3f)) {
+        (sweepClear(self, q, 0.3f) || returnStoppedPass(self, q))) {
       q.passId = 0;
       c.passId = q.id;
       return;
@@ -3286,6 +3389,7 @@ struct Motion::Impl {
 #include "TurnPromise.inl"
 #include "ExitWeave.inl"
 #include "ConnectorPair.inl"
+#include "StoppedTurn.inl"
 
   // On a short link a turn can be inside stopping distance at the
   // instant the route becomes known. If that turn would put the car
@@ -3496,6 +3600,7 @@ struct Motion::Impl {
         if (c.giveWay <= 0) unlockBack(c, o);
         easeBack(int(i));
         bendReliefPlan(int(i));
+        stoppedTurnPlan(int(i));
         c.standing = c.speed < 0.2f && (o.yielding || o.gap < 4.0f || c.nextConn < 0);
         c.idle = c.standing ? c.idle + 0.05f : 0;
       }
@@ -3505,11 +3610,13 @@ struct Motion::Impl {
         c.speed = 0; c.acc = 0; c.braking = false;
         float mv = std::min(c.backLeft, 1.0f * dt);
         // Another car can move into the space after the manoeuvre was planned.
-        auto [next, yaw, h] = backPose(c, mv);
-        if ((!reverseClear(int(i), mkObb(next, yaw, c.hl + 0.1f, c.hw + 0.1f), h) && !exitBackStep(int(i), next, yaw, h) &&
+        const bool checked = c.turnOrigin >= 0;
+        auto [next, yaw, h] = checked ? stoppedTurnPose(c, c.s-mv, c.turnOrigin) : backPose(c,mv);
+        if ((checked ? !stoppedTurnStep(int(i), mkObb(next,yaw,c.hl,c.hw), h) :
+            !reverseClear(int(i), mkObb(next, yaw, c.hl + 0.1f, c.hw + 0.1f), h) && !exitBackStep(int(i), next, yaw, h) &&
              !shoulderBackStep(int(i), next, yaw, h) && !connectorPairStep(int(i), mv, 0.1f, false)) ||
             sweptBlocker(int(i), next, yaw, h, B, grid) >= 0) {
-          c.backLeft = 0; c.braking = true; c.decT = 0;
+          c.turnOrigin = -1; c.backLeft = 0; c.braking = true; c.decT = 0;
           continue;
         }
         Loc l = behind(c, mv);
@@ -3520,7 +3627,8 @@ struct Motion::Impl {
         c.backLeft -= mv; c.path = l.path; c.s = l.s;
         c.spin = std::fmod(c.spin - mv / wheelRadius(c.style), 2 * PI);
         if (c.backLeft <= 1e-4f) {
-          c.backLeft = 0;
+          c.holdTurnYaw = checked;
+          c.turnOrigin = -1; c.backLeft = 0;
           // Allow the other driver time to use the space just made.
           if (ap.held > 3 && c.waitingFor == kPlayerPass) c.giveWay = 4;
         }
@@ -3543,7 +3651,14 @@ struct Motion::Impl {
       const Path& P_ = paths[c.path]; Smp sm = sampleAt(P_, c.s);
       c.p = sm.p + perp(sm.t) * c.lat; c.h = sm.h;
       float yt = yawOf(sm.t) + clampf(c.lat - c.latTarget, -1, 1) * 0.0f;
-      float yOld = c.yaw; c.yaw = wrap(c.yaw + wrap(yt - c.yaw) * (1 - std::exp(-dt / 0.10f)));
+      float yOld = c.yaw;
+      if (c.holdTurnYaw) {
+        // Keep a parked body stationary, then steer into the outgoing
+        // tangent over distance instead of rotating on the spot.
+        const float change = wrap(yt - c.yaw);
+        c.yaw = wrap(c.yaw + clampf(change, -.24f*ds, .24f*ds));
+        if (std::fabs(change) <= .24f*ds) c.holdTurnYaw = false;
+      } else c.yaw = wrap(c.yaw + wrap(yt - c.yaw) * (1 - std::exp(-dt / 0.10f)));
       if (int other = sweptBlocker(int(i), c.p, c.yaw, c.h, B, grid); other >= 0) {
         c = prior;
         rng = saved;
@@ -3839,6 +3954,21 @@ Pose Motion::spawnNear(Vec3 a, float b) const { return m->spawnNear(a, b); }
 bool Motion::onRoad(Vec3 p) const { return m->onRoadXZ({p.x, p.z}, p.y); }
 void Motion::setRoadSurface(std::function<bool(Vec3)> surface) { m->surface = std::move(surface); }
 Controls Motion::autopilot() const { return m->autopilot(); }
+Motion::PilotPath Motion::pilotPath() const {
+  const int id = m->ap.path;
+  if (id < 0 || id >= int(m->paths.size())) return {};
+  const auto& path = m->paths[id];
+  auto lane = [&](int i) {
+    const auto& p = m->paths[i];
+    const auto& edge = m->edges[p.edge];
+    return PilotPath::Lane{edge.way, p.edge, p.laneIdx, edge.rev >= 0 && edge.rev < p.edge};
+  };
+  // The match is the one chosen by steering before integration. Measure
+  // the new pose against that path without running the pilot a second time.
+  const auto location = m->onPath(id, m->P.p);
+  return {lane(path.conn ? path.from : id), lane(path.conn ? path.to : id), id, location.s,
+          path.len, location.dist, sampleAt(path,location.s).h, path.conn, !path.conn && m->ap.next<0};
+}
 const std::vector<TrafficCar>& Motion::parked() const { return m->parkedPub; }
 float Motion::groundHeight(Vec3 p, float hint) const { return m->groundH({p.x, p.z}, hint); }
 const Motion::Telemetry& Motion::telemetry() const { return m->tel; }

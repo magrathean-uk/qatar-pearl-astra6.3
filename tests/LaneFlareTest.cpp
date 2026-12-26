@@ -141,11 +141,45 @@ struct Counts {
     std::printf("%s %d samples, %d missing, %d raised, %d double\n",label,samples,missing,raised,doubles);
   }
 };
-void traffic(const MapData& map,const Surface& before,const Surface& after) {
-  Motion motion; motion.init(map);
+void traffic(const MapData& map,const Surface& before,const Surface& after,bool archived) {
+  // Measure both the historical 0.8 m connector trims and the longer
+  // westbound transition against both sets of built triangles. Only the
+  // identifier passed to Motion changes. Keep geometry and tags intact.
+  auto routing=map;
+  if(archived) for(auto& way:routing.ways) if(way.id==563391876) way.id=-way.id;
+  Motion motion; motion.init(routing);
   auto& g=*motion.m;
   auto& paths=g.paths;
   auto way=[&](int i){return paths[i].edge<0?0:map.ways[g.edges[paths[i].edge].way].id;};
+  // Westbound key 0, seed 3201 at t=418.5 in the browser. A car following
+  // the middle through lane rotated across the next lane at the split.
+  // Check the actual shape independently of arrival order and traffic RNG.
+  int through=0;
+  float deflection=0.f,minGap=100.f;
+  std::array<const Path*,3> parallel{};
+  for(const auto& p:paths) if(p.conn && way(p.from)==wideB && way(p.to)==563391876){
+    const auto& lane=paths[p.from];
+    require(lane.laneIdx>=0 && lane.laneIdx<3,"incoming lane index");
+    parallel.at(lane.laneIdx)=&p;
+    ++through;
+    auto start=sampleAt(lane,lane.len-p.inTrim);
+    for(int j=0;j<=64;++j){
+      auto at=sampleAt(p,p.len*j/64.f);
+      deflection=std::max(deflection,std::abs(wrap(yawOf(at.t)-yawOf(start.t))));
+    }
+  }
+  require(through==3,"three through lanes continue west");
+  for(int i=1;i<3;i++) if(parallel[i-1]&&parallel[i]){
+    // Any relative progress, two of the largest traffic vehicles.
+    for(int j=0;j<=40;j++) for(int k=0;k<=40;k++){
+      auto a=sampleAt(*parallel[i-1],parallel[i-1]->len*j/40.f);
+      auto b=sampleAt(*parallel[i],parallel[i]->len*k/40.f);
+      minGap=std::min(minGap,g.obbGap(mkObb(a.p,yawOf(a.t),2.65f,.98f),mkObb(b.p,yawOf(b.t),2.65f,.98f)));
+    }
+  }
+  std::printf("Westbound, %d parallel lanes, peak deflection %.2f degrees, minimum separation %.3f m\n",through,deflection*180/PI,minGap);
+  if(archived) require(deflection>1.f && minGap<0,"reproduced the crossed through lanes");
+  else require(deflection<.35f && minGap>.4f,"through lanes stay parallel at the coast exit");
   std::vector<float> begin(paths.size(),INFINITY),end=begin;
   for (auto& p:paths) if (p.conn) {
     begin[p.to]=std::min(begin[p.to],p.outTrim);
@@ -207,7 +241,11 @@ void traffic(const MapData& map,const Surface& before,const Surface& after) {
   require(lanes==13 && turns==24 && neighbours && !regressions,"complete routes and unchanged neighbours");
   for (int k:{0,1}) {
     require(old[k][0].missing==(k?42:44),"baseline centre misses");
-    require(old[k][2].missing==(k?74:67) && old[k][2].raised==(k?20:21),"baseline outer tyre misses");
+    if(archived) {
+      require(old[k][2].missing==(k?74:67) && old[k][2].raised==(k?20:21),"baseline outer tyre misses");
+    } else {
+      require(old[k][2].missing==(k?76:67) && old[k][2].raised==(k?22:21),"revised paths on baseline asphalt");
+    }
   }
   for (int i=0;i<4;++i) {
     std::printf("%s\n",i==0?"Abraj":i==1?"Safliya":i==2?"Incoming links":"Other turns");
@@ -395,7 +433,8 @@ int main() {
   std::printf("Road meshes %zu -> %zu bytes\n",before.stats.bytes,after.stats.bytes);
   require(before.outside==after.outside,"unchanged geometry elsewhere");
   require(after.stats.bytes<98u*1048576u,"road layer byte budget");
-  traffic(map,before,after);
+  traffic(map,before,after,true);
+  traffic(map,before,after,false);
   details(map,after);
   for (bool coast:{false,true}) fallback(map,coast);
   std::printf("check-laneflare: %s\n",errors?"FAILED":"ok");

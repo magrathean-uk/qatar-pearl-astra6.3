@@ -442,8 +442,25 @@ void traffic(MapData& map, Motion& m, Motion& disabled) {
     if (i == 30 * 120) {
       // Red for the boulevard: one car 45 m back on each through lane.
       // It forms the queue unless traffic already stands at the bar.
-      for (const Approach* lane : {&arms[0], &arms[6]})
-        plant(m, *lane, way(map, lane->node).pts[0] - lane->dir * 45);
+      for (int bar : {0,6}) {
+        // The west approach bends. Extending the bar's normal 45 m in
+        // a straight line selects the adjacent left-turn bay, whose
+        // signal is 1.142 m further into the junction. Walk along the
+        // actual through lane and assert the planted car's identity.
+        auto& g=*m.m;
+        auto through=std::find_if(g.lanePaths.begin(),g.lanePaths.end(),[&](int lane) {
+          const auto& p=g.paths[lane];
+          return g.edges[p.edge].medina==bar && p.len>45;
+        });
+        CHECK(through!=g.lanePaths.end());
+        const auto& p=g.paths[*through];
+        V2 light=xz(way(map,arms[bar].node).pts[0]);
+        float station=g.onPath(*through,light).s;
+        CHECK(station>=45);
+        auto q=sampleAt(p,station-45);
+        plant(m,arms[bar],{q.p.x,q.h,q.p.z});
+        CHECK(g.edges[g.paths[g.cars.back().path].edge].medina==bar);
+      }
     }
     if (i == 42 * 120) {
       eastId = queued(map, m, arms[0]);

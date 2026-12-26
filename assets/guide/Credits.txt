@@ -7,8 +7,14 @@ The simulator includes a locally processed GCC extract from Geofabrik, dated 11 
 https://opendatacommons.org/licenses/odbl/1-0/
 https://download.geofabrik.de/asia/gcc-states.html
 
-Qatar Centre for GIS aerial references for the coastline, gardens and road layout.
+Qatar Centre for GIS aerial references for the coastline, gardens, roof forms and road layout.
 https://services.gisqatar.org.qa/server/rest/services/Imagery/QatarSatelitte_WGS84/MapServer
+https://khazna.gisqatar.org.qa/host/rest/services/Hosted/Buildings_WGS84_3D/FeatureServer
+
+Browser typefaces from Fontsource, SIL Open Font License 1.1.
+Manrope and Bodoni Moda. The browser distribution includes the font licence texts.
+https://fontsource.org/fonts/manrope
+https://fontsource.org/fonts/bodoni-moda
 
 Surface data and sky panoramas from Poly Haven (https://polyhaven.com/), CC0.
 White Stucco 02, Dimitrios Savva: https://polyhaven.com/a/white_stucco_02

@@ -22,6 +22,54 @@ static int8_t medinaApproach(int64_t way) {
   return -1;
 }
 
+// The painted turn bays in the yellow box are continuous movements. The
+// shared nodes along them also permit mid-turn diversions in the raw graph:
+// two traffic cars could each reverse into the other's course in under 3 m.
+// Keep the full crossing graph for conflict checks and the manual driver.
+// Choose an existing continuation for the automated drivers only if the
+// registered plan and the two consecutive links are both present.
+std::unordered_map<int,int> medinaGuides;
+void buildMedinaGuides(const MapData& map) {
+  medinaGuides.clear();
+  if (!hasMedina) return;
+  auto way = [&](int lane) { return map.ways[edges[paths[lane].edge].way].id; };
+  for (int lane : lanePaths) {
+    const auto& options=paths[lane].nexts;
+    if (options.size()<2) continue;
+    int64_t target=0;
+    switch (way(lane)) {
+      // East and west left bays crossing the three left turns from Hayr.
+      case 1028088154: target=1302828875; break;
+      case 1302828875: target=1083260461; break;
+      case 1028088160: target=1302828877; break;
+      case 1302828877: target=1302828876; break;
+      case 1028088156: target=859076961; break;
+      case 859076961: target=859076961; break;
+      // Through approaches stay in their original carriageway.
+      case 859076962: target=1299946895; break;
+      case 1299946895: target=1028088151; break;
+      case 1028088151: target=1028088150; break;
+      case 1028088152: target=1041978540; break;
+      case 859076964: target=1028088161; break;
+      case 1028088157: target=1028088149; break;
+      case 1028088149: target=1028088149; break;
+      case 859076966: target=859076967; break;
+      case 859076967: target=859076967; break;
+      default: continue;
+    }
+    auto matches = [&](int turn) { return way(paths[turn].to)==target; };
+    if (!std::any_of(options.begin(),options.end(),matches)) {
+      if (target==859076961) target=1028088161;
+      else if (target==1028088149) target=1028088153;
+      else continue;
+    }
+    for (int turn : options) if (matches(turn)) {
+      medinaGuides.emplace(lane,turn);
+      break;
+    }
+  }
+}
+
 // Heading selects whether this driver's signal applies. Occupancy
 // depends on where the other car actually stands relative to its bar.
 struct MedinaPosition { float gap, along; };

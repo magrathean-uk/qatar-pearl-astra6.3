@@ -3,6 +3,7 @@
 // gallery. At street level the wall turns into the court and back out again.
 #include "MarinaTowers.hpp"
 #include "MotionRoad.hpp"
+#include "PodiumGround.hpp"
 #include <array>
 #include <optional>
 
@@ -249,31 +250,20 @@ struct Kit {
     // between mouths where it is deep enough. Turn both splayed walls and
     // the ceiling around it, including the underside of the inner return.
     void loop(Geo& g,int64_t id,const Wall& front,const Way& road,Color tint) {
-        float reach=0;
-        for (Vec3 p:road.pts) reach=std::max(reach,dot(front.a-p,front.out));
-        if (reach<=0) return;
-        float deep=reach+surveyedRoadWidth(road)*.5f+1.99f;
         auto p=[&](float x,float d=0){return front.at(x,0,-d);};
         Ring rear,island;
+        if (!podium::loop(id,front.a,front.out,road,p,rear,island)) return;
         if (id==548166264) {
-            rear={p(2.48f),p(3.69f,7.60f),p(10.86f,14.38f),p(17.96f,deep-.77f),
-                  p(44.93f,deep),p(51.78f,14.82f),p(55.52f,8.63f),p(55.52f)};
-            island={p(46.43f),p(46.43f,3.15f),p(41.19f,6.48f),p(18.12f,5.85f),p(13.31f,3.24f),p(13.31f)};
             row(p(5.83f,1.02f),p(8.41f,7.02f),2);
             row(p(11.57f,9.71f),p(17.34f,12.02f),2);
             row(p(18.10f,12.18f),p(44.78f,12.79f),7);
             row(p(47.18f,11.63f),p(51.18f,6.89f),2);
             row(p(51.42f,5.98f),p(51.42f,.65f),2);
         } else if (id==548166250) {
-            rear={p(17.21f),p(17.83f,6.49f),p(24.13f,deep-.57f),p(34.71f,deep),
-                  p(39.78f,6.02f),p(40.51f)};
-            island={p(32.97f),p(32.97f,2.75f),p(24.64f,2.75f),p(24.64f)};
             row(p(20.31f,.72f),p(21.61f,5.81f),2);
             row(p(23.32f,6.88f),p(34.45f,7.49f),3);
             row(p(35.67f,5.77f),p(37.62f,.71f),2);
         } else {
-            rear={p(10.43f),p(15.26f,6.87f),p(21.27f,deep),p(36.79f,deep-1.46f),
-                  p(41.69f,6.38f),p(45.25f)};
             // The pinch leaves room only for an open arch, not a shop.
             row(p(23.03f,.68f),p(32.32f,.68f),2,true);
             row(p(14.71f,1.02f),p(21.67f,6.08f),2);
@@ -356,20 +346,10 @@ struct Kit {
 
     template<class Library>
     Kit(Library& lib,const MapData& map,Store* save):scene(lib.scene),store(save) {
-        struct Survey {int64_t building,road; Vec3 a,b; size_t nodes;};
-        static constexpr Survey sites[]{
-            {548166264,1115777806,{-349.12f,0,493.48f},{-310.61f,0,547.19f},26},
-            {548166265,1115777806,{-346.76f,0,560.68f},{-371.15f,0,503.38f},26},
-            {548166266,1115152789,{-485.07f,0,554.32f},{-465.51f,0,612.37f},6},
-            {548166250,1119540867,{-48.43f,0,14.27f},{-103.23f,0,15.39f},8},
-            {496237255,489870256,{-1097.63f,0,-17.51f},{-1091.92f,0,-59.16f},3},
-            {489871443,1053965972,{-1072.39f,0,-95.90f},{-1057.90f,0,-125.06f},2},
-            {1053404362,155286887,{-708.82f,0,655.74f},{-702.80f,0,696.20f},4}
-        };
         for (const Way& w:map.ways) {
             if ((w.id==1053930055 || w.id==1053930056) && w.get("pearl")=="road" &&
                 w.pts.size()==(w.id==1053930055?6u:2u)) firstTower(lib,map,w);
-            for (auto& s:sites) if (s.building==w.id && w.get("pearl")=="building" && w.pts.size()==4) {
+            for (auto& s:podium::sites) if (s.building==w.id && w.get("pearl")=="building" && w.pts.size()==4) {
                 auto r=Geo::cleanRing(w.pts);
                 if (r.size()!=4) continue;
                 auto start=std::find_if(r.begin(),r.end(),[&](Vec3 a){return same(a,s.a);});

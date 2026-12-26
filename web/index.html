@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a1a21">
+  <title>The Pearl · Qatar</title>
+  <link rel="icon" type="image/svg+xml" href="art/pearl.svg">
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="scene"><canvas id="road"></canvas></div>
+  <main id="home">
+    <img id="poster" src="art/marina.webp" fetchpriority="high" alt="">
+    <div id="shade"></div>
+    <header>
+      <div class="brand"><img src="art/pearl.svg" alt="">Doha<span></span>Qatar</div>
+      <nav id="quick"></nav>
+    </header>
+    <section id="welcome">
+      <p class="eyebrow"><i></i>Island explorer</p>
+      <h1><em>The</em> Pearl</h1>
+      <div id="conditions">
+        <button data-op="map" id="location"></button>
+        <span class="divider"></span>
+        <button data-op="weather" id="weather"></button>
+      </div>
+      <div class="actions">
+        <button class="primary" data-op="explore" id="explore"><span data-icon="city"></span> Explore in 3D</button>
+        <button class="glass" data-op="drive" id="drive"><span data-icon="wheel"></span> Drive</button>
+      </div>
+    </section>
+    <section id="destinations">
+      <div class="rail-heading">
+        <h2>Explore the island</h2>
+        <div class="rail-controls">
+          <span id="position"></span>
+          <button class="round" title="Previous location" data-op="prev" data-icon="back"></button>
+          <button class="round" title="Next location" data-op="next" data-icon="next"></button>
+        </div>
+      </div>
+      <div id="places"></div>
+    </section>
+    <div id="loading-line"></div>
+  </main>
+  <div id="hud" hidden>
+    <nav id="drivebar"></nav>
+    <div id="aerial" hidden>
+      <div class="locator">
+        <button data-op="home" title="All locations"><img src="art/pearl.svg" alt=""></button>
+        <div><button data-op="map" id="district"></button><small id="altitude"></small></div>
+      </div>
+      <div class="flight-controls">
+        <button class="compass round" data-op="north" title="North up"><i id="needle"></i>N</button>
+        <button class="round" data-op="closer" title="Zoom in" data-icon="plus"></button>
+        <button class="round" data-op="farther" title="Zoom out" data-icon="minus"></button>
+        <button class="round" data-op="overview" title="Entire island" data-icon="focus"></button>
+      </div>
+      <nav id="journey"></nav>
+    </div>
+    <button id="turnaround" hidden data-op="turnaround"><i data-icon="flip"></i> End of street · Drive back</button>
+    <button id="recording" hidden data-op="video"><i></i> Stop recording</button>
+    <div id="touch"></div>
+  </div>
+  <div id="layer" hidden><section id="panel"></section></div>
+  <div id="toast" hidden></div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

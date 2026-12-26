@@ -99,6 +99,19 @@ void decisions(Sim& s) {
   angled.yaw += PI / 2;
   CHECK(!held(front, angled));
   CHECK(held(front, atBar(s, t.lane, t.entry, -12)));
+  // A planned follower can cross the bar into the clear approach
+  // behind the same moving turn, but cannot join a stopped queue.
+  Car departing=atBar(s,t.lane,t.entry,-18);
+  departing.speed=3.5f;
+  CHECK(held(front,departing,true));
+  s.pilotSweep.emplace_back();
+  CHECK(!held(front,departing,true));
+  departing.speed=0;
+  CHECK(held(front,departing,true));
+  departing=atBar(s,t.lane,t.entry,-6);
+  departing.speed=4;
+  CHECK(held(front,departing,true));
+  s.pilotSweep.clear();
   CHECK(held(front, vehicle(s, t.entry, entry.len / 2)));
   // The Cruiser also holds its place when it is the one inside.
   // Without a current pilot plan, stale route data has no authority.
@@ -244,10 +257,37 @@ void journey(Motion& m, unsigned seed) {
 }
 } // namespace
 
+// Follow the marked approaches across the common pavement. OSM nodes where
+// two turn paths intersect are not opportunities to change turn mid-box.
+static void movements(Sim& sim, const MapData& map) {
+  auto way = [&](int p) { return map.ways[sim.edges[sim.paths[p].edge].way].id; };
+  int checked=0;
+  for (int lane : sim.lanePaths) {
+    if (sim.paths[lane].nexts.size()<2) continue;
+    for (int k=0;k<32;++k) {
+      const int next=sim.chooseRandom(lane);
+      CHECK(next>=0);
+      auto out=way(sim.paths[next].to);
+      switch(way(lane)) {
+        case 1302828875: CHECK(out==1083260461); break;
+        case 1302828877: CHECK(out==1302828876); break;
+        case 859076961: CHECK(out==859076961 || out==1028088161); break;
+        case 1028088149: CHECK(out==1028088149 || out==1028088153); break;
+        case 1028088156: CHECK(out==859076961); break;
+        default: continue;
+      }
+      ++checked;
+    }
+  }
+  CHECK(checked>=8*32);
+}
+
 int main(int argc, char** argv) {
   Motion m;
-  m.init(loadMap("assets/pearl.map"));
+  auto map=loadMap("assets/pearl.map");
+  m.init(map);
   CHECK(m.m->hasMedina);
   decisions(*m.m);
+  movements(*m.m,map);
   for (int i = 1; i < argc; ++i) journey(m, unsigned(std::strtoul(argv[i], nullptr, 10)));
 }

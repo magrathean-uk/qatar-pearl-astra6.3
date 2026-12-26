@@ -559,6 +559,29 @@ int main() {
     CHECK(!first.empty(), "no traffic on the merge circuit");
     CHECK(first == again, "drive after a reset differs from car sample %zu of %zu", same / 4, first.size() / 4);
   }
+  // Street 200, ways 255187768 and 771867682. A diagonal canal has two
+  // long parallel banks. The Cruiser is entirely outside, over 15 m clear of
+  // the nearer bank, still inside the far bank's axis-aligned bounding box.
+  // Test both directions plus a real impact normal to the same bank.
+  {
+    MapData m;
+    m.ways.push_back(mk({P(-168,-424),P(-149,-424)},{{"highway","residential"}}));
+    m.ways.push_back(mk({P(-198.72f,-407.27f),P(-146.76f,-472.06f),
+                         P(-152.9f,-489.76f),P(-211.51f,-417.63f)},{{"natural","water"}},true));
+    Motion mo; mo.init(m); mo.setTrafficDensity(0.f);
+    for(float dir:{-1.f,1.f}) {
+      mo.reset(P(-160.5f,-424.f),dir*1.57079633f);
+      for(int i=0;i<120;++i) mo.step(1.f/120,{.60f});
+      auto p=mo.player().p;
+      CHECK(std::fabs(p.z+424.f)<.05f && (p.x+160.5f)*dir>.5f && mo.telemetry().hits==0,
+            "clear of both banks dir %.0f x %.2f z %.2f hits %d",dir,p.x,p.z,mo.telemetry().hits);
+    }
+    mo.reset(P(-160.5f,-424.f),-.89f);
+    for(int i=0;i<720;++i) mo.step(1.f/120,{.6f});
+    auto p=mo.player().p;
+    CHECK(mo.telemetry().hits>0 && (p.x+198.72f)*64.79f+(p.z+407.27f)*51.96f>0,
+          "near bank held at %.2f %.2f",p.x,p.z);
+  }
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

@@ -2,6 +2,9 @@
 #include "CaptureOptions.hpp"
 #include "DriveStarts.hpp"
 #include "Motion.hpp"
+#ifdef PEARL_WHOLE_CITY
+#include "MeasureWorld.hpp"
+#endif
 #ifdef PEARL_WORLD_MEASURE
 #include "World.hpp"
 #include "WorldObstacles.hpp"
@@ -59,7 +62,12 @@ int main(int argc, char** argv) {
   if(argc>4) m.setSeed(uint32_t(std::strtoul(argv[4],nullptr,10)));
   m.init(map);
 #ifdef PEARL_WORLD_MEASURE
-  // Register the same wall and fixture geometry as the interactive engine.
+#ifdef PEARL_WHOLE_CITY
+  size_t walls=0;
+  const size_t count=measureWorld(m,map,walls);
+  std::printf("wall faces %zu\n",walls);
+#else
+  // The smaller regression checks link only Roads, Landmarks, Landscape and Signs.
   {
     Scene scene;
     buildRoads(scene,map);
@@ -68,6 +76,7 @@ int main(int argc, char** argv) {
     std::printf("wall faces %zu\n",m.setRoadBarriers(scene.barriers));
   }
   const size_t count=applyWorldFixtures(m,map);
+#endif
   if (!count || m.fixtureStats().invalid) return 4;
   std::printf("fixtures %zu\n",count);
 #endif

@@ -1,5 +1,6 @@
 #pragma once
 #include "AbrajRoad.hpp"
+#include "PodiumGround.hpp"
 #include "LandmarksKit.hpp"
 #include <string_view>
 
@@ -11,7 +12,6 @@ using landmarks::panel;
 constexpr Color shell{.825f,.695f,.552f}, edge{.941f,.82f,.665f}, reveal{.42f,.344f,.289f},
                 night{.053f,.093f,.125f}, slate{.152f,.214f,.262f}, aluminium{.51f,.59f,.632f},
                 ink{.978f,.981f,.964f};
-constexpr float southJoint=15.f; // width of the recessed connection to the UDC shaft
 
 // The same cast mark sits on the flat fascia and on the two bowed tower faces.
 // XY is the face, with the relief projecting towards +Z.
@@ -155,16 +155,7 @@ inline void base(Front& f,const Way& w,bool udc,float top) {
     std::vector<Vec3> ring;
     for(auto p:w.pts) ring.push_back(f.local(p));
     int first=udc?6:1;
-    if(udc) {
-        ring[4].z+=2.65f;
-        ring[3].z+=.74f;
-        ring[7].z-=4.53f;
-        ring.insert(ring.begin()+7,{f.span-southJoint,0,0});
-    } else {
-        ring[3].z+=3.64f;
-        ring[4].z+=1.24f;
-        ring[1].z=ring[2].z=-1.46f; // clear the service spur 1320404497
-    }
+    officeReturns(ring,udc,f.span);
     f.mass.extrude(ring,-.25f,top+.25f,night,Concrete);
     auto inset=ring;
     for(auto& p:inset) p=p*.98f+Vec3{.9f,0,-.48f};

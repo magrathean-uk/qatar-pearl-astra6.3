@@ -138,7 +138,10 @@ void joins(const MapData& map) {
                     {26137569,618291785}, {26137567,1033926120}, {618291785,1305713648},
                     {618291775,618291772}, {944199539,618291772}, {1275703895,26137568},
                     {26137568,321130353}, {1087019023,618291775}, {618291780,944199539},
-                    {547965032,1030203800}, {1030203800,563391869}, {563391869,563391868}}) {
+                    {547965032,1030203800}, {1030203800,563391869}, {563391869,563391868},
+                    {521236368,563391881}, {563391881,563391880}, {563391880,521236366},
+                    {547965034,563391882}, {563391882,1275703896}, {1275703896,563391885},
+                    {563391872,563391884}, {563391884,563391883}, {563391883,479801251}}) {
     const Way& a = road(map,pair.from);
     const Way& b = road(map,pair.to);
     float x = wayLength(a), y = wayLength(b);
@@ -149,9 +152,10 @@ void joins(const MapData& map) {
   }
 }
 
-void crossing(const Geometry& mesh, const Motion& m, Vec3 point, float required, int64_t id) {
+void crossing(const Geometry& mesh, const Motion& m, Vec3 point, float required, int64_t id,
+              float lowerHint=-6, float upperHint=7) {
   // Two distinct drivable decks and a solid underside between them.
-  float lo = m.groundHeight(point,-6), hi = m.groundHeight(point,7);
+  float lo = m.groundHeight(point,lowerHint), hi = m.groundHeight(point,upperHint);
   point.y = lo;
   auto low = mesh.sample(point);
   point.y = hi;
@@ -215,7 +219,9 @@ int main() {
     check(footprint.onPaved(p.x,p.z) && footprint.onCarriageway(p.x,p.z,p.y),"flyover footprint",321101060);
   for (int64_t id : {321137033,479805773,321101060,1029847476,321137034,321115333,321130354,
                      321115330,859080704,26137569,26137567,618291785,26137568,
-                     618291775,944199539,618291772,1305713648,1033926120,1030203800,563391869,563391868})
+                     618291775,944199539,618291772,1305713648,1033926120,1030203800,563391869,563391868,
+                     563391872,563391884,563391883,547965034,563391882,1275703896,521236368,563391881,
+                     563391880,563391879,615999330,615999331,615999332,521236370,1296558108,1296558109})
     survey(mesh,motion,road(map,id));
   // Stop on level pavement before the next independent lane merge.
   survey(mesh,motion,road(map,321137032),0,150);
@@ -237,6 +243,14 @@ int main() {
   crossing(mesh,motion,{-2872.83f,0,-1306.35f},4.2f,489406607);
   crossing(mesh,motion,{-2382.68f,0,-378.01f},4.f,563391869);
   crossing(mesh,motion,{-2588.28f,0,-188.92f},5.f,563391869);
+  // The deep through lanes pass below the Pearl exit tunnel, which in
+  // turn passes below the surface link and the two halves of Lusail Street.
+  crossing(mesh,motion,{-2630.42f,0,-304.24f},4.f,563391882,-12,-5.5f);
+  crossing(mesh,motion,{-2647.96f,0,-266.91f},4.f,563391884,-12,-5.5f);
+  crossing(mesh,motion,{-2651.56f,0,-425.80f},4.f,563391882,-10,0);
+  crossing(mesh,motion,{-2675.91f,0,-442.44f},4.f,563391884);
+  crossing(mesh,motion,{-2363.93f,0,-414.97f},4.f,563391881);
+  crossing(mesh,motion,{-2613.11f,0,-334.25f},4.f,563391881);
   motion.setTrafficDensity(0);
   check(!scene.barriers.empty() && motion.setRoadBarriers(scene.barriers) == scene.barriers.size(),"wall export",0);
   drive(motion,mesh,road(map,321137033),0,road(map,321101060).pts.back(),.01f,9.4f);
@@ -255,6 +269,11 @@ int main() {
   drive(motion,mesh,road(map,618291775),1,road(map,618291772).pts.back(),.1f,2.f);
   drive(motion,mesh,road(map,1030203800),1,{-2218,0,-359},-5.9f,-.01f);
   drive(motion,mesh,road(map,547965032),1,{-2218,0,-359},-5.9f,-.01f);
+  for(int lane=0;lane<4;++lane) {
+    drive(motion,mesh,road(map,547965034),lane,{-2696,0,-629},-11.9f,-.01f);
+    drive(motion,mesh,road(map,563391872),lane,{-2676,0,99},-11.9f,-.01f);
+    if(lane<3) drive(motion,mesh,road(map,521236368),lane,{-2670,0,-142},-5.5f,-.01f);
+  }
   std::printf("Lusail grade: %d failures\n",failures);
   return failures != 0;
 }
