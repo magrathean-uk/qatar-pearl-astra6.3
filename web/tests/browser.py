@@ -104,6 +104,9 @@ def run(browser, host, mode, output):
             picture('island')
             keys.press('z')
             assert page.locator('#hud').is_hidden()
+            keys.press('Escape')
+            click('resume')
+            assert page.locator('#hud').is_hidden()
             keys.press('z')
             assert page.locator('#hud').is_visible()
             click('after')
@@ -129,6 +132,16 @@ def run(browser, host, mode, output):
             wait('pearl.speed>.6')
             cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
         else:
+            # Simulate a dead end while the desktop toolbar is auto-hidden.
+            assert page.evaluate('''() => {
+              const button=document.getElementById('turnaround');
+              const previous=button.hidden;
+              button.hidden=false;
+              const style=getComputedStyle(button);
+              const available=style.opacity==='1' && style.pointerEvents==='auto';
+              button.hidden=previous;
+              return available;
+            }''')
             keys.down('w')
             wait('pearl.speed>.6')
             keys.up('w')

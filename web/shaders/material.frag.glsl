@@ -10,6 +10,14 @@ layout(location=0) out vec4 albedo;
 layout(location=1) out vec4 surface;
 #endif
 
+// Filter the sealant over one pixel, as in streets.wgsl.
+float roofJoint(float x,float period,float width,float span) {
+    float d=abs(x-floor(x+.5))*period;
+    float h=.5*max(.0001,span);
+    float coverage=clamp((min(d+h,.5*width)-max(d-h,-.5*width))/(2.*h),0.,1.);
+    return mix(coverage,width/period,smoothstep(.25,.60,span/period));
+}
+
 // A stable address from the bay centre, including when the car drives past it.
 vec3 shop(vec3 N) {
     vec2 pane=(fract(uv*2.)-.012)/.976;
@@ -76,11 +84,14 @@ void main(){
             c*=mix(vec3(.985,.953,.925),vec3(.84,.86,.88),fill)*(1.+dune*(.148+.12*fill)+coarse*.143);
             rough=.93;
         }
-        if((m==Concrete || m==Stone || m==Stucco) && N.y>.94 && world.y>4.) {
+        if((m==Concrete || m==Stone || m==Stucco) && N.y>.94 && world.y>4. && bank!=0) {
             vec2 panel=uv/vec2(3.2,5.8);
-            float age=(hash12(floor(panel))-.5)*(1.-smoothstep(.62,4.6,length(fwidth(uv))));
+            vec2 extent=fwidth(uv);
+            float seams=max(roofJoint(panel.x,3.2,.039,extent.x),roofJoint(panel.y,5.8,.045,extent.y));
+            float age=(hash12(floor(panel))-.5)*(1.-smoothstep(.62,4.6,length(extent)));
             float stain=noise2D(world.xz*.172)+.46*noise2D(world.xz*.59)-.73;
-            c*=vec3(.902,.905,.91)*(1.+.10*age+.146*stain);
+            c*=vec3(.902,.905,.91)*(1.-.29*seams+.10*age+.146*stain);
+            rough=clamp(rough+.12*age+.08*stain,.45,.94);
         }
         if(m==Stone && world.y<.6 && uv.y>=0. && uv.y<=.24) {
             float joint=min(fract(uv.x),1.-fract(uv.x));

@@ -14,7 +14,7 @@ const query=new URLSearchParams(location.search);
 const home=$('home'),hud=$('hud'),panel=$('panel'),layer=$('layer'),places=$('places');
 let canvas=$('road');
 let selected=districts[0], current=starts[0], guided=null, stats,engine,controls,capture,flight=null;
-let playing=false,modal=null,returnTo=null,cancelMap;
+let playing=false,controlsHidden=false,modal=null,returnTo=null,cancelMap;
 let stage='Island data',pct=3,device='',issue=null;
 let quality='auto',cap=60,camera=0,volume=.67,muted=false;
 let light=0,day=0,haze=false,clear=false;
@@ -68,8 +68,9 @@ function peek() {
   hideTimer=setTimeout(()=>hud.classList.add('quiet'),2300);
 }
 function toggleControls() {
+  controlsHidden=!controlsHidden;
   if(modal)resume();
-  hud.hidden=!hud.hidden;
+  hud.hidden=controlsHidden;
   $('toast').hidden=true;
   if(!hud.hidden)peek();
 }
@@ -145,11 +146,11 @@ function dismiss() {
 }
 function resume() {
   dismiss();
-  home.hidden=true;hud.hidden=false;playing=true;
+  home.hidden=true;hud.hidden=controlsHidden;playing=true;
   if(flight){flight.then=0;flight.lastStop=performance.now();}
   document.activeElement?.blur();
   sound();capture.resume();engine.start();
-  if(flight)peek();
+  if(flight && !controlsHidden)peek();
   else hud.classList.add('quiet');
 }
 function close() {
@@ -160,7 +161,7 @@ function close() {
 }
 function toMenu() {
   stop();capture.stop();$('recording').hidden=true;
-  playing=false;waiting=false;pendingDrive=null;guided=null;
+  playing=false;controlsHidden=false;waiting=false;pendingDrive=null;guided=null;
   flight=null;toolbar();dismiss();home.hidden=false;hud.hidden=true;select(selected);
   $('toast').hidden=true;
 }
@@ -365,7 +366,7 @@ function content(name) {
       <div class="menu">
         ${menuItem('map','map','Island map')}${menuItem('overview','focus','Entire island')}
         ${menuItem('weather',sky().icon,'Time & weather')}${menuItem('resetView','orbit','Reset view')}
-        ${menuItem('photo','camera','Save photo')}${menuItem('hideControls','view','Hide controls')}
+        ${menuItem('photo','camera','Save photo')}${menuItem('hideControls','view',controlsHidden?'Show controls':'Hide controls')}
         ${capture.supportsVideo?menuItem('video',capture.recording?'stop':'video',capture.recording?'Save recording':'Record flight'):''}
         ${menuItem('settings','sliders','Settings')}${menuItem('keys','key','Controls')}
         ${menuItem('drive','wheel','Drive here')}${menuItem('tours','route','Guided drives')}
@@ -384,7 +385,7 @@ function content(name) {
         ${stats.canReturn?menuItem('previous','back','Previous journey'):''}
         ${menuItem('weather',sky().icon,'Time & weather')}
         ${menuItem('view','view','Camera')}
-        ${menuItem('photo','camera','Save photo')}${menuItem('hideControls','view','Hide controls')}
+        ${menuItem('photo','camera','Save photo')}${menuItem('hideControls','view',controlsHidden?'Show controls':'Hide controls')}
         ${capture.supportsVideo?menuItem('video',capture.recording?'stop':'video',capture.recording?'Save recording':'Record drive'):''}
         ${menuItem('settings','sliders','Settings')}${menuItem('keys','key','Controls')}
       </div><div class="info"><button data-op="home">${icon('home')}Starting locations</button><button data-op="sound">${icon(muted?'mute':'sound')}${muted?'Sound off':'Sound on'}</button></div>`;

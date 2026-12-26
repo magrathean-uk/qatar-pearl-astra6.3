@@ -165,9 +165,6 @@ kbd{display:inline-block;padding:4px 7px;background:#ffffff0c;border:1px solid #
 #hud{pointer-events:none}
 #drivebar{position:absolute;right:max(env(safe-area-inset-right),22px);top:max(env(safe-area-inset-top),22px);transition:opacity .3s;pointer-events:auto}
 #hud.quiet #drivebar{opacity:0;pointer-events:none}
-@media(pointer:fine){
-  #hud.quiet #turnaround{opacity:0;pointer-events:none}
-}
 #hud button{background:#081a25a3}
 #toast,#recording{background:#0c202dda;color:#fff7ec;font-size:13px;line-height:1.4;font-weight:650;border-radius:40px;border:1px solid #fff6df40;backdrop-filter:blur(22px);padding:11px 19px;pointer-events:none}
 #toast{position:fixed;bottom:8%;left:50%;transform:translateX(-50%);z-index:10;text-align:center;white-space:nowrap}
