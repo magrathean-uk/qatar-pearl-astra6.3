@@ -883,7 +883,7 @@ int main(int argc, char** argv) {
     h << "  {\"" << r.name << "\", \"" << r.parent << "\", " << r.x << ", " << r.y << ", " << r.w << ", " << r.h << ", ";
     std::snprintf(buf, sizeof buf, "%.4ff, %.4ff},\n", r.left, r.yc); h << buf;
   }
-  h << "};\nconstexpr size_t kAtlasLineCount = sizeof(kAtlasLines) / sizeof(kAtlasLines[0]);\n}\n";
+  h << "};\n}\n";
   std::printf("%zu panels, %d of %d rows used\n", rows.size(), used, N);
   return 0;
 }

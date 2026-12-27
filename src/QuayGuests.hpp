@@ -293,7 +293,7 @@ inline bool onTop(int v, Vec3 q, float r) {   // q in the set frame: inside the 
 }
 
 // Seat the guests: called by quays::build after the terraces are placed. Appends meshes and instances.
-inline std::pair<size_t, size_t> seat(Scene& sc, const std::vector<Item>& items, const std::vector<Venue>& venues) {
+inline size_t seat(Scene& sc, const std::vector<Item>& items, const std::vector<Venue>& venues) {
   using namespace gd;
   auto& G = guestsRef(); G.clear(); auto& PM = partsRef(); PM.clear(); Seated& st = seatedRef(); st = {};
   const auto& PS = personas();
@@ -459,6 +459,6 @@ inline std::pair<size_t, size_t> seat(Scene& sc, const std::vector<Item>& items,
     }
     st.guests += size_t(party);
   }
-  return {st.guests, st.occupied};
+  return st.guests;
 }
 }  // namespace pearl::quays::guests

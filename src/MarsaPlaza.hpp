@@ -282,15 +282,14 @@ inline void divider(Sink& sink,Poly p) {
   flatPoly(sink.at(lawn.front()),lawn,kUp,{.35f,.46f,.19f},Grass,.5f);
 }
 
-struct IslandStats { int islands = 0, blocks = 0; };
-inline void island(Sink& detail, Poly P, float bay, bool hedge, IslandStats& is) {
+inline void island(Sink& detail, Poly P, float bay, bool hedge) {
   if (P.size() < 3) return;
   // drop near-duplicate points, fix winding so inset() moves inward
   Poly q; for (Vec3 p : P) if (q.empty() || dist2d(p, q.back()) > 0.25f) q.push_back(p);
   while (q.size() > 3 && dist2d(q.front(), q.back()) < 0.25f) q.pop_back();
   if (q.size() < 3) return;
   if (signedArea(q) < 0) std::reverse(q.begin(), q.end());
-  P = q; size_t N = P.size(); is.islands++;
+  P = q; size_t N = P.size();
   const float y0 = kIslandFoot;
   for (Vec3& p : P) p.y = y0;
   Poly k1 = inset(P, 0.015f), k2 = inset(P, kKerbW), b1 = inset(P, kKerbW + bay), b2 = inset(P, kKerbW + bay + 0.3f);
@@ -313,7 +312,6 @@ inline void island(Sink& detail, Poly P, float bay, bool hedge, IslandStats& is)
       b = uint32_t(m.v.size());
       for (Vec3 p : {f0, f1, c1, c0}) V(m, p, kUp, p.x * 0.5f, p.z * 0.5f, col, Stone);
       Q(m, b, b + 1, b + 2, b + 3);
-      is.blocks++;
     }
   }
   // cream crescent bay, then the darker rose band: brick pavers a few millimetres above the kerb top
@@ -351,18 +349,16 @@ inline void island(Sink& detail, Poly P, float bay, bool hedge, IslandStats& is)
 }
 
 // inner edge of the ring road (sorted by angle round the centre) -> two crescents and the divider
-inline IslandStats islands(Sink& detail, const Site& s, const std::vector<Vec3>& innerEdge) {
-  IslandStats is;
+inline void islands(Sink& detail, const Site& s, const std::vector<Vec3>& innerEdge) {
   // The ring keeps its inner edge (no kerb of its own there). Each through carriageway keeps its own kerb and
   // footway; the planter starts behind that kerb and stands above the footway, so no surface is laid twice.
   Poly R; for (Vec3 p : innerEdge) R.push_back(Vec3{p.x, 0, p.z});
   if (signedArea(R) < 0) std::reverse(R.begin(), R.end());
   Vec3 n[2]; float side[2];
   for (int k = 0; k < 2; k++) { n[k] = perpR(s.cut[k].d); side[k] = dot(flat(s.cut[1 - k].a - s.cut[k].a), n[k]) > 0 ? 1.f : -1.f; }
-  for (int k = 0; k < 2; k++) island(detail, clipHalf(R, s.cut[k].a, n[k] * -side[k], s.cut[k].hw + kKerbW), 0.6f, true, is);
+  for (int k = 0; k < 2; k++) island(detail, clipHalf(R, s.cut[k].a, n[k] * -side[k], s.cut[k].hw + kKerbW), 0.6f, true);
   Poly mid = clipHalf(R, s.cut[0].a, n[0] * side[0], s.cut[0].hw + kKerbW);
   mid = clipHalf(mid, s.cut[1].a, n[1] * side[1], s.cut[1].hw + kKerbW);
-  island(detail, mid, 0.35f, false, is);
-  return is;
+  island(detail, mid, 0.35f, false);
 }
 }  // namespace marsa

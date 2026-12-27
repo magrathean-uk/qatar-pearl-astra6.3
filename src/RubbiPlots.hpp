@@ -163,18 +163,4 @@ inline void barriers(int i, std::vector<Segment>& out) {
 }
 inline std::vector<Segment> barriers() { std::vector<Segment> out; for (int i = 0; i < kPlots; ++i) barriers(i, out); return out; }
 
-// Inside a compound perimeter grown by margin metres (convex rings). Returns the plot index or -1.
-inline int insideCompound(float x, float z, float margin = 0) {
-  for (int i = 0; i < kPlots; ++i) {
-    auto ring = compound(i); bool in = true;
-    for (size_t k = 0; k < ring.size() && in; ++k) {
-      P2 a = ring[k], b = ring[(k + 1) % ring.size()];
-      float ex = b.x - a.x, ez = b.z - a.z, L = std::hypot(ex, ez); if (L < 1e-4f) continue;
-      float side = ((x - a.x) * ez - (z - a.z) * ex) / L;   // > 0 outside for this ring orientation
-      if (side > margin) in = false;
-    }
-    if (in) return i;
-  }
-  return -1;
-}
 }  // namespace pearl::rubbi

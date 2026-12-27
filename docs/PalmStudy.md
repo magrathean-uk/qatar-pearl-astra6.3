@@ -27,7 +27,7 @@ Fan palm (fanCrown): fused inner blade plate, split drooping tips, 115-145 degre
 Far chunk palm (appendFarPalm): five arching fronds at irregular azimuths, olive tint, solid core; the capped lathe trunk became an open 4-sided taper, so a far palm is 46 vertices (about 64 before), which pays for the core and cuts chunk memory.
 
 Hedges, cones, beds and shrubs (LandscapeSmall.cpp)
-- makeBoxHedge, makeConeTopiary and makeFlowerRibbon moved here from LandscapeFurniture.cpp unchanged in signature (AbrajLandscape.hpp still declares them; its comment naming LandscapeFurniture.cpp is now stale).
+- makeBoxHedge, makeConeTopiary and makeFlowerRibbon moved here from LandscapeFurniture.cpp unchanged in signature. The makeAbraj* templates later replaced them, and they were removed on 27 December 2026. The points on the box hedge, the cone topiary and the flower ribbon below describe those old templates.
 - Box hedge: 84 small flush sprigs (was 54 larger lime ones) tinted to the body, top a shade lighter, flank base slightly darker; nothing above the clipped top.
 - Generic hedge: one body tone across LODs (far body was much brighter), flush flank sprigs that never pass the top line, top sprigs lying flat (they used to stand as fins), a few small fresh shoots and two thin regrowth leaders per segment instead of bright yellow tufts. The leaders also keep the 0.52-scaled Street 201 hedges inside the height class tests/LandscapeTest.cpp uses for its key 1 count (it was reading the old standing tufts).
 - Cone topiary: sprigs lie along the flank towards the tip, toned to the body.
@@ -39,7 +39,7 @@ Hedges, cones, beds and shrubs (LandscapeSmall.cpp)
 - Templates LOD0: date palm 2376-3276 triangles (2130-2838), fan palm unchanged (3952, 4336), box hedge 424 (304, budget 700), cone 500, ribbon 297 (410).
 
 ## Tests
-- tests/check-palms.sh (tests/PalmTest.cpp): date frond tint olive and LOD-consistent, crown silhouette density and LOD agreement, no pole, boot stubs, crown varieties, fan blade tone, far palm size and core, flush and toned hedge and cone sprigs, nothing above the clipped tops, far hedge tone, periwinkle bloom size, mixing and gaps.
+- tests/check-palms.sh (tests/PalmTest.cpp): date frond tint olive and LOD-consistent, crown silhouette density and LOD agreement, no pole, boot stubs, crown varieties, fan blade tone, far palm size and core, flush and toned hedge sprigs, nothing above the clipped tops, far hedge tone.
 - tests/check-landscape.sh and tests/check-canopy.sh unchanged and passing.
 
 ## Remaining trade-offs

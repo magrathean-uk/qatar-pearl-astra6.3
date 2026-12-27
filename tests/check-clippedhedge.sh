@@ -86,8 +86,6 @@ static void untouched(const char* name, const Mesh& m, float pigment = 0.f, size
 int main() {
   for (int l = 0; l < 3; l++) for (int v = 0; v < 2; v++) clipped("makeHedge", makeHedge(2.f, v ? 1.5f : .75f, .66f, 900 + uint64_t(v), l), l < 2);
   for (int l = 0; l < 2; l++) {
-    clipped("makeBoxHedge", makeBoxHedge(1.9f, .9f, 1.f, 41, l), true);
-    clipped("makeConeTopiary", makeConeTopiary(2.4f, .6f, 21, l), true);
     clipped("makeAbrajHedge", makeAbrajHedge(2.f, 1.f, 1.1f, 940, l), l == 0);
     clipped("makeAbrajIslandHedge", makeAbrajHedge(2.f, .75f, .9f, 950, l), l == 0);
     clipped("makeAbrajCone", makeAbrajCone(abrajscape::coneHiH, abrajscape::coneHiR, 32, l), l == 0);
@@ -98,7 +96,6 @@ int main() {
     for (int c = 0; c < 4; c++) {
       const float dye = c == 2 ? petalLight::yellowV : c == 3 ? petalLight::redV : 0.f;
       untouched("bed", makeBed(c, 7, l), dye, dye ? (l ? 24 : 80) * 5 * 3 : 0);
-      untouched("flower ribbon", makeFlowerRibbon(c, 5, l));
       untouched("abraj ribbon", makeAbrajRibbon(c, 61, l));
     }
     PalmSpec ps; untouched("palm", makePalm(ps, l));

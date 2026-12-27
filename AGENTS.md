@@ -64,7 +64,7 @@ Run commands from the repository root and choose the smallest check that covers 
 
 ## What needs separate approval
 
-- Anything that costs money or runs on a remote machine. Never start a remote bake as part of a build: the job and upload scripts under `tools/ambient`, `tools/probes` and `tools/horizon` do that.
+- Anything that costs money or runs on a remote machine. Never start a remote bake as part of a build: the job and upload scripts under `tools/ambient` and `tools/probes` do that.
 - A release, a tag, a published download, or signing with a developer certificate.
 - Adding a licence, or changing what the repository says about rights.
 

@@ -20,8 +20,7 @@ Frame and units as `docs/SlipSurvey.md`: s along the slip from the start of way 
   The piece on either side of a gap takes the chamfered end shape.
 - The six red, white and pink ground beds (`kLawnBeds`, s 66..261, d 4.85..4.95) are removed: the survey found no
   low bed there and the overlays put the markers on the kerb or grass edge. The colour candidates at s 197..199 and
-  s 344..355 are 0.5..1.8 m tall (shrubs or crowns) and are not relocated as ground beds. `kLawnBeds` stays as an
-  empty table so `tests/BoulevardShoulderTest.cpp` still compiles.
+  s 344..355 are 0.5..1.8 m tall (shrubs or crowns) and are not relocated as ground beds.
 - Nothing is placed at s 322 or beyond (tower gap, walk, the kerb planter at s 365..370, the fan palm lawn), nor
   behind the bridge.
 

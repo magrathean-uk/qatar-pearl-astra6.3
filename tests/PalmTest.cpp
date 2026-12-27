@@ -1,12 +1,10 @@
-// Palm, clipped hedge and flower template checks against the survey footage (docs/PalmStudy.md). Templates only, portable C++26.
+// Palm and clipped hedge template checks against the survey footage (docs/PalmStudy.md). Templates only, portable C++26.
 #include "Landscape.hpp"
-#include "AbrajLandscape.hpp"
 #include "Geo.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <set>
-#include <vector>
 using namespace pearl;
 using namespace pearl::landscape;
 static int checks = 0, fails = 0;
@@ -115,40 +113,12 @@ int main() {
     CHECK(high == 0, "%s: %zu sprig vertices above the clipped top (highest %.3f m over)", name, high, top - H);
     CHECK(proud * 10 <= n, "%s: %zu of %zu flank sprig vertices stand off the face", name, proud, n);
   };
-  for (int l = 0; l < 2; l++) hedgeCheck(l ? "box hedge lod1" : "box hedge lod0", makeBoxHedge(2.0f, 1.0f, 1.1f, 940, l), 1.0f, 0.55f, 0.045f, 0.07f);
   for (int l = 0; l < 2; l++) hedgeCheck(l ? "hedge lod1" : "hedge lod0", makeHedge(2.0f, 1.1f, 0.7f, 5, l), 1.1f, 0.7f * 0.44f, l ? 0.12f : 0.33f, 0.12f);   // LOD0: two thin regrowth leaders
   {   // the far hedge body keeps the near tone
     auto bodyL = [](const Mesh& m) { double s = 0; size_t n = 0; for (const Vertex& q : m.v) if (q.mat == Leaves && q.u <= 1) { s += lum(q.c); n++; } return float(s / double(std::max<size_t>(1, n))); };
     float b0 = bodyL(makeHedge(2.0f, 1.1f, 0.7f, 5, 0)), b2 = bodyL(makeHedge(2.0f, 1.1f, 0.7f, 5, 2));
     CHECK(b2 < 1.3f * b0 && b2 > 0.9f * b0, "hedge far body %.3f vs near %.3f", b2, b0);
   }
-  for (int l = 0; l < 2; l++) {
-    Mesh m = makeConeTopiary(3.3f, 0.72f, 32, l); size_t n = 0, bright = 0;
-    for (const Vertex& q : m.v) if (atlasV(q)) { n++; if (lum(q.c) > 0.5f) bright++; }
-    CHECK(n > 0 && bright == 0, "cone lod %d: %zu of %zu sprig vertices bright", l, bright, n);
-  }
-
-  // ---- periwinkle ribbons: small blooms in loose clumps with bare mulch between, white with wine or pink
-  for (int colour = 0; colour < 3; colour++) for (uint64_t seed : {61ull, 62ull, 63ull}) {
-    Mesh m = makeFlowerRibbon(colour, seed, 0);
-    std::vector<float> xs; size_t white = 0, dark = 0; float maxEdge = 0;
-    for (size_t k = 0; k + 2 < m.i.size(); k += 3) {
-      const Vertex& a = m.v[m.i[k]]; const Vertex& b = m.v[m.i[k + 1]]; const Vertex& c = m.v[m.i[k + 2]];
-      if (a.mat != Leaves || b.c.x < 0.4f) continue;   // petals (foliage lumps stay dark green)
-      maxEdge = std::max({maxEdge, length(b.p - a.p), length(c.p - b.p), length(a.p - c.p)});
-      xs.push_back(b.p.x);
-      if (b.c.y > 0.75f) white++; else dark++;
-    }
-    std::sort(xs.begin(), xs.end());
-    float gap = 0; for (size_t i = 1; i < xs.size(); i++) gap = std::max(gap, xs[i] - xs[i - 1]);
-    if (seed == 61) std::printf("ribbon %d: %zu tris, %zu petal tris (%zu white), largest bare gap %.2f m, largest petal edge %.3f m\n", colour, m.i.size() / 3, xs.size(), white, gap, maxEdge);
-    CHECK(xs.size() >= 60 && xs.size() <= 400, "ribbon %d/%d: %zu petal tris", colour, int(seed), xs.size());
-    CHECK(maxEdge < 0.08f, "ribbon %d/%d: blooms too large (%.3f m)", colour, int(seed), maxEdge);
-    CHECK(gap > 0.06f, "ribbon %d/%d: blooms form a continuous row (largest gap %.2f m)", colour, int(seed), gap);
-    if (colour == 0) CHECK(dark > 0, "red ribbon %d needs wine or red blooms", int(seed));
-  }
-  { size_t w = 0, nw = 0; for (uint64_t seed = 1; seed < 40; seed++) { Mesh m = makeFlowerRibbon(0, seed, 0); for (const Vertex& q : m.v) if (q.mat == Leaves && q.c.x > 0.85f && q.c.y > 0.85f) w++; else if (q.mat == Leaves && q.c.x > 0.4f) nw++; }
-    CHECK(w > 0 && nw > 0, "red ribbons mix white and wine periwinkles (%zu white, %zu coloured vertices)", w, nw); }
 
   std::printf("palm templates: %.2f MB unique (6 variants x 3 LODs)\n", double(palmBytes) / 1048576.0);
   std::printf("%d checks, %d failures\n", checks, fails);

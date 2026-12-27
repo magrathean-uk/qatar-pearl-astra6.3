@@ -8,7 +8,6 @@
 #include "Map.hpp"
 #include "Geo.hpp"
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdint>
 #include <iterator>
@@ -157,10 +156,6 @@ inline constexpr Tree kTrees[] = {
   {295.1f, 9.8f, 1.03f, 2.7f, 4}, {302.1f, 7.2f, .96f, 5.3f, 12}, {316.f, 7.1f, 1.02f, .6f, 13},
   {319.6f, 12.f, 1.01f, 5.4f, 12}, {343.8f, 8.2f, .56f, 3.1f, 11},
   {374.1f, 8.f, .72f, .3f, 13}, {380.6f, 7.8f, .96f, 3.4f, 6}};
-// The clipped lawn hedge is in SlipHedges.hpp. Drive 23 shows no ground flower beds on this lawn's open grass
-// (docs/SlipSurvey.md, docs/SlipHedges.md), so the lawn carries none; the empty table keeps older probes compiling.
-struct Bed { float s, d; uint8_t colour; };
-inline constexpr std::array<Bed, 0> kLawnBeds{};
 // Topiary on the bed's middle strip: station and template (0 ball, 1 cone).
 struct Shaped { float s; uint8_t form; float size; };
 // The flowering stretches round the s 206.4 and s 298.8 poles (Q_8001, Q_8040) carry no topiary.

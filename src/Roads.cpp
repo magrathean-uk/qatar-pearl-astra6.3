@@ -2940,10 +2940,9 @@ struct Builder {
         if (marsaSite.ok && street110On) {
           marsaSite.avenue=true;
           marsa::drainage(avenueGround);
-          marsa::IslandStats stats;
           for (const auto& p:avenueBeds.runs) {
             if (std::abs(marsa_span::lateral(p.front()))>4)
-              marsa::island(avenueGround,p,.6f,true,stats);
+              marsa::island(avenueGround,p,.6f,true);
             else marsa::divider(avenueGround,p);
           }
           continue;

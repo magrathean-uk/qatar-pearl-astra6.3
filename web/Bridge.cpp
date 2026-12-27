@@ -444,10 +444,6 @@ WEB void action(int code) {
             if (drone) fly(false);
             else game.camera=(game.camera+1)%3;
             game.centreView(); break;
-        case 'N': game.night=!game.night; break;
-        case 'H': game.haze=!game.haze; break;
-        case 'B': game.blueSky=!game.blueSky; break;
-        case 'L': game.night=false; game.sunSlot=(game.sunSlot+1)%film::sunPresets; break;
         case 'U': fly(!drone); break;
         case 'Z': game.centreView(); break;
         case 'Q': game.reverser.release(); break;

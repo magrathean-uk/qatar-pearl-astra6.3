@@ -238,12 +238,11 @@ test('map selects a fitted pose, camera changes and recovery preserve location',
   assert.equal(sim.tick(100,{lift:1,gas:1}).drone,1);
   sim.action('U');
   assert.equal(sim.tick(0).drone,0);
-  for(const [key,field] of [['H','haze'],['N','night'],['B','clear']]){
-    sim.action(key);
-    assert.equal(sim.tick(0)[field],1);
+  for(const [sun,haze,clear] of [[-1,1,0],[-1,0,1],[2,0,0]]){
+    sim.w._lighting(sun,haze,clear);
+    const state=sim.tick(0);
+    assert.deepEqual([state.night,state.haze,state.clear],[sun<0?1:0,haze,clear]);
   }
-  sim.action('L');
-  assert.equal(sim.tick(0).night,0);
 });
 
 test('draw ranges, instance transforms, cascades, reflections and local lamps',()=>{

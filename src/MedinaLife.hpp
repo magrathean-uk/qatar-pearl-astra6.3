@@ -24,9 +24,8 @@ struct Path { std::vector<Vec3> pts; };                               // walker 
 struct Walker { int path = 0; float v = 1.2f, t0 = 0, pa = 4, pb = 4, lat = 0.45f, scale = 1; int outfit = 3; bool mirror = false; };
 struct Stander { Vec3 p; float yaw = 0; int outfit = 0; int talk = 0; float scale = 1; };
 struct Stats {
-  size_t meshes = 0, instances = 0, vertices = 0, triangles = 0, bytes = 0;
-  size_t venues = 0, sets = 0, seats = 0, diners = 0, parasols = 0, planters = 0, potTrees = 0, menus = 0, heaters = 0, waiters = 0;
-  size_t walkers = 0, standers = 0, rejected = 0;
+  size_t meshes = 0, instances = 0, triangles = 0, bytes = 0;
+  size_t sets = 0, rejected = 0;
   std::vector<std::string> notes;
 };
 constexpr float kGround = -0.03f, kWalkY = -0.018f;
@@ -542,13 +541,13 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
     put2(mSet[v], p, yaw, kMidFar);
     discs.insert(discs.end(), ds.begin(), ds.end());
     items.push_back({Kind::Set, p, yaw, std::max(setHalfLen(v), setHalfDep(v)), venue, v}); st.sets++;
-    auto ss = seats(v); st.seats += ss.size();
+    auto ss = seats(v);
     for (size_t k = 0; k < ss.size(); k++) {
       if (hf(++seed * 131 + 7) > occupancy) continue;
       int outfit = int(hf(seed * 17 + 3) * kDinerOutfits) % kDinerOutfits, pose = hf(seed * 29 + 5) < 0.3f ? 1 : 0;
       Vec3 q = p + rot(ss[k].p, yaw);
       put(mDiner[outfit][pose], q, yaw + ss[k].yaw, 0, kDinerFar);
-      items.push_back({Kind::Diner, q, yaw + ss[k].yaw, 0.3f, venue, outfit}); st.diners++;
+      items.push_back({Kind::Diner, q, yaw + ss[k].yaw, 0.3f, venue, outfit});
     }
     return true;
   };
@@ -566,7 +565,7 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
     if (buildings.edgeDist(p.x, p.z, facadeGap + canopyR) < facadeGap + canopyR * 0.7f || obstacleGap(p, 2.4f) < canopyR * 0.6f) { st.rejected++; return false; }
     for (auto& [a, b] : cameraTracks()) if (segDist(p, a, b) < canopyR + 4.f) { st.rejected++; return false; }
     put2(m, p, yaw, 480);
-    items.push_back({kind, p, yaw, canopyR, venue, 0}); st.parasols++;
+    items.push_back({kind, p, yaw, canopyR, venue, 0});
     return true;
   };
   auto axisYaw = [](Vec3 d) { return std::atan2(d.z, d.x); };   // instance yaw that lays local x along d
@@ -586,17 +585,17 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
 
   // ================= Sammach (seafood): teak and rattan two-tops under the awnings, host stand at the door, and a terrace
   // island across the walk with four-tops, pyramid heaters and gilded bougainvillea boxes (v05-0240, v05-0559, v05-0037)
-  venue = 0; st.venues++;
+  venue = 0;
   {
     const float door = fS.L * 0.5f;
     int k = 0;
     for (float s = 1.4f; s <= door - 1.9f; s += 2.3f, k++) rowSet(fS, s, aS, k % 3 == 1 ? 2 : 0, 0.5f);
     for (float s = door + 1.9f; s <= fS.L - 1.0f; s += 2.3f, k++) rowSet(fS, s, aS, k % 3 == 1 ? 2 : 0, 0.5f);
     small(Kind::Host, mHost, true, fS, door - 0.7f, 1.3f, hS, 0.3f, 0.3f, kSmallFar, 0);
-    if (small(Kind::Waiter, &mWaiter, false, fS, door + 0.05f, 1.3f, hS + 0.5f, 0.25f, 0.25f, kDinerFar, 0)) st.waiters++;
-    if (small(Kind::Menu, &mMenu[1], false, fS, door + 0.85f, 1.3f, hS, 0.2f, 0.2f, kSmallFar, 1)) st.menus++;
-    if (small(Kind::PotTree, mTree[0], true, fS, 0.35f, 1.3f, 0, 0.33f, 0.33f, kMidFar, 0)) st.potTrees++;
-    if (small(Kind::PotTree, mTree[0], true, fS, fS.L - 0.3f, 1.3f, 1.1f, 0.33f, 0.33f, kMidFar, 0)) st.potTrees++;
+    small(Kind::Waiter, &mWaiter, false, fS, door + 0.05f, 1.3f, hS + 0.5f, 0.25f, 0.25f, kDinerFar, 0);
+    small(Kind::Menu, &mMenu[1], false, fS, door + 0.85f, 1.3f, hS, 0.2f, 0.2f, kSmallFar, 1);
+    small(Kind::PotTree, mTree[0], true, fS, 0.35f, 1.3f, 0, 0.33f, 0.33f, kMidFar, 0);
+    small(Kind::PotTree, mTree[0], true, fS, fS.L - 0.3f, 1.3f, 1.1f, 0.33f, 0.33f, kMidFar, 0);
     // island between the walk and the kerb, south of the plaza tree (no parasols: the townC camera looks across it)
     int n = 0; float s0 = 1e9f, s1 = -1e9f;
     for (float s = 11.0f; s <= fS.L - 2.5f; s += 2.6f, n++) {
@@ -604,23 +603,23 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
       if (addSet(v, at(fS, s, 6.3f), aS, kLaneGap, 0.55f)) { s0 = std::min(s0, s); s1 = std::max(s1, s); }
     }
     if (s1 > s0) {
-      for (float s = s0 + 1.3f; s < s1; s += 5.2f) if (small(Kind::Heater, mHeat, true, fS, s, 7.5f, 0, 0.27f, 0.27f, kMidFar, 0, 0.9f)) st.heaters++;
-      if (small(Kind::Planter, mPl[0], true, fS, s0 - 1.75f, 6.3f, axisYaw(fS.n), 0.62f, 0.3f, kMidFar, 0, 0.9f)) st.planters++;
-      if (small(Kind::Planter, mPl[0], true, fS, s1 + 1.75f, 6.3f, axisYaw(fS.n), 0.62f, 0.3f, kMidFar, 0, 0.9f)) st.planters++;
-      if (small(Kind::Menu, &mMenu[0], false, fS, s0 - 1.75f, 5.4f, aS, 0.32f, 0.18f, kSmallFar, 0, 1.0f)) st.menus++;
+      for (float s = s0 + 1.3f; s < s1; s += 5.2f) small(Kind::Heater, mHeat, true, fS, s, 7.5f, 0, 0.27f, 0.27f, kMidFar, 0, 0.9f);
+      small(Kind::Planter, mPl[0], true, fS, s0 - 1.75f, 6.3f, axisYaw(fS.n), 0.62f, 0.3f, kMidFar, 0, 0.9f);
+      small(Kind::Planter, mPl[0], true, fS, s1 + 1.75f, 6.3f, axisYaw(fS.n), 0.62f, 0.3f, kMidFar, 0, 0.9f);
+      small(Kind::Menu, &mMenu[0], false, fS, s0 - 1.75f, 5.4f, aS, 0.32f, 0.18f, kSmallFar, 0, 1.0f);
     }
   }
   // ================= coffee house in the former TGI Friday's unit: marble bistro tables on the west face, and a parasol
   // terrace on the north plaza with four-tops, bougainvillea boxes and heaters
-  venue = 1; st.venues++;
+  venue = 1;
   {
     int k = 0;
     for (float s = 1.4f; s <= fW.L - 0.9f; s += 2.2f, k++) rowSet(fW, s, aW, k % 2 ? 4 : 3, 0.45f);
-    if (small(Kind::PotTree, mTree[1], true, fW, fW.L - 0.35f, 1.2f, 0, 0.33f, 0.33f, kMidFar, 1)) st.potTrees++;
+    small(Kind::PotTree, mTree[1], true, fW, fW.L - 0.35f, 1.2f, 0, 0.33f, 0.33f, kMidFar, 1);
     k = 0;
     for (float s = 1.5f; s <= fN.L - 1.0f; s += 2.25f, k++) rowSet(fN, s, aN, k % 3 == 2 ? 5 : k % 2 ? 3 : 4, 0.45f);
-    if (small(Kind::PotTree, mTree[2], true, fN, 0.35f, 1.2f, 0, 0.3f, 0.3f, kMidFar, 2)) st.potTrees++;
-    if (small(Kind::PotTree, mTree[2], true, fN, fN.L + 0.2f, 1.2f, 0.7f, 0.3f, 0.3f, kMidFar, 2)) st.potTrees++;
+    small(Kind::PotTree, mTree[2], true, fN, 0.35f, 1.2f, 0, 0.3f, 0.3f, kMidFar, 2);
+    small(Kind::PotTree, mTree[2], true, fN, fN.L + 0.2f, 1.2f, 0.7f, 0.3f, 0.3f, kMidFar, 2);
     int n = 0;
     for (float s = 2.6f; s <= fN.L - 2.0f; s += 3.8f, n++) {
       Vec3 c = at(fN, s, 5.4f);
@@ -628,11 +627,11 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
         if (n % 3 == 1) addCanopy(Kind::Parasol, mUmb[0], c, aN, 1.45f, 3.3f); else addCanopy(Kind::Parasol, mPar[n % 3 ? 1 : 0], c, aN, 2.1f, 3.3f);
       }
     }
-    for (float s = 4.5f; s <= fN.L - 3.0f; s += 3.8f) if (small(Kind::Planter, mPl[0], true, fN, s, 7.5f, aN, 0.62f, 0.3f, kMidFar, 0, 1.0f)) st.planters++;
-    if (small(Kind::Heater, mHeat, true, fN, 0.8f, 5.4f, 0, 0.27f, 0.27f, kMidFar, 0, 1.0f)) st.heaters++;
-    if (small(Kind::Heater, mHeat, true, fN, fN.L - 0.6f, 5.4f, 0, 0.27f, 0.27f, kMidFar, 0, 1.0f)) st.heaters++;
-    if (small(Kind::Menu, &mMenu[0], false, fN, fN.L - 0.4f, 3.4f, axisYaw(fN.n), 0.32f, 0.18f, kSmallFar, 0, 1.0f)) st.menus++;
-    if (small(Kind::Planter, mPl[2], true, fW, 0.0f, 1.2f, 0, 0.34f, 0.34f, kMidFar, 2)) st.planters++;
+    for (float s = 4.5f; s <= fN.L - 3.0f; s += 3.8f) small(Kind::Planter, mPl[0], true, fN, s, 7.5f, aN, 0.62f, 0.3f, kMidFar, 0, 1.0f);
+    small(Kind::Heater, mHeat, true, fN, 0.8f, 5.4f, 0, 0.27f, 0.27f, kMidFar, 0, 1.0f);
+    small(Kind::Heater, mHeat, true, fN, fN.L - 0.6f, 5.4f, 0, 0.27f, 0.27f, kMidFar, 0, 1.0f);
+    small(Kind::Menu, &mMenu[0], false, fN, fN.L - 0.4f, 3.4f, axisYaw(fN.n), 0.32f, 0.18f, kSmallFar, 0, 1.0f);
+    small(Kind::Planter, mPl[2], true, fW, 0.0f, 1.2f, 0, 0.34f, 0.34f, kMidFar, 2);
   }
 
   // ---- people on foot: couples and singles, locals and visitors, on the clear walk and the north plaza footway
@@ -645,16 +644,15 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
   walker(0, 1, 1.32f, 57, 0.5f, false, 3, 9, 0.98f);                                                        // a resident in a cream thobe
   walker(1, 3, 1.12f, 12, 0.3f, false, 5, 5, 0.97f); walker(1, 4, 1.12f, 12, 0.9f, false, 5, 5, 1.02f);    // visitors on the north plaza
   walker(1, 2, 1.08f, 40, 0.5f, true, 7, 4, 0.96f);
-  st.walkers = walkersRef().size();
   // two residents chatting by the north plaza terrace, clear of both walks
   for (auto [x, z, yaw, o] : std::initializer_list<std::tuple<float, float, float, int>>{{96.2f, 205.9f, 1.9f, 0}, {97.1f, 205.6f, -1.25f, 1}}) {
     Vec3 p{x, kWalkY, z}; bool ok = !blocked(x, z, 0.5f) && !buildings.contains(x, z) && !fp.onCarriageway(x, z, 0);
     for (auto& w : pathsRef()) ok = ok && polyDist(p, w.pts) > 1.4f;
-    if (ok) { standersRef().push_back({p, yaw, o, o == 0, 1.0f}); st.standers++; } else st.rejected++;
+    if (ok) { standersRef().push_back({p, yaw, o, o == 0, 1.0f}); } else st.rejected++;
   }
 
   st.meshes = sc.meshes.size() - m0; st.instances = sc.objects.size() - o0;
-  for (size_t i = m0; i < sc.meshes.size(); i++) { st.vertices += sc.meshes[i].v.size(); st.triangles += sc.meshes[i].i.size() / 3;
+  for (size_t i = m0; i < sc.meshes.size(); i++) { st.triangles += sc.meshes[i].i.size() / 3;
     st.bytes += sc.meshes[i].v.size() * sizeof(Vertex) + sc.meshes[i].i.size() * 4; }
   if (st.sets < 12) st.notes.push_back("only " + std::to_string(st.sets) + " table sets fitted on the restaurant walk");
   return st;

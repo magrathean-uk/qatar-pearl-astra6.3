@@ -72,7 +72,7 @@ existing landmark view counts are unchanged (the group is beyond 2.5 km from all
   closed compound perimeter (8 chained segments: wall, gate, pier, gate, wall, side, back, side; gates shut) then the
   house walls. Motion needs only `Part::Wall` and `Part::Gate`.
 * `rubbi::compound(i)`: the same perimeter as a closed convex ring (no repeated vertex, positive shoelace in x,z).
-* `rubbi::house(i)`: house rectangles (main block first), `rubbi::insideCompound(x, z, margin)`: plot index or -1.
+* `rubbi::house(i)`: house rectangles (main block first).
 * `kData`, `origin(i)`, `toWorld`, `toLocal`, `gateSpan(i)`, `houseRects(i)`, `carport(i)` for anything finer.
 The meshes are built from these functions, and the test checks that wall feet hit every perimeter vertex and house
 walls every footprint corner within 1 cm, and that no plot vertex lies outside its compound.

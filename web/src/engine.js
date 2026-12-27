@@ -87,7 +87,7 @@ export class Engine {
   }
   send(message) { this.worker.postMessage({...message,serial:this.generation}); }
   action(key) {
-    if('0123456789TIJVGEFKXZCLNHBUDA'.includes(key)) this.invalidate();
+    if('0123456789TIJVGEFKXZCUDA'.includes(key)) this.invalidate();
     this.send({type:'action',key});
   }
   invalidate() {
