@@ -23,6 +23,6 @@ kernel void probe(device const Vertex* vertices [[buffer(0)]],
 EOF
 xcrun -sdk macosx metal -I"$root/src" -c "$out/probe.metal" -o "$out/probe.air"
 xcrun -sdk macosx metallib "$out/probe.air" -o "$out/probe.metallib"
-xcrun clang++ -std=c++23 -O1 -Wall -Wextra -Werror -fobjc-arc -I"$root/src" \
+xcrun clang++ -std=c++26 -O1 -Wall -Wextra -Werror -fobjc-arc -I"$root/src" \
   "$root/tests/native-medinaspray.mm" -framework Foundation -framework Metal -o "$out/probe"
 "$out/probe" "$out/probe.metallib"

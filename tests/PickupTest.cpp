@@ -1,6 +1,6 @@
 // Pickup fit checks (src/VehiclesPickup.inl, style 6): footprint, nose and bonnet, open bed with a liner, cab back and
 // glass, steering-lock clearance in the wheel houses, wipers resting on the screen, trim inside the body, triangle
-// budgets, a light far LOD and the other styles untouched. Portable C++23, no renderer.
+// budgets, a light far LOD and the other styles untouched. Portable C++26, no renderer.
 // PICKUP_VIEW_DIR=<dir> also writes CPU raster stills (PPM). "pickup-test fp" prints the per-style fingerprints.
 #include "../src/Vehicles.hpp"
 #include "../src/Motion.hpp"

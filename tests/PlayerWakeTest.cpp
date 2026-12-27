@@ -1,5 +1,5 @@
 // PlayerWake (docs/PlayerWake.md): the Cruiser's straight look-ahead ghosts
-// against a turning car the pilot already waits on. Portable C++23, lane test.
+// against a turning car the pilot already waits on. Portable C++26, lane test.
 // Built with -fno-access-control (as PassCreepTest) to read and stage Motion::Impl state.
 //   playerwake            incident start 7 / 3201 trace, controls and drives; prints PLAYERWAKE PASS/FAIL
 //   playerwake trace      the same, plus the Cruiser once a second from 10 s (odometer, speed, wait)

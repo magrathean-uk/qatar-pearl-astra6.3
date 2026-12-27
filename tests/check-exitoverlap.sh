@@ -10,7 +10,7 @@ fi
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-exitoverlap.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
 cxx=${CXX:-c++}
-flags=(-std=c++23 -O2 -Wall -Wextra -Isrc)
+flags=(-std=c++26 -O2 -Wall -Wextra -Isrc)
 "$cxx" "${flags[@]}" -fno-access-control -c tests/ExitOverlapTest.cpp -o "$out/probe.o"
 "$cxx" "${flags[@]}" "$out/probe.o" src/Map.cpp -o "$out/check"
 "$out/check"

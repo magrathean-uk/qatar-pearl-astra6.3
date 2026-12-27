@@ -1,5 +1,5 @@
 // Drivable road surface layer: carriageways, junctions, kerbs, implicit pavement, markings, bridges and tunnels.
-// Portable C++23. Widths, lanes and deck heights come from MotionRoad.hpp so the drawn road is the driven road.
+// Portable C++26. Widths, lanes and deck heights come from MotionRoad.hpp so the drawn road is the driven road.
 // Design notes: docs/Roads.md.
 #include "Roads.hpp"
 #include "Geo.hpp"

@@ -1,4 +1,4 @@
-// Included inside namespace pearl::vehicles in Vehicles.cpp. Portable C++23.
+// Included inside namespace pearl::vehicles in Vehicles.cpp. Portable C++26.
 // LC300 VXR cockpit seen from the driver's eye (kEye): five-crease bonnet, stitched dash and binnacle brow, centre
 // stack and display, A-pillars, three mirrors with tagged reflective faces, door cards, seats and the steering wheel.
 // Sight lines, frame fractions and the mirror UV contract: docs/Cockpit.md.

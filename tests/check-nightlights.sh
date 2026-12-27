@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 out=$(mktemp -d "${CLEAN_DEV_BUILDS:-${TMPDIR:-/tmp}}/pearl-nightlights.XXXXXXXX")
 trap 'rm -f "$out"/*.o "$out/test" && rmdir "$out"' EXIT
 compiler=${CXX:-c++}
-flags=(-std=c++23 -Isrc -O2 -Wall -Wextra -Werror)
+flags=(-std=c++26 -Isrc -O2 -Wall -Wextra -Werror)
 case "${1:-}" in
     "") ;;
     --scene) flags+=(-DNIGHT_TEST_SCENE) ;;
@@ -15,7 +15,7 @@ esac
 if [[ ${1:-} == --scene ]]; then
     printf '%s\n' src/{Map,Motion,Terrain,Roads,Districts,Landmarks,Vehicles}.cpp \
         src/Landscape*.cpp src/StreetLife*.cpp src/Signs*.cpp |
-        xargs -P 4 -n 1 bash -c '"$1" -std=c++23 -O1 -Isrc -c "$3" -o "$2/${3##*/}.o"' _ "$compiler" "$out"
+        xargs -P 4 -n 1 bash -c '"$1" -std=c++26 -O1 -Isrc -c "$3" -o "$2/${3##*/}.o"' _ "$compiler" "$out"
 fi
 "$compiler" "$out"/*.o -o "$out/test"
 "$out/test"

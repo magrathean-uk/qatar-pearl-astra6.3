@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-entryrace.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
-flags=(-std=c++23 -O2 -Wall -Wextra)
+flags=(-std=c++26 -O2 -Wall -Wextra)
 grep -q 'circleEntrySpawn(c);' src/Motion.cpp || { echo "hook missing: circleEntrySpawn(c) in fitSpawnSpeed"; exit 1; }
 if [ -f srcbase/Motion.cpp ]; then
   "${CXX:-c++}" "${flags[@]}" -DER_BASELINE -Isrcbase -Isrc -fno-access-control -c tests/EntryRaceTest.cpp -o "$out/base.o"

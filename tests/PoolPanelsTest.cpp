@@ -1,6 +1,6 @@
 // Beach Centrale tower dressing: gate, budgets, mesh validity, LOD bounds,
 // mounting on real PoolSlides structure, openings and chute clearance.
-// Portable C++23, no native app. docs/PoolPanels.md.
+// Portable C++26, no native app. docs/PoolPanels.md.
 #include "PoolPanels.hpp"
 #include "PoolSlides.hpp"
 #include <algorithm>

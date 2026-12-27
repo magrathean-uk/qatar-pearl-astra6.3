@@ -11,7 +11,7 @@ mkdir "$out/before"
 # Before: the same Motion.cpp with only the stun gate removed.
 sed 's/ \&\& !passCreepFree(c)) c.stun = 1.0f;/) c.stun = 1.0f;/' src/Motion.cpp > "$out/before/Motion.cpp"
 ! grep -q 'passCreepFree(c)) c.stun' "$out/before/Motion.cpp"
-flags=(-std=c++23 -O2 -Wall -Wextra -fno-access-control)
+flags=(-std=c++26 -O2 -Wall -Wextra -fno-access-control)
 "${CXX:-c++}" "${flags[@]}" -DPASSCREEP_BEFORE -I"$out/before" -Isrc tests/PassCreepTest.cpp src/Map.cpp -o "$out/before-check"
 "${CXX:-c++}" "${flags[@]}" -Isrc tests/PassCreepTest.cpp src/Map.cpp -o "$out/check"
 "$out/before-check"

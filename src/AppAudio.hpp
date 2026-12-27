@@ -1,6 +1,6 @@
 #pragma once
 // Cabin acoustics for the player's Land Cruiser 300 (3.5 L twin turbo V6, 10 speed automatic).
-// Portable C++23, header only. Two parts:
+// Portable C++26, header only. Two parts:
 //   audio::Generator  original real-time synthesis. No allocation, locks or platform calls; block size independent.
 //   SoundScene        maps the simulation (Motion pose, telemetry, traffic, mapped road surfaces, bridge decks) to an
 //                     audio::State once per simulation step. Not for the audio thread.

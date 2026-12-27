@@ -1,6 +1,6 @@
 // Al Safliya entry posts (src/EntryPosts.hpp) through the Signs plan, obstacles and templates, plus the Landscape kit on
 // the shipped map: seats in the AbrajApron frame, facing, fail-closed registration, clearances, mesh budget, atlas UV
-// orientation (with SignsAtlas carrying the three entry_* tiles), backs and blockers. Portable C++23; lane: test (Linux).
+// orientation (with SignsAtlas carrying the three entry_* tiles), backs and blockers. Portable C++26; lane: test (Linux).
 #include "EntryPosts.hpp"
 #include "AbrajApron.hpp"
 #include "Landscape.hpp"

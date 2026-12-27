@@ -2,7 +2,7 @@
 // Ras Saihan turning circle: the surfaced round head of the causeway at the eastern tip of Isola Dana.
 // One landmark, not a generator: OSM way 151514601 (stored reversed, so it starts at the end) and its
 // highway=turning_circle node 1643270449 at (3266.99, -416.84). Ring sizes from the Qatar Centre for GIS
-// still roundend.jpg (docs/TurningCircle.md). Portable C++23, header only, depends on Pearl.hpp.
+// still roundend.jpg (docs/TurningCircle.md). Portable C++26, header only, depends on Pearl.hpp.
 // Private to the road layer; Motion includes it for an onRoadXZ widening (contains), the road layer
 // gates everything on matches(map) so unrelated maps are untouched.
 #include "Pearl.hpp"

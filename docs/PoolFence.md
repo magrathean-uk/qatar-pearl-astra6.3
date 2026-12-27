@@ -1,6 +1,6 @@
 # Pool fence (Drive 23)
 
-`src/PoolFence.hpp`, `pearl::poolfence::build(Scene&, const MapData&)`, header only, portable C++23. Called once from Landmarks.cpp. No other public API.
+`src/PoolFence.hpp`, `pearl::poolfence::build(Scene&, const MapData&)`, header only, portable C++26. Called once from Landmarks.cpp. No other public API.
 
 ## What it builds
 The green privacy screen round the Beach Centrale pool (OSM park 1033522181, right of eastbound Pearl Boulevard), in the `pearl::poolsite` frame (u down the Boulevard, v into the park).

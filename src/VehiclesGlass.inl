@@ -1,5 +1,5 @@
 // Traffic glass tags (included by Vehicles.cpp inside pearl::vehicles' anonymous namespace, after VehiclesVan.inl).
-// Portable C++23. Marks the clear near-trim glass of every style except the LC300 so TrafficGlass.metal.h can draw
+// Portable C++26. Marks the clear near-trim glass of every style except the LC300 so TrafficGlass.metal.h can draw
 // an analytic cabin behind it. Geometry is untouched; only the UVs of the clear panes change. See docs/TrafficGlass.md.
 
 // Pane of one triangle from its centroid and face normal, using the shared cabin table.

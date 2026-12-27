@@ -1,5 +1,5 @@
 #pragma once
-// QuayGuests: seated morning guests at the Qanat canal-front terraces (docs/QuayGuests.md). Portable C++23, header only.
+// QuayGuests: seated morning guests at the Qanat canal-front terraces (docs/QuayGuests.md). Portable C++26, header only.
 // Included at the end of src/Quays.hpp. quays::build seats them on the table sets it has just placed (same chairs, same
 // footprints, so the pedestrian sweep and the clear walks are untouched); streetlife's animateStreetLife calls
 // quays::guests::animate for the near, gesturing upper bodies. Lower bodies, tableware and the far bands are static.

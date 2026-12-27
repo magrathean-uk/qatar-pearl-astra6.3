@@ -1,5 +1,5 @@
 #!/bin/bash
-# Diplomatic Club drive bend streetlight seat (src/DriveLamp.hpp, docs/ReturnExit.md). Portable C++23; lane: test (Linux).
+# Diplomatic Club drive bend streetlight seat (src/DriveLamp.hpp, docs/ReturnExit.md). Portable C++26; lane: test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-drivelamp.XXXXXXXX")
@@ -10,7 +10,7 @@ if (( jobs > 6 )); then jobs=6; fi
 export out CXX=${CXX:-c++}
 sources=(tests/DriveLampTest.cpp src/Map.cpp src/Landscape*.cpp src/Signs.cpp src/SignsModels.cpp src/Roads.cpp src/Landmarks.cpp)
 printf '%s\n' "${sources[@]}" | xargs -n 1 -P "$jobs" bash -ec '
-  "$CXX" -std=c++23 -O2 -Wall -Wextra -Isrc -c "$1" -o "$out/${1##*/}.o"
+  "$CXX" -std=c++26 -O2 -Wall -Wextra -Isrc -c "$1" -o "$out/${1##*/}.o"
 ' _
 "$CXX" "$out"/*.o -o "$out/check"
 "$out/check" assets/pearl.map

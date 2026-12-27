@@ -10,7 +10,7 @@ out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-metal.XXXXXX")
 printf 'Metal check output: %s\n' "$out"
 xcrun -sdk macosx metal -I"$root/src" -c "$root/src/Pearl.metal" -o "$out/Pearl.air"
 xcrun -sdk macosx metallib "$out/Pearl.air" -o "$out/Pearl.metallib"
-xcrun clang++ -std=c++23 -O1 -fobjc-arc -UNDEBUG -I"$root/src" "$root/tests/check-metal-native.mm" "$root/src/Renderer.mm" \
+xcrun clang++ -std=c++26 -O1 -fobjc-arc -UNDEBUG -I"$root/src" "$root/tests/check-metal-native.mm" "$root/src/Renderer.mm" \
     -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics \
     -o "$out/check-metal-native"
 

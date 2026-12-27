@@ -1,6 +1,6 @@
 #!/bin/bash
 # Slip hedge test proof (docs/SlipHedges.md): the real build passes tests/SlipHedgesTest.cpp, and each negative control
-# (SLIPPROOF_PERTURB) fails on its own assertion. Portable C++23; lane: test (Linux).
+# (SLIPPROOF_PERTURB) fails on its own assertion. Portable C++26; lane: test (Linux).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-slipproof.XXXXXXXX")
@@ -8,9 +8,9 @@ trap 'rm -rf "$out"' EXIT
 export out CXX=${CXX:-c++}
 mkdir "$out/lib"
 printf '%s\n' src/{Map,Terrain,Roads}.cpp src/Landscape*.cpp |
-  xargs -P 4 -n 1 bash -ec '"$CXX" -std=c++23 -O1 -Wall -Wextra -Isrc -c "$1" -o "$out/lib/${1##*/}.o"' _
+  xargs -P 4 -n 1 bash -ec '"$CXX" -std=c++26 -O1 -Wall -Wextra -Isrc -c "$1" -o "$out/lib/${1##*/}.o"' _
 run() {   # run <perturbation or empty>
-  "$CXX" -std=c++23 -O1 -Wall -Wextra -Isrc ${1:+-DSLIPPROOF_PERTURB=$1} -c tests/SlipHedgesTest.cpp -o "$out/t.o"
+  "$CXX" -std=c++26 -O1 -Wall -Wextra -Isrc ${1:+-DSLIPPROOF_PERTURB=$1} -c tests/SlipHedgesTest.cpp -o "$out/t.o"
   "$CXX" "$out"/lib/*.o "$out/t.o" -o "$out/test"
   "$out/test" assets/pearl.map > "$out/log" 2>&1 && return 0 || return 1
 }

@@ -4,7 +4,7 @@
 // diagonals, a clipped round hedge collar on each drum and four near-spherical topiary trees in the N/E/S/W planters.
 // Removes the generic plants and their stems seeded on the island, adds no collision inside the water, no new mesh.
 // Stone, water, drums and planters belong to FashtBasin. See docs/FashtPalms.md.
-// Data half: portable C++23, public to tests. Placement half: only inside src/Landscape.cpp (PEARL_FASHTPALMS_PLACE).
+// Data half: portable C++26, public to tests. Placement half: only inside src/Landscape.cpp (PEARL_FASHTPALMS_PLACE).
 #include "Pearl.hpp"
 #include <algorithm>
 #include <cmath>

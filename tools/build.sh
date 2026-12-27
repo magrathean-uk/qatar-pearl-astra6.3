@@ -86,7 +86,7 @@ mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources"
 
 # Everything but the files themselves that decides what a compiler writes. A new, renamed or removed header is in here
 # as well, because it can take the place of another one. Any difference starts from nothing.
-cxx=(-std=c++23 -O2 "$target" -I"$root/src")
+cxx=(-std=c++26 -O2 "$target" -I"$root/src")
 {
   printf '%s\n' "${cxx[@]}"
   xcrun clang++ --version
@@ -187,7 +187,7 @@ if ! current "$normals"; then
   # The renderer's own function, so that the check cannot drift away from the app.
   sed -n '/^bool readTile(/,/^}/p' "$root/src/Renderer.mm" > "$stage/readTile.inc"
   [[ -s "$stage/readTile.inc" ]] || { echo "readTile is not in src/Renderer.mm any more; adjust tools/normals.mm" >&2; exit 1; }
-  xcrun clang++ -std=c++23 -O2 "$target" -fobjc-arc -I"$stage" "$root/tools/normals.mm" -o "$stage/normals" -framework Foundation -framework ImageIO -framework CoreGraphics
+  xcrun clang++ -std=c++26 -O2 "$target" -fobjc-arc -I"$stage" "$root/tools/normals.mm" -o "$stage/normals" -framework Foundation -framework ImageIO -framework CoreGraphics
   keep "$stage/normals" "$normals" "$stage/normals.from"
 fi
 

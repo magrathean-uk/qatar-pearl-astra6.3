@@ -6,7 +6,7 @@
 
 namespace pearl {
 
-// Build with clang++ -std=c++23 -fobjc-arc and link Foundation, Metal,
+// Build with clang++ -std=c++26 -fobjc-arc and link Foundation, Metal,
 // QuartzCore, ImageIO and CoreGraphics. From the checkout root, for example,
 //   xcrun -sdk macosx metal -c src/Pearl.metal -o "$build/Pearl.air"
 //   xcrun -sdk macosx metallib "$build/Pearl.air" -o "$resourceDir/Pearl.metallib"

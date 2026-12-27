@@ -5,5 +5,5 @@ set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-queue-recovery.XXXXXX")
 trap 'rm -rf "$out"' EXIT
-"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Isrc tests/QueueRecoveryTest.cpp src/Motion.cpp src/Map.cpp -o "$out/check"
+"${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -Isrc tests/QueueRecoveryTest.cpp src/Motion.cpp src/Map.cpp -o "$out/check"
 "$out/check" "$@"

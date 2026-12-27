@@ -6,7 +6,7 @@ set -eu
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-turnclash.XXXXXX")"
 trap 'rm -rf "$out"' EXIT
-"${CXX:-c++}" -std=c++23 -O3 -Wall -Wextra -Werror -Isrc tests/TurnClashTest.cpp -o "$out/check"
+"${CXX:-c++}" -std=c++26 -O3 -Wall -Wextra -Werror -Isrc tests/TurnClashTest.cpp -o "$out/check"
 "$out/check"
 
 mkdir "$out/on" "$out/off"
@@ -86,7 +86,7 @@ int main() {
 }
 EOF
 for v in on off; do
-  "${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -fno-access-control -I"$out/$v" -Isrc "$out/replay.cpp" src/Map.cpp -o "$out/$v/replay"
+  "${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -fno-access-control -I"$out/$v" -Isrc "$out/replay.cpp" src/Map.cpp -o "$out/$v/replay"
   "$out/$v/replay" > "$out/$v.txt"
 done
 read -r scenes kept < "$out/on.txt"

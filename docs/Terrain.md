@@ -1,6 +1,6 @@
 # Terrain layer (src/Terrain.cpp, src/Terrain.hpp)
 
-`buildTerrain(scene, map)` (World.hpp) or `buildTerrainStats` for counts. Portable C++23; uses Geo.hpp, Map.hpp, MotionRoad.hpp and
+`buildTerrain(scene, map)` (World.hpp) or `buildTerrainStats` for counts. Portable C++26; uses Geo.hpp, Map.hpp, MotionRoad.hpp and
 `RoadFootprint` from Roads.hpp, so link src/Roads.cpp. Call it first in the world order; it only appends meshes and instances.
 Checks: `bash tests/check-terrain.sh` (lane test). Build 0.3-0.65 s, 36 MB of mesh buffers (budget 55 MB), 887 meshes, 28.8k instances, 0.51 M triangles.
 Linux (gcc 13) and macOS (clang 21) differ by under 1% in vertex count (sliver culling after FMA-contracted clipping).

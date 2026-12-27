@@ -1,6 +1,6 @@
 #pragma once
 // CPU side of the Porto Arabia lagoon plumes (docs/LagoonSpray.md). Portable
-// C++23: scene registration at upload and the per-frame view gate that sets
+// C++26: scene registration at upload and the per-frame view gate that sets
 // ViewData.pad0 bit 11. The shader lives in LagoonSpray.metal.h.
 #include "Pearl.hpp"
 #include "LagoonSpray.metal.h"

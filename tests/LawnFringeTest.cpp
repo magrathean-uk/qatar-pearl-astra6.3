@@ -1,5 +1,5 @@
 // Street 201 lawn fringe by drive 771916794 on the real built ground: emitted geometry, cost, clearances, guard.
-// Portable C++23; lane: test (Linux).
+// Portable C++26; lane: test (Linux).
 #include "LawnFringe.hpp"
 #include "Map.hpp"
 #include "Roads.hpp"

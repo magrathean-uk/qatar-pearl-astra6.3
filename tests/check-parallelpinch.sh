@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-parallelpinch.XXXXXX")
 trap 'rm -rf "$out"' EXIT
-flags=(-std=c++23 -O2 -Wall -Wextra -Isrc)
+flags=(-std=c++26 -O2 -Wall -Wextra -Isrc)
 build() {
   "${CXX:-c++}" "${flags[@]}" -fno-access-control "${@:2}" -c tests/ParallelPinchTest.cpp -o "$out/$1.o"
   "${CXX:-c++}" "${flags[@]}" "$out/$1.o" src/Map.cpp -o "$out/$1"

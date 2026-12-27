@@ -17,7 +17,7 @@ name=venezia mode=()
 shots=$(cd "$1" && pwd)
 work=$(mktemp -d "${CLEAN_DEV_BUILDS:-${TMPDIR:-/tmp}}/pearl-venezia.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-"${CXX:-c++}" -std=c++23 -O2 -ffp-contract=off "$here/VeneziaSound.cpp" -o "$work/venezia-sound"
+"${CXX:-c++}" -std=c++26 -O2 -ffp-contract=off "$here/VeneziaSound.cpp" -o "$work/venezia-sound"
 "$work/venezia-sound" "$shots" "$work/$name.wav" --fps "$fps" ${mode[@]+"${mode[@]}"} ${VENEZIA_STEMS:+--stems "$VENEZIA_STEMS"} > "$work/report.txt"
 size=$(wc -c < "$work/$name.wav" | tr -d ' ')
 [[ $size == $((44 + 2880000 * 4)) ]] || { echo "score-venezia: unexpected size $size" >&2; exit 1; }

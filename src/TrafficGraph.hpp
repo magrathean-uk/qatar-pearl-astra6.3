@@ -1,5 +1,5 @@
 #pragma once
-// Road graph rules private to src/Motion.cpp (docs/TrafficGraph.md). Portable C++23.
+// Road graph rules private to src/Motion.cpp (docs/TrafficGraph.md). Portable C++26.
 #include "MotionRoad.hpp"
 #include <cmath>
 namespace pearl::trafficgraph {

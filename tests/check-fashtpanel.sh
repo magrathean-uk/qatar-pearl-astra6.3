@@ -1,5 +1,5 @@
 #!/bin/bash
-# Floresta circle approach sign (docs/FashtPanel.md). Portable C++23, Linux test lane. Stage: src, tests, assets/pearl.map,
+# Floresta circle approach sign (docs/FashtPanel.md). Portable C++26, Linux test lane. Stage: src, tests, assets/pearl.map,
 # assets/textures/Sign.png. The atlas is decoded for the glyph checks by ffmpeg when present, else by the stdlib python3
 # decoder tests/signpreview_decode.py (about 70 s), never by the code under test.
 set -euo pipefail
@@ -12,7 +12,7 @@ jobs=${HOSTMAN_JOBS:-3}
 if (( jobs > 4 )); then jobs=4; fi
 printf '%s\n' tests/FashtPanelTest.cpp src/{Map,Roads,Terrain,Signs,SignsModels,Motion}.cpp src/Landscape*.cpp |
   xargs -P "$jobs" -n 1 bash -ec '
-    "$CXX" -std=c++23 -O1 -Wall -Wextra -Isrc -c "$1" -o "$out/${1##*/}.o"
+    "$CXX" -std=c++26 -O1 -Wall -Wextra -Isrc -c "$1" -o "$out/${1##*/}.o"
   ' _
 "$CXX" "$out"/*.o -o "$out/check"
 if command -v ffmpeg >/dev/null; then

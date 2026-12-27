@@ -1,4 +1,4 @@
-// Road LOD handoff and Ras Saihan bridge checks (docs/RoadSpan.md). Portable C++23, lane test.
+// Road LOD handoff and Ras Saihan bridge checks (docs/RoadSpan.md). Portable C++26, lane test.
 // Emulates RenderScene::collect exactly (place, bounds, centre distance and frustum) on the real road layer and asks,
 // for every sampled asphalt point in view, whether some instance that the renderer would draw covers it at deck height.
 #include "Roads.hpp"

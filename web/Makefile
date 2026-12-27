@@ -5,7 +5,7 @@ STAGE := build/web-stage
 LIGHT := build/web-light
 CXX := em++
 HOST_CXX ?= c++
-FLAGS := -std=c++23 -O3 -fwasm-exceptions -Isrc -ffp-contract=off
+FLAGS := -std=c++26 -O3 -fwasm-exceptions -Isrc -ffp-contract=off
 OBJS := $(patsubst %.cpp,$(BUILD)/%.o,$(wildcard src/*.cpp) web/Bridge.cpp)
 BLOCKS := $(addprefix $(BUILD)/src/,Map.o Terrain.o Roads.o Districts.o Landmarks.o)
 LINK := --no-entry -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=Pearl -sENVIRONMENT=web,worker,node \
@@ -31,7 +31,7 @@ $(OUT)/pearl.mjs: $(OBJS) web/Makefile
 # layers are built by em++ above. The ray tracer runs locally on the host CPU.
 $(LIGHT)/export.cjs: tools/recess/export.cpp tools/recess/io.hpp $(BLOCKS) web/Makefile
 	@mkdir -p $(@D)
-	$(CXX) -std=c++23 -O1 -Isrc -fwasm-exceptions -ffp-contract=off $< $(BLOCKS) \
+	$(CXX) -std=c++26 -O1 -Isrc -fwasm-exceptions -ffp-contract=off $< $(BLOCKS) \
 		-sNODERAWFS -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4MB -sENVIRONMENT=node -o $@
 
 $(LIGHT)/bake: tools/recess/bake.cpp $(wildcard tools/recess/*.hpp) tools/recess/build.sh

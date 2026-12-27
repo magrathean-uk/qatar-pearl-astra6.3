@@ -8,7 +8,7 @@ trap 'rm -rf "$out"' EXIT
 CXX="${CXX:-c++}"
 pids=()
 for s in src/Motion.cpp src/Map.cpp src/Roads.cpp tests/RouteClearanceTest.cpp; do
-  "$CXX" -std=c++23 -O2 -Wall -Wextra -Isrc -c "$s" -o "$out/${s##*/}.o" & pids+=($!)
+  "$CXX" -std=c++26 -O2 -Wall -Wextra -Isrc -c "$s" -o "$out/${s##*/}.o" & pids+=($!)
 done
 for p in "${pids[@]}"; do wait "$p"; done
 "$CXX" "$out"/*.o -o "$out/route-clearance"

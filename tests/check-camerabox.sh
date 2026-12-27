@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-camerabox.XXXXXXXX")
 trap 'rm -f "$out"/*.o "$out/check" "$out/before"; rmdir "$out"' EXIT
 cxx=${CXX:-c++}
-flags=(-std=c++23 -O2 -Wall -Wextra -Werror)
+flags=(-std=c++26 -O2 -Wall -Wextra -Werror)
 objects=()
 case "${1:-}" in
     '') ;;
@@ -21,7 +21,7 @@ case "${1:-}" in
         fi
         for src in "${sources[@]}"; do
             obj="$out/${src##*/}.o"
-            "$cxx" -std=c++23 -O1 -Isrc -c "$src" -o "$obj"
+            "$cxx" -std=c++26 -O1 -Isrc -c "$src" -o "$obj"
             objects+=("$obj")
         done
         # Optional directory containing the unmodified RenderScene.hpp for A/B timings.

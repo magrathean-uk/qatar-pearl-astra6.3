@@ -1,4 +1,4 @@
-// Bodywork detail kit (included by Vehicles.cpp inside pearl::vehicles, anonymous namespace). Portable C++23.
+// Bodywork detail kit (included by Vehicles.cpp inside pearl::vehicles, anonymous namespace). Portable C++26.
 // Faces, flat and raised strokes, a small stroke font, the Toyota three-ellipse mark, Qatar plates, wheel-arch lips,
 // running boards and the full-size SUV (style 4) tailgate and front. See docs/Bodywork.md.
 

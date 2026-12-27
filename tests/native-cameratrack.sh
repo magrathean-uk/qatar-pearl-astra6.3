@@ -7,7 +7,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 out="$CLEAN_DEV_BUILDS/pearl-cameratrack-native"
 mkdir -p "$out"
 bin="$out/Pearl-cameratrack-check"
-xcrun clang++ -std=c++23 -O1 -fobjc-arc -Wall -Wextra -I"$root/src" "$root/tests/native-cameratrack.mm" "$root/src/Motion.cpp" \
+xcrun clang++ -std=c++26 -O1 -fobjc-arc -Wall -Wextra -I"$root/src" "$root/tests/native-cameratrack.mm" "$root/src/Motion.cpp" \
   -framework Cocoa -framework Metal -framework MetalKit -framework QuartzCore -framework ImageIO \
   -framework CoreGraphics -framework AVFoundation -framework CoreVideo -framework CoreMedia \
   -framework GameController -o "$bin"

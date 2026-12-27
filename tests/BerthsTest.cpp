@@ -1,7 +1,7 @@
 // Measured western berths of Porto Arabia (src/WestBerths.hpp, docs/PierAB.md): the 37 stern-to yachts and 12 outer
 // launches sit on their surveyed spots, rows are dense where the survey is dense, no hull crosses another, a deck or the
 // clear cross access, the basin fairway stays open, Pier A and B decks are full width without spilling over water, the
-// two launches keep clear, and a changed or partial map falls back to the generic berths. Portable C++23; lane: test.
+// two launches keep clear, and a changed or partial map falls back to the generic berths. Portable C++26; lane: test.
 #include "StreetLife.hpp"
 #include "WestBerths.hpp"
 #include <algorithm>

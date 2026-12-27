@@ -108,7 +108,7 @@ for kind in full none; do
   cp "$out/Pearl.metallib" "$out/$kind/"
 done
 cp "$root"/assets/sky/spec*.rgba16f "$root/assets/sky/diffuse.rgba16f" "$root/assets/sky/twilight.rgb9e5" "$out/full/sky/"
-xcrun clang++ -std=c++23 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-bluesky.mm" "$root/src/Renderer.mm" \
+xcrun clang++ -std=c++26 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-bluesky.mm" "$root/src/Renderer.mm" \
   -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics \
   -o "$out/native-bluesky"
 "$out/native-bluesky" "$root/assets" "$out/probe.metallib" "$out"

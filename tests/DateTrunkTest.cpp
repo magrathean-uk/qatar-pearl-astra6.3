@@ -1,4 +1,4 @@
-// Date palm trunk relief (docs/DateTrunk.md). Portable C++23: the tag on the
+// Date palm trunk relief (docs/DateTrunk.md). Portable C++26: the tag on the
 // templates and the shader arithmetic of src/DateTrunk.metal.h.
 #include "Landscape.hpp"
 #include <algorithm>

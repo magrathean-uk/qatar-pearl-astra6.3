@@ -1,5 +1,5 @@
 // StreetLife layer: street furniture seen in the survey, pontoons on the mapped piers, moored and moving boats,
-// articulated pedestrians on pavements and promenades. Portable C++23.
+// articulated pedestrians on pavements and promenades. Portable C++26.
 #include "StreetLife.hpp"
 #include "StreetLifeKit.hpp"
 #include "MarinaFleet.hpp"

@@ -4,7 +4,7 @@
 // This pass removes the generic kit planting rooted on the island (palms, broadleaves, kit lamps, hedge
 // pieces, shrubs, beds, tufts) with their Motion solids, then seats the eight measured dates. Jets, water,
 // paths, hedges and everything below the crowns belong to another pass. See docs/VivaPalms.md.
-// Data half: portable C++23, public to tests. Placement half: only inside src/Landscape.cpp
+// Data half: portable C++26, public to tests. Placement half: only inside src/Landscape.cpp
 // (PEARL_VIVAPALMS_PLACE), after eastdates_place::place. No new meshes: kit date stocks 4 and 1.
 #include "Pearl.hpp"
 #include <cmath>

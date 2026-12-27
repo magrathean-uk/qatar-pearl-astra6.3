@@ -2,7 +2,7 @@
 // cabin, deck), ride height and tyre contact, glass on both sides with the four traffic panes, wheel arch gap and
 // steering-lock clearance, wipers on the screen, trim inside the envelope, readable surfaces (finite, unit normals,
 // winding, UV and atlas conventions), triangle budgets, a far LOD true to the near shell, and every other style
-// untouched. Portable C++23, no renderer. EXEC_VIEW_DIR=<dir> also writes CPU raster stills (PPM).
+// untouched. Portable C++26, no renderer. EXEC_VIEW_DIR=<dir> also writes CPU raster stills (PPM).
 #include "../src/Vehicles.hpp"
 #include "../src/Motion.hpp"
 #include "../src/Geo.hpp"

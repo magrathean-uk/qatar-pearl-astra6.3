@@ -1,5 +1,5 @@
 #pragma once
-// Player driving (Land Cruiser 300) and autonomous OSM traffic. Portable C++23, no platform deps.
+// Player driving (Land Cruiser 300) and autonomous OSM traffic. Portable C++26, no platform deps.
 // Planar x,z metres, y up. yaw 0 = north (-z), positive to the right. Pose.p is the ground point under the
 // centre of the car footprint. Pose.pitch positive = nose up; Pose.roll positive = right side down.
 // Pose.steer = front road-wheel angle (positive right), Pose.spin = wheel roll angle (rad, wraps at 2 pi),

@@ -18,7 +18,7 @@ fi
 # The --fleet drive with the motion limits (drive(..., true, true)), as --routequeue runs it.
 mkdir -p "$out/t"; cp tests/QueueRecoveryTest.cpp "$out/t/"
 sed -i.bak 's/return drive(m, j, true) ? 0 : 1;/return drive(m, j, true, true) ? 0 : 1;/' "$out/t/QueueRecoveryTest.cpp"
-"${CXX:-c++}" -std=c++23 -O2 -Isrc "$out/t/QueueRecoveryTest.cpp" src/Motion.cpp src/Map.cpp -o "$out/qr" || exit 2
+"${CXX:-c++}" -std=c++26 -O2 -Isrc "$out/t/QueueRecoveryTest.cpp" src/Motion.cpp src/Map.cpp -o "$out/qr" || exit 2
 "$out/qr" --fleet 7 12345 300 > "$out/fleet.txt" 2>&1 & f=$!
 if [[ -n $adjacent ]]; then bash tests/check-routequeue.sh > "$out/rq.txt" 2>&1 & r=$!; fi
 wait $f; frc=$?

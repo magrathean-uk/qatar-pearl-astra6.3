@@ -2,7 +2,7 @@
 # road survey and the endurance matrix. Run from the repository root.
 DIR ?= build/measure-obj
 CXX ?= c++
-FLAGS := -std=c++23 -O3 -Isrc -ffp-contract=off -DPEARL_WORLD_MEASURE
+FLAGS := -std=c++26 -O3 -Isrc -ffp-contract=off -DPEARL_WORLD_MEASURE
 WORLD := Map Roads Landmarks Signs SignsModels $(basename $(notdir $(wildcard src/Landscape*.cpp)))
 BASE := $(addprefix $(DIR)/,$(addsuffix .o,$(WORLD)))
 CITY := $(addprefix $(DIR)/,Terrain.o Districts.o StreetLife.o StreetLifeModels.o)

@@ -12,7 +12,7 @@ proportions, colours and layout only. No people, mascots, signs or lettering.
 pearl::poolslides::build(scene, map);   // Landmarks.cpp, once
 ```
 
-- Header only, C++23, depends on `Pearl.hpp` and `PoolSite.hpp` (survey frame).
+- Header only, C++26, depends on `Pearl.hpp` and `PoolSite.hpp` (survey frame).
 - Fails closed: adds nothing unless `poolsite::valid(map)` passes (all eight map
   controls present once, unchanged, with their role tags), the plan is complete and
   every band is complete and inside the byte cap.
@@ -91,7 +91,7 @@ the heights fed back to infinity, the path length became NaN and the post loop
 
 ## Check
 
-`tests/check-poolslides.sh` (bash, C++23, -Wall -Wextra -Werror, _GLIBCXX_ASSERTIONS)
+`tests/check-poolslides.sh` (bash, C++26, -Wall -Wextra -Werror, _GLIBCXX_ASSERTIONS)
 compiles `tests/PoolSlidesTest.cpp` with `src/Map.cpp` and runs it on
 `assets/pearl.map` under `ulimit -v 1000000` and `timeout 40` where available.
 It covers the map guard (empty, moved node, missing way), degenerate input to every

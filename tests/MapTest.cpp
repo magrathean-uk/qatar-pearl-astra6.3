@@ -1,5 +1,5 @@
 // Focused checks for the map reader and assets/pearl.map.
-// Build: c++ -std=c++23 -O2 -Isrc tests/MapTest.cpp src/Map.cpp ; run from repo root.
+// Build: c++ -std=c++26 -O2 -Isrc tests/MapTest.cpp src/Map.cpp ; run from repo root.
 #include "Map.hpp"
 #include <cmath>
 #include <cstdio>

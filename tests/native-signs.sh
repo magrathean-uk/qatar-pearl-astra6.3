@@ -9,7 +9,7 @@ out=$(mktemp -d "$CLEAN_DEV_BUILDS/pearl-signs.XXXXXX")
 printf 'Sign atlas output: %s\n' "$out"
 xcrun -sdk macosx metal -I"$root/src" -c "$root/src/Pearl.metal" -o "$out/Pearl.air"
 xcrun -sdk macosx metallib "$out/Pearl.air" -o "$out/Pearl.metallib"
-xcrun clang++ -std=c++23 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-signs.mm" "$root/src/Renderer.mm" \
+xcrun clang++ -std=c++26 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-signs.mm" "$root/src/Renderer.mm" \
     -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics \
     -o "$out/native-signs"
 for pack in native legacy none chart chart-legacy; do

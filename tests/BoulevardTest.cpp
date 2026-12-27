@@ -2,7 +2,7 @@
 // Projects the palm trunks the landscape layer plants on the raised Abraj bed into the nine e-stations
 // (builds/rc12mac/survey manifest poses, 45.4 deg vertical lens, 16:9) and checks what the film shows:
 // cones and hedge only in the median foreground from e3199 to e3212, no trunk in either carriageway sightline.
-// Build: c++ -std=c++23 -O2 -Isrc tests/BoulevardTest.cpp src/Landscape*.cpp src/Map.cpp ; run from the repo root.
+// Build: c++ -std=c++26 -O2 -Isrc tests/BoulevardTest.cpp src/Landscape*.cpp src/Map.cpp ; run from the repo root.
 #include "Geo.hpp"
 #include "Landscape.hpp"
 #include "Map.hpp"

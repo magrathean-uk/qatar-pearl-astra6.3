@@ -23,7 +23,7 @@ The artificial rose walk from `buildKey1Park` (about 14 m off the axis, with two
   tests require. The apartment (west) side and the measured west corner keep their footway.
 
 `src/Street201Verge.hpp` holds the ids, dimensions, colours and small geometry helpers (garden ring, walk distance, cross
-offset, verge profile). Header only, portable C++23, no shared header touched.
+offset, verge profile). Header only, portable C++26, no shared header touched.
 
 ## Checks
 

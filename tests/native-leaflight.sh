@@ -18,7 +18,7 @@ for version in before after; do
 done
 # The fixture uses the renderer's private tile loader for a raw coverage
 # check, so Renderer.mm is already compiled in this translation unit.
-xcrun clang++ -std=c++23 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-leaflight.mm" \
+xcrun clang++ -std=c++26 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-leaflight.mm" \
     -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO \
     -framework CoreGraphics -o "$out/native-leaflight"
 PEARL_TAA=1 PEARL_OPTICS=0 PEARL_SHORE=0 "$out/native-leaflight" "$out"

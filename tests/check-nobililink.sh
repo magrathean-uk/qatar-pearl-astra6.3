@@ -8,5 +8,5 @@ if [ -n "${NOBILI_VIEW_DIR:-}" ]; then
     mkdir -p "$NOBILI_VIEW_DIR"
     sources+=(-DNOBILI_VIEWS src/Districts.cpp src/Roads.cpp src/Landscape*.cpp)
 fi
-"${CXX:-c++}" -std=c++23 -O1 -Wall -Wextra -Werror -Isrc "${sources[@]}" -o "$out/check"
+"${CXX:-c++}" -std=c++26 -O1 -Wall -Wextra -Werror -Isrc "${sources[@]}" -o "$out/check"
 "$out/check"

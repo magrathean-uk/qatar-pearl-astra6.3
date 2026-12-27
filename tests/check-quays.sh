@@ -1,6 +1,6 @@
 #!/bin/bash
 # Quays checks (docs/Quays.md): Qanat canal-front terraces on the real map over the Terrain, Roads and Landscape layers.
-# Portable C++23; lane: test (Linux). tests/run.sh picks it up.
+# Portable C++26; lane: test (Linux). tests/run.sh picks it up.
 set -eu
 cd "$(dirname "$0")/.."
 out="$(mktemp -d "${TMPDIR:-/tmp}/pearl-quays.XXXXXX")"
@@ -105,5 +105,5 @@ int main(int argc, char** argv) {
   return 0;
 }
 EOF
-"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Isrc "$out/quays-test.cpp" src/Terrain*.cpp src/Roads.cpp src/Landscape*.cpp src/Map.cpp -o "$out/quays-test"
+"${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -Isrc "$out/quays-test.cpp" src/Terrain*.cpp src/Roads.cpp src/Landscape*.cpp src/Map.cpp -o "$out/quays-test"
 "$out/quays-test" assets/pearl.map

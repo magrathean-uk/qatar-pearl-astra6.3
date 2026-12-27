@@ -15,7 +15,7 @@ for src in "$root/src" "$out/base"; do
     xcrun -sdk macosx metal -I"$root/src" -c "$src/Pearl.metal" -o "$dir/Pearl.air"
     xcrun -sdk macosx metallib "$dir/Pearl.air" -o "$dir/Pearl.metallib"
 done
-xcrun clang++ -std=c++23 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-windscreen.mm" \
+xcrun clang++ -std=c++26 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-windscreen.mm" \
     "$root/src/Renderer.mm" "$root/src/Vehicles.cpp" "$root/src/Motion.cpp" \
     -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics \
     -o "$out/native-windscreen"

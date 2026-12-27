@@ -1,4 +1,4 @@
-// Drive 23, Street 100 right park edge (docs/EastWalk.md). Portable C++23, Linux lane.
+// Drive 23, Street 100 right park edge (docs/EastWalk.md). Portable C++26, Linux lane.
 #include "EastWalk.hpp"
 #include "Map.hpp"
 #include "RenderScene.hpp"

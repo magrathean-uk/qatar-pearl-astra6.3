@@ -14,6 +14,6 @@ paths=$(sed -n 's/.*@"\(packed[A-Za-z]*Vertex\)".*/\1/p' "$root/src/Renderer.mm"
     { echo "breeze: FAIL a vertex body lost its breezed() call"; exit 1; }
 xcrun -sdk macosx metal -I"$root/src" -c "$root/src/Pearl.metal" -o "$out/Pearl.air"
 xcrun -sdk macosx metallib "$out/Pearl.air" -o "$out/Pearl.metallib"
-xcrun clang++ -std=c++23 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-breeze.mm" \
+xcrun clang++ -std=c++26 -O2 -fobjc-arc -I"$root/src" "$root/tests/native-breeze.mm" \
   -framework Foundation -framework Metal -o "$out/native-breeze"
 "$out/native-breeze" "$root" "$out/Pearl.metallib" $paths

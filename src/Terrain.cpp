@@ -1,5 +1,5 @@
 // Terrain layer: land, sea, canal cuts, shore, beaches, breakwaters, landuse ground, footpaths, footbridges, railings.
-// Portable C++23. Depends on Pearl.hpp, World.hpp, Map.hpp, MotionRoad.hpp, Roads.hpp (RoadFootprint) and Geo.hpp.
+// Portable C++26. Depends on Pearl.hpp, World.hpp, Map.hpp, MotionRoad.hpp, Roads.hpp (RoadFootprint) and Geo.hpp.
 #include "Terrain.hpp"
 #include "CanalArch.hpp"
 #include "EastLawn.hpp"

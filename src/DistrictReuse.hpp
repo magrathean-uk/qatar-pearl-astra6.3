@@ -1,6 +1,6 @@
 #pragma once
 // Exact mesh reuse for one district generation (docs/DistrictReuse.md).
-// Header only, portable C++23, no global state.
+// Header only, portable C++26, no global state.
 #include "Pearl.hpp"
 #include <cstddef>
 #include <cstdint>

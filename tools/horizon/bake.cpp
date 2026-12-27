@@ -1,4 +1,4 @@
-// Offline street-level hemisphere visibility. C++23 + OpenMP; see docs/Streets.md.
+// Offline street-level hemisphere visibility. C++26 + OpenMP; see docs/Streets.md.
 #include "../../src/Map.hpp"
 #include <algorithm>
 #include <array>

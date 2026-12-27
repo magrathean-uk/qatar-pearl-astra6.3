@@ -1,6 +1,6 @@
 # Geometry helper (src/Geo.hpp)
 
-Header-only C++23, depends on src/Pearl.hpp only, no Geo.cpp. Everything is in namespace pearl; internals sit in pearl::geo_detail.
+Header-only C++26, depends on src/Pearl.hpp only, no Geo.cpp. Everything is in namespace pearl; internals sit in pearl::geo_detail.
 Checks: tests/check-geometry.sh (lane test). Examples: tests/GeometryExamples.cpp.
 
 ## Model

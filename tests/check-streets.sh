@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-streets.XXXXXX")
 trap 'rm -rf "$out"' EXIT
-build() { "${CXX:-c++}" -std=c++23 -O3 -Wall -Wextra "$@" tools/horizon/bake.cpp src/Map.cpp -o "$out/bake"; }
+build() { "${CXX:-c++}" -std=c++26 -O3 -Wall -Wextra "$@" tools/horizon/bake.cpp src/Map.cpp -o "$out/bake"; }
 # Without OpenMP the bake gives the same bytes, but takes about a minute.
 build -fopenmp 2>/dev/null || build -Wno-unknown-pragmas
 python3 tools/horizon/test.py "$out/bake"

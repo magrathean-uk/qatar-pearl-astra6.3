@@ -1,7 +1,7 @@
 // Surveyed dressing of the Pearl Boulevard east median standards (EastBaskets.hpp, docs/EastDates.md): two hanging
 // balls of hot pink bougainvillea with white accents on chains from scrolled arms, two small flags on angled staffs,
 // crown curls. Mesh-only checks of shape, size at the standards' 1.25 scale, colour share, winding and budget.
-// Portable C++23, header only, Linux test lane.
+// Portable C++26, header only, Linux test lane.
 #include "EastBaskets.hpp"
 #include <algorithm>
 #include <cmath>

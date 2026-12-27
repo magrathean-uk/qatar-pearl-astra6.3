@@ -2,7 +2,7 @@
 // Street 201 park verge (docs/Street201Verge.md): Qanat Quartier opening, park side of way 256499053.
 // The surveyed photos (Q_0870..Q_0894, v02-1017) show turf running from the pale kerb at kerb-top level, one narrow
 // pale cross path at the beacon crossing and one continuous pale walk (way 771916787) down the park. Roads draws the
-// verge in place of the footway; Terrain paints the mapped walk and cross path pale. Portable C++23, header only.
+// verge in place of the footway; Terrain paints the mapped walk and cross path pale. Portable C++26, header only.
 #include "Pearl.hpp"
 #include <algorithm>
 #include <cmath>

@@ -5,6 +5,6 @@ set -eu
 cd "$(dirname "$0")/.."
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/pearl-bays.XXXXXX")"
 trap 'rm -rf "$OUT"' EXIT
-"${CXX:-c++}" -std=c++23 -O2 -Wall -Wextra -Isrc tests/BaysTest.cpp src/Motion.cpp src/Map.cpp -o "$OUT/bays-test"
+"${CXX:-c++}" -std=c++26 -O2 -Wall -Wextra -Isrc tests/BaysTest.cpp src/Motion.cpp src/Map.cpp -o "$OUT/bays-test"
 "$OUT/bays-test"
 echo "check-bays: ok"

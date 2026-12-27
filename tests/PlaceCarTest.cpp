@@ -1,4 +1,4 @@
-// Start placement on synthetic roads (docs/SpawnRoad.md). Portable C++23, lane test (Linux); build: tests/check-placecar.sh.
+// Start placement on synthetic roads (docs/SpawnRoad.md). Portable C++26, lane test (Linux); build: tests/check-placecar.sh.
 // spawnNear must give a start the ordinary autopilot can drive away from, facing within 90 deg of the bearing asked
 // for, near the point asked for; a lone short dead end (sparse map) still gets the plain nearest-lane start.
 #include "../src/Motion.hpp"

@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-pinchbend.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
 mkdir -p "$out/base" "$out/fix"
-flags=(-std=c++23 -O3 -Wall -Wextra)
+flags=(-std=c++26 -O3 -Wall -Wextra)
 export STRAIGHT='if (c.speed > 2.0f) B.push_back({c.p + fwd2(c.yaw) * (c.speed * 0.6f), fwd2(c.yaw) * c.speed, c.yaw, c.hl, c.hw, int(i), true, c.h}); }'
 export HOOKED='if (c.speed > 2.0f) B.push_back(pinchGhostBody(c, int(i))); }'
 perl -pe 's/\Q$ENV{HOOKED}\E/$ENV{STRAIGHT}/' src/Motion.cpp > "$out/base/Motion.cpp"

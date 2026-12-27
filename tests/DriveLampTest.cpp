@@ -1,5 +1,5 @@
 // The Diplomatic Club drive bend streetlight (src/DriveLamp.hpp, docs/ReturnExit.md): the lantern on the inside of the
-// right-angle bend of OSM 1258955844 stands at the back of its paving, off the apex. Portable C++23; lane: test (Linux).
+// right-angle bend of OSM 1258955844 stands at the back of its paving, off the apex. Portable C++26; lane: test (Linux).
 // Checks the seat helper, the placed lamp (one rendered pole pair and one solid on the same seat and datum), the hard
 // paving under the whole foot, the room gained, the local lamp count and the fallback for other ways and seats.
 #include "DriveLamp.hpp"

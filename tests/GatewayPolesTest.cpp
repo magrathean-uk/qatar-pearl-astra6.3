@@ -1,7 +1,7 @@
 // Gateway poles on the causeway and the Gewan fork (docs/AbrajLandscape.md, "Gateway poles").
 // Builds Roads and Landscape on the real map and checks every measured pole against the rendered road surfaces:
 // base seated on the pavement or grass it stands on, no kerb, rail, wall or sign within reach of the base, clear of the
-// carriageways, the new Gewan ramp and the bridge slab, and the collision solids in step. Portable C++23; lane: test.
+// carriageways, the new Gewan ramp and the bridge slab, and the collision solids in step. Portable C++26; lane: test.
 #include "Pearl.hpp"
 #include "World.hpp"
 #include "Landscape.hpp"

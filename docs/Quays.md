@@ -1,6 +1,6 @@
 # Quays layer
 
-Owner: Quays worker. Files: src/Quays.hpp (header only, portable C++23), tests/check-quays.sh (lane test), this file. One include and one call in src/StreetLife.cpp.
+Owner: Quays worker. Files: src/Quays.hpp (header only, portable C++26), tests/check-quays.sh (lane test), this file. One include and one call in src/StreetLife.cpp.
 
 ## Integration
 - `quays::build(scene, map, roadFootprint)` runs inside `streetlife::buildStats`, right before the pedestrian sweep, so the World build order is unchanged (StreetLife after Terrain, Roads, Districts, Landmarks and Landscape). The sweep drops walkers whose schedule crosses `quays::blocked(x, z)`.

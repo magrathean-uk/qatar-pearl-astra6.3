@@ -1,5 +1,5 @@
 // Street 201 over the Qanat (docs/CanalLamps.md): the measured west lanterns a..e, the garden path lantern, no
-// inferred east-verge lamps up the rise. Portable C++23; lane: test (Linux). Build: tests/check-canallamps.sh.
+// inferred east-verge lamps up the rise. Portable C++26; lane: test (Linux). Build: tests/check-canallamps.sh.
 #include "CanalLamps.hpp"
 #include "Geo.hpp"
 #include "Landscape.hpp"

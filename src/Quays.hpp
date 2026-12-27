@@ -1,5 +1,5 @@
 #pragma once
-// Quays: canal-front cafe terraces and quay life in Qanat Quartier (docs/Quays.md). Portable C++23, header only.
+// Quays: canal-front cafe terraces and quay life in Qanat Quartier (docs/Quays.md). Portable C++26, header only.
 // Included once by src/StreetLife.cpp and called from streetlife::buildStats before the pedestrian sweep, so walkers keep
 // clear of the furniture. Reads only the map, the road footprint and the static instances already in the scene (Terrain
 // railings and piers, Landscape trees and lamps, Districts pieces, StreetLife props) to keep out of their way.

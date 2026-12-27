@@ -12,7 +12,7 @@ if [[ $# -eq 1 ]]; then
 fi
 xcrun -sdk macosx metal -I"$root/src" -c "$out/src/Pearl.metal" -o "$out/Pearl.air"
 xcrun -sdk macosx metallib "$out/Pearl.air" -o "$out/Pearl.metallib"
-xcrun clang++ -std=c++23 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-passenger.mm" \
+xcrun clang++ -std=c++26 -O1 -fobjc-arc -I"$root/src" "$root/tests/native-passenger.mm" \
     "$root/src/Renderer.mm" "$root/src/Vehicles.cpp" "$root/src/Motion.cpp" \
     -framework Foundation -framework Metal -framework QuartzCore -framework ImageIO -framework CoreGraphics \
     -o "$out/native-passenger"

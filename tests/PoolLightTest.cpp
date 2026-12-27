@@ -1,4 +1,4 @@
-// Beach Centrale pool water material (docs/PoolLight.md), portable C++23, Linux lane.
+// Beach Centrale pool water material (docs/PoolLight.md), portable C++26, Linux lane.
 // Proves the private UV tag sits on every ParkPool water vertex and nowhere
 // else in the built terrain, that it decodes to the geometry's depth and wall
 // distance, that an invalid guard leaves no pool, and runs the shader's own

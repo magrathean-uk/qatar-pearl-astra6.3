@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 out=$(mktemp -d "${TMPDIR:-/tmp}/pearl-slidefaces.XXXXXXXX")
 trap 'rm -rf "$out"' EXIT
 cxx="${CXX:-c++}"
-flags=(-std=c++23 -O1 -Wall -Wextra -Werror -Isrc)
+flags=(-std=c++26 -O1 -Wall -Wextra -Werror -Isrc)
 "$cxx" "${flags[@]}" -D_GLIBCXX_ASSERTIONS tests/PoolSlidesTest.cpp src/Map.cpp -o "$out/slides"
 "$cxx" "${flags[@]}" -c src/Landmarks.cpp -o "$out/model.o"
 "$cxx" "${flags[@]}" -c src/Map.cpp -o "$out/map.o"

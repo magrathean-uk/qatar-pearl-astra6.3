@@ -6,7 +6,7 @@ Owner of every plant, street lamp and bench in the world (docs/CONTRACT.md). One
     #include "Landscape.hpp"          // optional: stats, solids
     buildLandscape(scene, map);       // adds meshes and static Instances only; call after Terrain, Roads, Districts, Landmarks
 
-Files: src/Landscape.cpp (placement, instances), src/LandscapePlants.cpp (trees, palms, far crowns), src/LandscapeSmall.cpp (hedges, shrubs, beds, grass), src/LandscapeFurniture.cpp (lanterns, benches), src/LandscapeKit.hpp (internal helpers), src/Landscape.hpp (public). Checks: tests/check-landscape.sh (lane test, about 10 s), tests/LandscapeTest.cpp; canopy shape: tests/check-canopy.sh (lane test, about 2 s), tests/CanopyTest.cpp. Portable C++23, depends on Pearl.hpp, Geo.hpp, Map.hpp, MotionRoad.hpp only. Build time about 0.2 s, deterministic (identical counts on macOS and the Linux Hostman box).
+Files: src/Landscape.cpp (placement, instances), src/LandscapePlants.cpp (trees, palms, far crowns), src/LandscapeSmall.cpp (hedges, shrubs, beds, grass), src/LandscapeFurniture.cpp (lanterns, benches), src/LandscapeKit.hpp (internal helpers), src/Landscape.hpp (public). Checks: tests/check-landscape.sh (lane test, about 10 s), tests/LandscapeTest.cpp; canopy shape: tests/check-canopy.sh (lane test, about 2 s), tests/CanopyTest.cpp. Portable C++26, depends on Pearl.hpp, Geo.hpp, Map.hpp, MotionRoad.hpp only. Build time about 0.2 s, deterministic (identical counts on macOS and the Linux Hostman box).
 
 ## API
 - `buildLandscape(Scene&, const MapData&)` as above. Meshes are added at the end of `scene.meshes`; instances at the end of `scene.objects`. Nothing is drawn dynamically.
