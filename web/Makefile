@@ -12,9 +12,8 @@ LINK := --no-entry -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=Pearl -sENVIRONMENT=w
         -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB -sSTACK_SIZE=4MB -sFORCE_FILESYSTEM=1 \
         -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,HEAPU32,FS -sMALLOC=dlmalloc
 
-.PHONY: all objects recess
+.PHONY: all recess
 all: $(OUT)/pearl.mjs recess
-objects: $(filter $(BUILD)/src/%,$(OBJS))
 recess: $(OUT)/recess.pao
 
 $(OUT)/pearl.mjs: $(OBJS) web/Makefile

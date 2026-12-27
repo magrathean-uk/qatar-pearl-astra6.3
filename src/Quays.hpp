@@ -19,7 +19,7 @@ struct Venue { Vec3 a, b, n; float depth = 0; int style = 0, layout = 0; bool po
 struct Stats {
   size_t meshes = 0, instances = 0, vertices = 0, triangles = 0, bytes = 0;
   size_t venues = 0, poiVenues = 0, tables = 0, parasols = 0, umbrellas = 0, planters = 0, hosts = 0, stanchions = 0, lanterns = 0;
-  size_t guests = 0, seatedTables = 0;   // seated morning guests (src/QuayGuests.hpp)
+  size_t guests = 0;   // seated morning guests (src/QuayGuests.hpp)
   float frontageM = 0;
   std::vector<std::string> notes;
 };
@@ -287,7 +287,7 @@ inline bool blocked(float x, float z, float margin = 0.25f) {
   return false;
 }
 
-namespace guests { inline std::pair<size_t, size_t> seat(Scene&, const std::vector<Item>&, const std::vector<Venue>&); }   // src/QuayGuests.hpp
+namespace guests { inline size_t seat(Scene&, const std::vector<Item>&, const std::vector<Venue>&); }   // src/QuayGuests.hpp
 
 inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
   using namespace detail;
@@ -569,7 +569,7 @@ inline Stats build(Scene& sc, const MapData& map, const RoadFootprint& fp) {
       i = j + size_t(4 + 9 * hf(h + 12));
     }
   }
-  { auto [ng, nt] = guests::seat(sc, items, venues); st.guests = ng; st.seatedTables = nt; }   // guests on the chairs just placed
+  st.guests = guests::seat(sc, items, venues);   // guests on the chairs just placed
   for (const Item& it : items) switch (it.kind) {
     case Kind::Table: st.tables++; break; case Kind::Parasol: case Kind::Closed: st.parasols++; break; case Kind::Umbrella: st.umbrellas++; break;
     case Kind::Planter: st.planters++; break; case Kind::Host: st.hosts++; break; case Kind::Stanchion: st.stanchions++; break; case Kind::Lantern: st.lanterns++; break; }

@@ -6,7 +6,7 @@ constexpr float PI = 3.14159265358979f;
 // Pedestrian body plan (metres, scale 1). Pivots: torso at the hip-joint centre, limbs at their proximal joint, hanging
 // along -y, facing -z. Foot pivot at the ankle, sole kAnkle below it.
 constexpr float kThigh = 0.44f, kShin = 0.43f, kAnkle = 0.075f, kHipX = 0.095f, kShoulderX = 0.19f, kShoulderY = 0.50f,
-                kUpper = 0.29f, kFore = 0.27f;
+                kUpper = 0.29f;
 enum Part { Torso, Thigh, Shin, Foot, UpperArm, Forearm, Far, PartCount };
 constexpr int kOutfits = 6;  // 0 white thobe, 1 cream thobe, 2 abaya, 3 white T-shirt, 4 navy polo, 5 blue coverall
 bool robed(int outfit);

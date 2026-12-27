@@ -1,6 +1,6 @@
 # Clipped hedge leaf material
 
-Clipped hedges and topiary in the medians and gardens carry a real leaf tile instead of a plain rubbery body. The change covers the Abraj hedge and cones (`makeAbrajHedge`, `makeAbrajCone`), the city hedge (`makeHedge`, every LOD), the box hedge and cone topiary (`makeBoxHedge`, `makeConeTopiary`) and the clipped topiary ball and egg bodies of `makeShrub` kinds 1 and 2. Loose shrubs, bougainvillea, beds, flowers, grasses, palms, trees and every atlas cutout sprig keep their own path.
+Clipped hedges and topiary in the medians and gardens carry a real leaf tile instead of a plain rubbery body. The change covers the Abraj hedge and cones (`makeAbrajHedge`, `makeAbrajCone`), the city hedge (`makeHedge`, every LOD) and the clipped topiary ball and egg bodies of `makeShrub` kinds 1 and 2. Loose shrubs, bougainvillea, beds, flowers, grasses, palms, trees and every atlas cutout sprig keep their own path.
 
 ## Tile
 

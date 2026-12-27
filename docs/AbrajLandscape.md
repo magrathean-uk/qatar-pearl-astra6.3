@@ -61,8 +61,7 @@ so bases were sunk by up to 2.1 m. Everything there is now placed by `placeAbraj
 
 About 770 full-detail instances on the bed, each with one mid LOD (hedges and cones hand over at 60/70 m, ribbons at
 36 m). Whole layer after wave 13 (with the Isola additions): 63,818 instances (budget 65,000), 33.4 MB unique mesh data
-(budget 35 MB). The wave 13 templates replace the earlier ones in the kit (still 18 meshes); `makeBoxHedge`,
-`makeConeTopiary` and `makeFlowerRibbon` stay in LandscapeSmall.cpp for their template tests only.
+(budget 35 MB). The wave 13 templates replace the earlier ones in the kit (still 18 meshes).
 
 ## Checks
 

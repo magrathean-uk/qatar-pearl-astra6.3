@@ -204,7 +204,7 @@ Mesh makeBench(int kind) {
   return std::move(g.m);
 }
 // ---------------------------------------------------------------- Abraj entrance (AbrajLandscape.hpp)
-// Wave 13 hedge, cone and ribbon used on the bed are at the end of this file; the earlier ones stay in LandscapeSmall.cpp.
+// Wave 13 hedge, cone and ribbon used on the bed are at the end of this file.
 Mesh makeDressedLamp(int lod) {
   Geo g; g.append(makeLantern(4, lod));
   const float x0 = 0.08f, x1 = 0.74f;
@@ -252,8 +252,8 @@ Mesh makeDressedLamp(int lod) {
 // ---------------------------------------------------------------- Abraj approach planting, wave 13 (docs/AbrajLandscape.md)
 // Film Q_12796..Q_12848: a bright, warm green clipped box hedge with a fine leaf grain and a lighter sunlit top, plump
 // green cones rising out of it, and a thin bed of red, white and pink bedding over green ground cover at its foot. The
-// earlier templates (LandscapeSmall.cpp) read as near-black cuboids with dark sprig blotches; these replace them on the
-// Abraj bed only. Leaf grain is solid Leaves (u,v in [0,1], still below 3 m like every clipped plant); a few small
+// earlier templates, since removed, read as near-black cuboids with dark sprig blotches; these replaced them on the
+// Abraj bed. Leaf grain is solid Leaves (u,v in [0,1], still below 3 m like every clipped plant); a few small
 // atlas sprigs with softly curved tips sit on the top shoulders and take the light hedge breeze.
 namespace {
 const Color kAbBody{0.15f, 0.29f, 0.062f}, kAbTop{0.23f, 0.39f, 0.075f};          // warm box green, sunlit top

@@ -238,11 +238,10 @@ void contacts(const Surface& m) {
     for (auto mat:{Asphalt,Pavers,Stone}) check(m.height(p,mat)< -50,"garden or sign covered",s,d);
   };
   for (auto piece:bg::bedPieces()) for (float s:{piece.s0,piece.s1}) clear(s,bg::bedInner());
-  for (auto bed:bg::kLawnBeds) clear(bed.s,bed.d-.5f);
   for (auto palm:bg::kPalms) clear(palm.s,palm.d);
   clear(211.9f,-5.4f); clear(316.4f,-4.38f); clear(316.4f,4.38f);
-  std::printf("%d lamp probes (pavers %.4f to %.4f m), %zu divider panels, %zu palms, %zu beds, three sign seats\n",
-              probes,low,high,bg::bedPieces().size(),std::size(bg::kPalms),std::size(bg::kLawnBeds));
+  std::printf("%d lamp probes (pavers %.4f to %.4f m), %zu divider panels, %zu palms, three sign seats\n",
+              probes,low,high,bg::bedPieces().size(),std::size(bg::kPalms));
 }
 
 void paintAndIron(const Surface& m) {

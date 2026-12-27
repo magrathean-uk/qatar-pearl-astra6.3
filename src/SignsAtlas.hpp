@@ -91,5 +91,4 @@ constexpr AtlasLine kAtlasLines[] = {
   {"fasht_ten", "fasht_legend", 2720, 4061, 168, 25, -0.4286f, 4.4680f},
   {"fasht_tar", "fasht_legend", 2888, 4061, 101, 25, -0.2577f, 4.6150f},
 };
-constexpr size_t kAtlasLineCount = sizeof(kAtlasLines) / sizeof(kAtlasLines[0]);
 }

@@ -110,7 +110,6 @@ int main(int argc, char** argv) {
   for (auto& s : segs) { gates += s.part == Part::Gate; walls += s.part == Part::Wall; houses += s.part == Part::House; }
   for (int i = 0; i < kPlots; ++i) { std::vector<Segment> one; barriers(i, one); for (size_t k = 0; k < rings[size_t(i)].size(); ++k) { P2 e = one[k].b, n = one[(k + 1) % rings[size_t(i)].size()].a; gap = std::max(gap, std::hypot(e.x - n.x, e.z - n.z)); } }
   check(gates == 2 * kPlots && walls == 6 * kPlots && houses >= 4 * kPlots && gap < 1e-4f, "each perimeter closed: 6 wall and 2 gate segments chained (" + std::to_string(segs.size()) + " segments)");
-  check(insideCompound(rubbi::kData[4].roof.x, rubbi::kData[4].roof.z) == 4 && insideCompound(2060, 1430) < 0, "insideCompound finds plot 5 and leaves the street open");
 
   // ---- meshes: same positions as the barriers, LOD bounds, validity, budget
   Scene scene; scene.add({}); size_t before = scene.objects.size(); buildLandmarks(scene, map);

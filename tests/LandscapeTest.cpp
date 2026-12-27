@@ -85,16 +85,11 @@ int main(int argc, char** argv) {
     CHECK(hi.z - lo.z < 0.6f, "swan lamp %d stays in its plane (%.2f)", k, hi.z - lo.z);
     CHECK(b.i.size() * 2 < a.i.size(), "swan lamp %d LOD1 must be lighter", k);
   }
-  {   // Abraj entrance templates: cone topiary, flower ribbon, dressed double swan-neck (banner + Qatar flag on +x)
+  {   // Abraj entrance templates: dressed double swan-neck (banner + Qatar flag on +x)
     for (int l = 0; l < 2; l++) {
-      Mesh c = makeConeTopiary(3.3f, 0.72f, 32, l), r = makeFlowerRibbon(l, 61, l), d = makeDressedLamp(l), h = makeBoxHedge(2.0f, 1.0f, 1.1f, 940, l);
-      meshOk("cone", c, true, true); meshOk("boxHedge", h, true, true);
-      { Vec3 lo, hi; Geo::bounds(h, lo, hi); CHECK(hi.y > 0.98f && hi.y < 1.06f && hi.z - lo.z < 1.25f && hi.x - lo.x < 2.2f, "box hedge stays clipped: %.2f tall %.2f wide %.2f long", hi.y, hi.z - lo.z, hi.x - lo.x);
-        std::string e = Geo::validate(h); CHECK(e.empty(), "box hedge validate: %s", e.c_str()); } meshOk("ribbon", r, false, true); meshOk("dressedLamp", d, false);
-      Vec3 lo, hi; Geo::bounds(c, lo, hi);
-      CHECK(hi.y > 3.1f && hi.y < 3.5f && hi.x - lo.x < 1.9f && lo.y < 0, "cone topiary %.2f tall, %.2f wide", hi.y, hi.x - lo.x);
-      Geo::bounds(r, lo, hi);
-      CHECK(hi.x - lo.x < 2.1f && hi.z - lo.z < 0.5f && hi.y < 0.3f, "flower ribbon stays a thin low strip (%.2f x %.2f x %.2f)", hi.x - lo.x, hi.z - lo.z, hi.y);
+      Mesh d = makeDressedLamp(l);
+      meshOk("dressedLamp", d, false);
+      Vec3 lo, hi;
       Geo::bounds(d, lo, hi);
       CHECK(hi.y > 8.6f && hi.y < 10.5f && hi.z - lo.z < 0.6f, "dressed lamp height %.2f depth %.2f", hi.y, hi.z - lo.z);
       size_t sign = 0, cloth = 0, signBadUV = 0, maroon = 0, white = 0;
@@ -106,9 +101,9 @@ int main(int argc, char** argv) {
       CHECK(sign > 3 && signBadUV == 0 && signLo > 2.2f && signHi < 4.7f, "banner: %zu Sign verts, %zu outside plain UVs or the +x side, %.2f..%.2f m", sign, signBadUV, signLo, signHi);
       CHECK(cloth > 10 && white > 3 && maroon > 3 && clothLo > signHi, "Qatar flag above the banner (%zu verts, %zu white, %zu maroon, %.2f > %.2f)", cloth, white, maroon, clothLo, signHi);
       if (l == 0) {
-        size_t th = h.i.size() / 3, tc = c.i.size() / 3, tr = r.i.size() / 3, td = d.i.size() / 3, tl = makeLantern(4, 0).i.size() / 3;
-        std::printf("abraj templates LOD0: box hedge %zu tris, cone %zu tris, ribbon %zu, dressed lamp %zu (+%zu over the plain double swan-neck)\n", th, tc, tr, td, td - tl);
-        CHECK(th < 700 && tc < 1800 && tr < 900 && td - tl < 400, "abraj template budget: hedge %zu cone %zu ribbon %zu dressing %zu", th, tc, tr, td - tl);
+        size_t td = d.i.size() / 3, tl = makeLantern(4, 0).i.size() / 3;
+        std::printf("abraj templates LOD0: dressed lamp %zu (+%zu over the plain double swan-neck)\n", td, td - tl);
+        CHECK(td - tl < 400, "abraj template budget: dressing %zu", td - tl);
       }
     }
   }

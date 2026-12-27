@@ -26,7 +26,6 @@ constexpr float waterR = 16.86f, lipR = 17.24f, lipTop = .54f, waterY = .48f;
 constexpr float stepOuter = 12.1f, stepInner = 8.3f, centreRim = 1.27f, centreWater = 1.23f, centreFloor = 1.02f;
 constexpr int stepCount = 4;
 constexpr float drumR = 2.65f, drumOff = 7.35f, drumTop = 1.92f, drumRim = .20f, soilY = 1.86f;
-constexpr float hedgeR = 2.15f, hedgeH = .55f;  // reserved for the planting layer, on soilY
 constexpr float planterHalf = 1.45f, planterUpper = 1.18f, planterRing = 17.05f, plinthStep = .62f, plinthTop = .85f, planterSoil = .81f;
 constexpr float jetRing = 15.3f, jetHeight = 1.05f;
 constexpr int jetCount = 20, centreJets = 7;
@@ -441,12 +440,12 @@ inline void cluster(Builder& b, bool near) {
 // --------------------------------------------------------------- build
 struct Stats {
   size_t meshes = 0, instances = 0, vertices = 0, triangles = 0, bytes = 0, jets = 0;
-  size_t meshStart = 0, objectStart = 0;
+  size_t objectStart = 0;
 };
 inline Stats build(Scene& scene, const Site& site) {
   Stats st;
   if (!site.ok) return st;
-  st.meshStart = scene.meshes.size(); st.objectStart = scene.objects.size();
+  st.objectStart = scene.objects.size();
   auto put = [&](Builder& b, Vec3 p, float yaw, float n0, float n1) {
     uint32_t id = uint32_t(scene.meshes.size());
     st.vertices += b.g.m.v.size(); st.triangles += b.g.m.i.size() / 3; st.bytes += b.g.m.v.size() * sizeof(Vertex) + b.g.m.i.size() * 4;
