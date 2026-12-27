@@ -68,7 +68,6 @@ float clampf(float v, float a, float b) { return std::max(a, std::min(b, v)); }
 
 const Spec& spec(uint32_t style) { return specs()[style % kCarStyles]; }
 void setPlayerBraking(bool on) { g_state.braking = on; }
-void setPlayerPaint(Color c) { g_state.paint = c; }
 void setViewerDistances(float a, float b) { g_state.lodStart = a; g_state.farCull = b; }
 
 bool isTaxi(uint32_t style, uint32_t seed) { return style % kCarStyles == 0 && rnd01(hash32(seed * 7919u + 11)) < 0.11f; }
@@ -466,7 +465,6 @@ CarParts buildCar(uint32_t style) {
     else out.lod = std::move(P.m);
   }
   out.wheel = buildWheelMesh(S, false);
-  Mesh lodWheel; (void)lodWheel;
   {
     Geo g; g.m = out.trim;   // parked: trim plus four static wheels
     for (int w = 0; w < 4; w++) { Vec3 wc = wheelCentre(S, w); g.append(out.wheel, wc, wc.x > 0 ? 0.f : kPi); }

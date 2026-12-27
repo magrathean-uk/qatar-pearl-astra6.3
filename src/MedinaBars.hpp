@@ -201,13 +201,6 @@ inline bool arrowPart(const Mark& k) {
   if (k.tris.size()==1) return about(k.area,.57f,.02f);
   return k.tris.size()==2 && (about(s.wid,.16f,.008f) || about(s.wid,.192f,.008f));
 }
-inline bool overlaps(const Poly& a, const Poly& b, float margin) {
-  Pieces p{a};
-  medinabox::subtract(p,b,margin);
-  float left=0;
-  for (const Poly& q : p) left+=area(q);
-  return left<area(a)-1e-5f;
-}
 inline void drop(Mark& k) {
   for (size_t i : k.tris) k.m->i[i]=k.m->i[i+1]=k.m->i[i+2]=UINT32_MAX;
 }

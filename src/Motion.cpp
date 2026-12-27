@@ -284,7 +284,6 @@ struct Motion::Impl {
     bool wasOn = true; bool reverse = false;
   } P;
   Telemetry tel; Pose pose;
-  Controls lastCtl;
 
   // ---- traffic ----
   static constexpr int kFleetLimit = 60;
@@ -313,7 +312,6 @@ struct Motion::Impl {
   std::vector<Car> cars; std::vector<TrafficCar> pub; std::vector<uint32_t> pubIds;
   Rng rng; uint32_t seed = 12345, nextId = 1; float spawnT = 0, density = 1, simTime = 0;
   std::vector<int> nearSegs; float nearLen = 0; float nearT = -10;
-  float ctlStuck = 0;
 
   // autopilot memory
   struct Footprint { Obb box; float d, h; };
@@ -1930,7 +1928,7 @@ struct Motion::Impl {
   }
 
   void stepPlayer(float dt, const Controls& c) {
-    lastCtl = c; tel.collided = false; tel.impact = 0;
+    tel.collided = false; tel.impact = 0;
     int n = std::max(1, int(std::ceil(dt / 0.005f))); float h = dt / n;
     for (int i = 0; i < n; i++) { playerSub(h, c); if (ready) collide(h); }
     updatePose();

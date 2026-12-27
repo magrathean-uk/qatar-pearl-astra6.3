@@ -13,7 +13,7 @@ struct Scene {
     sunMaps: array<SunMap,3>, overhead:SunMap,
     mode:vec4f,     // night, haze, cloudless sky, detail level
     settings:vec4f, // sun cascades, planar reflection, history valid, sample
-    old:Camera, prior:vec4f, // previous jitter, fixture count, headlights
+    old:Camera, prior:vec4f, // previous jitter, unused, headlights
     cached:array<SunMap,3>, offsets:array<vec4f,3>,
     probes:array<vec4f,4>,
     lamps:array<Fixture,24>, beam:array<Headlights,7>,

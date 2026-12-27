@@ -72,7 +72,6 @@ struct Sculpture {
   void both(void (Sculpture::*f)(Vec3, Vec3, float), Vec3 c, Vec3 r, float k) { (this->*f)(c, r, k); (this->*f)({-c.x, c.y, c.z}, r, k); }
   void legs(Vec3 a, Vec3 b, float ra, float rb, float k) { cap(a, b, ra, rb, k); cap({-a.x, a.y, a.z}, {-b.x, b.y, b.z}, ra, rb, k); }
   void hole(Vec3 c, Vec3 r, float k) { cut.push_back({0, c + Vec3{0, slab, 0}, {}, r, 0, k}); }
-  void slot(Vec3 c, Vec3 half, float k) { cut.push_back({2, c + Vec3{0, slab, 0}, {}, half, 0, k}); }
 
   Sculpture() {
     // haunches, hind feet, body and chest
@@ -166,8 +165,7 @@ struct Sculpture {
       d = smin(d, e, q.k);
     }
     for (const Prim& q : cut) {
-      float e = q.kind == 0 ? ellipsoid(p - q.a, q.r) : roundBox(p - q.a, q.r, .002f);
-      d = smax(d, -e, q.k);
+      d = smax(d, -ellipsoid(p - q.a, q.r), q.k);
     }
     return d;
   }

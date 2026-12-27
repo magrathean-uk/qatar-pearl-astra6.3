@@ -17,7 +17,7 @@ namespace pearl::isolagarden {
 inline constexpr float kX0 = 2300.f;                  // nothing is placed west of this line
 inline constexpr float kLawnY = -0.05f;               // turf top: above bare land (-0.105) and beach (-0.075), below paths and roads
 inline constexpr float kPlantY = -0.06f;              // plant and pier bases
-inline constexpr int64_t kMainRoad = 151514601, kBridge = 251205915, kLand = 18;
+inline constexpr int64_t kMainRoad = 151514601, kBridge = 251205915;
 inline constexpr float kMainClear = 12.f;             // keep every object this far off the Ras Saihan carriageway edge
 inline constexpr size_t kInstanceBudget = 2400;       // share of the 65000 landscape instances (61888 before this layer)
 inline constexpr size_t kByteBudget = 2u * 1048576u;  // share of the 35 MB landscape mesh data (32.0 MB before this layer)

@@ -106,7 +106,6 @@ fn surface(f:Surface,reflected:bool,cut:bool)->GBuffer {
     let at=select(vec2f(select(w.x,w.z,abs(n.x)>abs(n.z)),w.y),w.xz,abs(n.y)>.68);
     let dx=dpdx(uv); let dy=dpdy(uv);
     let wx=dpdx(f.p); let wy=dpdy(f.p);
-    let tx=dpdx(at); let ty=dpdy(at);
     var c=f.colour.rgb;
     var rough=.79;
     var shop=false;

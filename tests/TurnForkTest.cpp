@@ -79,7 +79,7 @@ Result replay(const Setup& u) {
   static const float t0 = sim.simTime, near0 = sim.nearT, len0 = sim.nearLen; static const auto segs0 = sim.nearSegs;
   static const uint32_t id0 = sim.nextId;
   sim.rng = rng0; sim.tel = tel0; sim.pose = pose0; sim.simTime = t0; sim.nearT = near0; sim.nearLen = len0;
-  sim.nearSegs = segs0; sim.nextId = id0; sim.ap = {}; sim.pilotSweep.clear(); sim.ctlStuck = 0; sim.P = {};
+  sim.nearSegs = segs0; sim.nextId = id0; sim.ap = {}; sim.pilotSweep.clear(); sim.P = {};
   expectMouth(sim, 12139, {-2369.1f, 185.3f});
   expectMouth(sim, 12135, {-2356.9f, 183.3f});
   expectMouth(sim, 12140, {-2363.4f, 189.6f});

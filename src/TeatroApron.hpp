@@ -16,8 +16,6 @@ struct TeatroApron {
   // Refitted east wall of Teatro Palazzo 4 (lead's interface): x = -644.55 + (z + 634.45) * 1.43 / 41.71.
   static constexpr float kWallX0 = -644.55f, kWallZ0 = -634.45f, kWallK = 1.43f / 41.71f;
   static constexpr float kNorthZ = -634.00f, kSouthZ = -621.20f;          // apron sides at the wall face
-  static constexpr float kResidentZ0 = -633.44f, kResidentZ1 = -628.36f;  // clear apertures
-  static constexpr float kPublicZ0 = -627.84f, kPublicZ1 = -622.76f;
   static constexpr float kPierZ = -628.10f, kPierHalf = 0.26f;
   static constexpr float kThreshold = 0.17f;  // threshold top, world y
   static constexpr float kR = 1.60f;          // kerb return radius at the face

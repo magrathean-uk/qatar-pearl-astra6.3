@@ -1,6 +1,6 @@
 # Offline comparison of the Pearl drives
 
-The first comparison uses the 16 matched cameras in preview3. The private results live under `/Volumes/4TB/dev/assets/the-pearl-qatar/survey/vision/`. Start with `summary.md`, `pairs.csv` and `depth/summary.md`. Only the offline measurement tools belong in the repository. No photographs, model files, Python dependencies or network calls enter the simulator.
+The first comparison uses the 16 matched cameras in preview3. The private results live under `/Volumes/4TB/dev/assets/the-pearl-qatar/survey/vision/`. Start with `summary.md`, `pairs.csv` and `depth/summary.md`. The measurement tools were removed on 26 December 2026; the last section names the commit that holds them. No photographs, model files, Python dependencies or network calls enter the simulator.
 
 ## Where to look first
 
@@ -59,20 +59,10 @@ Each `depth/*.npz` opens with NumPy and `allow_pickle=False`. Arrays follow the 
 
 Two one-GH200 runs produced byte-identical masks, CSVs and segmentation summaries. The independent Linux CPU inference differed at 532 of 37,785,600 class pixels. Recomputing the GPU tables from the same masks on Linux x86-64 changed no frame scores and changed individual numerical cells by at most 0.000046. Six compressed depth archives were reopened on Linux and their transferred SHA-256 digests matched. The four Slurm jobs finished successfully in 28, 36, 47 and 29 seconds of allocated time. This excludes queueing, installation and file transfer.
 
-## Repeat on AIRR Phase 2
+## The tools
 
-Use the existing AIRR connection and private scratch directory. From the repository root, choose fresh local result directories. Paths for the renders are relative to the asset root.
+G decided on 26 December 2026 to remove the measurement tools. The simulator never used them, and they were the only part of the repository that needed PyTorch and model weights. Commit [`65e2d1c`](https://github.com/magrathean-uk/qatar-pearl-astra6.3/tree/65e2d1cac75ffd6fac2f56532f801dd833bba049/tools/vision) on `main` still holds them in `tools/vision`, and they did not change after it. The version of this note in that commit describes how to repeat a run; `git show 65e2d1c:docs/Vision.md` prints it.
 
-```bash
-root=/Volumes/4TB/dev/assets/the-pearl-qatar
-bash tools/vision/run-airr.sh "$root" seg "$root/survey/vision-next" builds/preview3/survey
-bash tools/vision/run-airr.sh "$root" dense "$root/survey/vision-next-geometry"
-```
+The package lists there were resolved for 13 December 2026 and have known security advisories since then. Resolve them again before any new run. The weights are not in the repository or the app, and neither model may be used commercially: DA3 Nested Giant Large is under CC BY-NC 4.0, and SegFormer B5 is under the NVIDIA Source Code License for SegFormer and was trained on Cityscapes, whose licence is also non-commercial. The [credits](../assets/guide/Credits.txt) have the links.
 
-Use `keys` in place of `dense` for just the two key sequences. Reuse existing real depth for subsequent renderer comparisons. The 16 render names are q290, q294, q300, q304, q310, q314, q318, e3188, e3196, e3199, e3200, e3202, e3204, e3208, e3212 and e3216, each with a .png extension. Video 01 uses Q_ followed by four digits at 3 Hz. Video 03 uses five digits at 4 Hz. See [Survey.md](Survey.md) for how the photographs were extracted.
-
-The launcher sends a tar stream with the selected stills and scripts only. It caps the stills at 64 MiB per upload. It verifies image hashes on Linux, uses the private `$SCRATCH/pearl-vision` environment with cray-python 3.11.7 and CUDA 12.6, and runs one ten-minute maximum, one-GH200 Slurm job per command via `sbatch --wait` and `srun`. After the results have been sent, it removes the run folder with the uploaded stills from the scratch directory. A failed run keeps the folder and prints its path; delete it by hand once the logs have been read, together with any `run-*` folders from before this clean-up. The login host obtains the public files anonymously. `fetch.py` checks pinned Git blob IDs, sizes and LFS SHA-256 hashes, including reused weights. The compute job runs offline. No account, hosted inference API or paid service is required for the models.
-
-`prepare.sh` installs only what is listed with a SHA-256 digest: uv itself on aarch64, the two PyTorch wheels, and every package in `tools/vision/seg.txt` and `da3.txt`, also those the others need. Both files are for Python 3.11 and later on either platform. To change a version, edit `seg.in` or `da3.in` and run the command at the top of the `.txt` file in `tools/vision`, `seg.txt` first. The lists were resolved for 13 December 2026. The measurements above were made before they existed; `packages.txt` in each result records what was installed.
-
-The Linux job runs `test_vision.py` first. The tests also run directly with Python, NumPy and Pillow. For the fallback, use a dedicated Hostman work directory named `pearl-vision`, with the scripts, `seg.txt` and `da3.txt` in `src`. Run `bash src/prepare.sh seg` under Linux x86-64 Python 3.12. Unpack the tar from `frames.py ROOT seg` into `input`. Run `env/bin/python src/segment.py input results --device cpu`, then `env/bin/python src/measure.py input results`. For the depth fallback, prepare `da3-memory`, unpack `frames.py ROOT keys` into `input` and run `PYTHONPATH="$PWD/da3/src" env/bin/python src/depth.py input results/depth --device cpu --mode keys --in-memory`. This keeps the large verified checkpoint in RAM while loading. No model inference runs on the Mac.
+See [Survey.md](Survey.md) for how the photographs were extracted.

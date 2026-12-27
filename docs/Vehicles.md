@@ -8,7 +8,7 @@ World.hpp declares `Fleet`, `buildVehicles` and `buildParked`. `vehicles::drawVe
 - Each frame `vehicles::drawVehicles(frame, fleet, player, motion.traffic(), cockpit, vehicles::groundOf(motion))` appends to `Frame.dynamic`. Call it before `animateStreetLife` as App.mm already does.
 - Cockpit (`cockpit=true`): the player is drawn as the cabin mesh, the steering wheel and the speed readout (docs/Cockpit.md) only. The exterior LC300 body and wheels are not drawn, so there is no second player. Third person (`false`): body, trim, four wheels (+ brake lamps).
 - A pose with `player.p` far away (the 1e8 hidden pose App.mm uses with a free camera) draws no player and still draws traffic.
-- Optional (header Vehicles.hpp, namespace pearl::vehicles): `setPlayerBraking(bool)` lights the player's brake lamps in third person (the contract carries no brake flag for the player); `setPlayerPaint(Color)`; `setViewerDistances(lodStart, farCull)` (defaults 60 m and 450 m for moving cars).
+- Optional (header Vehicles.hpp, namespace pearl::vehicles): `setPlayerBraking(bool)` lights the player's brake lamps in third person (the contract carries no brake flag for the player); `setViewerDistances(lodStart, farCull)` (defaults 60 m and 450 m for moving cars).
 - Eye: `vehicles::kEye = (-0.365, 1.635, 0.08)`, 54 degrees vertical. The camera must be positioned exactly as App.mm already does (eye rotated by the car's roll, pitch, yaw).
 
 ## Instance model

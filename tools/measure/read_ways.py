@@ -1,4 +1,4 @@
-import collections,math,pathlib,sys
+import pathlib
 p=pathlib.Path(__file__).resolve().parents[2]/'assets'/'pearl.map'
 f=iter(p.read_text().splitlines())
 ways=[]

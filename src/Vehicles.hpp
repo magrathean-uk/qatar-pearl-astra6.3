@@ -44,7 +44,6 @@ bool isTaxi(uint32_t style, uint32_t seed);
 
 // Optional state for the integration (not part of World.hpp).
 void setPlayerBraking(bool on);          // lights the player's brake lamps in 3rd person; default false
-void setPlayerPaint(Color c);            // default pearl white {0.93,0.93,0.91}
 void setViewerDistances(float lodStart, float farCull);  // defaults 60 m / 450 m for moving cars
 
 // Wheel contact for ONE draw (docs/TyreGap.md). height(ctx, p, hintY) returns the road under p, e.g.

@@ -67,7 +67,7 @@ class Director {
   void start() {
     active_ = true;
     phase_ = Phase::Approach;
-    clock_ = phaseClock_ = 0;
+    phaseClock_ = 0;
     brake_ = throttle_ = pedal_ = decel_ = lastSpeed_ = 0;
   }
   void cancel() {
@@ -76,7 +76,6 @@ class Director {
   }
   bool active() const { return active_; }
   Phase phase() const { return phase_; }
-  float clock() const { return clock_; }
   float yaw() const { return yaw_; }
   float pitch() const { return pitch_; }
   // Centre the head instantly (jumps and resets).
@@ -89,7 +88,6 @@ class Director {
       pitch_ = spring(pitch_, 0, 3.f, dt);
       return pilot;
     }
-    clock_ += dt;
     phaseClock_ += dt;
     Controls c = pilot;
     float v = std::max(p.speed, 0.f);
@@ -164,7 +162,7 @@ class Director {
  private:
   bool active_ = false;
   Phase phase_ = Phase::Off;
-  float clock_ = 0, phaseClock_ = 0, brake_ = 0, throttle_ = 0, yaw_ = 0, pitch_ = 0;
+  float phaseClock_ = 0, brake_ = 0, throttle_ = 0, yaw_ = 0, pitch_ = 0;
   float pedal_ = 0, decel_ = 0, lastSpeed_ = 0;
   void enter(Phase next) {
     phase_ = next;

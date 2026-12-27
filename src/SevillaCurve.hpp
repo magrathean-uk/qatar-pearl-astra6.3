@@ -30,7 +30,7 @@ constexpr Vec3 hub{267.72f,0,-15.95f};
 
 constexpr float cornice=13.62f, eave=14.3f, ridge=16.f, deck=12.f, band=7.f, ridgeIn=3.5f;
 constexpr float loggiaEave=11.4f, loggiaRise=2.05f, loggiaInset=2.6f;
-constexpr float winW=1.24f, winH=2.2f, winDepth=.26f, groupPitch=9.3f, triplet=2.2f;
+constexpr float winW=1.24f, winH=2.2f, winDepth=.26f, triplet=2.2f;
 constexpr float midSill=6.45f, highSill=10.5f;
 // Longest chord between stations on the curved front (2 mm sagitta at r 67 m).
 constexpr float facet=1.5f;

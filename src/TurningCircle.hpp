@@ -11,7 +11,7 @@
 #include <cstdint>
 namespace pearl::turning {
 
-constexpr int64_t kWay = 151514601, kNode = 1643270449;
+constexpr int64_t kWay = 151514601;
 constexpr float kNodeX = 3266.99f, kNodeZ = -416.84f;   // OSM end of the drive (way vertex 0, the turning_circle node)
 constexpr float kPrevX = 3223.95f, kPrevZ = -354.24f;   // way vertex 1: the straight approach line
 constexpr float kFitX = 3264.75f, kFitZ = -413.55f;     // centre of the co-centred rings fitted on roundend.jpg

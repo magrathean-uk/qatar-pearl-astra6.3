@@ -34,7 +34,7 @@ function program(gl,vs,fs) {
 }
 
 export class Renderer {
-  constructor(canvas,{singleDraw=false}={}) {
+  constructor(canvas) {
     const gl=this.gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,
       stencil:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});
     if (!gl) throw Error('WebGL 2 is required. Enable hardware acceleration and restart your browser.');
@@ -42,7 +42,7 @@ export class Renderer {
     const info=gl.getExtension('WEBGL_debug_renderer_info');
     this.device=info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):'WebGL 2';
     this.software=/swiftshader|llvmpipe|software/i.test(this.device);
-    this.multi=!singleDraw && gl.getExtension('WEBGL_multi_draw');
+    this.multi=gl.getExtension('WEBGL_multi_draw');
     this.layers=[];
     this.size='';
     this.samples=0;

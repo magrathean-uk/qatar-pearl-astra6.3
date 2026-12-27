@@ -23,7 +23,7 @@ struct BoulevardMerge {
   BoulevardShoulder shoulder;
   int slip=-1, main=-1;
   float mainSide=1;   // side of the boulevard chain that faces the slip (-1 when stored against traffic)
-  float nose=0, mainNose=0, slipX=0, mainX=0, deckA=0, deckB=0;
+  float nose=0, mainNose=0, slipX=0, mainX=0, deckA=0;
   struct Pt { Vec3 p, n; float s; Vec3 in{}; };  // in: towards its own road centre
   std::vector<Pt> edgeA, edgeB;            // inner edges, slip then main, each ending at the crossing
   std::vector<std::array<Vec3,2>> soffit;  // slip centre, main centre under the joined deck
@@ -217,7 +217,7 @@ struct BoulevardMerge {
       if (iLand<0 && near(rs[i].p,b.byId(slipDeck)->w->pts.back())) iLand=i;
     }
     if (i0<1 || iDeck<=i0+3 || iLand<=iDeck+2 || id(rs[i0])!=slipIn) return false;
-    nose=rs[i0].a; deckA=rs[iDeck].a; deckB=rs[iLand].a;
+    nose=rs[i0].a; deckA=rs[iDeck].a;
     // Signed gap to the boulevard's inner edge along each slip section.
     std::vector<float> gap(rs.size(),NAN);
     std::vector<Vec3> hit(rs.size());

@@ -36,4 +36,4 @@ The white shuttle van that runs as Qatar hotel and staff transport on The Pearl.
 - No glass triangle on the sides or windscreen is over 0.25 m².
 - The LOD keeps the silhouette and has under a quarter of the body's triangles.
 
-Preview: build a small program on `tests/VehiclesView.hpp` or run `VEH_VIEW_DIR=<dir> bash tests/check-vehicles.sh` (exterior sheets). Metal look still needs a native run by the lead.
+Preview: build a small program on `src/VehiclesView.hpp` or run `VEH_VIEW_DIR=<dir> bash tests/check-vehicles.sh` (exterior sheets). Metal look still needs a native run by the lead.

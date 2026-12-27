@@ -20,7 +20,7 @@ Usage
   slip_survey.py run --solutions DIR --frames DIR --out DIR [--repo DIR] [--s0 26 --s1 471]
   slip_survey.py selftest           (synthetic numerical test, numpy only)
 """
-import argparse, json, math, sys, re
+import argparse, json, sys, re
 from pathlib import Path
 import numpy as np
 
@@ -578,10 +578,6 @@ def merge_faces(res, faces, info):
     for r in res['runs']: r.setdefault('method', 'horizontal')
     res['runs'] = faces + res['runs']
     info['hedge_runs'] = res['runs']
-
-
-def nD_(Dg):
-    return len(Dg)
 
 
 def figures(Sg, Dg, HB, ok, COL, runs, flowers, out):

@@ -148,7 +148,7 @@ struct World {
   std::vector<float> boatScale;     // uniform hull scale per moored boat
   std::vector<uint32_t> tintId;     // paint choice per moored boat (kept stable when measured berths replace a row)
   bool built = false;
-  std::unordered_map<int64_t, std::vector<int>> personGrid, boatGrid;
+  std::unordered_map<int64_t, std::vector<int>> boatGrid;
 };
 World& W() { static World w; return w; }
 constexpr int kMoverDesign = 10;  // the launch that cruises the marina lanes (centre console)
